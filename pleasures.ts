@@ -91,8 +91,8 @@ wDef({
 });
 /* the baths at x0, on ground gy: the water's top at G, level with the ground (sunk), and everything under it dug out of
    sand. {plan, G, score} or null */
-function pBathsFit(g: Game, x0: number, gy: number, hi, lo) {
-  var G = Math.max(hi, lo - 1), plan = [], u, x, y, c, v, sand = 0;
+function pBathsFit(g: Game, x0: number, gy: number, hi, lo, build?: boolean) {
+  var G = Math.max(hi, lo - 1), plan = build === false ? null : [], u, x, y, c, v, sand = 0;
   function put(u, y: number, v: number, ph: number) { plan.push(bE(g, x0 + u, y, v, ph)); }
   for (u = 0; u < P_BATH_W; u++) {
     x = x0 + u;
@@ -104,7 +104,7 @@ function pBathsFit(g: Game, x0: number, gy: number, hi, lo) {
     }
     for (y = G + 6; y <= G + 7; y++) if (!pSolid(g, x, y)) return null;   /* (and firm under it all) */
   }
-  for (u = 0; u < P_BATH_W; u++) {
+  if (plan) for (u = 0; u < P_BATH_W; u++) {
     x = x0 + u;
     for (y = G - 5; y <= G + 5; y++) {
       /* (over the water's top: the chimney, up out of the ground, and nothing else) */
@@ -131,10 +131,10 @@ function pBathCell(u, dy: number) {
   return MAT.EMPTY;                                                         /* the water */
 }
 function pPlanBaths(g: Game, p: Peasant) {
-  var r = wPlot(g, { w: P_BATH_W, sky: 14, rough: 4, near: wMiddle(g), fit: pBathsFit });
+  var r = wPlot(g, { w: P_BATH_W, sky: 14, rough: 4, near: wMiddle(g), top: 20, fit: function (g2, x0, gy, hi, lo) { return pBathsFit(g2, x0, gy, hi, lo, false); } });
   if (!r) return false;
-  var x0 = r.x0, G = r.r.G;
-  var s = bNew(g, "baths", p, wCleared(g, r, r.r.plan), [x0, G - 13, x0 + P_BATH_W - 1, G + 5],
+  var built = pBathsFit(g, r.x0, r.gy, r.hi, r.lo, true), x0 = r.x0, G = built.G;
+  var s = bNew(g, "baths", p, wCleared(g, r, built.plan), [x0, G - 13, x0 + P_BATH_W - 1, G + 5],
                { wonder: true, G: G, bath: true, L: G, px0: x0 + 3, S: [G + 3, G + 3, G + 3, G + 3, G + 3, G + 3, G + 3, G + 3, G + 3] });
   feed(g, p.name + " is building baths. warm ones", "#ffd94a", "plan" + s.id);
   pSay(g, p, "planBaths", true);
@@ -477,11 +477,13 @@ function pGU(s: Site, u) { return s.d > 0 ? s.x0 + u : s.x0 + pGW(s) - 1 - u; }
 /* terrace k's bed row, over the pool's waterline Y0 */
 function pGBed(Y0, k) { return Y0 - 3 - P_GSTEP * k; }
 function pPlanGardens(g: Game, p: Peasant) {
-  var best = null;
-  for (var d = -1; d <= 1; d += 2) {
-    var r = wPlot(g, { w: P_GW, sky: 6, rough: 22, near: wMiddle(g), fit: function (g, x0, gy) { return pGardensFit(g, x0, gy, d); } });
-    if (r && (!best || r.score > best.score)) { best = r; best.d = d; }
-  }
+  var best = null, prev = wShareOpen(g);
+  try {
+    for (var d = -1; d <= 1; d += 2) {
+      var r = wPlot(g, { w: P_GW, sky: 6, rough: 22, near: wMiddle(g), top: 58, over: best ? best.score : null, fit: function (g, x0, gy) { return pGardensFit(g, x0, gy, d); } });
+      if (r && (!best || r.score > best.score)) { best = r; best.d = d; }
+    }
+  } finally { W_GSHARE = prev; }
   if (!best) return false;
   var f = best.r, x0 = best.x0, d: number = best.d, Y0 = f.Y0;
   var s = bNew(g, "gardens", p, wCleared(g, best, f.plan), [x0, pGBed(Y0, 2) - P_GSKY - 1, x0 + P_GW - 1, Y0 + P_GPOOL],
@@ -855,12 +857,12 @@ function pOPipeX(s: Site, n: number): number { return s.x0 + 2 + 2 * n; }
 function pOLid(G) { return G - 3 - P_OTH; }   /* the lid's row (the valves are in it); the pipes stand on it */
 /* where it goes: on level ground with a lot of sky over it, near where the shows go up */
 function pPlanOrgan(g: Game, p: Peasant) {
-  var r = wPlot(g, { w: P_OW, sky: 27, rough: 8, pad: 2, near: g.festX || wMiddle(g), fit: pOrganFit });
+  var r = wPlot(g, { w: P_OW, sky: 27, rough: 8, pad: 2, near: g.festX || wMiddle(g), top: 20, fit: pOrganFit });
   if (!r) return false;
-  var x0 = r.x0, G = r.r.G;
+  var x0 = r.x0, G = r.r.G, built = pOrganAt(g, x0, r.gy, G, true);
   /* (the tips stone to begin with, and gilded afterwards if there is gold about: wonders.ts wRegild. a tip of gold at the top of a
      pipe, waiting on gold, would hold up the rest) */
-  var plan = wCleared(g, r, r.r.plan);
+  var plan = wCleared(g, r, built.plan);
   plan.forEach(function (e) { if (e.v === MAT.GOLD) { e.v = MAT.BRICK; e.gild = true; } });
   var s = bNew(g, "organ", p, plan, [x0, pOLid(G) - P_OH[P_ON - 1] - 1, x0 + P_OW - 1, G],
                { wonder: true, G: G, bath: true, L: pOLid(G) + 1, px0: x0 + 2, bw: P_OBW, bh: P_OTH, state: "idle", tune: 0, ni: 0, cur: -1,
@@ -877,11 +879,11 @@ function pOrganFit(g: Game, x0: number, gy: number, hi, lo) {
   /* (the apron's row: the lowest of the ground, the high end dug down to it (two rows at most); or higher, on a terrace
      of stone made up under the low end. whichever wants the least stone) */
   var best = null;
-  for (var G = lo; G >= hi; G--) { var r = pOrganAt(g, x0, gy, G); if (r && (!best || r.score > best.score)) best = r; }
+  for (var G = lo; G >= hi; G--) { var r = pOrganAt(g, x0, gy, G, false); if (r && (!best || r.score > best.score)) best = r; }
   return best;
 }
-function pOrganAt(g: Game, x0: number, gy: number, G) {
-  var plan = [], u, y, c, x, n, work = 0;
+function pOrganAt(g: Game, x0: number, gy: number, G, build?: boolean) {
+  var plan = build === false ? null : [], u, y, c, x, n, work = 0;
   function put(u, y: number, v: number, ph: number, cost?: number) { var e = bE(g, x0 + u, y, v, ph); if (cost != null) e.cost = cost; plan.push(e); return e; }
   for (u = 0; u < P_OW; u++) {
     x = x0 + u;
@@ -889,8 +891,8 @@ function pOrganAt(g: Game, x0: number, gy: number, G) {
        terrace, from the ground up) */
     /* (no more than a couple of rows of it dug: a bank dug into any deeper comes down on whoever is digging) */
     if (gy[u] < G - 2) return null;
-    for (y = gy[u]; y < G; y++) { c = pCell(g, x, y); if (!B_DIG[c]) return null; put(u, y, MAT.EMPTY, 0); }
-    for (y = gy[u] - 1; y > G; y--) { put(u, y, MAT.BRICK, wFillPh(y)); work++; }
+    for (y = gy[u]; y < G; y++) { c = pCell(g, x, y); if (!B_DIG[c]) return null; if (plan) put(u, y, MAT.EMPTY, 0); }
+    for (y = gy[u] - 1; y > G; y--) { if (plan) put(u, y, MAT.BRICK, wFillPh(y)); work++; }
     if (gy[u] <= G + 1 && !pSolid(g, x, G + 1)) return null;
     c = pCell(g, x, G);
     if (!AIRY[c] && !B_DIG[c] && !ROCK[c]) return null;
@@ -898,35 +900,37 @@ function pOrganAt(g: Game, x0: number, gy: number, G) {
     if (u === P_OW - 1) {
       if (!pSolid(g, x0 + P_OW, G)) return null;
       c = pCell(g, x, G + 1);
-      if (!ROCK[c]) { if (!AIRY[c] && !B_DIG[c]) return null; put(u, G + 1, MAT.CONCRETE, 1).drive = !AIRY[c]; }
-      if (!AIRY[pCell(g, x, G)]) put(u, G, MAT.EMPTY, 0);
+      if (!ROCK[c]) { if (!AIRY[c] && !B_DIG[c]) return null; if (plan) put(u, G + 1, MAT.CONCRETE, 1).drive = !AIRY[c]; }
+      if (!AIRY[pCell(g, x, G)] && plan) put(u, G, MAT.EMPTY, 0);
       continue;
     }
-    put(u, G, u >= 4 && u <= 8 ? MAT.FIREBRICK : MAT.CONCRETE, 1);
+    if (plan) put(u, G, u >= 4 && u <= 8 ? MAT.FIREBRICK : MAT.CONCRETE, 1);
   }
-  /* the plinth, and the firebox in the middle of it */
-  for (u = 1; u <= 11; u++) {
-    if (u >= 5 && u <= 7) continue;
-    put(u, G - 1, u === 4 || u === 8 ? MAT.FIREBRICK : MAT.BRICK, 3);
-  }
-  /* the tank: an iron floor, two iron sides, an iron lid with a valve under each pipe. plate iron, riveted: not a lattice a
-     peasant steps through (a girder is, P_PASS), and into the boiling water. it costs what girder does, in bars */
   var L0 = pOLid(G);
-  function iron(u, y: number, ph: number) { var e = put(u, y, MAT.METAL, ph); e.res = "iron"; e.cost = B_AMT[MAT.GIRDER]; return e; }
-  for (u = 1; u <= 11; u++) { iron(u, G - 2, 4); iron(u, L0, 9); }
-  for (y = L0 + 1; y <= G - 3; y++) { iron(1, y, 5 + G - 3 - y); iron(11, y, 5 + G - 3 - y); }
-  /* the rack: a wall each side of each pipe, as high as the taller of the two, gilded at the tips of the three tallest if
-     there is gold. (dressed stone, thin, and tinned: iron, a peasant walks through, as they do the lattice of a lift's
-     headframe, and nobody could stand on the rack to build it any higher. as it is, it is a stair, from the ladder) */
-  for (u = 1; u <= 11; u += 2) {
-    var h = Math.max(u > 1 ? P_OH[(u - 3) >> 1] : 0, u < 11 ? P_OH[(u - 1) >> 1] : 0);
-    for (y = L0 - 1; y >= L0 - h; y--) put(u, y, y === L0 - h && u >= 7 ? MAT.GOLD : MAT.BRICK, 10 + L0 - 1 - y, 0.1);
-  }
-  /* the ladder, up the left of it to the first pipe's top */
-  for (y = G - 1; y >= L0 - P_OH[0] - 1; y--) put(0, y, MAT.LADDER, 10 + G - 1 - y).a = 1;   /* (one wide: its middle is itself, aux 1) */
   /* (sky over all of it, and no tree or roof to stop the steam on its way up) */
   for (u = 0; u < P_OW; u++) for (y = L0 - P_OH[P_ON - 1] - 2; y >= Math.max(0, G - 60); y -= 3) { c = pCell(g, x0 + u, y); if (!AIRY[c]) return null; }
-  for (n = 0; n < plan.length; n++) if (plan[n].v === MAT.GOLD) plan[n].cost = null;
+  if (plan) {
+    /* the plinth, and the firebox in the middle of it */
+    for (u = 1; u <= 11; u++) {
+      if (u >= 5 && u <= 7) continue;
+      put(u, G - 1, u === 4 || u === 8 ? MAT.FIREBRICK : MAT.BRICK, 3);
+    }
+    /* the tank: an iron floor, two iron sides, an iron lid with a valve under each pipe. plate iron, riveted: not a lattice a
+       peasant steps through (a girder is, P_PASS), and into the boiling water. it costs what girder does, in bars */
+    function iron(u, y: number, ph: number) { var e = put(u, y, MAT.METAL, ph); e.res = "iron"; e.cost = B_AMT[MAT.GIRDER]; return e; }
+    for (u = 1; u <= 11; u++) { iron(u, G - 2, 4); iron(u, L0, 9); }
+    for (y = L0 + 1; y <= G - 3; y++) { iron(1, y, 5 + G - 3 - y); iron(11, y, 5 + G - 3 - y); }
+    /* the rack: a wall each side of each pipe, as high as the taller of the two, gilded at the tips of the three tallest if
+       there is gold. (dressed stone, thin, and tinned: iron, a peasant walks through, as they do the lattice of a lift's
+       headframe, and nobody could stand on the rack to build it any higher. as it is, it is a stair, from the ladder) */
+    for (u = 1; u <= 11; u += 2) {
+      var h = Math.max(u > 1 ? P_OH[(u - 3) >> 1] : 0, u < 11 ? P_OH[(u - 1) >> 1] : 0);
+      for (y = L0 - 1; y >= L0 - h; y--) put(u, y, y === L0 - h && u >= 7 ? MAT.GOLD : MAT.BRICK, 10 + L0 - 1 - y, 0.1);
+    }
+    /* the ladder, up the left of it to the first pipe's top */
+    for (y = G - 1; y >= L0 - P_OH[0] - 1; y--) put(0, y, MAT.LADDER, 10 + G - 1 - y).a = 1;   /* (one wide: its middle is itself, aux 1) */
+    for (n = 0; n < plan.length; n++) if (plan[n].v === MAT.GOLD) plan[n].cost = null;
+  }
   return { plan: plan, G: G, score: 20 - work * 0.2 };
 }
 function pOrganT(g: Game, s: Site) {
@@ -1561,11 +1565,11 @@ function pSnowAbout(g: Game) {
 }
 function pPlanIce(g: Game, p: Peasant) {
   if (pAirAtHouses(g) >= 0 || pSnowAbout(g) < P_ISNOW) return false;
-  var r = wPlot(g, { w: P_IW, sky: 18, rough: 2, pad: 2, near: wMiddle(g), fit: pIceFit });
+  var r = wPlot(g, { w: P_IW, sky: 18, rough: 2, pad: 2, near: wMiddle(g), top: 10, fit: function (g2, x0, gy, hi, lo) { return pIceFit(g2, x0, gy, hi, lo, false); } });
   if (!r) return false;
-  var G = r.r.G, x0 = r.x0;
-  var s = bNew(g, "icepalace", p, wCleared(g, r, r.r.plan), [x0, G - 17, x0 + P_IW - 1, G - 1],
-               { wonder: true, melts: true, G: G, cells: r.r.plan.filter(function (e) { return e.v !== MAT.EMPTY && e.v !== MAT.LAMP; }).length });
+  var built = pIceFit(g, r.x0, r.gy, r.hi, r.lo, true), G = built.G, x0 = r.x0;
+  var s = bNew(g, "icepalace", p, wCleared(g, r, built.plan), [x0, G - 17, x0 + P_IW - 1, G - 1],
+               { wonder: true, melts: true, G: G, cells: built.plan.filter(function (e) { return e.v !== MAT.EMPTY && e.v !== MAT.LAMP; }).length });
   feed(g, p.name + " is building an ice palace. everybody: snow", "#cfeaff", "plan" + s.id);
   pSay(g, p, "planIce", true);
   return true;
@@ -1573,18 +1577,19 @@ function pPlanIce(g: Game, p: Peasant) {
 /* the palace at x0, on ground G (the lowest of gy: snow over it dug out, or built on): an ice floor; at the left a
    gatehouse over the way in, at the right a tower, both crenellated, both with ice windows; between them a vault of
    packed snow with a skylight of ice in the middle, and a lantern hanging under it */
-function pIceFit(g: Game, x0: number, gy: number, hi, lo) {
+function pIceFit(g: Game, x0: number, gy: number, hi, lo, build?: boolean) {
   /* (on top of the snow, not dug into it: that is what it is built of. the floor bridges a dip or two) */
-  var G = hi, plan = [], u, y;
-  function put(u, y: number, v: number, ph: number) { plan.push(bE(g, x0 + u, y, v, ph)); }
-  for (u = 0; u < P_IW; u++) put(u, G - 1, MAT.ICE, 1 + (u === 0 || u === P_IW - 1 ? 0 : 1));   /* (the floor) */
-  /* (no higher than a hammer reaches from the floor: nobody can get up on it to build it higher) */
-  for (y = G - 2; y >= G - 13; y--) for (u = 11; u <= 12; u++) put(u, y, (y === G - 5 || y === G - 9) ? MAT.ICE : MAT.PACKSNOW, 2 + G - 2 - y);
-  for (y = G - 12; y >= G - 13; y--) for (u = 0; u <= 1; u++) put(u, y, y === G - 12 && u === 1 ? MAT.ICE : MAT.PACKSNOW, 2 + G - 2 - y);
-  for (u = 2; u <= 10; u++) put(u, G - 12, u === 6 ? MAT.ICE : MAT.PACKSNOW, 12);
-  for (u = 2; u <= 10; u += 2) put(u, G - 13, MAT.PACKSNOW, 13);
-  put(0, G - 14, MAT.PACKSNOW, 14); put(12, G - 14, MAT.PACKSNOW, 14); put(1, G - 14, MAT.EMPTY, 0); put(11, G - 14, MAT.EMPTY, 0);
-
+  var G = hi, plan = build === false ? null : [], u, y;
+  if (plan) {
+    function put(u, y: number, v: number, ph: number) { plan.push(bE(g, x0 + u, y, v, ph)); }
+    for (u = 0; u < P_IW; u++) put(u, G - 1, MAT.ICE, 1 + (u === 0 || u === P_IW - 1 ? 0 : 1));   /* (the floor) */
+    /* (no higher than a hammer reaches from the floor: nobody can get up on it to build it higher) */
+    for (y = G - 2; y >= G - 13; y--) for (u = 11; u <= 12; u++) put(u, y, (y === G - 5 || y === G - 9) ? MAT.ICE : MAT.PACKSNOW, 2 + G - 2 - y);
+    for (y = G - 12; y >= G - 13; y--) for (u = 0; u <= 1; u++) put(u, y, y === G - 12 && u === 1 ? MAT.ICE : MAT.PACKSNOW, 2 + G - 2 - y);
+    for (u = 2; u <= 10; u++) put(u, G - 12, u === 6 ? MAT.ICE : MAT.PACKSNOW, 12);
+    for (u = 2; u <= 10; u += 2) put(u, G - 13, MAT.PACKSNOW, 13);
+    put(0, G - 14, MAT.PACKSNOW, 14); put(12, G - 14, MAT.PACKSNOW, 14); put(1, G - 14, MAT.EMPTY, 0); put(11, G - 14, MAT.EMPTY, 0);
+  }
   return { plan: plan, G: G, score: 10 - (G - hi) };
 }
 /* how much of it is still snow and ice */

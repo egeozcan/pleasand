@@ -1548,7 +1548,7 @@ function wPlot(g: Game, o) {
   try { return wPlotIn(g, o, W_GSHARE); } finally { W_GSHARE = prev; }
 }
 function wPlotIn(g: Game, o, S) {
-  var best = null, W = o.w, pad = o.pad == null ? 3 : o.pad, sky = o.sky || 12, x0, x, y, k, gy, hi, lo, ok, r, sc, pen, top = o.top != null;
+  var best = null, cands = o.verify ? [] : null, W = o.w, pad = o.pad == null ? 3 : o.pad, sky = o.sky || 12, x0, x, y, k, gy, hi, lo, ok, r, sc, pen, top = o.top != null && !cands;
   /* (in the village's range: world.ts. o.lo, o.hi: only plots starting at or after lo, and ending before hi) */
   var xa = Math.max(rLo(g, 6 + pad), o.lo == null ? -1e9 : o.lo), xb = Math.min(rHi(g, 6 + pad), o.hi == null ? 1e9 : o.hi);
   var G = wGroundCols(S, o.floor);
@@ -1586,7 +1586,14 @@ function wPlotIn(g: Game, o, S) {
     }
     if (!(r = o.fit(g, x0, gy, hi, lo))) continue;
     sc = r.score - clear.length * 0.1 - (o.edge ? Math.min(x0 - vRange(g).x0, vRange(g).x1 + 1 - x0 - W) * 0.15 : Math.abs(x0 + W / 2 - (o.near || rMid(g))) * 0.1);
-    if (!best || sc > best.score) best = { x0: x0, gy: gy, hi: hi, lo: lo, score: sc, r: r, clear: clear };
+    if (cands) cands.push({ x0: x0, gy: gy, hi: hi, lo: lo, score: sc, r: r, clear: clear, ord: cands.length });
+    else if (!best || sc > best.score) best = { x0: x0, gy: gy, hi: hi, lo: lo, score: sc, r: r, clear: clear };
+  }
+  if (cands) {
+    /* (checked in score order, ties by column order, so the first one o.verify accepts is the exact best) */
+    cands.sort(function (a, b) { return b.score - a.score || a.ord - b.ord; });
+    for (k = 0; k < cands.length; k++) if (o.verify(g, cands[k])) return cands[k];
+    return null;
   }
   return best;
 }

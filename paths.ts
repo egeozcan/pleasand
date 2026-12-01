@@ -582,18 +582,19 @@ function exploreNote(g: Game) {
 /* somewhere to go and look at: everywhere they could get to from here, scored by how long since anyone stood there,
    how far up it is, and a little luck. true if they have set off */
 function explorePick(g: Game, p: Peasant) {
-  var here = navHere(g, p), n = exploreMap(g), best = null, bs = -1e9;
+  var here = navHere(g, p), n = exploreMap(g), bx = -1, by = -1, bs = -1e9;
   if (!here) return false;
-  navFind(g, here.x, here.y, function (x, y) {
+  var hx = here.x, hy = here.y, seenAt = g.seenAt, tick = g.tick;
+  navFind(g, hx, hy, function (x, y) {
     /* (every third place will do.) not down a hole: what goes down a long way may not come up again */
-    if (Math.abs(x - here.x) + Math.abs(y - here.y) < 30 || (x + y) % 3 || y > here.y + 12) return false;
-    var seen = g.seenAt[((y / EXP_B) | 0) * n + ((x / EXP_B) | 0)];
-    var s = Math.min(seen ? g.tick - seen : 30000, 30000) / 3000 + Math.max(0, here.y - y) * 0.2 + Math.random() * 3;
-    if (s > bs) { bs = s; best = { x: x, y: y }; }
+    if (Math.abs(x - hx) + Math.abs(y - hy) < 30 || (x + y) % 3 || y > hy + 12) return false;
+    var seen = seenAt[((y / EXP_B) | 0) * n + ((x / EXP_B) | 0)];
+    var s = Math.min(seen ? tick - seen : 30000, 30000) / 3000 + Math.max(0, hy - y) * 0.2 + Math.random() * 3;
+    if (s > bs) { bs = s; bx = x; by = y; }
     return false;
   }, null, null, 12000);
-  if (!best) return false;
-  p.task = { kind: "explore", x: best.x, y: best.y, t: 0, high: here.y - best.y };
+  if (bx < 0) return false;
+  p.task = { kind: "explore", x: bx, y: by, t: 0, high: hy - by };
   if (p.sayT <= 0) pSay(g, p, "explore");
   return true;
 }

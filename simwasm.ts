@@ -46,12 +46,13 @@ interface SimExports {
   sim_scratch_bytes(gw: number, gh: number): number;
   sim_heat_consts(bq: number, bandHi: number, airW: number, amb: number): void;
   sim_consts(...k: number[]): void;
+  sim_crop_consts(frost: number, maxFast: number): void;
   sim_draw_consts(n: number, t0: number, step: number): void;
   sim_bind(...ptrsAndSize: number[]): void;
   sim_bind_draw(...ptrsAndSize: number[]): void;
   sim_rng_mode(own: number): void;
-  sim_sand(tick: number, parity: number, pgen: number, dmask: number): void;
-  sim_heat(dmask: number): void;
+  sim_sand(tick: number, parity: number, pgen: number, dmask: number, ownRng: number): void;
+  sim_heat(dmask: number, ownRng: number): void;
   sim_press_n(): number;
   sim_pgen(): number;
   sim_draw(x0: number, x1: number, t: number, flick: number): number;
@@ -73,7 +74,7 @@ var SIM_WASM = !(typeof location !== "undefined" && location && /[?&]js(&|=|$)/.
 /* (the module, compiled once; the instance and its views, made at the first step that wants them) */
 var SIM_MOD: WebAssembly.Module = null, SIM: Sim = null, SIM_DEAD = false;
 /* how many kinds of thing the Rust knows the rules of: a MAT it does not know, and the JS plays the world */
-var SIM_ABI = 2;
+var SIM_ABI = 3;
 
 function simBytes(s: string) {
   if (typeof atob === "function") {
@@ -108,6 +109,8 @@ function simGet() {
     var inst = new WebAssembly.Instance(SIM_MOD, { env: {
       js_rnd: function () { return Math.random(); },
       js_turn: function (i, x, y, v) { simOut(S); sandTurn(S.g, i, x, y, v); simIn(S); },
+      js_sapling: function (i, x, y) { simOut(S); saplingGrow(S.g, i, x, y, true); simIn(S); },
+      js_crop: function (i, x, y, r) { simOut(S); cropGrow(S.g, i, x, y, r); simIn(S); },
       js_boom: function (j) { simOut(S); sandBoom(S.g, j); simIn(S); },
       js_launch: function (j) { simOut(S); sandLaunch(S.g, j); simIn(S); },
       js_nuke: function (j) { simOut(S); sandNuke(S.g, j); simIn(S); },
@@ -163,6 +166,7 @@ function simTables(S: Sim) {
   if (HEAT_BQ2 !== null) put(Uint8Array, 37, HEAT_BQ2, 65536);
   ex.sim_heat_consts(HEAT_BQ2 !== null ? 1 : 0, HEAT_BAND_HI32 | 0, HEAT_AIRW ? 1 : 0, HEAT_AMB32 | 0);
   ex.sim_consts(AMBIENT, T_MAX, T_MIN, HEAT_FAST, SAND_CLEAN, SAND_VMAX, PRESS_TRIES, PRESS_SCAN, W_SET, W_DRAUGHT);
+  ex.sim_crop_consts(typeof L_FROST === "number" ? L_FROST : 1, (typeof L_GROW === "number" ? L_GROW : 2) * 1.5);
   /* the picture's: every thing's shades, lit and not, wet sand, pools by depth, mushroom smoke, the glow's ramp, what is
      leafy to a peasant, and the colours game.ts drawWorld names */
   var pal = new Uint32Array(buf, ex.sim_tab(50), 64 * 256), lit = new Uint32Array(buf, ex.sim_tab(51), 64 * 256);
@@ -223,8 +227,12 @@ function simEvict(S: Sim) {
 }
 /* g's arrays are views of the module's memory: copied in, if they are not */
 function simBind(S: Sim, g: Game) {
-  var n = g.gw * g.gh, k, nm, a, v, V;
-  if (S.n !== n || S.gw !== g.gw || S.views === null || S.views.m.buffer !== S.mem.buffer) simLayout(S, g);
+  var V = S.views;
+  if (S.g === g && V !== null && g.m === V.m && g.T === V.T && g.lat === V.lat && g.hm === V.hm &&
+      g.stamp === V.stamp && g.pressList === V.pressList && (!g.dmask || g.dmask === V.dmask) &&
+      (!g.bg || g.bg === V.bg) && V.m.buffer === S.mem.buffer) return;
+  var n = g.gw * g.gh, k, nm, a, v;
+  if (S.n !== n || S.gw !== g.gw || V === null || V.m.buffer !== S.mem.buffer) simLayout(S, g);
   else if (S.g !== g && S.g !== null) simEvict(S);
   S.g = g; V = S.views;
   for (k = 0; k < SIM_ARRS.length; k++) {
@@ -265,17 +273,14 @@ function simFor(g: Game) {
   return S;
 }
 function simRun(S: Sim, g: Game, heat: boolean) {
-  var R = simRng();
+  var R = simRng(), own = R !== null ? 1 : 0;
   S.R = R;
-  if (R !== null) S.u32[S.rngAt] = R.state >>> 0;
-  S.ex.sim_rng_mode(R !== null ? 1 : 0);
+  if (own) S.u32[S.rngAt] = R.state >>> 0;
   try {
-    if (heat) S.ex.sim_heat(g.dmask ? 1 : 0);
-    else {
-      S.ex.sim_sand(g.tick, g.parity, g.pgen >>> 0, g.dmask ? 1 : 0);
-    }
+    if (heat) S.ex.sim_heat(g.dmask ? 1 : 0, own);
+    else S.ex.sim_sand(g.tick, g.parity, g.pgen >>> 0, g.dmask ? 1 : 0, own);
   } finally {
-    if (R !== null) R.state = S.u32[S.rngAt];
+    if (own) R.state = S.u32[S.rngAt];
     simFlush(S, g);
     if (!heat) { g.pressN = S.ex.sim_press_n(); g.pgen = S.ex.sim_pgen() >>> 0; }
     S.R = null;

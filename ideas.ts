@@ -751,8 +751,8 @@ function iGoPlant(g: Game, p: Peasant) {
 /* a stalk of wheat. the tip climbs, out of the air (or out of any water lying on it, which it drinks, and which makes
    it grow a good deal faster: so does water by its roots), to four to six high. then the ear ripens, and the ripeness
    runs down the stalk */
-function cropGrow(g: Game, i: number, x: number, y: number) {
-  var m = g.m, gw = g.gw, up = y > 0 ? m[i - gw] : MAT.STONE, r = Math.random(), h, b, W = MAT.WATER;
+function cropGrow(g: Game, i: number, x: number, y: number, preR?: number) {
+  var m = g.m, gw = g.gw, up = y > 0 ? m[i - gw] : MAT.STONE, r = preR !== undefined ? preR : Math.random(), h, b, W = MAT.WATER;
   /* salt water does for wheat what it does for any plant */
   if (sandHas(g, x, y, MAT.SALTWATER) >= 0) { if (r < 0.01) { m[i] = MAT.EMPTY; heatSync(g, i); } return; }
   /* frost stops it out in the open (a hard one kills it); potash and a glass roof speed it up (leftovers.ts) */

@@ -272,6 +272,29 @@ function oFloors(g: Game, x: number, fy: number) {
 }
 /* a plot, as p.wellNo remembers it was out of reach: the column, the side the pump is, and the floor */
 function oWellKey(x: number, r) { return x + ":" + r.pump.x + ":" + r.pump.y; }
+/* where reservoir oil sits, by column (oilMin: shallowest row, gh if none; nearMin/nearMax: shallowest/deepest within
+   O_SLANT columns of col, nearMax -1 if none). scanned row by row once per oPlanWell */
+function oOilCols(g: Game, xa: number, xb: number) {
+  var gw = g.gw, gh = g.gh, m = g.m, aux = g.aux;
+  var lo = Math.max(1, xa - O_SLANT), hi = Math.min(gw - 2, xb + O_SLANT);
+  var oilMin = new Int16Array(gw).fill(gh), oilMax = new Int16Array(gw).fill(-1);
+  var y, x, row, k, mn, mx;
+  for (y = 4; y < gh - 1; y++) {
+    row = y * gw;
+    for (x = lo; x <= hi; x++) if (m[row + x] === MAT.OIL && aux[row + x] === O_RESERVOIR) {
+      if (y < oilMin[x]) oilMin[x] = y;
+      oilMax[x] = y;
+    }
+  }
+  var nearMin = new Int16Array(gw).fill(gh), nearMax = new Int16Array(gw).fill(-1);
+  for (x = Math.max(1, xa); x <= Math.min(gw - 2, xb); x++) {
+    mn = gh; mx = -1;
+    var a = Math.max(lo, x - O_SLANT), b = Math.min(hi, x + O_SLANT);
+    for (k = a; k <= b; k++) { if (oilMin[k] < mn) mn = oilMin[k]; if (oilMax[k] > mx) mx = oilMax[k]; }
+    nearMin[x] = mn; nearMax[x] = mx;
+  }
+  return { oilMin: oilMin, nearMin: nearMin, nearMax: nearMax };
+}
 function oPlanWell(g: Game, p: Peasant) {
   var W = mSites(g, "well"), live = 0, k, d, sd, r, best = null, sc, fx, fy, x0, x1, F, T, plan = [], x, y, ph;
   if (!g.know.oil) return false;
@@ -287,16 +310,19 @@ function oPlanWell(g: Game, p: Peasant) {
   if (bOpenCount(g) >= B_OPEN) return false;
   fx = Math.floor(p.x); fy = Math.floor(p.y);
   if (!p.wellNo) p.wellNo = {};
+  var xa = rLo(g, 10), xb = rHi(g, 11);
+  var oil = oOilCols(g, xa, xb);
   var C = [];
   /* anywhere in the valley there is oil (nearer is better), with the pump on whichever side there is room for it */
   for (d = 0; d <= g.gw; d++) for (sd = -1; sd <= 1; sd += 2) {
     if (!d && sd > 0) continue;
     x = fx + d * sd;
-    if (x < rLo(g, 10) || x > rHi(g, 11)) continue;   /* (in the village's range: world.ts) */
+    if (x < xa || x > xb) continue;   /* (in the village's range: world.ts) */
+    if (oil.nearMax[x] < 0) continue;
     /* (on any floor of it: the rock under a shelf has oil in it as well as the rock under open sky) */
     var L = oFloors(g, x, fy);
     for (var n = 0; n < L.length; n++) for (k = 0; k < 2; k++) {
-      r = oWellPlot(g, x - 2, L[n], k);
+      r = oWellPlot(g, x - 2, L[n], k, oil);
       if (!r || p.wellNo[oWellKey(x, r)] > g.tick) continue;
       r.sc = r.work * 0.25 + d * 0.06 - r.oilDepth * 0.15 + Math.abs(r.F - 1 - fy) * 0.06; r.at = x;
       C.push(r);
@@ -311,9 +337,10 @@ function oPlanWell(g: Game, p: Peasant) {
     M_FARMOK = true;
     C = [];
     for (x = rLo(g, 10); x < rHi(g, 10); x++) {
+      if (oil.nearMax[x] < 0) continue;
       var LF = oFloors(g, x, fy);
       for (var nf = 0; nf < LF.length; nf++) for (k = 0; k < 2; k++) {
-        r = oWellPlot(g, x - 2, LF[nf], k);
+        r = oWellPlot(g, x - 2, LF[nf], k, oil);
         if (r && !(p.wellNo[oWellKey(x, r)] > g.tick) && mFieldsUnder(g, x - 6, x + 6) <= 1 && mFieldSpare(g, r.x0 - 4, r.x0 + 8)) { r.at = x; C.push(r); }   /* (a field to spare: mines.ts) */
       }
     }
@@ -356,10 +383,12 @@ function oPlanWell(g: Game, p: Peasant) {
 }
 /* is (x0 .. x0 + 4) a place for a derrick, near row fy, with oil under it (the pump on the left of it, or with flip on
    the right, and the spout the other side). {x0, F, dig, fill, oilY, oilDepth, spill, pump, work} or null */
-function oWellPlot(g: Game, x0: number, fy: number, flip) {
+function oWellPlot(g: Game, x0: number, fy: number, flip, oil?) {
   var x1 = x0 + 4, pumpX = flip ? x1 + 2 : x0 - 2, spillX = flip ? x0 - 2 : x1 + 2, gy = [], x, y, c, k, F = 1 << 20, G, T, dig = [], fill = [],
       oilY = -1, oilDepth = 0, bestD = 1e9, d, gs, gp, spoutY, pumpY;
   if (x0 < 8 || x1 > g.gw - 9) return null;
+  var col = x0 + 2;
+  if (oil && oil.nearMax[col] < 0) return null;
   var hi = -1;
   /* (a grown tree on the plot, or by the pump, is felled first: mines.ts mFellable) */
   for (x = x0; x <= x1; x++) {
@@ -372,6 +401,8 @@ function oWellPlot(g: Game, x0: number, fy: number, flip) {
   F = Math.max(F, hi - 4);
   T = F - O_H;
   if (T < 16) return null;
+  var yEnd = Math.min(g.gh - 1, F + O_DEEP);
+  if (oil && (oil.nearMax[col] < F + 4 || oil.nearMin[col] >= yEnd)) return null;
   /* the pump goes on one side, the oil comes out the other. both about level (a step or so up or down), with room */
   gp = mGroundNear(g, pumpX, true, fy); gs = mGroundNear(g, spillX, true, fy);
   if (gp < 0 || gs < 0 || Math.abs(gp - F) > 4 || Math.abs(gs - F) > 4) return null;
@@ -400,12 +431,15 @@ function oWellPlot(g: Game, x0: number, fy: number, flip) {
   }
   /* oil under the drill, or off to one side of it down in the rock (the bore is turned towards it), at least a few
      cells down (a puddle on the ground is not a well) */
-  var oilX = -1, col = x0 + 2;
-  for (x = Math.max(1, col - O_SLANT); x <= Math.min(g.gw - 2, col + O_SLANT); x++) for (y = F + 4; y < Math.min(g.gh - 1, F + O_DEEP); y++) {
-    if (!oReservoirOil(g, y * g.gw + x)) continue;
-    d = (y - F) * 2 + Math.abs(x - col);
-    if (d < bestD && oBore(g, col, gy[2], x, y)) { bestD = d; oilY = y; oilX = x; oilDepth = y - F; }
-    break;   /* (the top of the pool, in this column) */
+  var oilX = -1;
+  for (x = Math.max(1, col - O_SLANT); x <= Math.min(g.gw - 2, col + O_SLANT); x++) {
+    if (oil && oil.oilMin[x] >= yEnd) continue;
+    for (y = oil ? Math.max(F + 4, oil.oilMin[x]) : F + 4; y < yEnd; y++) {
+      if (!oReservoirOil(g, y * g.gw + x)) continue;
+      d = (y - F) * 2 + Math.abs(x - col);
+      if (d < bestD && oBore(g, col, gy[2], x, y)) { bestD = d; oilY = y; oilX = x; oilDepth = y - F; }
+      break;   /* (the top of the pool, in this column) */
+    }
   }
   if (oilY < 0) return null;
   /* posts under the low end of the deck */

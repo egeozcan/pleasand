@@ -7,5 +7,5 @@ set -e
 cd "$(dirname "$0")"
 FEATURES=""
 if [ "$1" = "checked" ]; then FEATURES="--features checked"; fi
-cargo build --release --target wasm32-unknown-unknown $FEATURES
+RUSTFLAGS="-C target-feature=+simd128 $RUSTFLAGS" cargo build --release --target wasm32-unknown-unknown $FEATURES
 node embed.js target/wasm32-unknown-unknown/release/pleasand_sim.wasm ../simwasm-bin.js

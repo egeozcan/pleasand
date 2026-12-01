@@ -1372,8 +1372,8 @@ function bTaskPlant(g: Game, p: Peasant, k: Task) {
 }
 /* a sapling: its tip climbs, leaving trunk behind it, then puts out a crown, a ring at a time. it all comes out of the
    air it grows into, heat and all, the way a plant grows */
-function saplingGrow(g: Game, i: number, x: number, y: number) {
-  if (Math.random() > 0.007) return;
+function saplingGrow(g: Game, i: number, x: number, y: number, skipRnd?: boolean) {
+  if (!skipRnd && Math.random() > 0.007) return;
   var gw = g.gw, m = g.m, a = g.aux[i], H = 9 + ((x * 7 + 3) % 6), dx, dy, j, r;
   if (a < H) {
     j = i - gw;

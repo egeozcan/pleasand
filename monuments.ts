@@ -135,6 +135,7 @@ function mPlotAny(g: Game, o) {
   try { return mPlotAnyIn(g, o, W_GSHARE); } finally { W_GSHARE = prev; }
 }
 function mPlotAnyIn(g: Game, o, S) {
+  var floor0 = o.over;
   var best = wPlot(g, o), rows = S.rows, x, k, L, F;
   if (!rows) {
     rows = S.rows = {};
@@ -142,11 +143,11 @@ function mPlotAnyIn(g: Game, o, S) {
   }
   for (F in rows) {
     o.floor = +F;
-    o.over = best ? best.score : null;   /* (a floor's plot no better than this one is not taken: wPlotIn need not fit it, with o.top) */
+    o.over = best ? (floor0 != null ? Math.max(floor0, best.score) : best.score) : floor0;   /* (a floor's plot no better than this one is not taken: wPlotIn need not fit it, with o.top) */
     var r = wPlot(g, o);
     if (r && (!best || r.score > best.score)) best = r;
   }
-  o.floor = null; o.over = null;
+  o.floor = null; o.over = floor0;
   return best;
 }
 /* the theatre's columns, stage end first: u (0 .. M_TW - 1) to x */
@@ -156,12 +157,12 @@ function mPlanTheatre(g: Game, p: Peasant) {
   var best = null, prev = wShareOpen(g);   /* (either way about, the same world looked at: looked at once, for both. wonders.ts W_GSHARE) */
   try {
     for (var d = -1; d <= 1; d += 2) {
-      var r = mPlotAny(g, { w: M_TW, sky: 14, rough: 14, near: wMiddle(g), fit: function (g, x0, gy) { return mTheatreFit(g, x0, gy, d); } });
+      var r = mPlotAny(g, { w: M_TW, sky: 14, rough: 14, near: wMiddle(g), top: 42, over: best ? best.score : null, fit: function (g, x0, gy) { return mTheatreFit(g, x0, gy, d, false); } });
       if (r && (!best || r.score > best.score)) { best = r; best.d = d; }
     }
   } finally { W_GSHARE = prev; }
   if (!best) return false;
-  var f = best.r, plan = mCleared(g, best, f.plan), G = f.G, x0 = best.x0, d: number = best.d;
+  var f = mTheatreFit(g, best.x0, best.gy, best.d, true), plan = mCleared(g, best, f.plan), G = f.G, x0 = best.x0, d: number = best.d;
   var s = bNew(g, "theatre", p, plan, [x0, G - 14, x0 + M_TW - 1, f.lo], { wonder: true, d: d, G: G, seats: f.seats, playT: 0, tw: M_TW });
   feed(g, p.name + " is building a theatre", "#ffd94a", "plan" + s.id);
   pSay(g, p, "planTheatre", true);
@@ -176,23 +177,25 @@ function mPlanTheatre(g: Game, p: Peasant) {
      u 8..16   three tiers, three columns each, two up each, stone, with a seat at either end of each
    the stage wants level ground (made up, or dug down, a row or two). the tiers like it rising away from the stage (they
    are cut into it), and do with it flat (built up) */
-function mTheatreFit(g: Game, x0: number, gy: number, d: number) {
+function mTheatreFit(g: Game, x0: number, gy: number, d: number, build?: boolean) {
   function X(u) { return d > 0 ? x0 + u : x0 + M_TW - 1 - u; }
   function Gy(u) { return gy[X(u) - x0]; }
-  var G = Gy(3), u, y, k, plan = [], seats = [], work = 0, lo = -1, c, e;
-  function dig(x: number, y: number) { c = pCell(g, x, y); if (!B_DIG[c] && !AIRY[c] && !mFellable(g, x, y, c)) return false; plan.push(bE(g, x, y, MAT.EMPTY, 0)); work += 0.3; return true; }
+  var G = Gy(3), u, y, k, plan = build === false ? null : [], seats = build === false ? null : [], work = 0, lo = -1, c, e;
+  function dig(x: number, y: number) { c = pCell(g, x, y); if (!B_DIG[c] && !AIRY[c] && !mFellable(g, x, y, c)) return false; if (plan) plan.push(bE(g, x, y, MAT.EMPTY, 0)); work += 0.3; return true; }
   for (u = 0; u <= 7; u++) if (Math.abs(Gy(u) - G) > 4) return null;
   /* the stage and the pit: the ground under them made level (dug down where it is high, made up in stone where low) */
   for (u = 0; u <= 7; u++) {
     var x = X(u), gu = Gy(u);
     for (y = gu; y < G; y++) if (!dig(x, y)) return null;
-    for (y = G; y < gu; y++) { plan.push(bE(g, x, y, MAT.BRICK, 1)); work++; }
-    if (u <= 6) { plan.push(bE(g, x, G - 1, MAT.BRICK, 2), bE(g, x, G - 2, MAT.PLANK, 3)); work++; }
+    for (y = G; y < gu; y++) { if (plan) plan.push(bE(g, x, y, MAT.BRICK, 1)); work++; }
+    if (u <= 6) { if (plan) plan.push(bE(g, x, G - 1, MAT.BRICK, 2), bE(g, x, G - 2, MAT.PLANK, 3)); work++; }
     lo = Math.max(lo, gu);
   }
-  for (y = G - 3; y >= G - 12; y--) plan.push(bE(g, X(0), y, MAT.PLANK, 4 + G - 3 - y));
-  for (u = 1; u <= 6; u++) plan.push(bE(g, X(u), G - 12, MAT.PLANK, 13 + u));
-  plan.push(bE(g, X(1), G - 11, MAT.LAMP, 20), bE(g, X(6), G - 11, MAT.LAMP, 20));
+  if (plan) {
+    for (y = G - 3; y >= G - 12; y--) plan.push(bE(g, X(0), y, MAT.PLANK, 4 + G - 3 - y));
+    for (u = 1; u <= 6; u++) plan.push(bE(g, X(u), G - 12, MAT.PLANK, 13 + u));
+    plan.push(bE(g, X(1), G - 11, MAT.LAMP, 20), bE(g, X(6), G - 11, MAT.LAMP, 20));
+  }
   /* the tiers: stone, built up from the stage's ground where it is low. where the bank is there already, it is faced
      where it lies, two deep under it (as far down as a builder standing on it reaches): the seats and the risers
      between them are stone, and the slope is the rest of the shape */
@@ -201,8 +204,8 @@ function mTheatreFit(g: Game, x0: number, gy: number, d: number) {
     lo = Math.max(lo, gk);
     if (gk < top - 8) return null;   /* (a bank too steep to dig the seats into) */
     for (y = gk; y < top; y++) if (!dig(xx, y)) return null;
-    for (y = top; y < bot; y++) { e = bE(g, xx, y, MAT.BRICK, 2 + bot - y); e.drive = true; plan.push(e); work += y >= gk ? 0.6 : 1; }
-    if (u === 5 + 3 * k || u === 7 + 3 * k) seats.push({ x: xx, y: top - 1 });
+    for (y = top; y < bot; y++) { if (plan) { e = bE(g, xx, y, MAT.BRICK, 2 + bot - y); e.drive = true; plan.push(e); } work += y >= gk ? 0.6 : 1; }
+    if (seats && (u === 5 + 3 * k || u === 7 + 3 * k)) seats.push({ x: xx, y: top - 1 });
   }
   /* (but not on into a bank higher than the top tier: it would only run down onto the seats, for ever) */
   for (u = M_TW; u <= M_TW + 1; u++) { y = mGroundNear(g, X(u), true, G - 1); if (y >= 0 && y < G - 7) return null; }
@@ -413,9 +416,9 @@ wDef({
   mood: function (g, p, k) { return k.kind === "apex" ? (k.act ? "is on top of the pyramid, looking out" : "is climbing the pyramid") : (k.kind === "audience" && k.of === "capstone" ? "is watching the capstone go on" : ""); }
 });
 function mPlanPyramid(g: Game, p: Peasant) {
-  var r = wPlot(g, { w: M_PYR_W, sky: 14, rough: 20, edge: true, pad: 2, fit: mPyramidFit });
+  var r = wPlot(g, { w: M_PYR_W, sky: 14, rough: 20, edge: true, pad: 2, top: 30, fit: mPyramidFit });
   if (!r) return false;
-  var x0 = r.x0, G = r.r.G, plan = wGild(g, wCleared(g, r, r.r.plan)), lk = g.lastKing || { name: g.thinkerDied || "THE KING", hat: P_HATS[6] };
+  var x0 = r.x0, G = r.r.G, built = mPyramidAt(g, x0, r.gy, G, true), plan = wGild(g, wCleared(g, r, built.plan)), lk = g.lastKing || { name: g.thinkerDied || "THE KING", hat: P_HATS[6] };
   var s = bNew(g, "pyramid", p, plan, [x0, G - M_PYR_H, x0 + M_PYR_W - 1, r.lo], { wonder: true, G: G, px: x0 + 11, T: G - M_PYR_H,
                tomb: { name: lk.name, hat: lk.hat }, cx0: x0 + 10, cy0: G - 4 });
   feed(g, p.name + " is building a pyramid for " + pTitle(lk.name) + ". it will want a great deal of stone", "#ffd94a", "plan" + s.id);
@@ -426,20 +429,20 @@ function mPlanPyramid(g: Game, p: Peasant) {
 /* course by course on ground gy at x0: a level row to stand it on (dug down at the high end, made up at the low, as the
    statue's is), each course a cell in on either side, the chamber left in courses two and three, and the capstone */
 function mPyramidFit(g: Game, x0: number, gy: number, hi, lo) {
+  /* (it goes to the side, out of the way: a pyramid is not built where anybody lives) */
+  for (var k = 0; k < g.sites.length; k++) if (g.sites[k].kind === "house" && Math.abs(g.sites[k].cx - (x0 + 11)) < 24) return null;
   /* the row it stands on: as low as will keep the chamber and the top of it out in the air, and no more than eight
      courses of made-up ground under the low end */
   var best = null;
   for (var G = lo; G >= Math.max(hi, lo - 8); G--) {
-    var r = mPyramidAt(g, x0, gy, G);
+    var r = mPyramidAt(g, x0, gy, G, false);
     if (r && (!best || r.score > best.score)) best = r;
   }
-  /* (it goes to the side, out of the way: a pyramid is not built where anybody lives) */
-  for (var k = 0; best && k < g.sites.length; k++) if (g.sites[k].kind === "house" && Math.abs(g.sites[k].cx - (x0 + 11)) < 24) return null;
   return best;
 }
-function mPyramidAt(g: Game, x0: number, gy: number, G) {
-  var plan = [], x, y, c, work = 0, buried = 0;
-  for (x = 0; x < M_PYR_W; x++) for (y = gy[x] - 1; y >= G; y--) { plan.push(bE(g, x0 + x, y, MAT.BRICK, 1 + gy[x] - y)); work++; }
+function mPyramidAt(g: Game, x0: number, gy: number, G, build?: boolean) {
+  var plan = build === false ? null : [], x, y, c, work = 0, buried = 0;
+  for (x = 0; x < M_PYR_W; x++) for (y = gy[x] - 1; y >= G; y--) { if (plan) plan.push(bE(g, x0 + x, y, MAT.BRICK, 1 + gy[x] - y)); work++; }
   for (c = 0; c < M_PYR_H; c++) {
     y = G - 1 - c;
     for (x = x0 + c; x <= x0 + M_PYR_W - 1 - c; x++) {
@@ -451,7 +454,7 @@ function mPyramidAt(g: Game, x0: number, gy: number, G) {
         if ((!B_DIG[v] && !ROCK[v]) || (c >= 1 && c <= 4 && x >= x0 + 9 && x <= x0 + 13) || c >= M_PYR_H - 2) return null;
         continue;
       }
-      plan.push(bE(g, x, y, room ? MAT.EMPTY : (c === M_PYR_H - 1 ? MAT.GOLD : MAT.BRICK), 10 + c));
+      if (plan) plan.push(bE(g, x, y, room ? MAT.EMPTY : (c === M_PYR_H - 1 ? MAT.GOLD : MAT.BRICK), 10 + c));
     }
   }
   return { plan: plan, G: G, score: 30 - work - buried * 0.5 };

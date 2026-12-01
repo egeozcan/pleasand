@@ -147,8 +147,8 @@ P_SAY.barrel = ["one barrel", "heavy, this", "*slosh*", "mind the oil", "a barre
    (sand shovelled, rock cut), and under R0, where the ground is lower, made up in stone (fill), so that it stands level.
    ph(u, h) is the order. {plan, work} or null if something is in the way. (rock where something of ours goes under the
    floor is taken for it; over the floor, it is in the way) */
-function hLevel(g: Game, x0: number, gy: number, u0: number, u1: number, R0: number, hlo: number, hhi: number, cell, ph: (u: number, h: number) => number, extra) {
-  var plan = [], work = 0, u, h, x, y, c, v, e;
+function hLevel(g: Game, x0: number, gy: number, u0: number, u1: number, R0: number, hlo: number, hhi: number, cell, ph: (u: number, h: number) => number, extra, build?: boolean) {
+  var plan = build === false ? null : [], work = 0, u, h, x, y, c, v, e;
   for (u = u0; u <= u1; u++) {
     x = x0 + u - u0;
     var G = gy[u - u0];
@@ -158,27 +158,29 @@ function hLevel(g: Game, x0: number, gy: number, u0: number, u1: number, R0: num
       if (v === -1) {
         /* (nothing of ours: the ground as it is, but dug off over the floor, and made up under it where it is low) */
         if (y < G && h >= 1) continue;
-        if (y < R0 && y >= G) { if (AIRY[c]) continue; if (bMarked(g, x, y)) return null; if (!B_DIG[c] && !ROCK[c] && !mClear(g, x, y, c)) return null; e = bE(g, x, y, MAT.EMPTY, 0); if (ROCK[c]) e.mine = true; plan.push(e); work += ROCK[c] ? 2 : 1; continue; }
-        if (y >= R0 && y < G && h >= hlo && AIRY[c]) { plan.push(bE(g, x, y, MAT.BRICK, wFillPh(y))); work++; }
+        if (y < R0 && y >= G) { if (AIRY[c]) continue; if (bMarked(g, x, y)) return null; if (!B_DIG[c] && !ROCK[c] && !mClear(g, x, y, c)) return null; if (plan) { e = bE(g, x, y, MAT.EMPTY, 0); if (ROCK[c]) e.mine = true; plan.push(e); } work += ROCK[c] ? 2 : 1; continue; }
+        if (y >= R0 && y < G && h >= hlo && AIRY[c]) { if (plan) plan.push(bE(g, x, y, MAT.BRICK, wFillPh(y))); work++; }
         continue;
       }
       if (LIQUID[c]) return null;
       if (v === MAT.EMPTY) {
         if (AIRY[c]) continue;
         if (!B_DIG[c] && !ROCK[c] && !mClear(g, x, y, c)) return null;
-        e = bE(g, x, y, MAT.EMPTY, 0); if (ROCK[c]) e.mine = true;
-        plan.push(e); work += ROCK[c] ? 2 : 1;
+        if (plan) { e = bE(g, x, y, MAT.EMPTY, 0); if (ROCK[c]) e.mine = true; plan.push(e); }
+        work += ROCK[c] ? 2 : 1;
         continue;
       }
       if (ROCK[c]) { if (h <= -1 || (h === 0 && v === MAT.FIREBRICK && extra && extra.rockFloor)) continue; return null; }
       if (!AIRY[c] && !B_DIG[c]) return null;
-      e = bE(g, x, y, v === "bell" ? MAT.METAL : v, ph(u, h), extra && extra.a ? extra.a(u, h, v) : 0);
-      if (extra && extra.dress) extra.dress(e, u, h, v);
-      plan.push(e);
+      if (plan) {
+        e = bE(g, x, y, v === "bell" ? MAT.METAL : v, ph(u, h), extra && extra.a ? extra.a(u, h, v) : 0);
+        if (extra && extra.dress) extra.dress(e, u, h, v);
+        plan.push(e);
+      }
       if (y >= G) work++;   /* (built up where the ground was low) */
     }
     /* (and the ground under the floor's row made up, where the floor is over air) */
-    for (y = G - 1; y >= R0 + 1 - hlo; y--) if (AIRY[pCell(g, x, y)]) { plan.push(bE(g, x, y, MAT.BRICK, wFillPh(y))); work++; }
+    for (y = G - 1; y >= R0 + 1 - hlo; y--) if (AIRY[pCell(g, x, y)]) { if (plan) plan.push(bE(g, x, y, MAT.BRICK, wFillPh(y))); work++; }
   }
   return { plan: plan, work: work };
 }
@@ -318,7 +320,7 @@ function hPlanObs(g: Game, p: Peasant) {
   if (!best) {
     /* no tower: the highest ground there is, nine wide and level */
     /* (on rough ground, a terrace of stone under the low side, and the high side dug down to it) */
-    var r = wPlot(g, { w: 10, sky: 16, rough: 8, near: mid, pad: 2, fit: function (g, x0, gy, hi, lo) {
+    var r = wPlot(g, { w: 10, sky: 16, rough: 8, near: mid, pad: 2, top: 140, fit: function (g, x0, gy, hi, lo) {
       var b = null;
       for (var F = lo; F >= hi; F--) {
         var t = wTerrace(g, x0, gy, F);
@@ -771,7 +773,7 @@ function hPlanLight(g: Game, p: Peasant) {
   var Ls = g.gw > VIEW_GW ? all.filter(function (q) { return q.n >= H_LAKE; }).sort(function (a, b) { return b.n - a.n; }) : [L0];
   for (k = 0; k < Ls.length && !r; k++) {
     var L = Ls[k];
-    r = wPlot(g, { w: 7, sky: 34, rough: 8, near: (L.x0 + L.x1) / 2, pad: 2, lo: g.gw > VIEW_GW ? L.x0 - 21 : null, hi: g.gw > VIEW_GW ? L.x1 + 22 : null, fit: function (g, x0, gy, hi, lo) {
+    r = wPlot(g, { w: 7, sky: 34, rough: 8, near: (L.x0 + L.x1) / 2, pad: 2, top: 34, lo: g.gw > VIEW_GW ? L.x0 - 21 : null, hi: g.gw > VIEW_GW ? L.x1 + 22 : null, fit: function (g, x0, gy, hi, lo) {
       var side = x0 + 3 < (L.x0 + L.x1) / 2 ? 1 : -1, d = side > 0 ? L.x0 - (x0 + 6) : x0 - L.x1;
       if (d < 3 || d > 14 || Math.abs(lo - L.top) > 10) return null;
       var pl = hLightPlan(g, x0, gy, side);
@@ -1075,29 +1077,27 @@ function hFoundryCell(u, h) {
 }
 /* the plan on ground gy at x0 (u -1..10 across; its founder stands a column or two out from it, either side): level, the
    moulds sunk under its floor, the high ground dug off and the low made up. {plan, R0, score} or null */
-function hFoundryFit(g: Game, x0: number, gy: number, hi, lo) {
+function hFoundryFit(g: Game, x0: number, gy: number, hi, lo, build?: boolean) {
   var r = hBestLevel(g, x0, gy, hi, lo, function (R0) {
     return hLevel(g, x0, gy, H_U0, H_U1, R0, -4, 13, hFoundryCell, function (u, h) { return h <= -1 ? 1 : (h === 0 ? 2 : 10 + h); },
-                  { dress: function (e, u, h) { if (h <= -1) e.rd = 6; } });
+                  { dress: function (e, u, h) { if (h <= -1) e.rd = 6; } }, build);
   });
   /* (the moulds reached down into from beside it; and all of it, the moulds, its lining and all, from up on its roof or
      its chimney's top, cold: a brick gone from inside it, or a grain of sand slid into a mould, is mended from there,
      leaning in) */
-  if (r) r.plan.forEach(function (e) { e.rd = Math.max(e.rd || 0, ((e.i / g.gw) | 0) - (r.R0 - 14) + 1); });
+  if (r && r.plan) r.plan.forEach(function (e) { e.rd = Math.max(e.rd || 0, ((e.i / g.gw) | 0) - (r.R0 - 14) + 1); });
   return r ? { plan: r.plan, R0: r.R0, score: 30 - r.work * 0.2 } : null;
 }
 function hPlanFoundry(g: Game, p: Peasant) {
-  var f = mSites(g, "furnace", true)[0];
+  var f = mSites(g, "furnace", true)[0], home = hHome(g);
   /* (and only where the founder can stand to work both moulds' bellows, and get there from home: not one of them in the
-     cliff next to it) */
+     cliff next to it. weighed first without building plans or running A*, then verified in score order) */
   var r = wPlot(g, { w: H_FW, sky: 16, rough: 12, near: f ? f.cx : wMiddle(g), pad: 2,
-                     fit: function (g2, x0, gy, hi, lo) {
-                       var t = hFoundryFit(g2, x0, gy, hi, lo);
-                       if (!t || !hFoundryStations(g2, x0, t.R0)) return null;
-                       return t;
-                     } });
+                     fit: function (g2, x0, gy, hi, lo) { return hFoundryFit(g2, x0, gy, hi, lo, false); },
+                     verify: function (g2, c) { return hFoundryStations(g2, c.x0, c.r.R0, home); } });
   if (!r) return false;
-  var s = hFoundryAt(g, p, r.x0, r.r.R0, wCleared(g, r, r.r.plan));
+  var built = hFoundryFit(g, r.x0, r.gy, r.hi, r.lo, true);
+  var s = hFoundryAt(g, p, r.x0, built.R0, wCleared(g, r, built.plan));
   feed(g, p.name + " is building a foundry by the furnace", "#ffd94a", "plan" + s.id);
   pSay(g, p, "planFoundry", true);
   if (bCarries(p)) bJoin(g, p, s);
@@ -1105,8 +1105,9 @@ function hPlanFoundry(g: Game, p: Peasant) {
 }
 /* can the founder work a foundry at x0 (its row R0): both stations (hSpot, either mould's bellows), standing, and a way
    from home to each (heavens.ts hHome, bounded) */
-function hFoundryStations(g: Game, x0: number, R0: number) {
-  var home = hHome(g), xs = [x0 - H_U0 + H_SPOT[0], x0 - H_U0 + H_SPOT[1]];
+function hFoundryStations(g: Game, x0: number, R0: number, home?) {
+  home = home || hHome(g);
+  var xs = [x0 - H_U0 + H_SPOT[0], x0 - H_U0 + H_SPOT[1]];
   for (var k = 0; k < xs.length; k++) {
     var sx = xs[k], G = mGroundNear(g, sx, false, R0 - 1), sy = G > 0 && Math.abs(G - 1 - (R0 - 1)) <= 4 ? G - 1 : R0 - 1;
     if (sx < 1 || sx > g.gw - 2 || navStand(g, sx, sy) !== 1) return false;
@@ -1661,7 +1662,7 @@ function hRocketCell(u, h) {
 function hIsRocket(u, h) { return h >= 3 && h <= 24 && u >= 4 && u <= 10 && !(u === 4 && h === H_WALK) && !(u === 4 && (h === 10 || h === 22)); }
 /* the plan on ground gy at x0: level (the high ground dug off, the low made up), clear sky over it to the top of the
    world */
-function hRocketFit(g: Game, x0: number, gy: number, hi, lo) {
+function hRocketFit(g: Game, x0: number, gy: number, hi, lo, build?: boolean) {
   var r = hBestLevel(g, x0, gy, hi, lo, function (R0) {
     for (var u = 4; u <= 10; u++) for (var y = 0; y < R0 - 24; y++) if (!AIRY[pCell(g, x0 + u, y)]) return null;
     return hLevel(g, x0, gy, 0, H_RW - 1, R0, 0, 36, hRocketCell, function (u, h) { return h <= 2 ? 1 + h : (hIsRocket(u, h) ? 100 + h : 10 + h); },
@@ -1670,14 +1671,15 @@ function hRocketFit(g: Game, x0: number, gy: number, hi, lo) {
                       if (v === "bell") { e.res = "bell"; e.cost = 1 / 9; }
                       if (hIsRocket(u, h)) { e.rk = true; e.rx = 9; e.rd = 7; }
                       if (h > H_WALK + 12) e.ru = 21;
-                    } });
+                    } }, build);
   });
   return r ? { plan: r.plan, R0: r.R0, score: 30 - r.work * 0.2 } : null;
 }
 function hPlanRocket(g: Game, p: Peasant) {
-  var r = wPlot(g, { w: H_RW, sky: 40, rough: 12, near: wMiddle(g), pad: 2, fit: hRocketFit });
+  var r = wPlot(g, { w: H_RW, sky: 40, rough: 12, near: wMiddle(g), pad: 2, top: 30, fit: function (g2, x0, gy, hi, lo) { return hRocketFit(g2, x0, gy, hi, lo, false); } });
   if (!r) return false;
-  var s = hRocketAt(g, p, r.x0, r.r.R0, wGild(g, wCleared(g, r, r.r.plan)));
+  var built = hRocketFit(g, r.x0, r.gy, r.hi, r.lo, true);
+  var s = hRocketAt(g, p, r.x0, built.R0, wGild(g, wCleared(g, r, built.plan)));
   feed(g, p.name + " is building a rocket. for the moon", "#ffd94a", "plan" + s.id);
   pSay(g, p, "planRocket", true);
   if (bCarries(p)) bJoin(g, p, s);
