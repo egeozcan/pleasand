@@ -267,8 +267,15 @@ function bFree(g: Game, e) {
 /* a board needs something solid next to it (corners count) */
 function bSupported(g: Game, e) {
   if (e.v === MAT.EMPTY) return true;
-  var gw = g.gw, x = e.i % gw, y = (e.i / gw) | 0, dx, dy;
+  var gw = g.gw, i = e.i, x = i % gw, y = (i / gw) | 0;
   if (y >= g.gh - 1) return true;
+  if (x > 0 && x < gw - 1 && y > 0) {
+    var m = g.m, up = i - gw, dn = i + gw;
+    return !!(SOLID[m[up - 1]] || SOLID[m[up]] || SOLID[m[up + 1]] ||
+              SOLID[m[i - 1]]  ||                  SOLID[m[i + 1]] ||
+              SOLID[m[dn - 1]] || SOLID[m[dn]] || SOLID[m[dn + 1]]);
+  }
+  var dx, dy;
   for (dy = -1; dy <= 1; dy++) for (dx = -1; dx <= 1; dx++) if ((dx || dy) && SOLID[pCell(g, x + dx, y + dy)]) return true;
   return false;
 }
@@ -280,24 +287,52 @@ function bReach(g: Game, p: Peasant, e) {
 /* the next cell to do: the earliest phase with work left in it, and in that, the first cell that can go in now and is
    within reach of p; failing that, the nearest one to p. null when there is nothing left that can be done */
 function bNext(g: Game, s: Site, p: Peasant) {
-  var P = s.plan, ph = 1e9, k, e, first = null, fd = 1e9, d, gw = g.gw;
-  for (k = 0; k < P.length; k++) { e = P[k]; if (e.ph < ph && !bOk(g, e) && bFree(g, e) && !(e.wait > g.tick)) ph = e.ph; }
-  if (ph === 1e9) return null;
+  var P = s.plan, n = P.length, ph = 1e9, k, e, m = g.m, tick = g.tick, gw = g.gw, c;
   /* (a great work: what there is the makings for on the pile, or in their pockets, before what there is not. otherwise a
      crew that comes at it from the side where the firebrick goes is turned away, time after time, short of firebrick,
      from the stone that is waiting the other end. wonders.ts) */
-  var pay = p && s.wonder;
-  if (pay) { for (k = 0; k < P.length; k++) { e = P[k]; if (e.ph === ph && !bOk(g, e) && bFree(g, e) && !(e.wait > g.tick) && bSupported(g, e) && bCanPay(g, p, s, e)) break; } if (k === P.length) pay = false; }
-  for (k = 0; k < P.length; k++) {
+  var wantPay = !!(p && s.wonder), hasPay = false, donePh = false;
+  var reachPay = null, bestPay = null, bestPayD = 1e9;
+  var reachAny = null, bestAny = null, bestAnyD = 1e9;
+  var px = p ? p.x : 0, py = p ? p.y : 0, fy = p ? Math.floor(py) : 0;
+  for (k = 0; k < n; k++) {
     e = P[k];
-    if (e.ph !== ph || bOk(g, e) || !bFree(g, e) || e.wait > g.tick || !bSupported(g, e)) continue;
-    if (pay && !bCanPay(g, p, s, e)) continue;
-    if (!p) return e;
-    if (bReach(g, p, e)) return e;
-    d = Math.abs(e.i % gw + 0.5 - p.x) + Math.abs(((e.i / gw) | 0) - p.y);
-    if (d < fd) { fd = d; first = e; }
+    var eph = e.ph;
+    if (eph > ph || (donePh && eph === ph)) continue;
+    if (e.wait > tick || e.off > tick) continue;
+    c = m[e.i];
+    if (!e.strip) {
+      if (e.v !== MAT.EMPTY) { if (c === e.v || (e.v === MAT.CONCRETE && c === MAT.MORTAR)) continue; }
+      else if (c === MAT.EMPTY || bOk(g, e)) continue;
+    } else if (e.gone) continue;
+    if (!bFree(g, e)) continue;
+    if (eph < ph) {
+      ph = eph; hasPay = false; donePh = false;
+      reachPay = bestPay = reachAny = bestAny = null;
+      bestPayD = bestAnyD = 1e9;
+    }
+    if (!bSupported(g, e)) continue;
+    if (!p) { bestAny = e; donePh = true; continue; }
+    var x = e.i % gw, y = (e.i / gw) | 0;
+    if (wantPay && bCanPay(g, p, s, e)) {
+      hasPay = true;
+      if (Math.abs(x + 0.5 - px) <= (e.rx || B_REACH_X) && y >= fy - (e.ru || B_REACH_UP) && y <= fy + (e.rd || B_REACH_DOWN)) {
+        reachPay = e; donePh = true;
+      } else {
+        var dp = Math.abs(x + 0.5 - px) + Math.abs(y - py);
+        if (dp < bestPayD) { bestPayD = dp; bestPay = e; }
+      }
+    } else if (!hasPay && !reachAny) {
+      if (Math.abs(x + 0.5 - px) <= (e.rx || B_REACH_X) && y >= fy - (e.ru || B_REACH_UP) && y <= fy + (e.rd || B_REACH_DOWN)) {
+        reachAny = e; if (!wantPay) donePh = true;
+      } else {
+        var da = Math.abs(x + 0.5 - px) + Math.abs(y - py);
+        if (da < bestAnyD) { bestAnyD = da; bestAny = e; }
+      }
+    }
   }
-  return first;
+  if (ph === 1e9) return null;
+  return hasPay ? (reachPay || bestPay) : (reachAny || bestAny);
 }
 function bWaiting(g: Game, s: Site) {
   for (var k = 0; k < s.plan.length; k++) if (s.plan[k].wait > g.tick && !bOk(g, s.plan[k])) return true;

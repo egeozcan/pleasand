@@ -84,12 +84,16 @@ function saveIsDrawing(v: any) {
   return typeof v.getContext === "function" || (v.data instanceof Uint8ClampedArray && typeof v.width === "number");
 }
 
+var SAVE_CONST_MAP: Map<any, [string, number]> = null;
+var SAVE_SKIP_SET = (function () { var s = Object.create(null); for (var i = 0; i < SAVE_SKIP.length; i++) s[SAVE_SKIP[i]] = 1; return s; })();
 function saveConstMap() {
+  if (SAVE_CONST_MAP !== null) return SAVE_CONST_MAP;
   var m = new Map(), k, i, list;
   for (k = 0; k < SAVE_CONSTS.length; k++) {
     try { list = eval(SAVE_CONSTS[k]); } catch (e) { continue; }   /* the game's own table, by name */
     if (Array.isArray(list)) for (i = 0; i < list.length; i++) if (list[i] && typeof list[i] === "object") m.set(list[i], [SAVE_CONSTS[k], i]);
   }
+  if (m.size > 0) SAVE_CONST_MAP = m;
   return m;
 }
 function saveConstGet(name, i: number) {
@@ -181,7 +185,7 @@ function saveDecode(json) {
 
 /* a quick copy of the live village, kept in memory (a keyframe). cheap:
    no base64 until somebody saves */
-function saveClone(g: Game) {
+function saveClone(g: Game, recycle?: any) {
   var consts = saveConstMap(), memo = new Map();
   function cl(v: any) {
     if (v === null || typeof v !== "object" || consts.has(v)) return v;
@@ -195,7 +199,19 @@ function saveClone(g: Game) {
     return c;
   }
   var out = {}, ks = Object.keys(g), i;
-  for (i = 0; i < ks.length; i++) if (SAVE_SKIP.indexOf(ks[i]) < 0) out[ks[i]] = cl(g[ks[i]]);
+  for (i = 0; i < ks.length; i++) {
+    var k = ks[i];
+    if (SAVE_SKIP_SET[k]) continue;
+    var v = g[k];
+    if (recycle && v && typeof v === "object" && saveIsTyped(v) && !memo.has(v)) {
+      var prev = recycle[k];
+      if (prev && prev.constructor === v.constructor && prev.length === v.length) {
+        prev.set(v); memo.set(v, prev); out[k] = prev;
+        continue;
+      }
+    }
+    out[k] = cl(v);
+  }
   return out;
 }
 
@@ -408,7 +424,8 @@ function saveTick(g: Game) {
   }
   if (g.tick - SAVE_J.lastKey >= SAVE_KEY_EVERY) {
     SAVE_J.lastKey = g.tick;
-    saveKeep(SAVE_J.keys, { why: "every " + SAVE_KEY_EVERY + " ticks", tick: g.tick, t: saveR(g.t), rng: RNG ? RNG.state : null, state: saveClone(g) }, SAVE_MAX.keys);
+    var old = SAVE_J.keys.length >= SAVE_MAX.keys ? SAVE_J.keys.shift() : null;
+    SAVE_J.keys.push({ why: "every " + SAVE_KEY_EVERY + " ticks", tick: g.tick, t: saveR(g.t), rng: RNG ? RNG.state : null, state: saveClone(g, old ? old.state : null) });
   }
 }
 

@@ -1127,15 +1127,22 @@ function pTryClimb(g: Game, p: Peasant, fx: number, fy: number) {
 /* a ledge hanging out overhead, to one side (s), with nothing under its end: hook the top of its edge and climb straight
    up past the end of it, onto it. how a peasant gets onto a floating island. {top: its top solid row, stand: where their
    feet will be up there, h: how far up}, or null */
-function pHookGeom(g: Game, x: number, y: number, s: number) {
+function pHookGeom(g: Game, x: number, y: number, s: number, out?: { top: number; stand: number; h: number }) {
   var cx = x + s, k, bottom = -1, top;
   if (cx < 1 || cx > g.gw - 2) return null;
   /* (no grates in columns cx and x (pNoGrCol), and their feet in the grid: the same looks, cell by cell off the grid. over
      the top of it is air) */
-  if (y >= 1 && y < g.gh && pNoGrCol(g, cx)) { if (P_BODYM[g.m[y * g.gw + cx]] || P_BODYM[g.m[(y - 1) * g.gw + cx]]) return null; }
+  var noGrCx = y < g.gh && pNoGrCol(g, cx);
+  if (y >= 1 && noGrCx) { if (P_BODYM[g.m[y * g.gw + cx]] || P_BODYM[g.m[(y - 1) * g.gw + cx]]) return null; }
   else if (pBody(g, cx, y) || pBody(g, cx, y - 1)) return null;   /* a wall: that is pTryClimb's */
-  var fast = y < g.gh && pNoGrCol(g, cx) && pNoGrCol(g, x), m = g.m, gw = g.gw, j;
-  if (fast) { for (k = 2, j = (y - 2) * gw + cx; k <= P_ROPE && k <= y; k++, j -= gw) if (P_BODYM[m[j]]) { bottom = y - k; break; } }
+  var fast = noGrCx && pNoGrCol(g, x), m = g.m, gw = g.gw, j;
+  if (fast) {
+    if (NAV_SG && NAV_SGG === g) {
+      if (NAV_CG[cx] !== NAV_SG) navColFill(g, cx);
+      if (NAV_CB[cx] > y - 2) return null;
+    }
+    for (k = 2, j = (y - 2) * gw + cx; k <= P_ROPE && k <= y; k++, j -= gw) if (P_BODYM[m[j]]) { bottom = y - k; break; }
+  }
   else for (k = 2; k <= P_ROPE; k++) if (pBody(g, cx, y - k)) { bottom = y - k; break; }
   if (bottom < 0) return null;
   if (fast) for (top = bottom, j = (top - 1) * gw + cx; top > 0 && P_BODYM[m[j]]; top--, j -= gw);
@@ -1143,9 +1150,14 @@ function pHookGeom(g: Game, x: number, y: number, s: number) {
   var stand = top - 1, h = y - stand;
   if (h > P_ROPE || h < 5 || stand < 9) return null;
   /* the way up beside it clear for their whole body, all the way, and room to stand on top */
-  if (fast) { for (k = y - 9, j = k * gw + x; k >= stand - 9; k--, j -= gw) if (P_BODYM[m[j]]) return null; }
+  if (fast) {
+    if (!(NAV_SG && NAV_SGG === g && NAV_CG[x] === NAV_SG && NAV_CB[x] > y - 9)) {
+      for (k = y - 9, j = k * gw + x; k >= stand - 9; k--, j -= gw) if (P_BODYM[m[j]]) return null;
+    }
+  }
   else for (k = y - 9; k >= stand - 9; k--) if (pBody(g, x, k)) return null;
   if (!pRoom(g, cx, stand) || pCell(g, cx, top) === MAT.INERT) return null;
+  if (out) { out.top = top; out.stand = stand; out.h = h; return out; }
   return { top: top, stand: stand, h: h };
 }
 function pTryHook(g: Game, p: Peasant, fx: number, fy: number, s: number) {

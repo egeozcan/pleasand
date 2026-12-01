@@ -55,7 +55,8 @@ interface SimExports {
   sim_heat(dmask: number, ownRng: number): void;
   sim_press_n(): number;
   sim_pgen(): number;
-  sim_draw(x0: number, x1: number, t: number, flick: number): number;
+  sim_draw(x0: number, x1: number, t: number, flick: number, ownRng: number): number;
+  sim_fire_scan(): number;
 }
 type SimArray = Uint8Array | Int8Array | Uint32Array | Int32Array | Float32Array;
 interface SimArrayType { new (buf: ArrayBufferLike, at: number, n: number): SimArray; BYTES_PER_ELEMENT: number; }
@@ -66,7 +67,7 @@ interface SimViews {
 }
 /* the instance, and what it is bound to */
 interface Sim {
-  ex: SimExports; mem: WebAssembly.Memory; u32: Uint32Array; cnt: Int32Array; rngAt: number;
+  ex: SimExports; mem: WebAssembly.Memory; u32: Uint32Array; cnt: Int32Array; fire: Int32Array; rngAt: number;
   g: Game; R: Dice; n: number; gw: number; views: SimViews;
 }
 
@@ -74,7 +75,8 @@ var SIM_WASM = !(typeof location !== "undefined" && location && /[?&]js(&|=|$)/.
 /* (the module, compiled once; the instance and its views, made at the first step that wants them) */
 var SIM_MOD: WebAssembly.Module = null, SIM: Sim = null, SIM_DEAD = false;
 /* how many kinds of thing the Rust knows the rules of: a MAT it does not know, and the JS plays the world */
-var SIM_ABI = 3;
+var SIM_ABI = 4;
+var SIM_FIRE_BUF: Int32Array = null;
 
 function simBytes(s: string) {
   if (typeof atob === "function") {
@@ -104,7 +106,7 @@ function simBytes(s: string) {
 function simGet() {
   if (SIM !== null) return SIM;
   if (SIM_DEAD || SIM_MOD === null) return null;
-  var S: Sim = { ex: null, mem: null, u32: null, cnt: null, rngAt: 0, g: null, R: null, n: -1, gw: -1, views: null };
+  var S: Sim = { ex: null, mem: null, u32: null, cnt: null, fire: null, rngAt: 0, g: null, R: null, n: -1, gw: -1, views: null };
   try {
     var inst = new WebAssembly.Instance(SIM_MOD, { env: {
       js_rnd: function () { return Math.random(); },
@@ -139,6 +141,7 @@ function simViews(S: Sim) {
   S.u32 = new Uint32Array(buf);
   S.rngAt = S.ex.sim_tab(40) >> 2;
   S.cnt = new Int32Array(buf, S.ex.sim_tab(41), 4);
+  S.fire = new Int32Array(buf, S.ex.sim_tab(42), 4096);
 }
 /* the rules' tables, as JS made them, copied in once */
 function simTables(S: Sim) {
@@ -224,6 +227,8 @@ function simEvict(S: Sim) {
     if (a && a === S.views[nm]) og[nm] = a.slice();
   }
   if (og.pressList === S.views.pressList) og.pressList = og.pressList.slice();
+  if (og.px && og.px === S.views.px) og.px = og.img ? new Uint32Array(og.img.data.buffer) : og.px.slice();
+  if (og.gpx && og.gpx === S.views.gp) og.gpx = og.gimg ? new Uint32Array(og.gimg.data.buffer) : og.gpx.slice();
 }
 /* g's arrays are views of the module's memory: copied in, if they are not */
 function simBind(S: Sim, g: Game) {
@@ -249,6 +254,7 @@ function simBind(S: Sim, g: Game) {
 /* the dice the game is rolling, if the module can roll them itself: their state, to read and set. else null */
 function simRng(): Dice {
   if (typeof RNG !== "undefined" && RNG && Math.random === RNG.random) return RNG;
+  if (typeof RNG_SIDE !== "undefined" && RNG_SIDE && Math.random === RNG_SIDE.random) return RNG_SIDE;
   var h = typeof window !== "undefined" && window ? window.PLEASAND_RNG : null;
   if (h && Math.random === h.random) return h;
   return null;
@@ -305,6 +311,14 @@ function heatStep(g: Game) {
   if (S === null) return heatStepJs(g);
   simRun(S, g, true);
 }
+/* scan live g.m for FIRE/EMBER cells into SIM_FIRE_BUF (row-major); returns count (0..=4096) or -1 to fall back */
+function simFireScan(g: Game) {
+  var S = simFor(g);
+  if (S === null) return -1;
+  var cnt = S.ex.sim_fire_scan();
+  if (cnt >= 0) SIM_FIRE_BUF = S.fire;
+  return cnt;
+}
 /* the picture of the cells in columns X0 to X1 (game.ts drawWorld), coloured by the module into g.px and g.gpx: how many
    are hot. -1 if the module is not to do it (then drawWorld does it itself) */
 function simDraw(g: Game, X0: number, X1: number, t: number, flick: number) {
@@ -314,17 +328,31 @@ function simDraw(g: Game, X0: number, X1: number, t: number, flick: number) {
   simBind(S, g);
   var V = S.views, gw = g.gw, y, a, b;
   V.wave.set(g.wave); V.haze.set(g.haze);
+  var direct = typeof GLR !== "undefined" && GLR !== null;
   /* (a hot cell lights the glow a column either side: in the columns just past those worked out, that lands on what the
      glow there already was, as it does in JS) */
   var e0 = X0 > 0 ? X0 - 1 : X0, e1 = X1 < gw ? X1 + 1 : X1;
-  for (y = 0; y < g.gh; y++) { if (e0 < X0) V.gp[y * gw + e0] = g.gpx[y * gw + e0]; if (e1 > X1) V.gp[y * gw + X1] = g.gpx[y * gw + X1]; }
-  var hot = S.ex.sim_draw(X0, X1, t, flick);
+  if (g.gpx !== V.gp) {
+    for (y = 0; y < g.gh; y++) { if (e0 < X0) V.gp[y * gw + e0] = g.gpx[y * gw + e0]; if (e1 > X1) V.gp[y * gw + X1] = g.gpx[y * gw + X1]; }
+  }
+  var R = simRng(), own = R !== null ? 1 : 0, hot;
+  if (own) S.u32[S.rngAt] = R.state >>> 0;
+  try {
+    hot = S.ex.sim_draw(X0, X1, t, flick, own);
+  } finally {
+    if (own) R.state = S.u32[S.rngAt];
+  }
   if (hot < 0) return -1;
-  /* (the columns in view onto the picture JS draws everything else over) */
-  if (X0 === 0 && X1 === gw) { g.px.set(V.px); g.gpx.set(V.gp); }
-  else for (y = 0; y < g.gh; y++) {
-    a = y * gw + X0; b = y * gw + X1;
-    g.px.set(V.px.subarray(a, b), a); g.gpx.set(V.gp.subarray(y * gw + e0, y * gw + e1), y * gw + e0);
+  /* (with WebGL2: point g.px and g.gpx directly at WASM memory, zero copy; with 2D canvas: copy onto ImageData) */
+  if (direct) {
+    g.px = V.px; g.gpx = V.gp;
+  } else if (X0 === 0 && X1 === gw) {
+    g.px.set(V.px); g.gpx.set(V.gp);
+  } else {
+    for (y = 0; y < g.gh; y++) {
+      a = y * gw + X0; b = y * gw + X1;
+      g.px.set(V.px.subarray(a, b), a); g.gpx.set(V.gp.subarray(y * gw + e0, y * gw + e1), y * gw + e0);
+    }
   }
   return hot;
 }

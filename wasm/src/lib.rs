@@ -103,7 +103,9 @@ const LINEN: u8 = 53;
 
 /* how many kinds of thing this port knows the rules of */
 const KNOWN_MATS: i32 = 55;
-const ABI: i32 = 3;
+const ABI: i32 = 4;
+const FIRE_CAP: usize = 4096;
+static mut FIRE_BUF: [i32; FIRE_CAP] = [0; FIRE_CAP];
 
 /* -------------------------------------------------------------------
    WHAT JS LENDS US
@@ -3058,9 +3060,23 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
     let airy = unsafe { &AIRY };
     let mut hot = 0;
     /* (the glow is made afresh each frame, for the columns in view) */
-    for y in 0..gh {
-        for x in x0..x1 {
-            gp.s(y * gw + x, 0);
+    #[cfg(not(feature = "checked"))]
+    {
+        let cw = (x1 - x0) as usize;
+        if x0 == 0 && x1 == gw {
+            unsafe { core::ptr::write_bytes(gp.p, 0, n as usize); }
+        } else if cw > 0 {
+            for y in 0..gh {
+                unsafe { core::ptr::write_bytes(gp.p.add((y * gw + x0) as usize), 0, cw); }
+            }
+        }
+    }
+    #[cfg(feature = "checked")]
+    {
+        for y in 0..gh {
+            for x in x0..x1 {
+                gp.s(y * gw + x, 0);
+            }
         }
     }
     /* (gp's plus-signs reach a cell either side, and the rows over and under: JS lets a write off the end go by) */
@@ -3102,7 +3118,7 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                     0
                 };
                 d.dep.s(x, dd as u8);
-                let glint = (dd == 0 && d.wave.g(x) != 0) || (g.lat.g(i) as f64 > 0.0 && rnd() < 0.3);
+                let glint = (dd == 0 && (d.wave.g(x) & 1) != 0) || (g.lat.g(i) as f64 > 0.0 && rnd() < 0.3);
                 let k = (if glint { 16 << 8 } else { dd << 8 }) | s;
                 let c = unsafe { *DEEP.get_unchecked((slot as usize - 1) * 17 * 256 + k as usize) };   /* (slot 1 to 4, k under 17 * 256) */
                 px.s(i, c);
@@ -3212,9 +3228,9 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                 let f = if y > 0 && (tb(airy, m.g(i - gw)) || tb(unsafe { &LEAF }, m.g(i - gw))) { lit(v, s) } else { pal(v, s) };
                 px.s(i, if (x & 1) != 0 { f } else { blend32(f, BLACK, 0.2) });
             } else if v == WHEAT {
-                /* the ear at the top of the stalk, nodding in the breeze */
+                /* the ear at the top of the stalk, nodding in the breeze (bit 1 of d.wave) */
                 if y > 0 && !tb(unsafe { &LEAFY }, m.g(i - gw)) {
-                    let a = unsafe { js_sin(x as f64 * 0.7 + t * 1.8) } > 0.55;
+                    let a = (d.wave.g(x) & 2) != 0;
                     px.s(i, if a { lit(v, 3) } else { pal(v, 3) });
                     if m.g(i - gw) == EMPTY {
                         px.s(i - gw, blend32(px.g(i - gw), lit(v, 2), if a { 0.75 } else { 0.5 }));
@@ -3360,6 +3376,7 @@ pub extern "C" fn sim_tab(k: i32) -> i32 {
             58 => COLS.as_mut_ptr() as usize,
             40 => (&raw mut RNG_STATE) as usize,
             41 => CNT.as_mut_ptr() as usize,
+            42 => FIRE_BUF.as_mut_ptr() as usize,
             _ => 0,
         }) as i32
     }
@@ -3554,13 +3571,58 @@ pub extern "C" fn sim_bind_draw(px: i32, gp: i32, bg: i32, wave: i32, haze: i32,
         });
     }
 }
-/* the cells in columns x0 to x1, coloured into px and gp: how many are hot. the dice are JS's (the picture's own) */
+/* the cells in columns x0 to x1, coloured into px and gp: how many are hot */
 #[no_mangle]
-pub extern "C" fn sim_draw(x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
+pub extern "C" fn sim_draw(x0: i32, x1: i32, t: f64, flick: i32, own_rng: i32) -> i32 {
     unsafe {
         let (Some(g), Some(d)) = (GRID, DGRID) else { return -1 };
-        RNG_INTERNAL = false;
+        RNG_INTERNAL = own_rng != 0;
         draw(&g, &d, x0, x1, t, flick)
+    }
+}
+/* scan live g.m for FIRE or EMBER cells into FIRE_BUF in row-major order; returns count (0..=FIRE_CAP) or -1 on overflow */
+#[no_mangle]
+pub extern "C" fn sim_fire_scan() -> i32 {
+    unsafe {
+        let Some(g) = GRID else { return -1 };
+        let n = g.n as usize;
+        let mp = g.m.p as *const u8;
+        let mut cnt: usize = 0;
+        let mut i: usize = 0;
+        #[cfg(target_feature = "simd128")]
+        {
+            let vf = u8x16_splat(FIRE);
+            let ve = u8x16_splat(EMBER);
+            while i + 16 <= n {
+                let v = v128_load(mp.add(i) as *const v128);
+                let hit = v128_or(i8x16_eq(v, vf), i8x16_eq(v, ve));
+                if v128_any_true(hit) {
+                    let mut mask = i8x16_bitmask(hit) as u32;
+                    while mask != 0 {
+                        let tz = mask.trailing_zeros() as usize;
+                        mask &= mask - 1;
+                        if cnt >= FIRE_CAP {
+                            return -1;
+                        }
+                        *FIRE_BUF.get_unchecked_mut(cnt) = (i + tz) as i32;
+                        cnt += 1;
+                    }
+                }
+                i += 16;
+            }
+        }
+        while i < n {
+            let c = *mp.add(i);
+            if c == FIRE || c == EMBER {
+                if cnt >= FIRE_CAP {
+                    return -1;
+                }
+                *FIRE_BUF.get_unchecked_mut(cnt) = i as i32;
+                cnt += 1;
+            }
+            i += 1;
+        }
+        cnt as i32
     }
 }
 #[no_mangle]

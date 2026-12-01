@@ -771,20 +771,33 @@ function drawCols(g: Game, all?) {
   var c = g.camI || 0;
   return [Math.max(0, c - 2), Math.min(g.gw, c + SCR_GW + 2)];
 }
+var STAR_RGB = [225, 232, 255];
 function drawWorld(g: Game, all?) {
+  if (!(typeof GLR !== "undefined" && GLR !== null) && g.img && g.px && g.px.buffer !== g.img.data.buffer) {
+    g.px = new Uint32Array(g.img.data.buffer);
+    g.gpx = new Uint32Array(g.gimg.data.buffer);
+  }
   var m = g.m, sh = g.sh, px = g.px, gp = g.gpx, gw = g.gw, gh = g.gh, dep = g.dep, bg = g.bg, wave = g.wave;
   var x, y, i, v, row, d, hot = 0, W = MAT.WATER, t = g.t, k, T = g.T, tc, f, a;
   var C = drawCols(g, all), X0 = C[0], X1 = C[1];
-  if (X0 === 0 && X1 === gw) gp.fill(0);
-  else for (y = 0; y < gh; y++) gp.fill(0, y * gw + X0, y * gw + X1);
-  if (g.thermal) return drawThermal(g, X0, X1);
-  /* stars twinkle */
-  for (k = 0; k < g.stars.length; k++) {
-    var st = g.stars[k], b = st.b * (0.55 + 0.45 * Math.sin(t * st.s + st.p));
-    bg[st.i] = rgb32([225, 232, 255], b);
+  if (g.thermal) {
+    if (X0 === 0 && X1 === gw) gp.fill(0);
+    else for (y = 0; y < gh; y++) gp.fill(0, y * gw + X0, y * gw + X1);
+    return drawThermal(g, X0, X1);
   }
-  /* where the light catches the waves this frame */
-  for (x = X0; x < X1; x++) wave[x] = (Math.sin(x * 0.37 + t * 2.6) + Math.sin(x * 0.13 - t * 1.7)) > 1.25 ? 1 : 0;
+  /* stars twinkle (only those in view, plus 1-column heat-haze margin) */
+  var sx0 = X0 - 1;
+  for (k = 0; k < g.stars.length; k++) {
+    var st = g.stars[k], sx = st.i % gw;
+    if (sx < sx0 || sx > X1) continue;
+    var b = st.b * (0.55 + 0.45 * Math.sin(t * st.s + st.p));
+    bg[st.i] = rgb32(STAR_RGB, b);
+  }
+  /* bit 0: where the light catches the waves; bit 1: whether wheat ears nod bright this frame */
+  for (x = X0; x < X1; x++) {
+    wave[x] = ((Math.sin(x * 0.37 + t * 2.6) + Math.sin(x * 0.13 - t * 1.7)) > 1.25 ? 1 : 0) |
+              (Math.sin(x * 0.7 + t * 1.8) > 0.55 ? 2 : 0);
+  }
   /* heat haze: each row of hot air is nudged a pixel one way or the other, and it wobbles */
   var haze = g.haze;
   for (y = 0; y < gh; y++) haze[y] = Math.sin(y * 0.9 + t * 9) > 0 ? 1 : -1;
@@ -792,8 +805,11 @@ function drawWorld(g: Game, all?) {
   /* each cell its colour: by the WebAssembly module where it can (simwasm.ts simDraw: this loop, the same colours, die for
      die), else here */
   var wh = simDraw(g, X0, X1, t, flick);
-  if (wh >= 0) hot += wh;
-  else for (y = 0; y < gh; y++) {
+  if (wh >= 0) { px = g.px; gp = g.gpx; hot += wh; }
+  else {
+    if (X0 === 0 && X1 === gw) gp.fill(0);
+    else for (y = 0; y < gh; y++) gp.fill(0, y * gw + X0, y * gw + X1);
+    for (y = 0; y < gh; y++) {
     row = y * gw;
     for (x = X0; x < X1; x++) {
       i = row + x; v = m[i]; tc = T[i];
@@ -809,7 +825,7 @@ function drawWorld(g: Game, all?) {
         d = (y > 0 && m[i - gw] === v) ? Math.min(15, dep[x] + 1) : 0;
         dep[x] = d;
         /* boiling water seethes: bits of it catch the light at random */
-        px[i] = SAND_DEEP[v][(((d === 0 && wave[x]) || (g.lat[i] > 0 && Math.random() < 0.3)) ? 16 << 8 : d << 8) | sh[i]];
+        px[i] = SAND_DEEP[v][(((d === 0 && (wave[x] & 1)) || (g.lat[i] > 0 && Math.random() < 0.3)) ? 16 << 8 : d << 8) | sh[i]];
         if (v === MAT.ACID && d < 2) gp[i] = px[i];
       } else if (v === MAT.LAVA) {
         /* lava is the colour of its own heat: dull and crusty near setting, orange when fresh,
@@ -865,7 +881,7 @@ function drawWorld(g: Game, all?) {
       } else if (v === MAT.WHEAT) {
         /* the ear at the top of the stalk, with its whiskers, nodding in the breeze */
         if (y > 0 && !LEAFY[m[i - gw]]) {
-          a = Math.sin(x * 0.7 + t * 1.8) > 0.55;
+          a = (wave[x] & 2) !== 0;
           px[i] = a ? SAND_LIT[v][3] : SAND_PAL[v][3];
           if (m[i - gw] === MAT.EMPTY) px[i - gw] = blend32(px[i - gw], SAND_LIT[v][2], a ? 0.75 : 0.5);
         } else px[i] = SAND_PAL[v][sh[i] % 3];
@@ -929,6 +945,7 @@ function drawWorld(g: Game, all?) {
           if (tc > 560) { gp[i] = blend32(0xff000000, px[i], f); hot++; }
         }
       } else if (tc < -5 && !AIRY[v]) px[i] = blend32(px[i], COLD_TINT, tc < -80 ? 0.45 : (-5 - tc) * 0.006);
+    }
     }
   }
   /* electrified water, for a moment */
@@ -1006,8 +1023,8 @@ function gameDraw(g: Game, c) {
   /* (with WebGL2 the field, its glow and the bangs are drawn on canvases under this one, and this one has a hole where
      the field is: glr.ts. without, this canvas draws the lot) */
   var R = GLR;
-  rct(c, 0, 0, VW, VH, "#05070c");
   if (R) c.clearRect(PANEL, PLAY_Y, PW, PH);
+  else rct(c, 0, 0, VW, VH, "#05070c");
   var hot = drawWorld(g);
   /* (only the part in view goes up to the canvas, and only that part is stretched onto the screen) */
   var C = drawCols(g), cw = C[1] - C[0];

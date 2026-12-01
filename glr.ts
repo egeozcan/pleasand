@@ -170,18 +170,22 @@ function glrDraw(R, g: Game, c0: number, cw: number, cam, sx: number, sy: number
   if (R.w2 !== Math.ceil(SCR_GW / 2)) glrSmall(R);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.viewport(0, 0, W, H);
-  gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
-  gl.clearColor(5 / 255, 7 / 255, 12 / 255, 1);
-  gl.clear(gl.COLOR_BUFFER_BIT);
-  /* (a plain Uint8Array over the picture: some browsers are fussier about a Uint8ClampedArray than they should be) */
-  if (R.px === null || R.px.buffer !== g.img.data.buffer) R.px = new Uint8Array(g.img.data.buffer);
-  if (R.gpx === null || R.gpx.buffer !== g.gimg.data.buffer) R.gpx = new Uint8Array(g.gimg.data.buffer);
+  gl.disable(gl.BLEND);
+  /* (a plain Uint8Array over g.px / g.gpx — zero-copy whether backed by ImageData or WASM memory) */
+  if (R.px === null || R.px.buffer !== g.px.buffer || R.px.byteOffset !== g.px.byteOffset || R.px.byteLength !== g.px.byteLength)
+    R.px = new Uint8Array(g.px.buffer, g.px.byteOffset, g.px.byteLength);
+  if (R.gpx === null || R.gpx.buffer !== g.gpx.buffer || R.gpx.byteOffset !== g.gpx.byteOffset || R.gpx.byteLength !== g.gpx.byteLength)
+    R.gpx = new Uint8Array(g.gpx.buffer, g.gpx.byteOffset, g.gpx.byteLength);
   glrUp(gl, R.field, R.px, g.gw, c0, cw);
-  /* (clipped to the field, as gameDraw clips the 2D canvas) */
+  /* (clipped to the field, as gameDraw clips the 2D canvas; skip clear when the opaque quad fills it) */
   var kx = W / VW, ky = H / VH, x0 = Math.round(PANEL * kx), x1 = Math.round((PANEL + PW) * kx);
   var yb = Math.round(PLAY_B * ky), yt = Math.round(PLAY_Y * ky);
   gl.enable(gl.SCISSOR_TEST);
   gl.scissor(x0, H - yb, x1 - x0, yb - yt);
+  if (sx !== 0 || sy !== 0 || !R.proved) {
+    gl.clearColor(5 / 255, 7 / 255, 12 / 255, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
   u = R.near.u;
   gl.useProgram(R.near.p);
   gl.activeTexture(gl.TEXTURE0);

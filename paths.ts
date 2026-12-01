@@ -59,6 +59,23 @@ function navStand(g: Game, x: number, y: number) {
 /* what one search has found out so far about where they could stand: NAV_SG (the search, 0 outside one) times four, plus
    navStand's answer, by cell. the world it was found in is that search's (NAV_SGG, NAV_SHOT), and is not kept after it */
 var NAV_SM = null, NAV_SG = 0, NAV_SN = 0, NAV_SGG = null, NAV_SHOT = false;
+/* per-column topmost P_BODYM (NAV_CB) and topmost/bottommost P_SOFT (NAV_CS/NAV_CE), lazily filled during a navFind search */
+var NAV_CG: Uint32Array = null, NAV_CB: Int16Array = null, NAV_CS: Int16Array = null, NAV_CE: Int16Array = null;
+var NAV_HOOK_OUT = { top: 0, stand: 0, h: 0 };
+function navColFill(g: Game, x: number) {
+  var m = g.m, gw = g.gw, gh = g.gh, r, j = x, b = gh, s = gh, e = -1, c;
+  for (r = 0; r < gh; r++, j += gw) {
+    c = m[j];
+    if (c !== 0) {
+      if (P_BODYM[c]) { b = r; break; }
+      if (P_SOFT[c]) { if (s === gh) s = r; e = r; }
+    }
+  }
+  for (r++, j += gw; r < gh; r++, j += gw) {
+    if (P_SOFT[m[j]]) { if (s === gh) s = r; e = r; }
+  }
+  NAV_CB[x] = b; NAV_CS[x] = s; NAV_CE[x] = e; NAV_CG[x] = NAV_SG;
+}
 function navStand1(g: Game, x: number, y: number) {
   if (!pRoom(g, x, y) || navHazard(g, x, y)) return 0;
   /* (pRoom looks at four rows of them, not all nine: a slab a cell thick at their knees slips between, the roof of a
@@ -108,7 +125,7 @@ function navEdges(g: Game, x: number, y: number, add) {
   else navSides(g, x, y, add);
   /* the end of a ledge overhead: hook it and climb up past it (pTryHook) */
   for (s = -1; s <= 1 && !NAV_NOROPE; s += 2) {
-    var hk = pHookGeom(g, x, y, s);
+    var hk = pHookGeom(g, x, y, s, NAV_HOOK_OUT);
     if (hk && navStand(g, x + s, hk.stand)) add(x + s, hk.stand, 25 + hk.h * 0.6, NAV_HOOK);
   }
   /* up through a bush or a tree overhead, onto the top of it (pTryUp), and down through the one underfoot (pTrySink) */
@@ -307,6 +324,10 @@ function navUp(g: Game, x: number, y: number) {
        nothing has yet: then they are taken, so that it is filled here, as before, and not at some later look, after an
        organ has been finished in the same tick) */
     var m = g.m, gw = g.gw, r = Math.max(0, y - 44), b = y - 3, j;
+    if (NAV_SG && NAV_SGG === g && (!g.wAny || pGrFresh(g))) {
+      if (NAV_CG[x] !== NAV_SG) navColFill(g, x);
+      if (NAV_CS[x] > b || NAV_CE[x] < r) return -1;
+    }
     for (j = b * gw + x; b >= r && !P_SOFT[m[j]]; b--, j -= gw);
     if (b < r && (!g.wAny || pGrFresh(g))) return -1;
     /* (no grates in the column, pNoGrCol: the same looks, straight off the grid. ty is 9 or more, so every row it looks at
@@ -360,7 +381,11 @@ function navFind(g: Game, sx: number, sy: number, goal, tx: number, ty: number, 
   /* (a fresh memory of where they could stand, for this search alone: navStand. the next one may come after somebody
      has dug, or built, or set fire to something) */
   if (!NAV_SM || NAV_SM.length !== n) NAV_SM = new Uint32Array(n);
-  if (++NAV_SN >= 0x40000000) { NAV_SN = 1; NAV_SM.fill(0); }
+  if (!NAV_CG || NAV_CG.length !== g.gw) {
+    NAV_CG = new Uint32Array(g.gw); NAV_CB = new Int16Array(g.gw);
+    NAV_CS = new Int16Array(g.gw); NAV_CE = new Int16Array(g.gw);
+  }
+  if (++NAV_SN >= 0x40000000) { NAV_SN = 1; NAV_SM.fill(0); NAV_CG.fill(0); }
   NAV_SG = NAV_SN; NAV_SGG = g; NAV_SHOT = NAV_HOTOK; NAV_LIFTS = null;   /* (and of the lifts: navLift) */
   try { r = navFind1(g, sx, sy, goal, tx, ty, cap); }
   finally { NAV_SG = sg; NAV_SGG = sgg; NAV_SHOT = shot; NAV_LIFTS = null; }

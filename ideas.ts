@@ -570,6 +570,7 @@ var I_IDLE = { explore: 1, chop: 1, plant: 1, fish: 1, visit: 1, watch: 1, light
 function iCanWait(p: Peasant, k: Task) {
   return !k || I_IDLE[k.kind] || (k.kind === "eat" && p.hunger < P_HUNGRY * 2) || (k.kind === "warm" && k.social) || (k.kind === "bucket" && (k.field || k.pond || (k.src && !p.pail)));
 }
+var I_FLX = new Int16Array(4096), I_FLY = new Int16Array(4096), I_FLI = new Int32Array(4096), I_EMPTY: number[] = [];
 function ideasStep(g: Game) {
   if (g.tick % 20) return;
   tStep(g);   /* (a bailer gone swimming: tidy.ts) */
@@ -578,13 +579,34 @@ function ideasStep(g: Game) {
   iFestSweep(g);
   if (g.tick % 600 === 0) iGraveyardStep(g);
   g.blaze.length = 0;
+  /* scan live grid once in WASM for FIRE/EMBER cells; filter torch flames once instead of scanning every site bbox */
+  var fc = S.length ? simFireScan(g) : -1, flN = 0;
+  if (fc > 0) {
+    var fb = SIM_FIRE_BUF, gw = g.gw;
+    for (j = 0; j < fc; j++) {
+      var fi = fb[j], fx = fi % gw, fy = (fi / gw) | 0;
+      if (!iTorchlit(g, fx, fy)) { I_FLX[flN] = fx; I_FLY[flN] = fy; I_FLI[flN] = fi; flN++; }
+    }
+  }
   for (k = S.length - 1; k >= 0; k--) {
     s = S[k];
     /* lanterns that never got hung, for a house that is not there any more */
     if (s.kind === "lamp" && !s.done && !bSite(g, s.home)) { bRemove(g, k); continue; }
     /* a field with nothing left that can be sown (a puddle where a seed should go): sown, as far as it goes */
     if (s.free && !s.done && !bBusy(g, s) && bFinished(g, s)) { s.done = true; s.repair = s.sow = false; s.last = g.tick; }
-    f = iFlames(g, s);
+    if (fc >= 0) {
+      if (flN === 0) f = I_EMPTY;
+      else {
+        var pad = s.kind === "lamp" ? 0 : 2;
+        var ya = s.y0 - (pad ? 3 : 0), yb = s.y1 + (pad ? 1 : 0), xa = s.x0 - pad, xb = s.x1 + pad;
+        f = [];
+        for (j = 0; j < flN; j++) {
+          var fy2 = I_FLY[j];
+          if (fy2 > yb) break;
+          if (fy2 >= ya && I_FLX[j] >= xa && I_FLX[j] <= xb) f.push(I_FLI[j]);
+        }
+      }
+    } else f = iFlames(g, s);
     /* (a fire on a stage, in the middle of a play, is part of it. for a little while: wonders.ts) */
     if (f.length && s.wonder && wPartOfIt(g, s, f)) continue;
     if (!f.length) {
