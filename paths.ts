@@ -449,7 +449,7 @@ function navFind1(g: Game, sx: number, sy: number, goal, tx: number, ty: number,
   if (best < 0) return null;
   var path = [];
   for (var i = best; i !== start && i >= 0 && path.length < n; i = from[i]) {
-    var st: PathStep = { x: i % gw, y: (i / gw) | 0, m: how[i] };
+    var st: PathStep = { x: i % gw, y: (i / gw) | 0, m: how[i], c: cost[i] };
     if (lad && how[i] === NAV_LADDER && lad[i] >= 0) st.lc = lad[i];   /* (the great works' villages: the ladder it goes by) */
     path.push(st);
   }
@@ -459,20 +459,31 @@ function navFind1(g: Game, sx: number, sy: number, goal, tx: number, ty: number,
 
 /* where p is standing, as far as the map is concerned: its feet, or the top of the water it is swimming in */
 /* a place on a route: where, the move that gets there (NAV_*), and the ladder it goes by */
-interface PathStep { x: number; y: number; m?: number; lc?: number; }
+interface PathStep { x: number; y: number; m?: number; lc?: number; c?: number; }
 function navHere(g: Game, p: Peasant): PathStep {
-  var fx = Math.floor(p.x), fy = Math.floor(p.y), d, s;
-  for (d = 0; d <= 9; d++) for (s = 0; s < 2; s++) {
+  var fx = Math.floor(p.x), fy = Math.floor(p.y), d, s, k;
+  /* (their own column first. then, half a step off anywhere to stand in it (against a wall, at the lip of something),
+     the column beside it they are nearer, then the other: not nowhere, and no route at all) */
+  var near = p.x - fx < 0.5 ? -1 : 1, cols = [fx, fx + near, fx - near];
+  for (k = 0; k < 3; k++) for (d = 0; d <= (k ? 3 : 9); d++) for (s = 0; s < 2; s++) {
     var y = s ? fy - d : fy + d;
-    if (navStand(g, fx, y)) return { x: fx, y: y };
+    if (navStand(g, cols[k], y)) return { x: cols[k], y: y };
     if (!d) break;
   }
   return null;
 }
+/* what is left of route nv, from the last place on it they reached: its cost (as the search counted it: about a cell's
+   walk a step) or, for a route that does not know its costs, its places */
+function pathLeft(nv): number {
+  var P = nv.path, n = P.length;
+  if (nv.i >= n) return 0;
+  if (P[n - 1].c == null) return n - nv.i;
+  return Math.max(1, Math.ceil(P[n - 1].c - (nv.i > 0 ? P[nv.i - 1].c : 0)));
+}
 
 /* take p one tick further along a route to anywhere goal(x, y) likes, near (tx, ty); key names the errand, so a new
-   errand gets a new route. sets p.dir, and p.navMove for the walking. returns how many places are left on the route
-   (0: they are standing somewhere goal likes already), or -1 if there is no route: then the caller does what it did
+   errand gets a new route. sets p.dir, and p.navMove for the walking. returns how much is left of the route (pathLeft:
+   about a cell's walk a step, a long climb a good deal more; 0: they are standing somewhere goal likes already), or -1 if there is no route: then the caller does what it did
    before there were routes, and walks straight at it */
 function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) {
   var nv = p.nav, k;
@@ -483,7 +494,7 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
     NAV_HOTOK = !!p.fire;   /* (burning: where they stand may be hot. the way on from there keeps out of the heat) */
     var here = navHere(g, p);
     NAV_HOTOK = false;
-    if (here && goal(here.x, here.y)) { p.nav = { key: key, path: [], i: 0, t: g.tick, off: 0 }; return 0; }
+    if (here && goal(here.x, here.y)) { p.nav = { key: key, path: [], i: 0, t: g.tick, off: 0, at: g.tick }; return 0; }
     /* (a rope they cannot use yet, after a fall off one: no routes that need it, until they can) */
     /* (burning, too: no rope, no hook, no leap. pTryHook, pTryLeap) */
     NAV_NOROPE = p.ropeCD > 0 || !!p.fire; NAV_NOLEAP = !!p.fire; NAV_LADNO = p.ladNo || null;
@@ -492,8 +503,8 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
     /* (no way without one: the way with one, then, and they wait at the foot of it until they can) */
     if (!path && here && p.ropeCD > 0 && !p.fire) path = navFind(g, here.x, here.y, goal, tx, ty);
     NAV_LADNO = null;
-    if (!path) { p.nav = { key: key, none: g.tick + 120, path: [], i: 0, t: g.tick, off: 0 }; return -1; }
-    nv = p.nav = { key: key, path: path, i: 0, t: g.tick, off: 0 };
+    if (!path) { p.nav = { key: key, none: g.tick + 120, path: [], i: 0, t: g.tick, off: 0, at: g.tick }; return -1; }
+    nv = p.nav = { key: key, path: path, i: 0, t: g.tick, off: 0, at: g.tick };
   }
   var P = nv.path, n, py = p.y;
   /* (swimming: where they are is the top of the water, as the route has it, not their feet down in it) */
@@ -553,7 +564,7 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
       p.ladNo = p.ladNo || {}; p.ladNo[cx] = g.tick + 300; nv.t = -1e9;
     }
   }
-  return P.length - nv.i;
+  return pathLeft(nv);
 }
 /* walking on from (fx, fy) into column nx, with nothing under it: does the route's move still fit what is down there.
    a walk expects a short step down, a drop a fall onto somewhere safe; terrain changes, routes do not */

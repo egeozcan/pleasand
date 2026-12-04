@@ -33,7 +33,7 @@ interface Peasant {
   fromSpace?: number; anim?: number; plantCD?: number; hold?: boolean; say?: string; wade?: number; mineCD?: number;
   launch?: number; pack?: number; oilCD?: number; avoidX?: number; avoidT?: number; flyT?: number; immune?: number;
   spin?: number; ropeCD?: number; sink?: number; navMove?: string; hat?: Hat; pal?: Uint32Array; voice?: number;
-  shoved?: number; lava?: number; fireTo?: any; ropeTries?: number; catchCD?: number; chuteCD?: number;
+  shoved?: number; lava?: number; fireTo?: any; ropeTries?: number; ropeTry?: number; catchCD?: number; chuteCD?: number;
   chopCD?: number; eatCD?: number; sinkT?: number; buried?: number; swimT?: any; byFire?: boolean; airDir?: number;
   airX?: number; airStuck?: number; airNo?: number; jx?: number; wet?: number; pins?: number; born?: number;
   wadeT?: any; handOut?: any; chat?: number; noField?: any; seed?: number; caveT?: number; caveCD?: number;
@@ -924,6 +924,12 @@ function pFall(g: Game, p: Peasant) {
 function pLand(g: Game, p: Peasant, cause?: string) {
   var drop = p.y - p.fallY;
   p.falling = false; p.vy = 0; p.fallY = p.y;
+  /* down from the top of a rope: up there, where it was going (a climb that worked, which costs nothing), or short of it
+     (one that did not: the more of those lately, the longer before the next go) */
+  if (p.ropeTry != null) {
+    if (Math.floor(p.y) > p.ropeTry + 2) { p.ropeTries = (p.ropeTries || 0) + 1; p.ropeCD = Math.min(2400, 60 * p.ropeTries * p.ropeTries); }
+    p.ropeTry = null;
+  }
   if (drop > 85 && !p.immune) { pDie(g, p, p.fromSpace ? "reentry" : (cause || "fall")); return; }
   if (drop > 34) { p.stun = 70; pSay(g, p, "oof", true); g.fx.thud++; g.shake = Math.min(6, g.shake + 1); }
 }
@@ -1343,8 +1349,9 @@ function pRopeStep(g: Game, p: Peasant) {
   if (r.mode === "climb") {
     var h = p.y - r.goal;
     if (h <= 7 || r.len <= 1.5) {
-      /* near enough the top: let go and jump the rest. if it does not work, wait a good while before the next go */
-      p.rope = null; p.ropeTries = (p.ropeTries || 0) + 1; p.ropeCD = Math.min(2400, 60 * p.ropeTries * p.ropeTries);
+      /* near enough the top: let go and jump the rest. where they come down says how it went (pLand): on top, and the
+         next wall can be roped in a moment; short of it, and they wait a good while before the next go */
+      p.rope = null; p.ropeTry = r.goal; p.ropeCD = 60;
       pLeap(p, Math.sqrt(2 * P_GRAV * (Math.max(h, 0) + 2)), r.up ? 0 : p.dir * 0.3);
       return true;
     }
@@ -2216,6 +2223,13 @@ function pPickTask(g: Game, p: Peasant) {
 /* walking somewhere for a job, d away from it: true once they have gone a good while without getting any closer
    (a wall in the way, a house with its door round the other side). they cannot see round corners */
 function pStuck(p: Peasant, k: Task, d: number) {
+  /* (a fresh route, a good deal longer than the closest they had got: the way they were going is shut, and this is the
+     long way round. counted from here: a few times a job, not for ever, or two ways round, by turns, would never end) */
+  var nv = p.nav;
+  if (nv && nv.at != null && k.navAt !== nv.at) {
+    k.navAt = nv.at;
+    if (k.best != null && d > k.best + 6 && (k.detours || 0) < 4) { k.detours = (k.detours || 0) + 1; k.best = d; k.since = 0; return false; }
+  }
   if (k.best == null || d < k.best - 1) { k.best = d; k.since = 0; return false; }
   return ++k.since > 320;
 }
@@ -2223,7 +2237,7 @@ function pStuck(p: Peasant, k: Task, d: number) {
 var P_WADE_ON = { kiln: 1, glassblow: 1, smelt: 1, forge: 1, store: 1, brine: 1 };
 /* a job walked in legs (for sand, then to the furnace; to a pile, then to the furnace, then to the site): each leg's
    closest yet starts afresh, or the next leg, never closer than the last one got, reads as stuck and is given up partway */
-function pLeg(k: Task, leg: string) { if (k.leg !== leg) { k.leg = leg; k.best = null; k.since = 0; } }
+function pLeg(k: Task, leg: string) { if (k.leg !== leg) { k.leg = leg; k.best = null; k.since = 0; k.detours = 0; } }
 /* give up on a job they could not get to, and steer clear of that spot for a while */
 function pGiveUp(g: Game, p: Peasant, x: number) {
   /* (a great work they could not get to, or the salvage, or the moon rock's spot: let be a while, and the next one tried.
