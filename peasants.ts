@@ -1045,12 +1045,14 @@ function pTryJump(g: Game, p: Peasant, fx: number, fy: number) {
 function pLandBad(g: Game, p: Peasant | null, x: number, y: number) {
   return navBad(pCell(g, x, y)) || navBad(pCell(g, x, y + 1)) || navDrainAt(g, x, y) || (!(p && p.fire) && pHotAt(g, x, y + 1));
 }
-/* stepping off into column x with feet at row y: anywhere on the way down, or where they come down (through water, to
-   the bottom of it), that pLandBad says would hurt */
+/* stepping off into column x with feet at row y: anywhere on the way down, or where they come down, that pLandBad says
+   would hurt. they come down where their footing says (pGround: a shelf beside will do, a ladder will not), or into
+   water deep enough to swim in, and float there: what is on the bottom of a deep pond is no matter */
 function pDropBad(g: Game, p: Peasant, x: number, y: number) {
-  for (var k = 0; k < 120 && y + k < g.gh - 1; k++) {
+  for (var k = 0, wet = 0; k < 120 && y + k < g.gh - 1; k++) {
     if (pLandBad(g, p, x, y + k)) return true;
-    if (SOLID[pCell(g, x, y + k + 1)]) return false;
+    if (LIQUID[pCell(g, x, y + k)] && ++wet >= 4) return false;
+    if (pGround(g, x, y + k)) return false;
   }
   return false;
 }
