@@ -990,6 +990,8 @@ P_SAY.tap = ["TAP IT", "stand back!", "here it comes", "out of the way of the mo
 P_SAY.poured = ["look at it go", "like honey. hot honey", "it's in the mould", "don't step in that"];
 P_SAY.prise = ["plates!", "flat as you like", "it's set. out it comes", "still warm. mind"];
 P_SAY.bell = ["a bell! for the rocket", "it rang when it came out", "one engine bell"];
+P_SAY.noplate = ["out of plate", "need more plates", "back to the foundry"];
+P_SAY.nobell = ["no engine bell", "it wants a bell", "the foundry's got to cast a bell"];
 P_ACHIEVE.foundry = ["THE FOUNDRY", "a firebrick chamber, a bellows, two moulds. iron poured like water, and set as plates"];
 
 wDef({

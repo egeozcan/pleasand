@@ -250,6 +250,103 @@ test("a site is stuck only when nothing has changed: a stroke that moves nothing
   check(s.done && s.nothing === 0, "a site built at last still counts its old stalls against it (" + s.nothing + ")");
 });
 
+test("a house taken as done with some of it never up is let be a while: no news of it, then another go, quietly", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], x = 30, y = 30, k, plan = [];
+  g.peasants.forEach(function (q) { q.task = null; });
+  for (k = 0; k < 6; k++) plan.push(w.bE(g, x + k, y, M.PLANK, 1));
+  var s = sim.build(w, w.bNew(g, "house", p, plan, [x, y, x + 5, y], { F: y + 1, ix0: x + 1, ix1: x + 4, iy0: y - 9 }));
+  w.sandSet(g, plan[5].i, M.EMPTY);   /* (never put up) */
+  s.done = false; s.last = g.tick - 30000;
+  g.tick = Math.ceil((g.tick + 1) / 120) * 120;
+  w.buildStep(g);
+  check(s.done && plan[5].letBe > g.tick, "a house mostly up, untouched for ages, was not taken as done with the rest let be");
+  g.feed = [];
+  w.bInspect(g, s, g.sites.indexOf(s));
+  check(s.done && !g.feed.some(function (f) { return /fixing/.test(f.text); }), "taken as done, and straight away opened again for what was never up");
+  g.tick = plan[5].letBe + 1;
+  w.bInspect(g, s, g.sites.indexOf(s));
+  check(s.repair && s.quiet, "when the while was up, what was never up was not gone back to, quietly");
+  check(!g.feed.some(function (f) { return /fixing/.test(f.text); }), "going back to what was never up was news");
+  /* (but a wall knocked out of it as well is news) */
+  s.done = true; s.repair = s.quiet = false;
+  w.sandSet(g, plan[2].i, M.EMPTY);
+  w.bInspect(g, s, g.sites.indexOf(s));
+  check(s.repair && !s.quiet && g.feed.some(function (f) { return /fixing/.test(f.text); }), "real damage on top of it was not news");
+  /* (a quiet go at it, given up on again, and then real damage: that is news, and so is the end of it) */
+  s.quiet = true; s.last = g.tick - 30000;
+  g.tick = Math.ceil((g.tick + 1) / 120) * 120;
+  w.buildStep(g);
+  check(s.done && !s.quiet, "taken as done again, still quiet");
+  /* (and once it is up after all, it is an ordinary cell again) */
+  p.boards = 4;
+  w.bPlace(g, s, plan[5], p);
+  /* (a field taken as done is not let be: it is sown again as it always was) */
+  var c = w.bE(g, x, y + 8, M.CROP, 1), f = w.bNew(g, "farm", p, [w.bE(g, x, y + 9, M.SOIL, 0), c], [x, y + 8, x, y + 9], { free: true });
+  f.repair = f.sow = true; f.last = g.tick - 30000;
+  g.tick = Math.ceil((g.tick + 1) / 120) * 120;
+  w.buildStep(g);
+  check(f.done && !c.letBe, "a field taken as done had its wheat let be, unsown, for a good long while");
+});
+
+test("a house mended in stone takes only as much stone as there is, and gives up waiting for stone that never comes", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], q = g.peasants[1], x = 30, y = 30, k, plan = [];
+  know(g, ["masonry"]);
+  g.peasants.forEach(function (o) { o.stone = 0; o.task = null; });
+  for (k = 0; k < 40; k++) plan.push(w.bE(g, x + k, y, M.PLANK, 1));
+  var s = sim.build(w, w.bNew(g, "house", p, plan, [x, y, x + 39, y], { F: y + 1, ix0: x + 1, ix1: x + 38, iy0: y - 9 }));
+  q.stone = 6;   /* (twelve cells' worth) */
+  for (k = 0; k < 20; k++) w.sandSet(g, plan[k].i, M.EMPTY);
+  w.bInspect(g, s, g.sites.indexOf(s));
+  var bricks = plan.filter(function (e) { return e.v === M.BRICK; }).length;
+  check(s.repair && bricks === 12, bricks + " cells to go back in stone, with stone in hand for 12");
+  /* a builder with wood, and the next cell stone: turned away, time after time, while the stone stays in q's pocket */
+  p.boards = 40; p.logs = 0; p.stone = 0;
+  plan.forEach(function (e) { if (e.v === M.PLANK) w.sandSet(g, e.i, M.PLANK); });   /* (the wood is up: only the stone is to come) */
+  for (k = 0; k <= w.B_NOSTONE && plan.some(function (e) { return e.v === M.BRICK; }); k++) {
+    p.failSite = 0; p.task = btask(s.id); p.task.dep = true;
+    w.bTaskBuild(g, p, p.task);
+  }
+  check(!plan.some(function (e) { return e.v === M.BRICK && !w.bOk(g, e); }), "the rest never went over to wood, with the stone never coming");
+  check(q.stone === 6, "(the test wants the stone left where it was)");
+});
+
+test("paying for a cell: half on the pile and half in the pocket pays for it, as it reckons it can", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0];
+  var e = w.bE(g, 30, 30, M.PLANK, 1), s = w.bNew(g, "bridge", p, [e], [30, 30, 30, 30], {});
+  s.stock = { wood: 0.5 }; p.boards = 0.5; p.logs = 0;
+  check(w.bCanPay(g, p, s, e), "(the test wants it affordable, the two together)");
+  check(w.bPay(g, p, s, e), "affordable, the pile and the pocket together, and not paid for");
+  check(s.stock.wood === 0 && p.boards === 0, "paid wrong: pile " + s.stock.wood + ", pocket " + p.boards);
+  s.stock = { wood: 0.25 }; p.boards = 0.25;
+  check(!w.bCanPay(g, p, s, e) && !w.bPay(g, p, s, e) && s.stock.wood === 0.25 && p.boards === 0.25, "short, and paid for anyway, or something taken");
+  /* (and nobody says "noplate": there are words for being short of it) */
+  check(w.P_SAY.noplate && w.P_SAY.nobell, "nothing to say when short of plate or a bell");
+});
+
+test("the readout says nobody can get to a site only when somebody has tried and could not", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0];
+  g.peasants.forEach(function (o) { o.task = null; o.boards = 0; o.logs = 0; });
+  var e = w.bE(g, 30, 30, M.PLANK, 1), s = w.bNew(g, "bridge", p, [e], [30, 30, 30, 30], {});
+  w.sandSet(g, e.i + g.gw, M.STONE);
+  g.peasants[2].boards = 4;
+  check(/WAITING FOR WOOD/.test(w.bWhy(g, s)), "somebody with wood somewhere else is \"" + w.bWhy(g, s) + "\"");
+  s.unreached = 1;
+  check(/NOBODY CAN GET TO IT/.test(w.bWhy(g, s)), "tried, and could not get there, is \"" + w.bWhy(g, s) + "\"");
+  g.peasants[2].boards = 0; s.stock = { wood: 1 };
+  check(/NOBODY CAN GET TO IT/.test(w.bWhy(g, s)), "everything it needs on its pile, and nobody can get to it, is \"" + w.bWhy(g, s) + "\"");
+});
+
+test("stairs, a ladder or a bridge are not planned through a cell somebody else's plan has still to fill", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0];
+  var a = w.bE(g, 30, 30, M.PLANK, 1);
+  w.bNew(g, "house", p, [a], [30, 30, 30, 30], {});
+  check(w.bPlanClash(g, [w.bE(g, 30, 30, M.STAIRS, 1)]), "a stair planned into a house's wall still to go up");
+  check(!w.bPlanClash(g, [w.bE(g, 31, 30, M.STAIRS, 1)]), "a stair beside it is a clash");
+  /* (a mark left behind by a plan that let the cell go is nobody's) */
+  g.bmark[30 * g.gw + 33] = 1;
+  check(!w.bPlanClash(g, [w.bE(g, 33, 30, M.STAIRS, 1)]), "a mark nobody's plan has a cell under is a clash");
+});
+
 test("a scarecrow by a field at the very edge of the valley keeps its arms in the valley", function () {
   var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], G = 60, x, y;
   for (x = 0; x <= 14; x++) { for (y = G - 10; y < G; y++) w.sandSet(g, y * g.gw + x, M.EMPTY); w.sandSet(g, G * g.gw + x, M.SAND); }

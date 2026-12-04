@@ -204,7 +204,8 @@ next idea, and the next:
   out of an old one is put back in stone, and the old wooden houses are done
   over in stone, a house at a time, which does not burn (the doors, the
   window and the bed are still wood, and the old boards go in somebody's
-  pocket)
+  pocket). As much as the stone to spare will lay: the rest goes back in wood,
+  and so does a house whose stone, time after time, never comes
 - **Smelting**: comes of finding both coal and iron ore (and coal is good for
   a campfire, too, when there are no logs: it smoulders a long while). A furnace by the
   mine, with a mouth and a chimney. Everybody's ore and coal goes in it, and
