@@ -1216,7 +1216,7 @@ function pTryDive(g: Game, p: Peasant, fx: number, fy: number) {
 }
 /* a gap too wide to leap: hook something up and ahead, and swing over, if there is a far side to land on */
 function pTrySwing(g: Game, p: Peasant, fx: number, fy: number) {
-  var o = pSwingAt(g, p.x, fy, p.dir, null);
+  var o = pSwingAt(g, fx + 0.5, fy, p.dir, null);   /* (from the middle of the column, as the route saw it: paths.ts navSwingAdd) */
   if (!o) return false;
   var h = o.h;
   pRopeThrow(g, p, "swing", h.x, h.y, h.cx, h.cy, fy);
@@ -1374,6 +1374,9 @@ function pRopeStep(g: Game, p: Peasant) {
   }
   p.x = nx; p.y = ny; p.fallY = p.y; p.falling = false;
   fx = Math.floor(p.x); fy = Math.floor(p.y);
+  /* (the floor it found was the one the rope swung them toward, into a cliff, say, and they are back out over the drop:
+     not down yet) */
+  if (landed && !pFloor(g, fx, fy)) landed = false;
   /* done? */
   if (r.mode === "climb") {
     var h = p.y - r.goal;
@@ -2263,8 +2266,11 @@ function pPickTask(g: Game, p: Peasant) {
 /* walking somewhere for a job, d away from it: true once they have gone a good while without getting any closer
    (a wall in the way, a house with its door round the other side). they cannot see round corners */
 function pStuck(p: Peasant, k: Task, d: number) {
-  /* (no way there at all, as the route search found, twice: paths.ts pathGo) */
-  if (PATH_NOWAY === p) { PATH_NOWAY = null; return true; }
+  /* (no way there at all, as the route search found, twice: paths.ts pathGo. and no nearer walking straight at it,
+     either, a while now: routes are careful, and walking straight at it can find a way they do not, a drop off a cliff
+     further than any route will go down, say. a little nearer every few steps, and they go on, till the next search.
+     unless the search turned away from fire or heat on the way: straight at it is straight through that) */
+  if (PATH_NOWAY === p) { PATH_NOWAY = null; if ((p.nav && p.nav.haz) || (k.best != null && d >= k.best - 1 && (k.since || 0) >= 20)) return true; }
   /* (a fresh route, a good deal longer than the closest they had got: the way they were going is shut, and this is the
      long way round. counted from here: a few times a job, not for ever, or two ways round, by turns, would never end) */
   var nv = p.nav;
@@ -2600,6 +2606,8 @@ function pDigDone(g: Game, k: Task, x: number, y: number) {
   if (!k.box) return pOpenSkyAt(g, x, y);
   var e = k.steps && k.steps[k.steps.length - 1];
   if (!e) return false;
+  /* (a tunnel that comes out in the pit's own columns, into a gallery that goes on out of it: out of the pit, then) */
+  if (e.x >= k.box[0] && e.x <= k.box[1]) return pDigFree(g, k.box, x, y);
   return (e.x < k.box[0] ? x <= e.x : x >= e.x) && navStand(g, x, y) === 1;
 }
 /* PENNED. somebody under the open sky can still be shut in: at the bottom of a pit too wide to call a shaft, its walls
@@ -2612,8 +2620,9 @@ function pPenned(g: Game, p: Peasant) {
   if (!here) return null;
   var nr = NAV_NOROPE, nl = NAV_NOLEAP, ld = NAV_LADNO, ho = NAV_HOTOK;
   NAV_NOROPE = false; NAV_NOLEAP = false; NAV_LADNO = null; NAV_HOTOK = false;
-  navFind(g, here.x, here.y, function (x) { if (x < lo) lo = x; if (x > hi) hi = x; return false; }, null, null, 3000);
-  var all = NAV_ALL;
+  /* (as soon as it is wider than a pen: not penned, and no need to look further) */
+  var wide = navFind(g, here.x, here.y, function (x) { if (x < lo) lo = x; if (x > hi) hi = x; return hi - lo >= P_PEN_W; }, null, null, 3000);
+  var all = !wide && NAV_ALL;
   NAV_NOROPE = nr; NAV_NOLEAP = nl; NAV_LADNO = ld; NAV_HOTOK = ho;
   return all && hi - lo < P_PEN_W ? [lo, hi] : null;
 }

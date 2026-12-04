@@ -2236,6 +2236,9 @@ module.exports = function (test, check, sim) {
     function mended(D) { var ip = inPlace(D, 0, 0); return D.s.done && !D.s.repair && ip[0] === ip[1]; }
     for (t = 0; t < 8000 && !mended(C); t++) h.step(1);
     check(mended(C), "(the test wants the house mended where it is: " + inPlace(C, 0, 0) + ")");
+    /* (a tree's crown that was there before the house, or grew since, against the door: no room to hang a lantern, and
+       nothing to do with where the house's lanterns are kept. cleared. since routes changed, seed 6 has one there) */
+    for (var cy = s.y0; cy < s.F; cy++) for (var cx = s.x1 + 1; cx <= s.x1 + 2; cx++) if (w.P_SOFT[g.m[cy * g.gw + cx]]) w.sandPlace(g, cy * g.gw + cx, M.EMPTY);
     if (!sites(g, "lamp").some(function (l) { return l.home === s.id && l.side > 0; })) w.iPlanLamp(g, C.p);
     var R = sites(g, "lamp").filter(function (l) { return l.home === s.id && l.side > 0; })[0];
     check(R && R.x0 === s.x1 + 1, "no lantern planned by the right-hand door of the house where it is now: " + (R ? R.x0 + "," + R.y0 : "none") + " (its wall at " + s.x1 + ")");

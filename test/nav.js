@@ -75,6 +75,11 @@ var COURSE = [
     fill(A, 0, 149, A.G - 100, A.G - 1, A.M.STONE);
     A.p.x = 120.5; A.p.y = A.G - 101; return { tx: 190, ty: A.G - 1 };
   }, ok: function (r) { return r.moves.abseil; } },
+  { name: "abseil down a slippery cliff face with a cap of rock to tie to", want: "there", T: 3000, build: function (A) {
+    fill(A, 0, 149, A.G - 115, A.G - 1, A.M.INERT);
+    fill(A, 0, 149, A.G - 115, A.G - 114, A.M.STONE);
+    A.p.x = 120.5; A.p.y = A.G - 116; return { tx: 190, ty: A.G - 1 };
+  }, ok: function (r) { return r.moves.abseil; } },
   { name: "swing over a gap too wide to leap", want: "there", T: 3000, build: function (A) {
     var M = A.M, G = A.G;
     fill(A, 0, 139, G - 60, G - 1, M.STONE);
@@ -104,12 +109,20 @@ var COURSE = [
     A.block = function (t) { if (t === 300) fill(A, 188, 190, G - 60, G - 1, M.INERT); };
     return { tx: 205, ty: G - 1 };
   } },
+  { name: "a drop further than any route goes down, onto open ground: they walk off it, as they always did", want: "there", T: 2000, build: function (A) {
+    /* (eighty rows of slippery rock: past what a route drops (76), short of what kills (85); nothing to tie a rope to.
+       a search that looks everywhere finds no way: walking straight at it does) */
+    fill(A, 0, 149, A.G - 80, A.G - 1, A.M.INERT);
+    A.p.x = 120.5; A.p.y = A.G - 81; return { tx: 190, ty: A.G - 1 };
+  } },
   { name: "sealed in: no way there at all", want: "gaveup", T: 1200, build: function (A) {
     var M = A.M, G = A.G;
     fill(A, 190, 210, G - 20, G - 1, M.INERT);
     fill(A, 193, 207, G - 17, G - 1, M.EMPTY);
     A.p.x = 100.5; return { tx: 200, ty: G - 1 };
-  }, ok: function (r) { return r.t < 200; } },
+    /* (no route: they walk straight at it, to the wall, as a route search is careful and walking can find more. there,
+       no nearer, the next search gives up: the walk is 500 ticks, and master waited 320 more at the wall) */
+  }, ok: function (r) { return r.t < 700; } },
   { name: "a crowd sent where nobody can get: each finds out, without each searching the valley over and over", want: "gaveup", T: 1200, n: 6,
     build: function (A) {
     var M = A.M, G = A.G;
@@ -125,7 +138,7 @@ var COURSE = [
     calls = globalThis.__navProbe.n;
     var left = A.ps.filter(function (p) { return p.task && p.task.kind === "explore"; }).length;
     return { how: left ? "timeout" : "gaveup", t: t, x: calls, y: left, note: calls + " searches" };
-  }, ok: function (r) { return r.t < 200 && r.x <= 4 * 6; } },
+  }, ok: function (r) { return r.t < 700 && r.x <= 7 * 6; } },
   { name: "trapped in a pit too deep to climb and too wide to call a shaft", want: "there", T: 9000, build: function (A) {
     var M = A.M, G = A.G;
     fill(A, 90, 99, G - 60, G - 1, M.STONE);
