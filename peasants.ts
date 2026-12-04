@@ -33,7 +33,7 @@ interface Peasant {
   fromSpace?: number; anim?: number; plantCD?: number; hold?: boolean; say?: string; wade?: number; mineCD?: number;
   launch?: number; pack?: number; oilCD?: number; avoidX?: number; avoidT?: number; flyT?: number; immune?: number;
   spin?: number; ropeCD?: number; sink?: number; navMove?: string; hat?: Hat; pal?: Uint32Array; voice?: number;
-  shoved?: number; lava?: number; fireTo?: any; ropeTries?: number; ropeTry?: number; catchCD?: number; chuteCD?: number;
+  shoved?: number; lava?: number; fireTo?: any; ropeTries?: number; ropeTry?: number; roamT?: number; roamLo?: number; roamHi?: number; catchCD?: number; chuteCD?: number;
   chopCD?: number; eatCD?: number; sinkT?: number; buried?: number; swimT?: any; byFire?: boolean; airDir?: number;
   airX?: number; airStuck?: number; airNo?: number; jx?: number; wet?: number; pins?: number; born?: number;
   wadeT?: any; handOut?: any; chat?: number; noField?: any; seed?: number; caveT?: number; caveCD?: number;
@@ -722,6 +722,7 @@ function peasantsStep(g: Game) {
 }
 
 function pStep(g: Game, p: Peasant) {
+  PATH_NOWAY = null;
   if (p.sayT > 0) p.sayT--;
   if (p.zap > 0) p.zap--;
   if (p.immune > 0) p.immune--;
@@ -805,6 +806,13 @@ function pStep(g: Game, p: Peasant) {
   if (p.mineCD > 0) p.mineCD--;
   if (p.oilCD > 0) p.oilCD--;
   p.pose = null; p.navMove = null; p.hold = false;
+  /* down from the top of a rope, the jump off it over: up there, where it was going (a climb that worked, which costs
+     nothing), or short of it, on the ground, in the water, wherever (one that did not: the more of those lately, the
+     longer before the next go) */
+  if (p.ropeTry != null && !p.jumping && !p.falling && !p.rope && !p.chute) {
+    if (Math.floor(p.y) > p.ropeTry + 2) { p.ropeTries = (p.ropeTries || 0) + 1; p.ropeCD = Math.max(p.ropeCD || 0, Math.min(2400, 60 * p.ropeTries * p.ropeTries)); }
+    p.ropeTry = null;
+  }
   /* sinking into a bush or a tree, to go down through it: until their feet are in it. from there it holds nobody up */
   if (p.sink && (Math.floor(p.y) >= p.sink || --p.sinkT <= 0 || p.state !== "walk")) { p.sink = 0; P_SINK = false; }
   if (p.state === "fly") { p.jumping = false; p.rope = null; p.chute = null; p.task = null; p.climb = null; p.sleep = 0; pFly(g, p); return; }
@@ -924,12 +932,7 @@ function pFall(g: Game, p: Peasant) {
 function pLand(g: Game, p: Peasant, cause?: string) {
   var drop = p.y - p.fallY;
   p.falling = false; p.vy = 0; p.fallY = p.y;
-  /* down from the top of a rope: up there, where it was going (a climb that worked, which costs nothing), or short of it
-     (one that did not: the more of those lately, the longer before the next go) */
-  if (p.ropeTry != null) {
-    if (Math.floor(p.y) > p.ropeTry + 2) { p.ropeTries = (p.ropeTries || 0) + 1; p.ropeCD = Math.min(2400, 60 * p.ropeTries * p.ropeTries); }
-    p.ropeTry = null;
-  }
+
   if (drop > 85 && !p.immune) { pDie(g, p, p.fromSpace ? "reentry" : (cause || "fall")); return; }
   if (drop > 34) { p.stun = 70; pSay(g, p, "oof", true); g.fx.thud++; g.shake = Math.min(6, g.shake + 1); }
 }
@@ -1189,9 +1192,15 @@ function pTryUp(g: Game, p: Peasant, fx: number, fy: number, ty: number) {
   return true;
 }
 /* down through the bush or the tree they are standing on, onto whatever is under it, if that is no more than max down */
-function pTrySink(g: Game, p: Peasant, fx: number, fy: number, max: number) {
+function pTrySink(g: Game, p: Peasant, fx: number, fy: number, max: number, pull?: boolean) {
   var d = navSink(g, fx, fy);
   if (d < 0 || d - fy > max) return false;
+  /* (too thin to sink through: navPull. on a route that goes down there, pulled up, a handful at a time; otherwise let be) */
+  if (d - fy < 4) {
+    if (!pull) return false;
+    for (var k = 1; k < d - fy; k++) heatVanish(g, (fy + k) * g.gw + fx);
+    pChips(g, fx + 0.5, fy + 1.5, 3, [SAND_PAL[MAT.PLANT][0], SAND_PAL[MAT.PLANT][100]]);
+  }
   p.sink = fy + 1; p.sinkT = 60; p.hold = true;
   return true;
 }
@@ -1207,40 +1216,51 @@ function pTryDive(g: Game, p: Peasant, fx: number, fy: number) {
 }
 /* a gap too wide to leap: hook something up and ahead, and swing over, if there is a far side to land on */
 function pTrySwing(g: Game, p: Peasant, fx: number, fy: number) {
-  var dir = p.dir, hy = pHands(p), a, h = null, c, rad, d, dy, x;
+  var o = pSwingAt(g, p.x, fy, p.dir, null);
+  if (!o) return false;
+  var h = o.h;
+  pRopeThrow(g, p, "swing", h.x, h.y, h.cx, h.cy, fy);
+  pSay(g, p, Math.random() < 0.5 ? "rope" : "swing", true);
+  return true;
+}
+/* standing at (px, fy), the floor of their column fy, facing dir: a swing across, if there is one. {h: the hook (as
+   pHookCast has it), x, y: the first place over there to come down on}, or null. (out: somewhere to put it, for a route
+   search, which wants no hook) */
+function pSwingAt(g: Game, px: number, fy: number, dir: number, out?: any) {
+  var hy = fy - 6, a, h = null, c, rad, d, dy, x, fx = Math.floor(px);
   /* the farthest hook out over the gap swings the farthest */
   for (a = 15; a <= 65; a += 5) {
     rad = a * Math.PI / 180;
-    c = pHookCast(g, p.x, hy, dir * Math.sin(rad), -Math.cos(rad), P_ROPE);
-    if (c && (c.x - p.x) * dir >= 3 && (!h || (c.x - h.x) * dir > 0)) h = c;
+    c = pHookCast(g, px, hy, dir * Math.sin(rad), -Math.cos(rad), P_ROPE);
+    if (c && (c.x - px) * dir >= 3 && (!h || (c.x - h.x) * dir > 0)) h = c;
   }
-  if (!h) return false;
+  if (!h) return null;
   /* the bottom of the swing: hands straight under the hook, a rope's length down. nothing may be in the way of the
      body there, not even water: a swing that dips into a pond stops dead in it, with them on the end */
-  var R = Math.sqrt((h.x - p.x) * (h.x - p.x) + (h.y - hy) * (h.y - hy)), low = Math.ceil(h.y + R + 7);
+  var R = Math.sqrt((h.x - px) * (h.x - px) + (h.y - hy) * (h.y - hy)), low = Math.ceil(h.y + R + 7);
   for (var cx = Math.floor(h.x) - 2; cx <= Math.floor(h.x) + 2; cx++) {
-    if (pNasty(g, cx, Math.floor(h.y))) return false;
-    for (var cy = Math.floor(h.y) + 1; cy <= low; cy++) { var cc = pCell(g, cx, cy); if ((!AIRY[cc] && !LIQUID[cc]) || cy >= g.gh) return false; }
+    if (pNasty(g, cx, Math.floor(h.y))) return null;
+    for (var cy = Math.floor(h.y) + 1; cy <= low; cy++) { var cc = pCell(g, cx, cy); if ((!AIRY[cc] && !LIQUID[cc]) || cy >= g.gh) return null; }
   }
   /* a swing reaches about as far past the hook as it started short of it, and letting go adds a bit */
-  var reach = Math.round((h.x - p.x) * dir * 2) + 10;
+  var reach = Math.round((h.x - px) * dir * 2) + 10;
   for (d = 3; d <= reach; d++) {
     x = fx + dir * d;
     for (dy = -6; dy <= 6; dy++) if (pGround(g, x, fy + dy) && pRoom(g, x, fy + dy)) {
-      pRopeThrow(g, p, "swing", h.x, h.y, h.cx, h.cy, fy);
-      pSay(g, p, Math.random() < 0.5 ? "rope" : "swing", true);
-      return true;
+      out = out || {};
+      out.h = h; out.x = x; out.y = fy + dy;
+      return out;
     }
   }
-  return false;
+  return null;
 }
 /* a long drop: tie the rope to the edge and let yourself down it. unless the bottom is lava, or acid:
    then it is time to find another way */
-function pTryAbseil(g: Game, p: Peasant, fx: number, fy: number) {
+function pTryAbseil(g: Game, p: Peasant, fx: number, fy: number, sure?: boolean) {
   var dir = p.dir, nfx = fx + dir, d, c, k;
   for (d = 7; d <= 30; d++) if (pGround(g, nfx, fy + d)) return false;   /* not that far: just drop */
   if (pNasty(g, nfx, fy)) { p.dir = -dir; pSay(g, p, "nope"); return true; }
-  if (p.ropeCD || Math.random() > 0.85) return false;
+  if (p.ropeCD || (!sure && Math.random() > 0.85)) return false;   /* (sure: the route says down the rope) */
   /* tie it to the ground they are standing on, at the lip */
   for (k = 0; k <= 2; k++) {
     var cx = fx - dir * k;
@@ -1250,6 +1270,15 @@ function pTryAbseil(g: Game, p: Peasant, fx: number, fy: number) {
       return true;
     }
   }
+  return false;
+}
+/* could they let themselves down a rope off the lip at (fx, fy), off the side dir, as pTryAbseil would: a long way down
+   (not just a drop), nothing nasty at the bottom, and something to tie it to (a route search: paths.ts navAbseil) */
+function pAbseilOk(g: Game, fx: number, fy: number, dir: number) {
+  var nfx = fx + dir, d, k, cx;
+  for (d = 7; d <= 30; d++) if (pGround(g, nfx, fy + d)) return false;
+  if (pNasty(g, nfx, fy)) return false;
+  for (k = 0; k <= 2; k++) { cx = fx - dir * k; if (pSolid(g, cx, fy + 1) && pCell(g, cx, fy + 1) !== MAT.INERT) return true; }
   return false;
 }
 /* falling, a long way: fling the hook up at anything at all, and hope */
@@ -1692,7 +1721,11 @@ function pStepX(g: Game, p: Peasant, sp: number, swim?: boolean) {
     if (!swim && !pGround(g, nfx, fy)) {
       /* a route that goes over the edge (or leaps it) knows what is down there */
       if (p.navMove === "leap" && pTryLeap(g, p, fx, Math.floor(p.y))) return false;
-      if (p.navMove === "leap") { pathStale(p); if (pTryGap(g, p, fx, Math.floor(p.y))) return false; }   /* the leap is not there any more */
+      /* (down a rope, or over on one: as the route says, when there is a rope to be had. until then they wait at the lip) */
+      if ((p.navMove === "abseil" || p.navMove === "swing") && p.ropeCD) { p.hold = true; return false; }
+      if (p.navMove === "abseil" && pTryAbseil(g, p, fx, Math.floor(p.y), true)) return false;
+      if (p.navMove === "swing" && pTrySwing(g, p, fx, Math.floor(p.y))) return false;
+      if (p.navMove === "leap" || p.navMove === "abseil" || p.navMove === "swing") { pathStale(p); if (pTryGap(g, p, fx, Math.floor(p.y))) return false; }   /* the leap is not there any more */
       else if (!((p.navMove === "drop" || p.navMove === "walk") && pathDropOk(g, p, nfx, fy)) && pTryGap(g, p, fx, Math.floor(p.y))) return false;
     }
     /* about to wade into a pond: a bridge would be nice */
@@ -1716,9 +1749,11 @@ function pWalk(g: Game, p: Peasant, wading: number) {
   if (wading && !p.wade && !p.fire && Math.random() < 0.3) pSay(g, p, "wade");
   p.wade = wading;
   p.wadeT = wading ? (p.wadeT || 0) + 1 : 0;
+  var penLook = false;
   if ((p.anim % 30) === 0) {
     if (pOpenSkyAt(g, fx, fy)) { if (p.caveT) p.caveT = 0; }
     else p.caveT = (p.caveT || 0) + 30;
+    penLook = pRoam(g, p, fx);
   }
   if (p.idle > 0 && !scared && !(p.cold > 150 && !p.byFire)) { p.idle--; if (Math.random() < 0.008) p.dir = -p.dir; if (p.ivx) pGlide(g, p); }
   else {
@@ -1789,6 +1824,11 @@ function pWalk(g: Game, p: Peasant, wading: number) {
       }
       if (!p.task && p.caveT >= P_CAVE_WAIT && !(p.caveCD > g.tick) && !p.climb && !p.rope && !p.jumping) {
         pTryDigOut(g, p);
+      }
+      /* (not under a roof, but going nowhere: penned in a pit, perhaps. pPenned) */
+      if (penLook && !p.task && !(p.caveCD > g.tick) && !p.climb && !p.rope && !p.jumping && !p.swimming) {
+        var pen = pPenned(g, p);
+        if (pen && !pTryDigOut(g, p, pen)) p.caveCD = Math.max(p.caveCD || 0, g.tick + 600);
       }
       if (!p.task && !p.taskCD && (p.anim % 20) === 0) pPickTask(g, p);
       if (p.task) {
@@ -2223,6 +2263,8 @@ function pPickTask(g: Game, p: Peasant) {
 /* walking somewhere for a job, d away from it: true once they have gone a good while without getting any closer
    (a wall in the way, a house with its door round the other side). they cannot see round corners */
 function pStuck(p: Peasant, k: Task, d: number) {
+  /* (no way there at all, as the route search found, twice: paths.ts pathGo) */
+  if (PATH_NOWAY === p) { PATH_NOWAY = null; return true; }
   /* (a fresh route, a good deal longer than the closest they had got: the way they were going is shut, and this is the
      long way round. counted from here: a few times a job, not for ever, or two ways round, by turns, would never end) */
   var nv = p.nav;
@@ -2486,14 +2528,16 @@ function pTunnelColCost(g: Game, x: number, y: number) {
   }
   return tot;
 }
-/* can p reach open sky without digging (walking, jumping, ladders, ropes)? zero RNG */
-function pCanReachSky(g: Game, p: Peasant) {
+/* can p reach open sky without digging (walking, jumping, ladders, ropes)? zero RNG. (free: somewhere else to get to,
+   instead: out of a pit, pDigDone) */
+function pCanReachSky(g: Game, p: Peasant, free?) {
   var here = navHere(g, p);
   if (!here) return false;
-  if (pOpenSkyAt(g, here.x, here.y)) return true;
+  free = free || function (x, y) { return pOpenSkyAt(g, x, y); };
+  if (free(here.x, here.y)) return true;
   var nr = NAV_NOROPE, nl = NAV_NOLEAP, ld = NAV_LADNO, ho = NAV_HOTOK;
   NAV_NOROPE = false; NAV_NOLEAP = false; NAV_LADNO = null; NAV_HOTOK = false;
-  var path = navFind(g, here.x, here.y, function (x, y) { return pOpenSkyAt(g, x, y); }, null, null, NAV_CAP);
+  var path = navFind(g, here.x, here.y, free, null, null, NAV_CAP);
   NAV_NOROPE = nr; NAV_NOLEAP = nl; NAV_LADNO = ld; NAV_HOTOK = ho;
   return !!path;
 }
@@ -2545,7 +2589,47 @@ function pTunnelCeiling(g: Game, spots: number[]) {
 /* minimum-effort tunnel out of a cave from (sx, sy) to open sky (or an already-open passage to the sky).
    weighs material strengths (P_DIG_STR), avoids impossible materials & hazards, supports flat, sloped
    (stepped upward/downward) tunnels, and falls back to ceiling breakout if side walls are impossible. */
-function pTunnelPlan(g: Game, sx: number, sy: number) {
+/* out of where they are shut in: open sky, for a cave; for a pit (box: the columns it spans, pPenned), anywhere to stand
+   past its walls */
+function pDigFree(g: Game, box: number[], x: number, y: number) {
+  return box ? (x < box[0] || x > box[1]) && navStand(g, x, y) === 1 : pOpenSkyAt(g, x, y);
+}
+/* a dig out, done, at (x, y): under the open sky, out of a cave; out of a pit, as far out as the tunnel goes or further
+   (not just into the first of it, which is past the pit's own columns too) */
+function pDigDone(g: Game, k: Task, x: number, y: number) {
+  if (!k.box) return pOpenSkyAt(g, x, y);
+  var e = k.steps && k.steps[k.steps.length - 1];
+  if (!e) return false;
+  return (e.x < k.box[0] ? x <= e.x : x >= e.x) && navStand(g, x, y) === 1;
+}
+/* PENNED. somebody under the open sky can still be shut in: at the bottom of a pit too wide to call a shaft, its walls
+   too high to rope. they cannot see that from the sky; they find it out from where they can get to. every so often,
+   with nothing to do and having gone nowhere much lately: if everywhere they can get to is looked at (a search with
+   every move they have) and it is all between a few columns, they are penned: [lo, hi], those columns. else null */
+var P_PEN_W = 64, P_PEN_LOOK = 600;
+function pPenned(g: Game, p: Peasant) {
+  var here = navHere(g, p), lo = 1e9, hi = -1;
+  if (!here) return null;
+  var nr = NAV_NOROPE, nl = NAV_NOLEAP, ld = NAV_LADNO, ho = NAV_HOTOK;
+  NAV_NOROPE = false; NAV_NOLEAP = false; NAV_LADNO = null; NAV_HOTOK = false;
+  navFind(g, here.x, here.y, function (x) { if (x < lo) lo = x; if (x > hi) hi = x; return false; }, null, null, 3000);
+  var all = NAV_ALL;
+  NAV_NOROPE = nr; NAV_NOLEAP = nl; NAV_LADNO = ld; NAV_HOTOK = ho;
+  return all && hi - lo < P_PEN_W ? [lo, hi] : null;
+}
+/* a look at where p has been, every half second: the columns, since the last time they asked whether they are penned.
+   true when it is time to ask again, and they have not been far */
+function pRoam(g: Game, p: Peasant, fx: number) {
+  if (p.roamT == null || p.roamLo == null) { p.roamT = 0; p.roamLo = p.roamHi = fx; }
+  if (fx < p.roamLo) p.roamLo = fx;
+  if (fx > p.roamHi) p.roamHi = fx;
+  p.roamT += 30;
+  if (p.roamT < P_PEN_LOOK) return false;
+  var near = p.roamHi - p.roamLo < P_PEN_W;
+  p.roamT = 0; p.roamLo = p.roamHi = fx;
+  return near;
+}
+function pTunnelPlan(g: Game, sx: number, sy: number, box?: number[]) {
   var rx = 72, ryUp = 54, ryDn = 24;
   var x0 = Math.max(2, sx - rx), x1 = Math.min(g.gw - 3, sx + rx);
   var y0 = Math.max(9, sy - ryUp), y1 = Math.min(g.gh - 1, sy + ryDn);
@@ -2593,13 +2677,13 @@ function pTunnelPlan(g: Game, sx: number, sy: number) {
     closed[cur] = 1; expanded++;
     var cx = x0 + (cur % bw), cy = y0 + ((cur / bw) | 0), cd = dist[cur], cdug = dugN[cur];
     if (cdug === 0 && zeroReach.length < 400) zeroReach.push(cx, cy);
-    if (cur !== si && pOpenSkyAt(g, cx, cy)) { goal = cur; break; }
+    if (cur !== si && (box ? getCost(cx, cy) === 0 && pDigFree(g, box, cx, cy) : pOpenSkyAt(g, cx, cy))) { goal = cur; break; }
     /* broke out into an existing open space (e.g. a mine gallery or room connected to the sky)? */
     if (cdug > 0 && getCost(cx, cy) === 0 && navChecks < 6 && navStand(g, cx, cy) === 1) {
       navChecks++;
       var nr = NAV_NOROPE, nl = NAV_NOLEAP, ld = NAV_LADNO, ho = NAV_HOTOK;
       NAV_NOROPE = false; NAV_NOLEAP = false; NAV_LADNO = null; NAV_HOTOK = false;
-      var esc = navFind(g, cx, cy, function (x, y) { return pOpenSkyAt(g, x, y); }, null, null, 2000);
+      var esc = navFind(g, cx, cy, function (x, y) { return pDigFree(g, box, x, y); }, null, null, 2000);
       NAV_NOROPE = nr; NAV_NOLEAP = nl; NAV_LADNO = ld; NAV_HOTOK = ho;
       if (esc) { goal = cur; break; }
     }
@@ -2657,14 +2741,14 @@ function pTunnelPlan(g: Game, sx: number, sy: number) {
     steps.reverse();
     return { ceil: false, steps: steps };
   }
-  return pTunnelCeiling(g, zeroReach);
+  return box ? null : pTunnelCeiling(g, zeroReach);
 }
 /* check if p is trapped in a cave and, if so, start digging a tunnel out with an axe */
-function pTryDigOut(g: Game, p: Peasant) {
+function pTryDigOut(g: Game, p: Peasant, box?: number[]) {
   var fx = Math.floor(p.x), fy = Math.floor(p.y);
-  if (pOpenSkyAt(g, fx, fy)) { p.caveT = 0; return false; }
-  if (pCanReachSky(g, p)) { p.caveCD = g.tick + 240; return false; }
-  var plan = pTunnelPlan(g, fx, fy);
+  if (!box && pOpenSkyAt(g, fx, fy)) { p.caveT = 0; return false; }
+  if (!box && pCanReachSky(g, p)) { p.caveCD = g.tick + 240; return false; }
+  var plan = pTunnelPlan(g, fx, fy, box);
   if (!plan || !plan.steps.length) {
     /* genuinely sealed in impossible material (or surrounded by lava/acid) */
     p.caveCD = g.tick + 300;
@@ -2683,7 +2767,7 @@ function pTryDigOut(g: Game, p: Peasant) {
     return false;
   }
   p.task = { kind: "digout", steps: plan.steps, i: 0, ceil: !!plan.ceil, out: false,
-             cx: -1, cy: -1, hits: 0, dug: 0, colDug: 0, t: 0, act: 0, n: 0, stuck: 0 };
+             cx: -1, cy: -1, hits: 0, dug: 0, colDug: 0, t: 0, act: 0, n: 0, stuck: 0, box: box || null, outT: 0 };
   p.idle = 0;
   pSay(g, p, "digout");
   return true;
@@ -2703,22 +2787,24 @@ function pDigNextCell(g: Game, tx: number, yBot: number, yTop: number) {
 function pTaskDigOut(g: Game, p: Peasant, k: Task) {
   var fx = Math.floor(p.x), fy = Math.floor(p.y), gw = g.gw;
   k.t++;
-  /* escaped into open sky! */
-  if (pOpenSkyAt(g, fx, fy)) {
+  /* escaped into open sky! (or, out of a pit, past its walls) */
+  if (pDigDone(g, k, fx, fy)) {
     if (k.dug > 0) {
       pSay(g, p, "digoutDone", true);
       achieve(g, "tunnel");
-      feed(g, p.name + " dug a tunnel out of a cave", "#a8e08a", "digout" + p.id, p);
+      feed(g, p.name + (k.box ? " dug a way out of a pit" : " dug a tunnel out of a cave"), "#a8e08a", "digout" + p.id, p);
     }
     p.task = null; p.taskDone = true; p.caveT = 0; p.bored = 0;
     return false;
   }
   /* once a ceiling hole is open (or tunnel broke into an open cavern), navigate straight out to open sky */
   if (k.out) {
-    var left = pathGo(g, p, "esc" + p.id, fx, 0, function (x, y) { return pOpenSkyAt(g, x, y); });
+    /* (a way out that will not have them, however long they try: let be, and think again in a while) */
+    if ((k.outT = (k.outT || 0) + 1) > 1500) { p.task = null; p.caveCD = g.tick + 300; return false; }
+    var left = pathGo(g, p, "esc" + p.id, fx, 0, function (x, y) { return pDigDone(g, k, x, y); });
     if (left < 0) {
       if (++k.stuck > 90) {
-        var rp = pTunnelPlan(g, fx, fy);
+        var rp = pTunnelPlan(g, fx, fy, k.box);
         if (rp && rp.steps.length) { k.steps = rp.steps; k.i = 0; k.ceil = !!rp.ceil; k.out = false; k.stuck = 0; k.colDug = 0; k.cx = -1; k.hits = 0; }
         else { p.task = null; p.caveCD = g.tick + 300; }
       }
@@ -2741,8 +2827,8 @@ function pTaskDigOut(g: Game, p: Peasant, k: Task) {
     }
     if (k.i >= k.steps.length) {
       /* reached the end of the planned tunnel: walk out if sky is reachable, else re-plan */
-      if (pCanReachSky(g, p)) { k.out = true; k.stuck = 0; return false; }
-      var rp2 = pTunnelPlan(g, fx, fy);
+      if (pCanReachSky(g, p, k.box ? function (x, y) { return pDigDone(g, k, x, y); } : null)) { k.out = true; k.stuck = 0; return false; }
+      var rp2 = pTunnelPlan(g, fx, fy, k.box);
       if (rp2 && rp2.steps.length) { k.steps = rp2.steps; k.i = 0; k.ceil = !!rp2.ceil; k.colDug = 0; k.stuck = 0; k.cx = -1; k.hits = 0; return false; }
       p.task = null; p.caveCD = g.tick + 300;
       return false;
@@ -2759,7 +2845,7 @@ function pTaskDigOut(g: Game, p: Peasant, k: Task) {
       target = pDigNextCell(g, st.x, st.y - 9, st.topY);
       if (!target) {
         if (pHasSky(g, st.x, st.y)) { k.out = true; k.stuck = 0; return false; }
-        var rp3 = pTunnelPlan(g, fx, fy);
+        var rp3 = pTunnelPlan(g, fx, fy, k.box);
         if (rp3 && rp3.steps.length) { k.steps = rp3.steps; k.i = 0; k.ceil = !!rp3.ceil; k.colDug = 0; k.stuck = 0; }
         else { p.task = null; p.caveCD = g.tick + 300; }
         return false;
@@ -2771,7 +2857,7 @@ function pTaskDigOut(g: Game, p: Peasant, k: Task) {
         var wl = pathGo(g, p, "dg" + st.x + "," + st.y, st.x, st.y, pathNear(st.x, st.y, 1, 3, 3));
         if (wl < 0) p.dir = st.x + 0.5 < p.x ? -1 : 1;
         if (++k.stuck > 240) {
-          var rp4 = pTunnelPlan(g, fx, fy);
+          var rp4 = pTunnelPlan(g, fx, fy, k.box);
           if (rp4 && rp4.steps.length) { k.steps = rp4.steps; k.i = 0; k.ceil = !!rp4.ceil; k.colDug = 0; k.stuck = 0; }
           else { p.task = null; p.caveCD = g.tick + 240; }
         }
@@ -2785,7 +2871,7 @@ function pTaskDigOut(g: Game, p: Peasant, k: Task) {
         p.idle = 0; k.cx = -1; k.cy = -1; k.hits = 0;
         if (++k.stuck > 90) {
           /* couldn't step in (e.g. floor changed under it): re-plan */
-          var rp5 = pTunnelPlan(g, fx, fy);
+          var rp5 = pTunnelPlan(g, fx, fy, k.box);
           if (rp5 && rp5.steps.length) { k.steps = rp5.steps; k.i = 0; k.ceil = !!rp5.ceil; k.colDug = 0; k.stuck = 0; }
           else { p.task = null; p.caveCD = g.tick + 180; }
         }
@@ -2801,7 +2887,7 @@ function pTaskDigOut(g: Game, p: Peasant, k: Task) {
       pChips(g, target.x + 0.5, target.y + 0.5, 3, [P_WHITE, SAND_PAL[target.c][0]]);
       pSay(g, p, "digoutNo", true);
     }
-    var rp6 = pTunnelPlan(g, fx, fy);
+    var rp6 = pTunnelPlan(g, fx, fy, k.box);
     if (rp6 && rp6.steps.length) { k.steps = rp6.steps; k.i = 0; k.ceil = !!rp6.ceil; k.colDug = 0; k.stuck = 0; k.cx = -1; k.hits = 0; return false; }
     p.task = null; p.caveCD = g.tick + 300;
     return false;
@@ -2833,7 +2919,7 @@ function pTaskDigOut(g: Game, p: Peasant, k: Task) {
       k.hits = 0; k.cx = -1; k.cy = -1; k.dug++; k.n++; k.colDug++;
       if (k.colDug > 60) {
         /* lots of falling material refilling this column: re-plan in case there is a clearer way */
-        var rp7 = pTunnelPlan(g, fx, fy);
+        var rp7 = pTunnelPlan(g, fx, fy, k.box);
         if (rp7 && rp7.steps.length) { k.steps = rp7.steps; k.i = 0; k.ceil = !!rp7.ceil; k.colDug = 0; }
         else k.colDug = 0;
       }

@@ -1577,12 +1577,14 @@ function pPlanIce(g: Game, p: Peasant) {
 /* the palace at x0, on ground G (the lowest of gy: snow over it dug out, or built on): an ice floor; at the left a
    gatehouse over the way in, at the right a tower, both crenellated, both with ice windows; between them a vault of
    packed snow with a skylight of ice in the middle, and a lantern hanging under it */
-function pIceFit(g: Game, x0: number, gy: number, hi, lo, build?: boolean) {
+function pIceFit(g: Game, x0: number, gy: number[], hi, lo, build?: boolean) {
   /* (on top of the snow, not dug into it: that is what it is built of. the floor bridges a dip or two) */
   var G = hi, plan = build === false ? null : [], u, y;
   if (plan) {
     function put(u, y: number, v: number, ph: number) { plan.push(bE(g, x0 + u, y, v, ph)); }
-    for (u = 0; u < P_IW; u++) put(u, G - 1, MAT.ICE, 1 + (u === 0 || u === P_IW - 1 ? 0 : 1));   /* (the floor) */
+    /* (the floor: its ends first, where they rest on the ground. an end over a dip goes in with the rest, held up from
+       the side: first, it would have nothing to hold it up, and nothing else would go in after it, ever) */
+    for (u = 0; u < P_IW; u++) put(u, G - 1, MAT.ICE, 1 + ((u === 0 || u === P_IW - 1) && gy[u] === G ? 0 : 1));
     /* (no higher than a hammer reaches from the floor: nobody can get up on it to build it higher) */
     for (y = G - 2; y >= G - 13; y--) for (u = 11; u <= 12; u++) put(u, y, (y === G - 5 || y === G - 9) ? MAT.ICE : MAT.PACKSNOW, 2 + G - 2 - y);
     for (y = G - 12; y >= G - 13; y--) for (u = 0; u <= 1; u++) put(u, y, y === G - 12 && u === 1 ? MAT.ICE : MAT.PACKSNOW, 2 + G - 2 - y);

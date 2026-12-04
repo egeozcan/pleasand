@@ -473,7 +473,7 @@ module.exports = function (test, check, sim) {
       "        pFoot(g, x + 1, y) && !P_SOFT[pCell(g, x + 1, y + 1)]) return -1;\n" +
       "    for (var d = 1; d <= 76 && y + d < g.gh; d++) {\n" +
       "      if (pBody(g, x, y + d) || navBad(pCell(g, x, y + d))) return -1;\n" +
-      "      if (d > 1 && navStand(g, x, y + d)) return d < 4 ? -1 : y + d;\n" +
+      "      if (d > 1 && navStand(g, x, y + d)) return d < 4 ? navPull(g, x, y, d) : y + d;\n" +
       "    }\n" +
       "    return -1;\n" +
       "  }\n" +
@@ -576,7 +576,7 @@ module.exports = function (test, check, sim) {
       "        foot(x + 1, y) && !P_SOFT[pCell(g, x + 1, y + 1)]) return -1;\n" +
       "    for (var d = 1; d <= 76 && y + d < g.gh; d++) {\n" +
       "      if (pBody(g, x, y + d) || navBad(pCell(g, x, y + d))) return -1;\n" +
-      "      if (d > 1 && stand1(x, y + d)) return d < 4 ? -1 : y + d;\n" +
+      "      if (d > 1 && stand1(x, y + d)) return d < 4 ? navPull(g, x, y, d) : y + d;\n" +
       "    }\n" +
       "    return -1;\n" +
       "  }\n" +

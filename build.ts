@@ -1377,8 +1377,10 @@ function bPlantOk(g: Game, x: number, y: number, loose) {
     if (Math.abs(k) <= 2 && !AIRY[c]) return false;
     if (c === MAT.WOOD || c === MAT.SAPLING || (LIQUID[c] && Math.abs(k) <= (loose ? 3 : W))) return false;
   }
-  /* a tree is firewood waiting to happen: not next to anybody's house */
-  if (bSiteAround(g, x, y, loose ? "house" : null, 10) || (loose && (bSiteAround(g, x, y, null, 3) || bSiteAround(g, x, y, "furnace", 10) || bSiteAround(g, x, y, "well", 10)))) return false;
+  /* a tree is firewood waiting to happen: not next to anybody's house. (nor a foundry: it is hot, and its founder works
+     the bellows from out beside it, six columns out and more. a crown spreads a long way: one planted eighteen out
+     grew up round the station, and nobody could get to it. heavens.ts hSpotAt) */
+  if (bSiteAround(g, x, y, loose ? "house" : null, 10) || bSiteAround(g, x, y, "foundry", 26) || (loose && (bSiteAround(g, x, y, null, 3) || bSiteAround(g, x, y, "furnace", 10) || bSiteAround(g, x, y, "well", 10)))) return false;
   return true;
 }
 function bTaskPlant(g: Game, p: Peasant, k: Task) {

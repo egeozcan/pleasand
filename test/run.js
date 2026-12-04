@@ -295,7 +295,8 @@ test("a lift carries them up a tower a good deal faster than the ladder", functi
 });
 
 /* navEdges as it was at 74a8b7a, before its quick looks (paths.ts navSidesQ) and the lifts' list for a search (navLift):
-   every way on from a place, by the slow looks alone */
+   every way on from a place, by the slow looks alone. (and, since, down a rope off a long drop, and over a gap on one:
+   navAbseil, navSwingAdd, the same for both) */
 var NAV_EDGES_WAS = "(function (g, x, y, add) {\n" +
 "  var s, nx, k, d, dy, ny, j, top, c;\n" +
 "  for (s = -1; s <= 1; s += 2) {\n" +
@@ -307,17 +308,19 @@ var NAV_EDGES_WAS = "(function (g, x, y, add) {\n" +
 "      if (!pGround(g, nx, ny)) for (d = 1; d <= 2; d++) if (pGround(g, nx, ny + d) && pRoom(g, nx, ny + d)) { ny += d; break; }\n" +
 "      c = navStand(g, nx, ny);\n" +
 "      if (c) { add(nx, ny, c === 2 ? 3 : 1, NAV_WALK); continue; }\n" +
-"      for (d = 1; d <= 76; d++) {\n" +
-"        if (ny + d >= g.gh || pBody(g, nx, ny + d - 1)) { d = 99; break; }\n" +
+"      for (d = 1; d <= NAV_ABSEIL_MAX; d++) {\n" +
+"        if (ny + d >= g.gh || pBody(g, nx, ny + d - 1)) { d = 999; break; }\n" +
 "        if (navStand(g, nx, ny + d)) break;\n" +
 "      }\n" +
 "      if (d <= 76) {\n" +
 "        if (d <= 6) add(nx, ny + d, 1 + d * 0.2, NAV_WALK);\n" +
 "        else add(nx, ny + d, 3 + d * 0.25 + (d > 34 ? 40 : 0), NAV_DROP);\n" +
 "      }\n" +
+"      if (d > 30 && d <= NAV_ABSEIL_MAX && ny === y) navAbseil(g, x, y, s, d, add);\n" +
+"      var hit = false;\n" +
 "      if (d > 6 && !NAV_NOLEAP && navCanLeap(g, x, y)) {\n" +
 "        for (j = 3; j <= P_GAP; j++) {\n" +
-"          var lx = x + s * j, hit = false;\n" +
+"          var lx = x + s * j;\n" +
 "          if (lx < 1 || lx > g.gw - 2 || pBody(g, lx, y - 9) || pBody(g, lx, y - 12)) break;\n" +
 "          for (dy = -3; dy <= 3; dy++) if (pGround(g, lx, y + dy) && pRoom(g, lx, y + dy)) {\n" +
 "            if (navStand(g, lx, y + dy)) add(lx, y + dy, 3 + j, NAV_LEAP);\n" +
@@ -326,6 +329,7 @@ var NAV_EDGES_WAS = "(function (g, x, y, add) {\n" +
 "          if (hit) break;\n" +
 "        }\n" +
 "      }\n" +
+"      if (d > 6 && ny === y && !hit) navSwingAdd(g, x, y, s, add);\n" +
 "      continue;\n" +
 "    }\n" +
 "    var dn = pDuckUnder(g, nx, y);\n" +

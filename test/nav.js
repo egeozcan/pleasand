@@ -33,19 +33,20 @@ function fill(A, x0, x1, y0, y1, v) {
 /* send p to (tx, ty) (feet within two across and three up or down of it) and watch for at most T ticks. each(t) is
    called every tick, before the step. { how: "there" | "gaveup" | "dead" | "timeout", t, x, y } */
 function go(A, p, tx, ty, T, each) {
-  var w = A.w, t;
+  var w = A.w, t, moves = {};
   p.task = { kind: "explore", x: tx, y: ty, t: 0, high: 0 };
   p.taskCD = 0;
   for (t = 0; t < T; t++) {
     if (each) each(t);
     A.ps.forEach(calm);
     A.sim.step(w, 1);
+    if (p.navMove) moves[p.navMove] = 1;
     if (p.dead) return res("dead");
     if (Math.abs(Math.floor(p.x) - tx) <= 2 && Math.abs(Math.floor(p.y) - ty) <= 3 && !p.rope && !p.jumping && !p.climb) return res("there");
     if (!p.task || p.task.kind !== "explore") return res("gaveup");
   }
   return res("timeout");
-  function res(how) { return { how: how, t: t, x: +p.x.toFixed(1), y: +p.y.toFixed(1) }; }
+  function res(how) { return { how: how, t: t, x: +p.x.toFixed(1), y: +p.y.toFixed(1), moves: moves }; }
 }
 
 /* the course. each: name, build(A) -> { tx, ty } (and puts the peasant where it starts), want ("there" or "gaveup"),
@@ -73,14 +74,23 @@ var COURSE = [
   { name: "abseil down a cliff too high to jump off", want: "there", T: 3000, build: function (A) {
     fill(A, 0, 149, A.G - 100, A.G - 1, A.M.STONE);
     A.p.x = 120.5; A.p.y = A.G - 101; return { tx: 190, ty: A.G - 1 };
-  } },
+  }, ok: function (r) { return r.moves.abseil; } },
   { name: "swing over a gap too wide to leap", want: "there", T: 3000, build: function (A) {
     var M = A.M, G = A.G;
     fill(A, 0, 139, G - 60, G - 1, M.STONE);
     fill(A, 160, A.g.gw - 1, G - 60, G - 1, M.STONE);
-    fill(A, 130, 170, G - 100, G - 97, M.STONE);   /* a bar overhead to hook */
+    fill(A, 143, 156, G - 100, G - 97, M.STONE);   /* a bar overhead to hook, out over the gap: nothing to hook and climb onto */
     A.p.x = 110.5; A.p.y = G - 61; return { tx: 200, ty: G - 61 };
-  } },
+  }, ok: function (r) { return r.moves.swing; } },
+  { name: "abseil through a hole in the floor, the way they are going shut", want: "there", T: 3000, build: function (A) {
+    var M = A.M, G = A.G;
+    /* a slab a hundred up, with a hole in it, and a wall on it too high and too slippery to rope between them and where
+       they are going: down the hole, and back along under the slab */
+    fill(A, 0, 149, G - 100, G - 91, M.STONE);
+    fill(A, 50, 69, G - 100, G - 91, M.EMPTY);
+    fill(A, 140, 149, G - 160, G - 101, M.INERT);
+    A.p.x = 110.5; A.p.y = G - 101; return { tx: 190, ty: G - 1 };
+  }, ok: function (r) { return r.moves.abseil; } },
   { name: "a way blocked in front of them: the long way round", want: "there", T: 3000, build: function (A) {
     var M = A.M, G = A.G, j;
     /* a tunnel under the floor, in at a hole on the left and out up some steps on the right */
@@ -99,7 +109,7 @@ var COURSE = [
     fill(A, 190, 210, G - 20, G - 1, M.INERT);
     fill(A, 193, 207, G - 17, G - 1, M.EMPTY);
     A.p.x = 100.5; return { tx: 200, ty: G - 1 };
-  } },
+  }, ok: function (r) { return r.t < 200; } },
   { name: "a crowd sent where nobody can get: each finds out, without each searching the valley over and over", want: "gaveup", T: 1200, n: 6,
     build: function (A) {
     var M = A.M, G = A.G;
@@ -115,7 +125,7 @@ var COURSE = [
     calls = globalThis.__navProbe.n;
     var left = A.ps.filter(function (p) { return p.task && p.task.kind === "explore"; }).length;
     return { how: left ? "timeout" : "gaveup", t: t, x: calls, y: left, note: calls + " searches" };
-  } },
+  }, ok: function (r) { return r.t < 200 && r.x <= 4 * 6; } },
   { name: "trapped in a pit too deep to climb and too wide to call a shaft", want: "there", T: 9000, build: function (A) {
     var M = A.M, G = A.G;
     fill(A, 90, 99, G - 60, G - 1, M.STONE);
@@ -151,7 +161,7 @@ module.exports = function (test, check, sim) {
     test("nav: " + c.name, function () {
       SEEDS.forEach(function (seed) {
         var r = runOne(sim, c, seed);
-        check(r.ok, c.name + " (seed " + seed + "): wanted " + c.want + ", got " + r.how + " at tick " + r.t + " (" + r.x + ", " + r.y + ")" + (r.note ? " " + r.note : ""));
+        check(r.ok, c.name + " (seed " + seed + "): wanted " + c.want + ", got " + r.how + " at tick " + r.t + " (" + r.x + ", " + r.y + ")" + (r.note ? " " + r.note : "") + (r.moves ? " moves " + Object.keys(r.moves) : ""));
       });
     });
   });
@@ -166,7 +176,7 @@ if (require.main === module) {
     for (k = 1; k <= seeds; k++) { var r = runOne(sim, c, k); rs.push(r); if (r.ok) { ok++; ts.push(r.t); } }
     if (ok < seeds) bad++;
     var avg = ts.length ? Math.round(ts.reduce(function (a, b) { return a + b; }, 0) / ts.length) : "-";
-    var miss = rs.filter(function (r) { return !r.ok; }).map(function (r) { return r.how + "@" + r.t + "(" + r.x + "," + r.y + ")"; });
+    var miss = rs.filter(function (r) { return !r.ok; }).map(function (r) { return r.how + "@" + r.t + "(" + r.x + "," + r.y + ")" + (r.moves ? "{" + Object.keys(r.moves) + "}" : ""); });
     console.log((ok === seeds ? "ok    " : "MISS  ") + ok + "/" + seeds + ("      " + avg).slice(-6) + " ticks avg  " + c.name +
                 (rs[0].note ? "  [" + rs.map(function (r) { return r.note; }).join(", ") + "]" : "") +
                 (miss.length ? "  misses: " + miss.join(" ") : "") + "  [" + (Date.now() - t0) + "ms]");

@@ -920,7 +920,8 @@ module.exports = function (test, check, sim) {
   });
 
   test("hand: a lump held 2,000 ticks over a trusting village: each walker under it stops once, and the village's jobs go on", function () {
-    var x = 130;   /* (seed 6: the path between the pond and the houses) */
+    var x = 125;   /* (seed 6: the path between the pond and the houses. 130 on master: since routes changed, at 130 only
+                      three of them happen to pass under it in the 2,000 ticks) */
     function run(hover, k) {
       var C = housed(), h = C.h, g = C.g, w = C.w, gy = ground(w, g, x);
       shake(h, k);
@@ -2156,9 +2157,10 @@ module.exports = function (test, check, sim) {
 
   test("hand: somebody knocked flat by a big lump that is then set down whole where they are is not buried in it: they are out on top of it, or beside it, and alive", function () {
     /* (the reviewer's sweep: seed 6 at tick 3,000, Sue at 232.5, a disc of stone of 8 so many rows up and 16 along,
-       flicked back at her: [rows up, vx, vy]. every one of these knocked her, and buried her) */
+       flicked back at her: [rows up, vx, vy]. every one of these knocked her, and buried her. since routes changed, the
+       village has a farm on FLAT by tick 3,000: at 2,000, then, when it is still open sand, and every one still knocks her) */
     var base = H.open({ seed: 6 });
-    base.step(3000);
+    base.step(2000);
     var snap = base.snapshot();
     [[20, -2, 0], [10, -2, 0], [20, -2, 2], [20, -4.5, 4], [30, -2, 4]].forEach(function (a) {
       var h = base, g, w, p, y, t, i, sx, sy;
