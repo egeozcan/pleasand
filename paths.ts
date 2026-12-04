@@ -558,10 +558,8 @@ function pathNone(g: Game, p: Peasant, tx: number) {
   var fx = Math.floor(p.x), fy = Math.floor(p.y), dir = tx + 0.5 < p.x ? -1 : 1, x, y;
   for (var d = 1; d <= 2; d++) {
     x = fx + dir * d;
-    for (y = fy - 2; y < fy + 120 && y < g.gh - 1; y++) {
-      if (pLandBad(g, p, x, y)) { p.hold = true; return -1; }
-      if (y >= fy && (SOLID[pCell(g, x, y + 1)] || LIQUID[pCell(g, x, y + 1)])) break;   /* (feet on something, or in the water) */
-    }
+    for (y = fy - 4; y < fy; y++) if (pLandBad(g, p, x, y)) { p.hold = true; return -1; }   /* (a step up) */
+    if (pDropBad(g, p, x, fy)) { p.hold = true; return -1; }   /* (on, or down) */
   }
   return -1;
 }

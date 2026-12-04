@@ -1045,6 +1045,15 @@ function pTryJump(g: Game, p: Peasant, fx: number, fy: number) {
 function pLandBad(g: Game, p: Peasant | null, x: number, y: number) {
   return navBad(pCell(g, x, y)) || navBad(pCell(g, x, y + 1)) || navDrainAt(g, x, y) || (!(p && p.fire) && pHotAt(g, x, y + 1));
 }
+/* stepping off into column x with feet at row y: anywhere on the way down, or where they come down (through water, to
+   the bottom of it), that pLandBad says would hurt */
+function pDropBad(g: Game, p: Peasant, x: number, y: number) {
+  for (var k = 0; k < 120 && y + k < g.gh - 1; k++) {
+    if (pLandBad(g, p, x, y + k)) return true;
+    if (SOLID[pCell(g, x, y + k + 1)]) return false;
+  }
+  return false;
+}
 /* the ground ends and the drop is a long one: leap to the other side, if there is one close enough */
 function pTryGap(g: Game, p: Peasant, fx: number, fy: number) {
   if (p.fire || p.cold > 400) return false;   /* burning peasants want to land in the pond, not over it */
@@ -1740,6 +1749,8 @@ function pStepX(g: Game, p: Peasant, sp: number, swim?: boolean) {
       if (p.navMove === "swing" && pTrySwing(g, p, fx, Math.floor(p.y))) return false;
       if (p.navMove === "leap" || p.navMove === "abseil" || p.navMove === "swing") { pathStale(p); if (pTryGap(g, p, fx, Math.floor(p.y))) return false; }   /* the leap is not there any more */
       else if (!((p.navMove === "drop" || p.navMove === "walk") && pathDropOk(g, p, nfx, fy)) && pTryGap(g, p, fx, Math.floor(p.y))) return false;
+      /* (no way over it, and a drain, or fire, or acid, where they would come down: not off there. back the other way) */
+      else if (!p.fire && !p.navMove && pDropBad(g, p, nfx, fy)) { p.dir = -p.dir; return false; }
     }
     /* about to wade into a pond: a bridge would be nice */
     if (!swim && !p.wade && (LIQUID[pCell(g, nfx, fy)] || LIQUID[pCell(g, nfx, fy + 1)]) && bTryBridge(g, p, fx, Math.floor(p.y), true)) return false;
