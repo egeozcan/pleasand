@@ -71,7 +71,10 @@ var NAV_HOOK_OUT = { top: 0, stand: 0, h: 0 };
 var NAV_ALL = false, NAV_CLOSE = -1;
 /* (and whether it turned away from anywhere for being dangerous, fire or heat or acid, since it began: then walking
    straight at it is no better a way, and may be a good deal worse. pStuck) */
-var NAV_HAZ = false, NAV_HAZLO = 0, NAV_HAZHI = -1;   /* (and between which columns) */
+var NAV_HAZ = false;
+/* (counted only in the box a walk straight at it would go through: from them to it, a leap past it the way they are
+   going, a few rows over the higher of the two, and anything below, which they might fall to. navFind1) */
+var NAV_HZX0 = 0, NAV_HZX1 = -1, NAV_HZY0 = 0;
 function navColFill(g: Game, x: number) {
   var m = g.m, gw = g.gw, gh = g.gh, r, j = x, b = gh, s = gh, e = -1, t = gh, c;
   for (r = 0; r < gh; r++, j += gw) {
@@ -90,9 +93,8 @@ function navColFill(g: Game, x: number) {
 function navStand1(g: Game, x: number, y: number) {
   if (!pRoom(g, x, y)) return 0;
   if (navHazard(g, x, y)) {
-    if (!NAV_HAZ || x < NAV_HAZLO) NAV_HAZLO = x;
-    if (!NAV_HAZ || x > NAV_HAZHI) NAV_HAZHI = x;
-    NAV_HAZ = true; return 0;
+    if (x >= NAV_HZX0 && x <= NAV_HZX1 && y >= NAV_HZY0) NAV_HAZ = true;
+    return 0;
   }
   /* (pRoom looks at four rows of them, not all nine: a slab a cell thick at their knees slips between, the roof of a
      furnace's hearth say, and a route goes in at its mouth and up through it, where nobody can follow. a village with
@@ -463,6 +465,11 @@ function navFind1(g: Game, sx: number, sy: number, goal, tx: number, ty: number,
   var gen = ++g.navGen, seen = g.navSeen, shut = g.navShut, cost = g.navCost, from = g.navFrom, how = g.navHow, lad = g.wAny ? g.navLad : null;
   var HI = g.navHeapI, HF = g.navHeapF, hn = 0, looked = 0, start = sy * gw + sx, best = -1, full = true, close = -1, closeH = 1e9;
   NAV_ALL = false; NAV_CLOSE = -1; NAV_HAZ = false;
+  if (far) { NAV_HZX0 = 0; NAV_HZX1 = gw; NAV_HZY0 = 0; }   /* (nowhere in particular: anywhere counts) */
+  else {
+    NAV_HZX0 = Math.min(sx, tx) - 3 - (tx < sx ? P_GAP : 0); NAV_HZX1 = Math.max(sx, tx) + 3 + (tx > sx ? P_GAP : 0);
+    NAV_HZY0 = Math.min(sy, ty) - 6;
+  }
   function push(i: number, f: number) {
     if (hn >= HI.length) return;
     var k = hn++;
@@ -594,7 +601,7 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
       var proved = all ? (nv && nv.key === key && nv.proved ? nv.proved : 0) + 1 : 0;
       /* (haz: and the search turned away from something dangerous between them and where they are going: walking
          straight at it would be through that. pStuck) */
-      var hz = all && NAV_HAZ && here && tx != null && NAV_HAZHI >= Math.min(here.x, tx) - 3 && NAV_HAZLO <= Math.max(here.x, tx) + 3;
+      var hz = all && NAV_HAZ;
       p.nav = { key: key, none: g.tick + (proved === 1 ? 30 : 120), path: [], i: 0, t: g.tick, off: 0, proved: proved, haz: hz };
       if (proved >= 2) PATH_NOWAY = p;
       return -1;
@@ -651,10 +658,10 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
     /* (down from the top of it, where the route has it: from a row over it, held up by the bush beside, the look down
        from their own row finds air under their feet. sinking, nothing soft holds them up, and down they go) */
     if (n.m === NAV_DOWN && nv.i > 0 && P[nv.i - 1].x === ux && P[nv.i - 1].y === uy + 1) {
-      /* (held up by a bush, under them or beside them, nothing harder: sinking, a plank beside would let them go too, and down they
-         would go where the route does not) */
-      var sl = pCell(g, ux - 1, uy + 1), sc = pCell(g, ux, uy + 1), sr = pCell(g, ux + 1, uy + 1);
-      if ((AIRY[sl] || P_SOFT[sl]) && (AIRY[sc] || P_SOFT[sc]) && (AIRY[sr] || P_SOFT[sr])) uy++;
+      /* (only if sinking lets go of them where they are: held up by a plank or a grate beside, nothing soft, they stay
+         up there, and the way down is not from under them) */
+      var was = P_SINK; P_SINK = true; var held = pGround(g, ux, uy); P_SINK = was;
+      if (!held) uy++;
     }
     if (n.m === NAV_UP && u >= 0 && uy - u > P_JUMP && p.ropeCD) p.hold = true;   /* (up there on a rope they cannot use yet: wait) */
     else if (n.m === NAV_UP ? !(u >= 0 && pTryUp(g, p, ux, uy, u)) : !pTrySink(g, p, ux, uy, 76, true)) pathStale(p);
