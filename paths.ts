@@ -549,13 +549,20 @@ function pathLeft(nv): number {
    errand gets a new route. sets p.dir, and p.navMove for the walking. returns how much is left of the route (pathLeft:
    about a cell's walk a step, a long climb a good deal more; 0: they are standing somewhere goal likes already), or -1 if there is no route: then the caller does what it did
    before there were routes, and walks straight at it */
-/* no way there: the caller sends them straight at it. not into fire, acid or heat, though, any more than a route would
-   go: they stand at the edge of it, get no nearer, and give it up (pStuck). (burning already, on they go, as they always
-   did: standing still is no better) */
+/* no way there: the caller sends them straight at it. not into fire, acid, a drain or heat, though, any more than a
+   route would go: they stand at the edge of it, get no nearer, and give it up (pStuck). where the next two columns
+   would put their feet: a step up or down, or, off a ledge, wherever they come down. (burning already, on they go, as
+   they always did: standing still is no better) */
 function pathNone(g: Game, p: Peasant, tx: number) {
   if (p.fire || tx == null) return -1;
-  var fx = Math.floor(p.x), fy = Math.floor(p.y), dir = tx + 0.5 < p.x ? -1 : 1;
-  for (var d = 1; d <= 2; d++) for (var dy = -2; dy <= 2; dy++) if (navHazard(g, fx + dir * d, fy + dy)) { p.hold = true; return -1; }
+  var fx = Math.floor(p.x), fy = Math.floor(p.y), dir = tx + 0.5 < p.x ? -1 : 1, x, y;
+  for (var d = 1; d <= 2; d++) {
+    x = fx + dir * d;
+    for (y = fy - 2; y < fy + 120 && y < g.gh - 1; y++) {
+      if (pLandBad(g, p, x, y)) { p.hold = true; return -1; }
+      if (y >= fy && (SOLID[pCell(g, x, y + 1)] || LIQUID[pCell(g, x, y + 1)])) break;   /* (feet on something, or in the water) */
+    }
+  }
   return -1;
 }
 function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) {

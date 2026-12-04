@@ -1034,10 +1034,16 @@ function pTryJump(g: Game, p: Peasant, fx: number, fy: number) {
     if (pRoom(g, nfx, fy - k)) break;
   }
   if (k > P_JUMP) return false;
-  if (navHazard(g, nfx, fy - k)) return false;   /* (not up onto fire, or acid, or anything hot: no route would go there either) */
+  if (pLandBad(g, p, nfx, fy - k)) return false;   /* (not up onto fire, or acid, or a drain: no route would go there either) */
   pLeap(p, Math.sqrt(2 * P_GRAV * (k + 2)), p.dir * 0.3);
   if (p.sayT <= 0 && Math.random() < 0.15) pSay(g, p, "jump");
   return true;
+}
+/* would landing with feet at (x, y) hurt: in fire or acid, on it, by a drain (navDrainAt), or on something hot, unless
+   they are burning already and the heat is no matter. only where the feet go: what is over their heads they jump into
+   and fall out of again */
+function pLandBad(g: Game, p: Peasant | null, x: number, y: number) {
+  return navBad(pCell(g, x, y)) || navBad(pCell(g, x, y + 1)) || navDrainAt(g, x, y) || (!(p && p.fire) && pHotAt(g, x, y + 1));
 }
 /* the ground ends and the drop is a long one: leap to the other side, if there is one close enough */
 function pTryGap(g: Game, p: Peasant, fx: number, fy: number) {
@@ -1061,7 +1067,7 @@ function pTryLeap(g: Game, p: Peasant, fx: number, fy: number) {
     if (pBody(g, x, fy - 9) || pBody(g, x, fy - 12)) return false;          /* something in the way */
     for (dy = -3; dy <= 3; dy++) {
       if (pGround(g, x, fy + dy) && pRoom(g, x, fy + dy)) {
-        if (navHazard(g, x, fy + dy)) return false;   /* (the other side is on fire, or hot, or acid: as a route would not) */
+        if (pLandBad(g, p, x, fy + dy)) return false;   /* (the other side is on fire, or acid, or a drain: as a route would not) */
         /* time in the air for a jump that comes down dy lower, then just enough speed to get there */
         var vy = 1.0, t = (vy + Math.sqrt(vy * vy + 2 * P_GRAV * dy)) / P_GRAV;
         pLeap(p, vy, dir * clamp((d + 0.5) / t, 0.15, 0.7));
@@ -1131,6 +1137,7 @@ function pTryClimb(g: Game, p: Peasant, fx: number, fy: number) {
   for (j = 9; j <= k + 9; j++) if (pBody(g, fx, fy - j)) return false;
   var top = fy - k + 1;   /* the top solid cell of the wall */
   if (!pSolid(g, nfx, top) || pCell(g, nfx, top) === MAT.INERT) return false;
+  if (pLandBad(g, p, nfx, fy - k)) return false;   /* (not up onto a drain, or into fire: as a route would not) */
   pRopeThrow(g, p, "climb", dir > 0 ? nfx : nfx + 1, top, nfx, top, fy - k);
   if (p.sayT <= 0 || Math.random() < 0.5) pSay(g, p, "rope", true);
   return true;
@@ -1174,7 +1181,7 @@ function pHookGeom(g: Game, x: number, y: number, s: number, out?: { top: number
 function pTryHook(g: Game, p: Peasant, fx: number, fy: number, s: number) {
   if (p.cold > 400 || p.fire || p.ropeCD) return false;
   var r = pHookGeom(g, fx, fy, s), cx = fx + s;
-  if (!r) return false;
+  if (!r || pLandBad(g, p, cx, r.stand)) return false;   /* (not up onto a drain, or into fire: as a route would not) */
   p.dir = s;
   pRopeThrow(g, p, "climb", s > 0 ? cx : cx + 1, r.top, cx, r.top, r.stand);
   if (p.sayT <= 0 || Math.random() < 0.5) pSay(g, p, "rope", true);
@@ -1249,6 +1256,7 @@ function pSwingAt(g: Game, px: number, fy: number, dir: number, out?: any) {
   for (d = 3; d <= reach; d++) {
     x = fx + dir * d;
     for (dy = -6; dy <= 6; dy++) if (pGround(g, x, fy + dy) && pRoom(g, x, fy + dy)) {
+      if (pLandBad(g, null, x, fy + dy)) return null;   /* (where they would come down is a drain, or on fire: no swing) */
       out = out || {};
       out.h = h; out.x = x; out.y = fy + dy;
       return out;

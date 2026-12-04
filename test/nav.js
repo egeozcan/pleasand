@@ -130,6 +130,17 @@ var COURSE = [
     fill(A, 150, 157, G - 1, G - 1, M.DRAIN);
     A.p.x = 120.5; A.p.y = G - 21; return { tx: 210, ty: G - 21 };
   } },
+  { name: "a drop further than any route goes down, with a drain where they would land: they do not walk off it", want: "gaveup", T: 1500, build: function (A) {
+    fill(A, 0, 149, A.G - 80, A.G - 1, A.M.INERT);
+    fill(A, 150, 152, A.G, A.G, A.M.DRAIN);
+    A.p.x = 120.5; A.p.y = A.G - 81; return { tx: 190, ty: A.G - 1 };
+  } },
+  { name: "a step to jump, with a drain hanging high over the top of it: they jump it all the same", want: "there", T: 1500, build: function (A) {
+    var M = A.M, G = A.G;
+    fill(A, 140, 175, G - 8, G - 1, M.INERT);
+    fill(A, 140, 140, G - 16, G - 16, M.DRAIN);
+    A.p.x = 100.5; return { tx: 160, ty: G - 9 };
+  } },
   { name: "sealed in: no way there at all", want: "gaveup", T: 1200, build: function (A) {
     var M = A.M, G = A.G;
     fill(A, 190, 210, G - 20, G - 1, M.INERT);
