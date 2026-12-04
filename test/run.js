@@ -183,6 +183,108 @@ test("construction waits for liquids and fire, but leaves permanent obstacles an
   check(w.bFinished(g, s), "builders should not dig up an underwater pond floor");
 });
 
+test("water standing where a board goes is waited on, then shoved aside; water shut in is let be, and the rest finishes", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], x = 30, y = 30, dx, dy, k;
+  function waterAbout() { var n = 0; for (var yy = y - 6; yy <= y + 6; yy++) for (var xx = x - 6; xx <= x + 6; xx++) if (g.m[yy * g.gw + xx] === M.WATER) n++; return n; }
+  for (dy = -6; dy <= 6; dy++) for (dx = -6; dx <= 6; dx++) w.sandSet(g, (y + dy) * g.gw + x + dx, M.EMPTY);
+  /* a cell of water in a stone cup, open at the top, where a plank goes */
+  [[-1, 0], [1, 0], [0, 1], [-1, 1], [1, 1]].forEach(function (d) { w.sandSet(g, (y + d[1]) * g.gw + x + d[0], M.STONE); });
+  var e = w.bE(g, x, y, M.PLANK, 2), s = w.bNew(g, "bridge", p, [e], [x, y, x, y], {});
+  w.sandSet(g, e.i, M.WATER);
+  var before = waterAbout();
+  check(!w.bFree(g, e) && !w.bFinished(g, s), "a board went in where water stands, without waiting");
+  check(w.bSoak(g, s), "water where a board goes is not being waited on");
+  g.tick += w.B_SOAK + 1;
+  w.bSoak(g, s);
+  check(w.bFree(g, e), "after the wait, the board still cannot go in");
+  /* (run off before anybody came, and back: waited on afresh) */
+  w.sandSet(g, e.i, M.EMPTY); w.bSoak(g, s);
+  check(!e.wet && !e.soak, "a wait that had run its course was kept after the water ran off");
+  w.sandSet(g, e.i, M.WATER); w.bSoak(g, s);
+  check(!w.bFree(g, e), "water come back is not waited on afresh");
+  g.tick += w.B_SOAK + 1; w.bSoak(g, s);
+  p.boards = 1;
+  w.bPlace(g, s, e, p);
+  check(g.m[e.i] === M.PLANK, "the board did not go in where the water was");
+  check(waterAbout() === before, "the water was lost, not shoved aside (" + before + " before, " + waterAbout() + " after)");
+  check(!e.wet && !e.soak, "the wait is not started afresh for next time");
+  /* the same, shut in: stone all round it */
+  w.sandSet(g, e.i, M.WATER);
+  w.sandSet(g, e.i - g.gw, M.STONE);
+  for (k = 0; k < 2; k++) { w.bSoak(g, s); g.tick += w.B_SOAK; }
+  w.bSoak(g, s);
+  p.boards = 1;
+  w.bPlace(g, s, e, p);
+  check(g.m[e.i] === M.WATER, "water shut in was shoved somewhere");
+  check(w.bFinished(g, s), "a site with nothing left but a cell of water shut in is not finished");
+  check(!w.bOk(g, e), "the cell left under water is counted as built");
+  check(!w.bSoak(g, s), "water shut in, and let be, is still being waited on");
+  /* oil, a slick on a pond under a bridge: the same. lava: never (it would only set the board alight) */
+  var e2 = w.bE(g, x + 3, y, M.PLANK, 2), s2 = w.bNew(g, "bridge", p, [e2], [x + 3, y, x + 3, y], {});
+  w.sandSet(g, e2.i, M.OIL); w.sandSet(g, e2.i - g.gw, M.EMPTY);
+  w.bSoak(g, s2); g.tick += w.B_SOAK + 1; w.bSoak(g, s2);
+  p.boards = 1;
+  w.bPlace(g, s2, e2, p);
+  check(g.m[e2.i] === M.PLANK, "the board did not go in where the oil was");
+  w.sandSet(g, e2.i, M.LAVA);
+  check(!w.bSoak(g, s2), "lava where a board goes is waited on to be shoved aside");
+});
+
+test("a site is stuck only when nothing has changed: a stroke that moves nothing is not progress", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], spot = clearSpot(w, 200), x = spot.x, gy = spot.gy;
+  /* a cell of water shut in with stone, where a plank goes, flagged to go in under water: the water has nowhere to go */
+  var j = (gy - 1) * g.gw + x + 2;
+  [j - 1, j + 1, j - g.gw].forEach(function (i) { w.sandSet(g, i, M.STONE); });
+  w.sandSet(g, j, M.WATER);
+  var e = w.bE(g, x + 2, gy - 1, M.PLANK, 1), s = w.bNew(g, "lamp", p, [e], [x + 2, gy - 1, x + 2, gy - 1], {});
+  e.wet = true;
+  p.x = x + 0.5; p.y = gy - 1; p.dir = 1; p.logs = 0; p.boards = 4;
+  s.nothing = 5;
+  p.task = btask(s.id);
+  for (var t = 0; t < 60 && !e.wait; t++) w.bTaskBuild(g, p, p.task);
+  check(e.wait > g.tick, "(the test wants a stroke at water with nowhere to go)");
+  check(s.nothing === 5, "a stroke that put nothing in counted as progress");
+  w.sandSet(g, j, M.EMPTY); e.wait = 0;
+  p.task = btask(s.id);
+  for (t = 0; t < 200 && !s.done; t++) w.bTaskBuild(g, p, p.task);
+  check(s.done && s.nothing === 0, "a site built at last still counts its old stalls against it (" + s.nothing + ")");
+});
+
+test("a scarecrow by a field at the very edge of the valley keeps its arms in the valley", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], G = 60, x, y;
+  for (x = 0; x <= 14; x++) { for (y = G - 10; y < G; y++) w.sandSet(g, y * g.gw + x, M.EMPTY); w.sandSet(g, G * g.gw + x, M.SAND); }
+  var f = w.bNew(g, "farm", p, [w.bE(g, 4, G, M.SOIL, 0), w.bE(g, 5, G, M.SOIL, 0)], [4, G - 1, 5, G], { free: true, G: G });
+  p.x = 8.5; p.y = G - 1; p.boards = 0; p.logs = 0;
+  check(w.iPlanScarecrow(g, p), "(the test wants a scarecrow planned by the field)");
+  var s = g.sites.filter(function (q) { return q.kind === "scarecrow"; })[0];
+  s.plan.forEach(function (e) { var ex = e.i % g.gw; check(Math.abs(ex - s.px) <= 2, "a cell of the scarecrow at column " + ex + ", its post at " + s.px); });
+  check(f, "");
+});
+
+test("a field dug up for something takes the whole stalk with it, and stray wheat where a ladder goes is pulled up", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], x = 40, y = 40, k;
+  for (var dy = -12; dy <= 2; dy++) for (var dx = -2; dx <= 4; dx++) w.sandSet(g, (y + dy) * g.gw + x + dx, M.EMPTY);
+  w.sandSet(g, (y + 1) * g.gw + x, M.SOIL);
+  for (k = 0; k < 6; k++) w.sandSet(g, (y - k) * g.gw + x, M.WHEAT);
+  w.sandSet(g, (y - 2) * g.gw + x, M.EMPTY);   /* (a gap in it) */
+  var f = w.bNew(g, "farm", p, [w.bE(g, x, y + 1, M.SOIL, 0), w.bE(g, x, y, M.CROP, 1)], [x, y, x, y + 1], { free: true });
+  w.mDigUpFields(g, x - 1, x + 1, "");
+  check(g.sites.indexOf(f) < 0, "(the field is not dug up)");
+  for (k = 0; k < 6; k++) check(g.m[(y - k) * g.gw + x] !== M.WHEAT, "wheat left standing " + k + " up, after the field went");
+  /* and a stalk where a ladder goes, in nobody's field: in the way, and pulled up */
+  w.sandSet(g, (y - 4) * g.gw + x + 2, M.WHEAT);
+  var e = w.bE(g, x + 2, y - 4, M.LADDER, 1);
+  check(w.bFree(g, e), "stray wheat where a ladder goes is not cleared");
+  var s = w.bNew(g, "ladder", p, [e], [x + 2, y - 4, x + 2, y - 4], {});
+  w.bDig(g, s, e, p);
+  check(g.m[e.i] !== M.WHEAT, "the stray wheat was not pulled up");
+  /* but wheat in a field is the field's */
+  var f2 = w.bNew(g, "farm", p, [w.bE(g, x + 3, y + 1, M.SOIL, 0), w.bE(g, x + 3, y, M.CROP, 1)], [x + 3, y - 8, x + 3, y + 1], { free: true });
+  w.sandSet(g, (y - 1) * g.gw + x + 3, M.WHEAT);
+  check(!w.bFree(g, w.bE(g, x + 3, y - 1, M.LADDER, 1)), "wheat in a field was pulled up for somebody's ladder");
+  check(f2, "");
+});
+
 test("a village that knows how sinks a mine, digs it out, and can climb out of it", function () {
   var w = sim.load(1), g = w.g;
   know(g, ["farm", "dig", "mine"]);

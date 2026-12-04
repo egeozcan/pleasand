@@ -49,7 +49,9 @@ with a window that lights up when somebody is home, and a bed), **doors** and
 beds for the two old huts, **stairs** or a **ladder** up any wall too tall to
 jump, and **bridges** over gaps too wide to leap and ponds too wide to bother
 swimming. Anybody with wood helps with anybody's project; what is still to come
-shows as a faint blueprint. Then they live in it: they sleep in their beds (or
+shows as a faint blueprint. Water (or oil) standing where a board goes is waited
+on a while, in case it runs off, and then the board goes in anyway and the water
+is shoved aside; water shut in with nowhere to go is left be, and the rest finished. Then they live in it: they sleep in their beds (or
 on the ground, and complain), run home and hide when things go bang, go and
 stand by a fire when they are cold, light campfires and gather round them,
 climb ladders, find their way round (up the stairs, over the bridge, down

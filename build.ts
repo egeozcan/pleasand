@@ -91,6 +91,10 @@ var B_DIG = new Uint8Array(NMAT);
 /* where a board can go: thin air. not into a flame */
 var B_AIR = new Uint8Array(NMAT);
 [MAT.EMPTY, MAT.SMOKE, MAT.STEAM, MAT.GAS].forEach(function (v) { B_AIR[v] = 1; });
+/* liquid that can be shoved out of the way of a board, rather than waited on for ever (bSoak, bShove): not lava, which
+   would only set it alight, and not wet concrete, which is held in its form (wonders.ts) */
+var B_SHOVE = new Uint8Array(NMAT);
+[MAT.WATER, MAT.SALTWATER, MAT.OIL, MAT.ACID].forEach(function (v) { B_SHOVE[v] = 1; });
 /* what a hoe turns into tilled earth where it lies, rather than shovelling it away */
 var B_TILL = new Uint8Array(NMAT); B_TILL[MAT.SAND] = B_TILL[MAT.ASH] = 1;
 
@@ -139,7 +143,7 @@ interface PlanCell {
   i: number; v: number; a: number; sh: number; ph: number;
   wet?: boolean; clear?: boolean; silt?: boolean; mine?: boolean; drive?: any; bed?: any; res?: any; cost?: number;
   rx?: number; ru?: number; wait?: any; redo?: any; drain?: any; once?: any; strip?: any; rk?: any; off?: any;
-  paint?: any; gild?: any; alt?: any;
+  paint?: any; gild?: any; alt?: any; soak?: number; sealed?: number; letBe?: number;
 }
 function bE(g: Game, x: number, y: number, v: number, ph: number, a?: number, sh?: number): PlanCell { return { i: y * g.gw + x, v: v, a: a || 0, sh: sh == null ? -1 : sh, ph: ph }; }
 function bNew(g: Game, kind: string, p: Peasant, plan: PlanCell[], box: number[], extra?: Record<string, any>) {
@@ -261,8 +265,15 @@ function bFree(g: Game, e) {
   if (e.over && (c === MAT.PLANK || c === MAT.BRICK)) return true;               /* a hatch cut in a ceiling (storeys.ts) */
   if (e.gild && c === MAT.BRICK) return true;                                    /* a stone stand-in, to be gilded (wonders.ts) */
   if (e.v === MAT.STAINED && c === MAT.GLASS) return true;                       /* coloured glass melted and set plain: the glazier (monuments.ts) */
-  if (e.wet && WET[c] === 1) return true;                                        /* a great work's stone goes in where a puddle is (wonders.ts) */
+  if (e.wet && B_SHOVE[c] === 1) return true;                                        /* a great work's stone goes in where a puddle is (wonders.ts) */
+  if (bStray(g, e, c)) return true;                                              /* wheat where nobody is growing it: pulled up */
   return e.v === MAT.EMPTY || B_AIR[c] === 1 || B_DIG[c] === 1;
+}
+/* wheat (or a green shoot of it) in a cell of the plan where something else goes, and not in anybody's field: a stalk
+   left standing when a field was dug up, say, or one come up somewhere it was never sown. it is pulled up (bDig) */
+function bStray(g: Game, e, c: number) {
+  if ((c !== MAT.CROP && c !== MAT.WHEAT) || e.v === MAT.CROP || e.v === MAT.EMPTY) return false;
+  return !bSiteAround(g, e.i % g.gw, (e.i / g.gw) | 0, "farm", 0);
 }
 /* a board needs something solid next to it (corners count) */
 function bSupported(g: Game, e) {
@@ -338,13 +349,35 @@ function bWaiting(g: Game, s: Site) {
   for (var k = 0; k < s.plan.length; k++) if (s.plan[k].wait > g.tick && !bOk(g, s.plan[k])) return true;
   return false;
 }
+/* water (or oil, say) standing where a board goes (a pond come up over the step at the end of a bridge, a puddle on a step): waited
+   for a while, as it may yet run off. a cell that is still under water after B_SOAK has the board put in all the same,
+   and the water shoved out of its way (bPlace, bShove), as a great work's stone is. true while any of it is still being
+   waited for, which is waiting and not being stuck. (and shut in, the water, with nowhere to shove it: that cell is let
+   be, B_LETBE, as a stone in the way would be: not put in, and not in the way of the rest being done. bPlace,
+   bFinished. the wait goes on whether anybody is there or not: buildStep) (not down a mine: a flooded mine is let be, and written off, by its
+   own clock. mines.ts. nor wheat, which is sown in wet earth) */
+var B_SOAK = 600, B_LETBE = 12000;
+function bSoak(g: Game, s: Site) {
+  if (s.mine || s.kind === "mine" || s.kind === "tunnel") return false;
+  var any = false;
+  for (var k = 0; k < s.plan.length; k++) {
+    var e = s.plan[k];
+    if (e.v === MAT.EMPTY || e.v === MAT.CROP || e.v === MAT.SOIL) continue;
+    if (B_SHOVE[g.m[e.i]] !== 1 || e.sealed > g.tick) { if (e.soak) { e.soak = 0; e.wet = false; } continue; }   /* (run off: the wait starts again next time. a great work's own wet has no soak, and stays) */
+    if (e.wet) { if (e.soak) any = true; continue; }   /* (a great work's is wet from the start: wonders.ts) */
+    if (!(e.soak > 0)) e.soak = Math.max(1, g.tick);   /* (0 is not waiting) */
+    if (g.tick - e.soak >= B_SOAK) e.wet = true;
+    any = true;
+  }
+  return any;
+}
 /* finished: nothing left that could be done. liquids and fire only block a board for now: wait for them, rather
    than declaring a repair done without putting anything back, then reopening it as soon as the water moves on.
    permanent obstacles are still left alone, as is digging that cannot be done under water. */
 function bFinished(g: Game, s: Site) {
   for (var k = 0; k < s.plan.length; k++) {
     var e = s.plan[k], c = g.m[e.i];
-    if (!bOk(g, e) && (bFree(g, e) || (e.v !== MAT.EMPTY && (LIQUID[c] || c === MAT.FIRE || c === MAT.EMBER)))) return false;
+    if (!bOk(g, e) && (bFree(g, e) || (e.v !== MAT.EMPTY && (LIQUID[c] || c === MAT.FIRE || c === MAT.EMBER) && !(e.sealed > g.tick)))) return false;
   }
   return true;
 }
@@ -783,8 +816,12 @@ function bTaskBuild(g: Game, p: Peasant, k: Task) {
   var e = bNext(g, s, p);
   if (!e) {
     if (bFinished(g, s)) { bFinish(g, s, p); p.task = null; p.taskDone = true; return false; }
-    /* nothing that can go in yet (somebody standing in the way: wait for them). come back to it later */
-    if (!bWaiting(g, s) && ++k.idle > 240) { bFail(g, p, s, 1200, "nothing"); }
+    /* (waited on long enough, whatever it is: somebody else can wait on it. that is not the site being stuck) */
+    if (k.t > 6000) { bFail(g, p, s, 900, "slow"); return false; }
+    /* nothing that can go in yet (somebody standing in the way: wait for them. water where a board goes: see bSoak).
+       come back to it later */
+    var soak = bSoak(g, s);
+    if (!bWaiting(g, s) && ++k.idle > 240) bFail(g, p, s, soak ? 600 : 1200, soak ? "wet" : "nothing");
     return false;
   }
   /* short of what the next cell is made of: whatever they did bring goes on the pile first (stone for a tower whose next
@@ -875,15 +912,17 @@ function bTaskBuild(g: Game, p: Peasant, k: Task) {
   var pick = !!e.mine && ROCK[g.m[e.i]] === 1;   /* rock: that is a job for a pick (mines.ts) */
   /* (sand where a board should go: shovel it out first. unless it is a timber to be driven in through it, which it
      would only pour into the hole round: a mine's collar) */
-  var till = !pick && bTill(g, e), dig = !pick && !till && (e.v === MAT.EMPTY || (B_DIG[g.m[e.i]] === 1 && !e.drive) || g.m[e.i] === MAT.WOOD);
+  var till = !pick && bTill(g, e), dig = !pick && !till && (e.v === MAT.EMPTY || (B_DIG[g.m[e.i]] === 1 && !e.drive) || g.m[e.i] === MAT.WOOD || bStray(g, e, g.m[e.i]));
   /* (iron tools, from the forge, go faster: mines.ts) */
   var hoe = till || dig, sow = e.v === MAT.CROP, beat = pick ? mStroke(g) : (hoe ? (p.tools ? 14 : 20) : (p.tools && !sow ? 10 : 14));
   p.pose = pick ? ((k.act % beat) < (beat >> 1) ? "pickA" : "pickB") : hoe ? ((k.act % beat) < (beat >> 1) ? "chopA" : "chopB") :
            (sow ? ((k.act % 14) < 7 ? "stand" : "eatB") : ((k.act % beat) < (beat >> 1) ? "hammerA" : "hammerB"));
   if (k.act % beat === (beat >> 1)) {
+    var was = g.m[e.i];
     if (pick) mMine(g, s, e, p); else if (till) bTillCell(g, s, e, p); else if (dig) bDig(g, s, e, p); else bPlace(g, s, e, p);
     if (!sow) mWear(g, p);
-    k.best = null; k.climbs = 0; s.lost = 0;   /* that was progress (and somebody could get to it, after all) */
+    k.best = null; k.climbs = 0; s.lost = 0;   /* somebody could get to it, after all */
+    if (g.m[e.i] !== was) s.nothing = 0;       /* and that was progress: it is not stuck */
   }
   return true;
 }
@@ -911,7 +950,7 @@ function bShove(g: Game, j: number, not?) {   /* (not: cells it is not to go to:
       if (nb < 0 || nb >= n || seen[nb]) continue;
       seen[nb] = 1;
       if (g.m[nb] === MAT.EMPTY) { if (not && not[nb]) Q.push(nb); else to = nb; }
-      else if (WET[g.m[nb]]) Q.push(nb);
+      else if (WET[g.m[nb]] || (g.m[nb] === g.m[j] && B_SHOVE[g.m[j]])) Q.push(nb);   /* (through water, or through the oil it is part of) */
     }
   }
   if (to < 0) return false;
@@ -922,7 +961,12 @@ function bPlace(g: Game, s: Site, e, p: Peasant) {
   var gw = g.gw, x = e.i % gw, y = (e.i / gw) | 0;
   /* (where it goes in water, the water is shoved out of the way, up to the top of it, heat and all: none of it lost. a
      pocket of water shut in, with nowhere to go: left a while) */
-  if (WET[g.m[e.i]] && !bShove(g, e.i)) { e.wait = g.tick + 300; return; }
+  /* (a cell that was waited on, under water, and the water is shut in after all, under the deck of the bridge it is
+     the step of, say: let be a good long while, and the rest of it finished without it. bSoak) */
+  if (B_SHOVE[g.m[e.i]] && !bShove(g, e.i)) {
+    if (e.soak) { e.sealed = g.tick + B_LETBE; e.wet = false; e.soak = 0; } else e.wait = g.tick + 300;
+    return;
+  }
   if (!bPay(g, p, s, e)) return;
   if (e.redo && g.m[e.i] === MAT.PLANK) p.boards = (p.boards || 0) + 1;   /* (the old board, out, and into their pocket) */
   if (e.over && g.m[e.i] !== e.v) { if (g.m[e.i] === MAT.PLANK) p.boards = (p.boards || 0) + 1; else if (g.m[e.i] === MAT.BRICK) p.stone = (p.stone || 0) + 0.5; }   /* (storeys.ts) */
@@ -931,6 +975,7 @@ function bPlace(g: Game, s: Site, e, p: Peasant) {
   /* (concrete goes in wet, into its form, and sets there: wonders.ts) */
   var wet = e.v === MAT.CONCRETE && !e.set; e.set = false;
   sandSet(g, e.i, wet ? MAT.MORTAR : e.v);
+  if (e.soak) { e.soak = 0; e.wet = false; }   /* (in, at last, where the water was: next time it is waited for again. bSoak) */
   g.aux[e.i] = wet ? 128 : e.a;
   if (e.sh >= 0) g.sh[e.i] = e.sh;
   heatAccept(g, e.i);
@@ -952,6 +997,8 @@ function bDig(g: Game, s: Site, e, p: Peasant) {
   }
   /* a puddle down a mine: a bucketful, carried up and tipped on the spoil heap */
   if (e.drain && LIQUID[c]) { if (!mSpoil(g, s, e.i)) heatVacate(g, e.i); s.last = g.tick; g.fx.splash++; return; }
+  /* stray wheat where something else goes: pulled up, and thrown on the ground (bStray) */
+  if (bStray(g, e, c)) { heatVacate(g, e.i); s.last = g.tick; g.fx.thud++; return; }
   if (!B_DIG[c]) return;
   g.dug++;   /* (a village that has done enough of this thinks of landscaping: ideas.ts) */
   if (g.dug >= I_DUG && !g.dugSpark) { g.dugSpark = 1; iSpark(g, p, "dig"); }
@@ -1013,7 +1060,7 @@ function bTossLands(g: Game, x: number, y: number, out: number) {
 }
 function bFinish(g: Game, s: Site, p: Peasant) {
   if (s.wonder && !wReady(g, s)) return;   /* (wet concrete in it, still going off: wonders.ts) */
-  s.done = true; s.last = g.tick;
+  s.done = true; s.last = g.tick; s.nothing = 0;
   /* (the ground cleared for it only had to be cleared the once: a bush grown back there since is no damage) */
   if (!s.mine && s.kind !== "pond") for (var q = 0; q < s.plan.length; q++) { var eq = s.plan[q]; if (eq.v === MAT.EMPTY && !eq.clear && !eq.drain) eq.once = true; }
   var o = bOwner(g, s);
@@ -1068,6 +1115,7 @@ function buildStep(g: Game) {
     s = S[k];
     /* the owner is gone. their name stays on it until somebody moves in */
     if (s.owner && !bOwner(g, s)) { s.owner = 0; if (!sDwelling(s) || !s.done) s.who = ""; }
+    if (!s.done) bSoak(g, s);   /* (the wait for water to run off goes on with nobody there: bSoak) */
     if (s.done) { if (((g.tick / 30) + s.id) % 4 === 0) bInspect(g, s, k); }
     /* a field that has not come on at all in a good while (buried under a fall of sand, say, its earth out of anybody's
        reach): given up, busy or not, so that another can be started. a village is not to starve waiting on it */

@@ -1730,7 +1730,8 @@ function iPlanScarecrow(g: Game, p: Peasant) {
     /* at either end of the field, as close to it as there is room for */
     for (var n = 0; n < 8; n++) {
       var sd = n & 1 ? 1 : -1, x = sd < 0 ? f.x0 - 3 - (n >> 1) : f.x1 + 3 + (n >> 1), G = bGround(g, x, f.G - 1), y;
-      var ok = G >= 0 && pSolid(g, x, G) && !bMarked(g, x, G) && !WOODY[pCell(g, x, G)];
+      /* (its arms inside the valley: one off the edge of it is a cell at the far end of the row above) */
+      var ok = x >= 3 && x <= g.gw - 4 && G >= 0 && pSolid(g, x, G) && !bMarked(g, x, G) && !WOODY[pCell(g, x, G)];
       for (y = G - 7; ok && y < G; y++) for (j = -2; j <= 2; j++) if (!AIRY[pCell(g, x + j, y)] && !P_LEAF[pCell(g, x + j, y)]) ok = false;
       /* (its arms are out two either side: well clear of anybody's door, or it is a wall across it) */
       if (!ok || bSiteAround(g, x, G, null, 1) || iDoorNear(g, x, 4)) continue;

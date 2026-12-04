@@ -34,8 +34,10 @@ module.exports = function (test, check, sim) {
 
   test("wonders: a village with none of the new ideas rolls exactly the dice it did before them", function () {
     /* (recorded at 199c029, before any of this: the plain village, 6000 ticks. re-recorded on the pathing branch, as
-       the villagers find their way otherwise; master's: 6dd6e082 954e65db fdc14204) */
-    var want = { 1: "d5983a72", 3: "7b12c86a", 7: "ab81f934" };
+       the villagers find their way otherwise; master's: 6dd6e082 954e65db fdc14204. seed 7 again when a board that has
+       had water standing where it goes for a while goes in all the same, the water shoved aside: its bridge, at 4667.
+       was ab81f934) */
+    var want = { 1: "d5983a72", 3: "7b12c86a", 7: "9e5454b9" };
     for (var s in want) {
       var h = H.open({ seed: +s });
       h.step(6000);

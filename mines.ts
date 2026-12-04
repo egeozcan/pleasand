@@ -626,7 +626,10 @@ function mDigUpFields(g: Game, x0: number, x1: number, p: string) {
     if (s.kind !== "farm" || s.x1 < x0 || s.x0 > x1) continue;
     for (var j = 0; j < s.plan.length; j++) {
       var c = g.m[s.plan[j].i];
-      if (c === MAT.SOIL) heatBecome(g, s.plan[j].i, MAT.SAND); else if (c === MAT.CROP || c === MAT.WHEAT) heatVacate(g, s.plan[j].i);
+      if (c === MAT.SOIL) heatBecome(g, s.plan[j].i, MAT.SAND);
+      /* (the stalk, all of it: not its foot, and the rest of it left standing in mid-air, in the way of whatever goes up
+         there now. a ladder down a well, say) */
+      else if (s.plan[j].v === MAT.CROP || c === MAT.CROP || c === MAT.WHEAT) for (var h = 0, i = s.plan[j].i; h < 10 && i >= 0; h++, i -= g.gw) { if (g.m[i] === MAT.CROP || g.m[i] === MAT.WHEAT) heatVacate(g, i); }   /* (a stalk grows nine high: and past a gap in it) */
     }
     feed(g, iCap(bLabel(s)) + " is dug up" + (p ? " for " + p : "") + (room ? ". the wheat will go in somewhere else" : ". the other fields will have to do"), "#c8d0dc", "plan" + s.id);
     bRemove(g, k);
