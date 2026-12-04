@@ -881,7 +881,7 @@ function lTaskBlast(g: Game, p: Peasant, k: Task) {
   var s = bSite(g, k.site), go;
   if (!k.set) {
     /* (the face dug out from under them by the time they got there, and the like: not this one, then, for a while) */
-    if (!s || s.done || ++k.t > 3000 || (p.powder || 0) < 1 || mFlooded(g, s)) { p.lBlastT = g.tick + 3000; return iDone(p, false); }
+    if (!s || s.done || ++k.t > 3000 || (p.powder || 0) < 1 || mFlooded(g, s) || mRetired(g, s)) { p.lBlastT = g.tick + 3000; return iDone(p, false); }   /* (or written off while they were on their way: mines.ts) */
     var f = lFace(g, s);
     if (!f) { p.lBlastT = g.tick + 3000; return iDone(p, false); }
     k.ph = f.ph; k.x = f.x;

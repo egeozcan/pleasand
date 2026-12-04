@@ -61,6 +61,7 @@ var B_HOUSES = 6;                 /* houses there is room for in a valley this s
 var B_REACH_X = 4.5, B_REACH_UP = 13, B_REACH_DOWN = 2;   /* how far a hammer reaches */
 var B_SLEEPY = 9000, B_SLEEP = 1300;                     /* ticks awake before bed, and asleep in it */
 var B_CLIMB = 0.25;               /* rows a tick, on a ladder */
+var B_TURNS = 2;                  /* times a builder on a ladder turns back for another look at work they could not get off to */
 var B_LIFT = 1;                   /* and in a lift (mines.ts) */
 
 /* what a cell costs, in boards */
@@ -883,11 +884,30 @@ function bTaskBuild(g: Game, p: Peasant, k: Task) {
       /* level with it, but too far across to reach from the ladder: off the ladder, onto whatever is beside it. no way
          off here: on the way they were going, to wherever the ladder lets them off (and the way round from there) */
       var sd = dx < 0 ? -1 : 1, lx = p.climb.x;
+      /* (anything gone in at the site since, by anybody: another look. not every other cell of it: the next cell is the
+         one nearest them, a different one every few rows up the ladder) */
+      if (k.seen !== s.last) { k.seen = s.last; p.climb.missed = false; p.climb.turns = 0; p.climb.ride = false; k.rides = 0; }
       if (y >= fy - B_REACH_UP && y <= fy + B_REACH_DOWN) {
         if (bStepOff(g, lx, fy, sd)) { p.x = lx + 2 * sd + 0.5; p.dir = sd; p.climb = null; }
+        else p.climb.missed = true;   /* (level with it, and no way off: see below) */
         return false;
       }
-      p.climb.dir = y > fy ? 1 : -1;
+      /* turned back towards the work every time they rode on past it, with no way off when they were level with it, they
+         never got to either end of the ladder: up and down past it for ever (a gallery whose floor has fallen into the
+         cavern under it, say). a few looks (somebody may have cleared the way off since), and then the climb goes on
+         where it was going, which, after an odd number of turns, is the far end from where they got on, to look for the
+         way round from wherever that lets them off (a landing further up, say). the second time, in one go at it, there
+         is no way there from this ladder */
+      var want = y > fy ? 1 : -1;
+      if (want !== p.climb.dir && p.climb.missed && !p.climb.ride) {   /* (riding on: nothing more to count, until the end of it) */
+        p.climb.missed = false;
+        if ((p.climb.turns = (p.climb.turns || 0) + 1) > B_TURNS) {
+          /* (the second time in one go at it: no way there from this ladder) */
+          if ((k.rides = (k.rides || 0) + 1) > 1) { bFail(g, p, s, 1500, "walk"); return false; }
+          p.climb.ride = true;
+        }
+      }
+      if (!p.climb.ride) p.climb.dir = want;
       return false;
     }
     if (y < fy - B_REACH_UP && Math.abs(dx) <= B_REACH_X + 2) {
@@ -951,7 +971,7 @@ function bTaskBuild(g: Game, p: Peasant, k: Task) {
     var was = g.m[e.i];
     if (pick) mMine(g, s, e, p); else if (till) bTillCell(g, s, e, p); else if (dig) bDig(g, s, e, p); else bPlace(g, s, e, p);
     if (!sow) mWear(g, p);
-    k.best = null; k.climbs = 0; s.lost = 0;   /* somebody could get to it, after all */
+    k.best = null; k.climbs = 0; k.rides = 0; s.lost = 0;   /* somebody could get to it, after all */
     if (g.m[e.i] !== was) { s.nothing = 0; s.unreached = 0; e.letBe = 0; }   /* and that was progress: it is not stuck (and a cell let be is an ordinary one again: bLetBe) */
   }
   return true;
@@ -1211,6 +1231,7 @@ function bInspect(g: Game, s: Site, idx) {
   var gw = g.gw, n = 0, gone = 0, broken = 0, crops = 0, silt = 0, stale = 0, siltStale = 0, k, e, x, y, wt;
   if (s.handH || s.handD) return;   /* (in the hand, or sunk with its fire and not yet seen to be out: not a ruin, and nothing to mend here, until then. hand.ts) */
   if (s.melts) return;   /* (the ice palace melts, and is mourned, not mended: pleasures.ts) */
+  if (s.kind === "tunnel" && mRetired(g, s)) return;   /* (a gallery written off: nobody is going to clear it out. mines.ts) */
   mSpotSilt(g, s);   /* (sand slid over the place to stand at a furnace, or a pump: mines.ts) */
   for (y = s.y0; y <= s.y1; y++) for (x = s.x0; x <= s.x1; x++) {
     var c = pCell(g, x, y);

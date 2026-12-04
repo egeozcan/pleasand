@@ -826,8 +826,8 @@ function mSafe(g: Game, x: number, y: number) {
   return true;
 }
 /* a mine (or a gallery of it) with something runny lying in it: oil got in, or water. nobody works in that */
-/* a gallery whose shaft is written off (flooded for good) or gone: nobody works it */
-function mRetired(g: Game, t) { var m = bSite(g, t.of); return !m || m.flood === 2; }
+/* a gallery whose shaft is written off (flooded for good) or gone, or itself written off: nobody works it */
+function mRetired(g: Game, t) { var m = bSite(g, t.of); return !m || m.flood === 2 || t.flood === 2; }   /* (or itself: nobody could get to it. build.ts bFail) */
 function mFlooded(g: Game, s: Site) {
   var n = 0, seen = {};   /* (each wet cell once: a cell is in the plan twice, dug and laddered) */
   for (var k = 0; k < s.plan.length; k++) if (LIQUID[g.m[s.plan[k].i]] && !seen[s.plan[k].i] && (seen[s.plan[k].i] = 1) && ++n > 4) {

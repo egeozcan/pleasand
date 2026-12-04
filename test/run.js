@@ -126,6 +126,36 @@ test("a route down through a bush is not started from a row too high", function 
   check(p.nav.i === 0 && left === 2, "the wrong waypoint: " + p.nav.i + " of " + left);
 });
 
+test("a builder level with work they cannot step off the ladder to looks a few times, rides on to the far end, and the second time gives it up as no way there", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], spot = clearSpot(w, 200), x = spot.x, gy = spot.gy, y, xx;
+  for (y = gy - 40; y < gy; y++) for (xx = x - 4; xx <= x + 10; xx++) w.sandSet(g, y * g.gw + xx, M.EMPTY);
+  for (xx = x - 4; xx <= x + 10; xx++) w.sandSet(g, gy * g.gw + xx, M.STONE);
+  for (y = gy - 30; y < gy; y++) for (xx = x - 1; xx <= x + 1; xx++) { w.sandSet(g, y * g.gw + xx, M.LADDER); g.aux[y * g.gw + xx] = xx - (x - 1); }
+  /* the work: six across from the ladder, held up by a stone, with nothing to stand on between (a gallery whose floor
+     has fallen into the cavern under it) */
+  w.sandSet(g, (gy - 20) * g.gw + x + 7, M.STONE);
+  var s = w.bNew(g, "lamp", p, [w.bE(g, x + 6, gy - 20, M.PLANK, 1)], [x + 6, gy - 20, x + 6, gy - 20], {});
+  p.x = x + 0.5; p.y = gy - 1; p.dir = 1; p.boards = 4; p.logs = 0;
+  p.task = btask(s.id);
+  check(w.bClimbStart(g, p, x, -1), "(the test wants them on the ladder)");
+  var t, turns = 0, d = p.climb.dir, held = 0, top = gy;
+  /* (the whole of it, as the game plays it: off the ladder at the end of it, and on again, until they give it up) */
+  for (t = 0; t < 3000 && p.task; t++) {
+    if (p.climb) { w.bClimbStep(g, p); if (p.climb) { held = Math.max(held, p.climb.t); top = Math.min(top, p.y); if (p.climb.dir !== d) { turns++; d = p.climb.dir; } } }
+    else { w.bTaskBuild(g, p, p.task); d = p.climb ? p.climb.dir : d; }
+  }
+  check(!p.task && p.failSite === s.id && s.unreached >= 1, "never gave it up as no way there (turned " + turns + " times, " + t + " ticks)");
+  check(held < 1500 && turns <= 10, "on the ladder " + held + " ticks at a go, turning " + turns + " times");
+  check(top < gy - 29, "never rode on to the top of it, to look for a way round from there (highest row " + Math.floor(top) + ")");
+  /* (and a way off, cleared while they were looking, is taken: a floor put in under the work) */
+  for (; t < 14000 && p.climb; t++) w.bClimbStep(g, p);
+  p.task = btask(s.id); p.failSite = 0; p.x = x + 0.5; p.y = gy - 1;
+  for (xx = x + 2; xx <= x + 6; xx++) w.sandSet(g, (gy - 19) * g.gw + xx, M.STONE);
+  check(w.bClimbStart(g, p, x, -1), "(the test wants them on the ladder again)");
+  for (t = 0; t < 2500 && p.climb; t++) w.bClimbStep(g, p);
+  check(!p.climb && Math.floor(p.y) === gy - 20 && p.x > x + 1, "with a floor to step off onto, they did not (at " + p.x.toFixed(1) + "," + p.y.toFixed(1) + ")");
+});
+
 test("a builder does not climb a ladder that goes nowhere", function () {
   var w = sim.load(1), g = w.g, p = g.peasants[0], spot = clearSpot(w, 210), x = spot.x, gy = spot.gy, y;
   /* a ladder up into a stone ceiling: no way off at the top */
