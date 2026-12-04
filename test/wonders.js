@@ -33,8 +33,9 @@ module.exports = function (test, check, sim) {
   }
 
   test("wonders: a village with none of the new ideas rolls exactly the dice it did before them", function () {
-    /* (recorded at 199c029, before any of this: the plain village, 6000 ticks) */
-    var want = { 1: "6dd6e082", 3: "954e65db", 7: "fdc14204" };
+    /* (recorded at 199c029, before any of this: the plain village, 6000 ticks. re-recorded on the pathing branch, as
+       the villagers find their way otherwise; master's: 6dd6e082 954e65db fdc14204) */
+    var want = { 1: "d5983a72", 3: "7b12c86a", 7: "ab81f934" };
     for (var s in want) {
       var h = H.open({ seed: +s });
       h.step(6000);
@@ -72,8 +73,9 @@ module.exports = function (test, check, sim) {
   test("wonders: a plain village draws master's dice tick for tick, warm and talking, and after NEW with a field dug up", function () {
     var crypto = require("crypto");
     function hash(o) { return crypto.createHash("sha256").update(JSON.stringify(o)).digest("hex").slice(0, 16); }
-    /* (recorded on master: the dice's state after every one of 3000 ticks) */
-    var want = { 1: "27c63d83572cdf83", 2: "e4a8c3ddf17eef3f" };
+    /* (recorded on master: the dice's state after every one of 3000 ticks. re-recorded on the pathing branch, as the
+       villagers find their way otherwise; master's: 27c63d83572cdf83 e4a8c3ddf17eef3f) */
+    var want = { 1: "d5778c57a5b5ded6", 2: "655eeee9f96742f9" };
     for (var sd in want) {
       var h = H.open({ seed: +sd }), tr = [];
       for (var t = 0; t < 3000; t++) { h.step(1); tr.push(h.loaded.rng.state); }
@@ -84,20 +86,24 @@ module.exports = function (test, check, sim) {
     pg.t = 1; pe.warm = 121; [0, 4, 7].forEach(function (dy) { pg.T[(fy - dy) * pg.gw + fx] = 60; });
     for (var i = 0; i < 700; i++) { if (pe.sayT > 0) pe.sayT--; heat(pg, pe, fx, fy); draws.push(ht.loaded.rng.state); }
     check(crypto.createHash("sha256").update(JSON.stringify(draws)).digest("hex").slice(0, 12) === "6fb63dd69527", "a warm peasant drew other dice than master's");
-    /* (a field dug up, NEW before it is sown again, and the first field let come of itself. master: tick 1528, at 150) */
+    /* (a field dug up, NEW before it is sown again, and the first field let come of itself. re-recorded on the
+       pathing branch, as the villagers find their way otherwise; master's: tick 1528, at 150, dc6bb627. here a third
+       house goes up first) */
     var hn = H.open({ seed: 2 }), gn = hn.g;
     hn._eval("(function () { g.know.farm = 'TEST'; var q = g.peasants[0]; if (!iPlanFarm(g, q, true)) throw Error('no farm'); var s = g.sites.filter(function (s) { return s.kind === 'farm'; })[0]; mDigUpFields(g, s.x0, s.x1); })()");
     hn._eval("sandLandscape(g)");
     for (t = 0; t < 18000 && !gn.sites.some(function (s) { return s.kind === "farm"; }); t++) hn.step(1);
     var f = gn.sites.filter(function (s) { return s.kind === "farm"; })[0];
-    check(gn.tick === 1528 && f && f.x0 === 150 && hn.hash() === "dc6bb627", "after NEW the first field came at " + gn.tick + ", " + (f && f.x0) + " (master: 1528, 150), hash " + hn.hash());
+    check(gn.tick === 2428 && f && f.x0 === 4 && hn.hash() === "6a5a6f79", "after NEW the first field came at " + gn.tick + ", " + (f && f.x0) + " (recorded: 2428, 4), hash " + hn.hash());
   });
 
   test("wonders: a plain village thinks master's ideas, in master's order, with master's dice, and is enlightened when master is", function () {
-    /* (recorded on master: what is thought of, and when, over 12000 ticks) */
+    /* (recorded on master: what is thought of, and when, over 12000 ticks. re-recorded on the pathing branch, as the
+       villagers find their way otherwise; master's: farm@1320 fish@4116 scarecrow@6740 forest@9718 dig@11616,
+       03cf4e61) */
     var h = H.open({ seed: 3 }), g = h.g, seq = [], seen = {}, t, k;
     for (t = 0; t < 12000; t++) { h.step(1); for (k in g.know) if (!seen[k]) { seen[k] = 1; seq.push(k + "@" + g.tick); } }
-    check(seq.join(" ") === "farm@1320 fish@4116 scarecrow@6740 forest@9718 dig@11616" && h.hash() === "03cf4e61", "seed 3 thought otherwise than master: " + seq.join(" ") + " " + h.hash());
+    check(seq.join(" ") === "farm@2096 forest@4996 dig@6840 lamp@9418 fish@11158" && h.hash() === "081d5a3d", "seed 3 thought otherwise than master: " + seq.join(" ") + " " + h.hash());
     var master = h._eval("IDEAS").filter(function (i) { return !i.wonder && !i.fresh; }).map(function (i) { return i.id; });
     check(master.length === 23, "(master has 23 ideas: " + master.length + ")");
     /* (the lottery: all of master's but salt and black powder known, both ready. master: salt, and these dice) */
@@ -138,7 +144,8 @@ module.exports = function (test, check, sim) {
     check(plain === drawn, "the same save thought otherwise with frames drawn: " + plain + " / " + drawn);
   });
   test("wonders: a plain village's iron is master's, bit for bit: tools worn, a cell salvaged, girders paid for", function () {
-    /* (recorded on master) */
+    /* (recorded on master. re-recorded on the pathing branch, as the villagers find their way otherwise; master's,
+       where they are after: 22922 16358 11698 22506 12205 24173 24054 11706) */
     var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], q = g.peasants[1], n;
     p.iron = 2; q.iron = 0;
     [p, q].forEach(function (a) { a.wear = w.eval("M_WEAR") - 1; a.tools = 1; w.mWear(g, a); });
@@ -147,7 +154,7 @@ module.exports = function (test, check, sim) {
     w.bPay(g, q, { stock: {} }, w.bE(g, 165, 145, M.GIRDER, 0));
     sim.step(w, 2000);
     var got = JSON.stringify([p.iron, q.iron, g.peasants.map(function (o) { return Math.round(o.x * 100); })]);
-    check(got === JSON.stringify([1.4999999850988388, 0.4999999970197677, [22922, 16358, 11698, 22506, 12205, 24173, 24054, 11706]]), "otherwise than master: " + got);
+    check(got === JSON.stringify([1.4999999850988388, 0.4999999970197677, [15416, 19292, 9952, 17538, 8917, 18443, 19290, 16944]]), "otherwise than master: " + got);
   });
   test("wonders: the moment a great work's idea is thought of, the village has great works: a sound flushed either side of the next tick rolls the same", function () {
     function run(late) {
@@ -168,18 +175,20 @@ module.exports = function (test, check, sim) {
     check(a === b, "a sound flushed before the tick, or after it, rolled otherwise: " + a + " / " + b);
   });
   test("wonders: a plain village's peasant thrown into space, and one on a rocket pack, come back as on master, die for die", function () {
-    /* (recorded on master: where they come down, how fast across, the dice after, the hash) */
+    /* (recorded on master: where they come down, how fast across, the dice after, the hash. re-recorded on the
+       pathing branch, as the villagers find their way otherwise; master's: 101.12857698556036, 0.09461914794519544,
+       1561192189, 54ba6452; the pack: 8.428804753296944, 587780594, f8f5d0e6) */
     var h = H.open({ seed: 1 }), g = h.g, p = g.peasants[0];
     p.state = "fly"; p.x = 100; p.y = -39; p.vx = 0; p.vy = -4; p.flyT = 0;
     h.step(1); var away = p.spaceT; h.step(away);
-    check(!g.wAny && JSON.stringify([p.state, away, p.x, p.vx, h.loaded.rng.state, h.hash()]) === JSON.stringify(["fly", 435, 101.12857698556036, 0.09461914794519544, 1561192189, "54ba6452"]),
+    check(!g.wAny && JSON.stringify([p.state, away, p.x, p.vx, h.loaded.rng.state, h.hash()]) === JSON.stringify(["fly", 435, 19.75944371148944, 0.3456501681357622, 1392097498, "447aa8be"]),
       "back from space other than on master: " + JSON.stringify([p.state, away, p.x, p.vx, h.loaded.rng.state, h.hash()]));
     var h2 = H.open({ seed: 2 }), g2 = h2.g, q = g2.peasants[1], t = 0;
     q.pack = 1; q.fuel = 4; q.x = 120.5; q.y = h2._eval("mGround")(g2, 120) - 1; q.state = "walk"; q.task = null;
     h2._eval("oLaunch")(g2, q);
     while (q.state !== "space" && t < 600) { h2.step(1); t++; }
     h2.step(200);
-    check(JSON.stringify([q.state, q.x, h2.loaded.rng.state, h2.hash()]) === JSON.stringify(["walk", 8.428804753296944, 587780594, "f8f5d0e6"]),
+    check(JSON.stringify([q.state, q.x, h2.loaded.rng.state, h2.hash()]) === JSON.stringify(["walk", 7.828804753296943, 2579950092, "d40fdfd1"]),
       "a rocket pack flight other than on master: " + JSON.stringify([q.state, q.x, h2.loaded.rng.state, h2.hash()]));
   });
   test("wonders: a village rewound to a checkpoint and played again comes out as one played straight: plain, and with great works", function () {
@@ -520,8 +529,10 @@ module.exports = function (test, check, sim) {
     check(!g.salvage && !g.wSalv, "a NEW village has the old one's salvage: " + JSON.stringify(g.salvage));
   });
   test("wonders: a plain village's blasts with the rings full roll what master rolls (the ring is drawn on the side dice only once there are great works)", function () {
-    /* (recorded from a worktree of 27b07de, master before the great works: six blasts at a time with eight rings still going) */
-    var want = { 1: "8e3cf84c", 3: "17558158", 7: "f3fd0f06" };
+    /* (recorded from a worktree of 27b07de, master before the great works: six blasts at a time with eight rings
+       still going. re-recorded on the pathing branch, as the villagers find their way otherwise; master's: 8e3cf84c
+       17558158 f3fd0f06) */
+    var want = { 1: "e00c037c", 3: "17558158", 7: "fdf51b09" };
     for (var s in want) {
       var w = sim.load(+s), g = w.g;
       sim.step(w, 300);

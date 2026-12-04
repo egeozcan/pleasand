@@ -70,10 +70,12 @@ module.exports = function (test, check, sim) {
   }
 
   test("hand: a valley never touched by the hand makes no g.hand, and seed 3 thinks as master does", function () {
+    /* (as in wonders.js: re-recorded on the pathing branch, as the villagers find their way otherwise; master's were
+       farm@1320 fish@4116 scarecrow@6740 forest@9718 dig@11616, 03cf4e61) */
     var h = H.open({ seed: 3 }), g = h.g, seq = [], seen = {}, t, k;
     for (t = 0; t < 12000; t++) { h.step(1); for (k in g.know) if (!seen[k]) { seen[k] = 1; seq.push(k + "@" + g.tick); } }
     check(!("hand" in g), "a valley nobody lifted anything in has a g.hand");
-    check(seq.join(" ") === "farm@1320 fish@4116 scarecrow@6740 forest@9718 dig@11616" && h.hash() === "03cf4e61", "seed 3 thought otherwise than master: " + seq.join(" ") + " " + h.hash());
+    check(seq.join(" ") === "farm@2096 forest@4996 dig@6840 lamp@9418 fish@11158" && h.hash() === "081d5a3d", "seed 3 thought otherwise than master: " + seq.join(" ") + " " + h.hash());
   });
 
   test("hand: HAND is in MORE under THE HAND, after TRESTLE, with its icon, and the flyout fits", function () {

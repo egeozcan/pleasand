@@ -13,8 +13,9 @@ module.exports = function (test, check) {
   function wide(seed) { return harness.open({ seed: seed == null ? 7 : seed, gw: 1088 }); }
 
   test("valley: a valley one screen wide is master's, hash for hash, and the pointer boots where master's did", function () {
-    /* (recorded on master, before there were wide valleys: the hash after 600 ticks) */
-    var want = { 1: "996e4610", 3: "700eff58", 7: "a6a81084" };
+    /* (recorded on master, before there were wide valleys: the hash after 600 ticks. re-recorded on the pathing
+       branch, as the villagers find their way otherwise; master's: 996e4610 700eff58 a6a81084) */
+    var want = { 1: "996e4610", 3: "c7051255", 7: "ffc89bc9" };
     [1, 3, 7].forEach(function (s) {
       var h = harness.open({ seed: s }), g = h.g;
       h.step(1);
@@ -32,7 +33,8 @@ module.exports = function (test, check) {
     h.step(1);
     h.load(FIXTURE);
     h.step(300);
-    check(h.hash() === "44ff922d", "after 300 ticks: " + h.hash() + " (master: 44ff922d)");
+    /* (re-recorded on the pathing branch, as the villagers find their way otherwise; master's: 44ff922d) */
+    check(h.hash() === "30e9d42a", "after 300 ticks: " + h.hash() + " (recorded: 30e9d42a)");
     h.fn("gameNew")(h.g);
     check(h.g.gw === 1088 && h.g.m.length === 1088 * 186, "NEW made a valley " + h.g.gw + " wide");
   });
