@@ -2784,6 +2784,8 @@ require("./hand.js")(test, check, sim);
 require("./heat.js")(test, check, sim);
 /* the WebAssembly step against the JS, a village at a time (wasm.js) */
 require("./wasm.js")(test, check, sim);
+/* escaping caves with an axe (peasants.ts) */
+require("./tunnel.js")(test, check, sim);
 
 /* one test, its console.log kept rather than printed (so tests side by side do not interleave) */
 function runOne(t) {

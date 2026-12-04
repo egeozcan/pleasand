@@ -1567,6 +1567,7 @@ function pMood(g: Game, p: Peasant) {
   if (p.task && p.task.kind === "home") return "is going home";
   if (p.task && p.task.kind === "plant") return "is planting a tree";
   if (p.task && p.task.kind === "explore") return p.task.high >= 20 ? "is off to see what is up there" : "is exploring";
+  if (p.task && p.task.kind === "digout") return "is digging a tunnel out of a cave";
   if (p.task && p.task.kind === "chop") return "is chopping wood. " + (p.logs || 0) + " logs so far";
   if (p.task && p.task.kind === "eat") return "is eating a plant";
   if (p.task && p.task.kind === "light") return "is up to something";
