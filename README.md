@@ -139,9 +139,10 @@ think of:
   before anybody looks at it again. Something more urgent comes up, and the
   armful goes down where they stand once they are clear of the house, not into
   thin air.
-  A roof or a door that a dune keeps burying is let be a while once it is
-  swept, and a house or a roof nobody can get to, after a couple of tries, a
-  good while: the village says so
+  A roof that a dune keeps burying is let be a while once it is swept, and so
+  is a door it keeps drifting shut, dug out and shut again (the other door is
+  still dug out, if it needs it); and a house or a roof nobody can get to,
+  after a couple of tries, a good while: the village says so
 - **Gravestones**: once somebody has died, a wooden cross for each of the
   dead, in a row, saying how. Now and then somebody visits, and leaves a flower (or, with gold to spare,
   a nugget of it: the statues get those too). One graveyard, not a cross on every hill: it holds ten at

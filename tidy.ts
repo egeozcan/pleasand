@@ -71,7 +71,7 @@ interface Peasant {
 /* (what this file keeps on a site) */
 interface Site {
   sweptT?: number; bailDestNo?: number; tidyRest?: number; cleanT?: number;
-  pourC?: any; bailRest?: number; nowhereT?: number; weedT?: number; tdoors?: any;
+  pourC?: any; bailRest?: number; nowhereT?: number; weedT?: number; tdoors?: any; doorDune?: any;
 }
 
 var TD_PUDDLE = 16;          /* fresh water in a body this many cells or fewer is a puddle */
@@ -108,6 +108,9 @@ var TD_AGAIN = 1200;         /* a roof given up on part-swept (the trips ran out
 var TD_DUNE = 6000;          /* and one swept clean twice inside this long is a roof at the foot of a dune: TD_REST */
 var TD_REST = 5000;          /* and a roof that keeps getting sand on it (a deck at the foot of a dune) is let be this
                                 long once it is swept: sweeping it every minute is no life */
+var TD_DUNE_DIGS = 3;        /* and a door dug out this many times running, each inside TD_DUNE of the last (or dug clear
+                                twice, or left shut twice), is a door at the foot of a dune: it is let be TD_LETBE, and the other door (or a
+                                ladder) will have to do */
 var TD_LUMP = 3;             /* sand stood this many cells or more over the ground as it was is a pile somebody left */
 var TD_LUMP_MIN = 6;         /* and with this many handfuls in it, over the ground round it, at least */
 var TD_LUMP_W = 60;          /* and no wider than this: a pile wider than that is the lie of the land now */
@@ -1113,11 +1116,41 @@ function tDriftAt(g: Game, s: Site, x: number, y: number) {
     d = ds[k]; at = (x - d.x) * d.side;
     /* (a door buried deep: the top of the heap over it, so long as it is sand all the way down to the doorway) */
     if (at < 1 || at > 3 || y > d.bot || (y < d.top - 4 && !tSandDown(g, x, y, d.top))) continue;
-    if (!tBlocked(g, d)) return false;
+    if (!tBlocked(g, d) || tDuneDoor(g, s, d)) return false;
     o = tSiteAt(g, x, y);
     return !o || o === s;
   }
   return false;
+}
+/* the door of house s whose drift column x is in (one to three columns out from it), or null */
+function tDoorOf(g: Game, s: Site, x: number) {
+  var ds = tDoors(g, s), k, at;
+  for (k = 0; k < ds.length; k++) { at = (x - ds[k].x) * ds[k].side; if (at >= 1 && at <= 3) return ds[k]; }
+  return null;
+}
+/* is door d of house s at the foot of a dune just now: dug out, and drifted shut again, too often lately (tDoorDug). it is
+   let be: digging it out every few minutes is no life, and the dune behind it only slides down into the hole */
+function tDuneDoor(g: Game, s: Site, d) { var e = s.doorDune && s.doorDune[d.x]; return !!(e && e.rest > g.tick); }
+/* a job digging out a door of house s is over (k: the job, k.door the door's column): put it down in the door's book.
+   a door at the foot of a dune is one dug clear and drifted shut again, and dug clear again inside TD_DUNE, or left
+   still shut by two jobs running (or by one whole job of trips), or dug at TD_DUNE_DIGS times running however it went:
+   the sand comes back as fast as it goes. (a job given up half way, on a way down to the door that caved in, is a dig
+   at it too) */
+function tDoorDug(g: Game, s: Site, k: Task) {
+  if (!s || !k.drift || !k.n || k.door == null) return;
+  var ds = tDoors(g, s), d = null, q;
+  for (q = 0; q < ds.length; q++) if (ds[q].x === k.door) d = ds[q];
+  if (!d) return;
+  var m = s.doorDune || (s.doorDune = {}), e = m[d.x];
+  /* (one dig after another, each inside TD_DUNE of the last: a door dug out now and then, by a long while, is no dune) */
+  if (!e || g.tick - e.t > TD_DUNE) e = m[d.x] = { t: g.tick, digs: 0, clear: 0, shut: 0, rest: 0 };
+  e.t = g.tick; e.digs++;
+  var shut = tBlocked(g, d);
+  if (shut) e.shut++; else e.clear++;
+  if (e.clear >= 2 || e.shut >= 2 || e.digs >= TD_DUNE_DIGS || (shut && k.trips >= TD_TRIPS)) {
+    m[d.x] = { t: g.tick, digs: 0, clear: 0, shut: 0, rest: g.tick + TD_LETBE };
+    feed(g, "the sand keeps sliding back against the door of " + bLabel(s) + ". it will have to wait", "#c8d0dc", "dune" + s.id);
+  }
 }
 /* is it sand (or ash, or salt) all the way down column x from row y to row y1 */
 function tSandDown(g: Game, x: number, y: number, y1: number) {
@@ -1169,7 +1202,7 @@ function tFindLitter(g: Game, p: Peasant, R: number, only?) {
       var ds = tDoors(g, s), q, dd, xx;
       for (q = 0; q < ds.length; q++) for (dd = 1; dd <= 3; dd++) {
         xx = ds[q].x + ds[q].side * dd;
-        if (tNo(g, xx)) continue;
+        if (tNo(g, xx) || tDuneDoor(g, s, ds[q])) continue;   /* (a door at the foot of a dune is let be a while) */
         for (y = Math.max(1, ds[q].top - 24); y <= ds[q].bot; y++) {
           var cc = pCell(g, xx, y);
           if (AIRY[cc] || (!TD_LITTER[cc] && !bMarked(g, xx, y) && P_PASS[cc]) || (!TD_LITTER[cc] && bMarked(g, xx, y))) continue;   /* (a lantern on its bracket, by the door) */
@@ -1218,6 +1251,7 @@ function tTaskTidy(g: Game, p: Peasant, k: Task) {
   k.t++;
   if (k.t0 != null && g.tick - k.t0 > TD_LONG * (1 + (k.trips || 0))) {
     if (!k.n) tNoGo(g, k.x);   /* (a whole job and nothing swept: wherever it was is let be a while) */
+    tDoorDug(g, bSite(g, k.site), k);   /* (a whole job at a door, and it is still not done: the sand is coming back) */
     tDrop(g, p, Math.floor(p.x) + p.dir, Math.floor(p.y)); return iDone(p, k.n > 0);
   }
   if (k.weed) return tTaskWeed(g, p, k);
@@ -1234,6 +1268,7 @@ function tTaskTidy(g: Game, p: Peasant, k: Task) {
   if (go < 0) {
     tNoGo(g, k.x);
     if (k.lump) tLumpGaveUp(g, k.lump); else tGaveUp(g, s, k.drift ? "door" : "tidy");
+    tDoorDug(g, s, k);
     tDrop(g, p, Math.floor(p.x) + p.dir, Math.floor(p.y)); return false;
   }
   if (go === 0) return false;
@@ -1277,12 +1312,9 @@ function tGaveUp(g: Game, s: Site, kind: string) {
 function tSwept(g: Game, p: Peasant, k: Task) {
   var s = bSite(g, k.site), clean = k.lump ? !tLumpNext(g, p, k.lump) : s && !tFindLitter(g, p, 200, s);
   if (k.lump && clean && k.n >= 4 && !tLumpLeft(g, k.lump) && g.tick > (g.cleanNewsT || 0)) { g.cleanNewsT = g.tick + 2500; feed(g, p.name + " carried off " + tLumpLabel(g, k.lump) + ". level ground again", "#d8d0c0", "pile"); }
-  /* (dug out the door, trip after trip, and it is drifted shut again: a dune comes down on it, and it is let be a long
-     while. the other door, or a ladder, will have to do) */
-  if (s && k.drift && k.trips >= TD_TRIPS && tShut(g, s, true)) {
-    s.tidyRest = g.tick + TD_LETBE;
-    feed(g, "the sand keeps sliding back against " + bLabel(s) + ". it will have to wait", "#c8d0dc", "dune" + s.id);
-  }
+  /* (dug out the door, and it is drifted shut again, and again: a dune comes down on it, and that door is let be a long
+     while. the other door, or a ladder, will have to do: tDoorDug) */
+  tDoorDug(g, s, k);
   if (s && k.n > 0) {
     if (!clean) s.sweptT = g.tick + TD_AGAIN;
     else { s.sweptT = s.cleanT && g.tick - s.cleanT < TD_DUNE ? g.tick + TD_REST : 0; s.cleanT = g.tick; }
@@ -1298,6 +1330,8 @@ function tSwept(g: Game, p: Peasant, k: Task) {
 function tSweep(g: Game, p: Peasant, k: Task, x: number, y: number) {
   var j = y * g.gw + x, c = g.m[j], r = L_AS[c];
   k.n++;
+  /* (which door it is they are digging out: tDoorDug, when the job is over) */
+  if (k.drift) { var kd = bSite(g, k.site), dr = kd && tDoorOf(g, kd, x); if (dr) k.door = dr.x; }
   /* (a word about it once they are at it, and not before: a grain that was gone by the time they got there is not worth
      an exclamation) */
   if (k.drift && !k.dug) {

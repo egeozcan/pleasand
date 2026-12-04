@@ -2422,6 +2422,42 @@ test("a door with a lantern by it is still dug out when it is drifted shut; a ba
   check(t && t.drift, "a house drifted shut all round was not dug out");
 });
 
+test("a door dug out and drifted shut again, and again, is let be a while (the other door is not)", function () {
+  var w = tidyVillage(1), g = w.g, h = sites(g, "house")[0], p = g.peasants.filter(function (q) { return !q.dead; })[0], x, y;
+  var ds = w.tDoors(g, h), e = ds.filter(function (q) { return q.side > 0; })[0], o = ds.filter(function (q) { return q.side < 0; })[0];
+  [e, o].forEach(function (d) { for (y = d.top - 4; y < d.top; y++) w.sandSet(g, y * g.gw + d.x, w.MAT.PLANK); });   /* (plank lintels) */
+  function drift(d) { for (var dd = 1; dd <= 3; dd++) { x = d.x + d.side * dd; for (y = d.bot - 4; y <= d.bot; y++) if (w.AIRY[g.m[y * g.gw + x]] && !w.bMarked(g, x, y)) w.sandPlace(g, y * g.gw + x, w.MAT.SAND); } }
+  function clear(d) { for (var dd = 1; dd <= 3; dd++) { x = d.x + d.side * dd; for (y = d.top - 4; y <= d.bot; y++) if (w.TD_LITTER[g.m[y * g.gw + x]]) w.sandSet(g, y * g.gw + x, w.MAT.EMPTY); } }
+  p.home = h.id;
+  drift(e); drift(o); g.tick += 100;
+  check(w.tShut(g, h), "(the test wants both doors drifted shut)");
+  /* the east door dug clear, and drifted shut again: once is a drift, and it is dug out again */
+  clear(e); w.tDoorDug(g, h, { drift: true, n: 8, trips: 0, door: e.x });
+  drift(e); g.tick += 1000;
+  var t = w.tFindLitter(g, p, 300, h);
+  check(t && t.drift, "a door drifted shut a second time was not dug out again");
+  /* dug clear again, inside a little while: a dune. the east door is let be, and nobody is sent to it */
+  clear(e); w.tDoorDug(g, h, { drift: true, n: 8, trips: 0, door: e.x });
+  drift(e); g.tick += 1000;
+  check(w.tDuneDoor(g, h, e) && !w.tDuneDoor(g, h, o), "the door the sand keeps coming back to was not let be (or the other one was)");
+  for (y = e.top - 4; y <= e.bot; y++) for (x = e.x + 1; x <= e.x + 3; x++) check(!w.tDriftAt(g, h, x, y), "sand against a door let be was dug at " + x + "," + y);
+  t = w.tFindLitter(g, p, 300, h);
+  check(t && t.drift && (t.x - o.x) * o.side >= 1, "the other door, drifted shut, was not dug out: " + JSON.stringify(t));
+  /* and, long after, it is gone back to */
+  g.tick += w.TD_LETBE + 1;
+  check(!w.tDuneDoor(g, h, e), "a door at the foot of a dune was let be for ever");
+  /* a door dug out now and then, a long while apart, is no dune */
+  clear(e); w.tDoorDug(g, h, { drift: true, n: 8, trips: 0, door: e.x }); g.tick += w.TD_DUNE + 1;
+  clear(e); w.tDoorDug(g, h, { drift: true, n: 8, trips: 0, door: e.x }); g.tick += w.TD_DUNE + 1;
+  clear(e); w.tDoorDug(g, h, { drift: true, n: 8, trips: 0, door: e.x });
+  check(!w.tDuneDoor(g, h, e), "a door dug out every now and then, a long while apart, was let be");
+  /* left still shut by two jobs running: a dune too */
+  drift(e); w.tDoorDug(g, h, { drift: true, n: 8, trips: 0, door: e.x }); g.tick += 500;
+  check(!w.tDuneDoor(g, h, e), "one job that left the door shut was enough to let it be");
+  w.tDoorDug(g, h, { drift: true, n: 8, trips: 0, door: e.x });
+  check(w.tDuneDoor(g, h, e), "a door two jobs running could not dig clear was not let be");
+});
+
 test("a puddle that dries up before the bailer gets there is let be a while, not walked to all day", function () {
   var w = tidyVillage(2), g = w.g, h = hutPuddle(w, 4), p = g.peasants.filter(function (q) { return !q.dead; })[0];
   nearHouse(w, p, h); g.bailT = 0;
