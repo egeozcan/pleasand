@@ -115,6 +115,21 @@ var COURSE = [
     fill(A, 0, 149, A.G - 80, A.G - 1, A.M.INERT);
     A.p.x = 120.5; A.p.y = A.G - 81; return { tx: 190, ty: A.G - 1 };
   } },
+  /* (from pi's reviews: with no way there they walk straight at it, and that must not take them where no route would) */
+  { name: "a wall with drains along its top, and no way round: they do not jump up onto them, and give it up alive", want: "gaveup", T: 1500, build: function (A) {
+    var M = A.M, G = A.G;
+    fill(A, 140, 175, G - 8, G - 1, M.INERT);
+    fill(A, 140, 175, G - 9, G - 9, M.DRAIN);
+    A.p.x = 100.5; return { tx: 200, ty: G - 1 };
+  } },
+  { name: "a gap with drains along its far side, too wide to leap past them: they do not leap onto them, and give it up alive", want: "gaveup", T: 1500, build: function (A) {
+    var M = A.M, G = A.G;
+    fill(A, 0, 149, G - 20, G - 1, M.INERT);
+    fill(A, 158, 240, G - 20, G - 1, M.INERT);
+    fill(A, 158, 185, G - 21, G - 21, M.DRAIN);
+    fill(A, 150, 157, G - 1, G - 1, M.DRAIN);
+    A.p.x = 120.5; A.p.y = G - 21; return { tx: 210, ty: G - 21 };
+  } },
   { name: "sealed in: no way there at all", want: "gaveup", T: 1200, build: function (A) {
     var M = A.M, G = A.G;
     fill(A, 190, 210, G - 20, G - 1, M.INERT);

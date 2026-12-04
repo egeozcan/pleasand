@@ -69,12 +69,6 @@ var NAV_HOOK_OUT = { top: 0, stand: 0, h: 0 };
    as the world stands and with the moves it was let use), else it ran out of looking first; and NAV_CLOSE, the place it
    came to nearest where it was aiming (-1: none, or nowhere to aim) */
 var NAV_ALL = false, NAV_CLOSE = -1;
-/* (and whether it turned away from anywhere for being dangerous, fire or heat or acid, since it began: then walking
-   straight at it is no better a way, and may be a good deal worse. pStuck) */
-var NAV_HAZ = false;
-/* (counted only in the box a walk straight at it would go through: from them to it, a leap past it the way they are
-   going, a few rows over the higher of the two, and anything below, which they might fall to. navFind1) */
-var NAV_HZX0 = 0, NAV_HZX1 = -1, NAV_HZY0 = 0;
 function navColFill(g: Game, x: number) {
   var m = g.m, gw = g.gw, gh = g.gh, r, j = x, b = gh, s = gh, e = -1, t = gh, c;
   for (r = 0; r < gh; r++, j += gw) {
@@ -91,11 +85,7 @@ function navColFill(g: Game, x: number) {
   NAV_CB[x] = b; NAV_CS[x] = s; NAV_CE[x] = e; NAV_CT[x] = t; NAV_CG[x] = NAV_SG;
 }
 function navStand1(g: Game, x: number, y: number) {
-  if (!pRoom(g, x, y)) return 0;
-  if (navHazard(g, x, y)) {
-    if (x >= NAV_HZX0 && x <= NAV_HZX1 && y >= NAV_HZY0) NAV_HAZ = true;
-    return 0;
-  }
+  if (!pRoom(g, x, y) || navHazard(g, x, y)) return 0;
   /* (pRoom looks at four rows of them, not all nine: a slab a cell thick at their knees slips between, the roof of a
      furnace's hearth say, and a route goes in at its mouth and up through it, where nobody can follow. a village with
      great works going on looks there too; one with none finds its way as it always did) */
@@ -464,12 +454,7 @@ function navFind1(g: Game, sx: number, sy: number, goal, tx: number, ty: number,
   if (g.wAny && (!g.navLad || g.navLad.length !== n)) g.navLad = new Int16Array(n);
   var gen = ++g.navGen, seen = g.navSeen, shut = g.navShut, cost = g.navCost, from = g.navFrom, how = g.navHow, lad = g.wAny ? g.navLad : null;
   var HI = g.navHeapI, HF = g.navHeapF, hn = 0, looked = 0, start = sy * gw + sx, best = -1, full = true, close = -1, closeH = 1e9;
-  NAV_ALL = false; NAV_CLOSE = -1; NAV_HAZ = false;
-  if (far) { NAV_HZX0 = 0; NAV_HZX1 = gw; NAV_HZY0 = 0; }   /* (nowhere in particular: anywhere counts) */
-  else {
-    NAV_HZX0 = Math.min(sx, tx) - 3 - (tx < sx ? P_GAP : 0); NAV_HZX1 = Math.max(sx, tx) + 3 + (tx > sx ? P_GAP : 0);
-    NAV_HZY0 = Math.min(sy, ty) - 6;
-  }
+  NAV_ALL = false; NAV_CLOSE = -1;
   function push(i: number, f: number) {
     if (hn >= HI.length) return;
     var k = hn++;
@@ -564,9 +549,18 @@ function pathLeft(nv): number {
    errand gets a new route. sets p.dir, and p.navMove for the walking. returns how much is left of the route (pathLeft:
    about a cell's walk a step, a long climb a good deal more; 0: they are standing somewhere goal likes already), or -1 if there is no route: then the caller does what it did
    before there were routes, and walks straight at it */
+/* no way there: the caller sends them straight at it. not into fire, acid or heat, though, any more than a route would
+   go: they stand at the edge of it, get no nearer, and give it up (pStuck). (burning already, on they go, as they always
+   did: standing still is no better) */
+function pathNone(g: Game, p: Peasant, tx: number) {
+  if (p.fire || tx == null) return -1;
+  var fx = Math.floor(p.x), fy = Math.floor(p.y), dir = tx + 0.5 < p.x ? -1 : 1;
+  for (var d = 1; d <= 2; d++) for (var dy = -2; dy <= 2; dy++) if (navHazard(g, fx + dir * d, fy + dy)) { p.hold = true; return -1; }
+  return -1;
+}
 function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) {
   var nv = p.nav, k;
-  if (nv && nv.key === key && nv.none > g.tick) return -1;
+  if (nv && nv.key === key && nv.none > g.tick) return pathNone(g, p, tx);
   /* a new errand that the way they are going already ends at (the next cell of the same wall, say, in reach from the
      same place): on along it, not looked for afresh */
   /* (one found as they are now: one found before they caught fire may go by a rope they cannot use burning) */
@@ -599,12 +593,9 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
     if (!path && !part) {
       /* (no way: twice running, a little while apart, and it is no use. pStuck) */
       var proved = all ? (nv && nv.key === key && nv.proved ? nv.proved : 0) + 1 : 0;
-      /* (haz: and the search turned away from something dangerous between them and where they are going: walking
-         straight at it would be through that. pStuck) */
-      var hz = all && NAV_HAZ;
-      p.nav = { key: key, none: g.tick + (proved === 1 ? 30 : 120), path: [], i: 0, t: g.tick, off: 0, proved: proved, haz: hz };
+      p.nav = { key: key, none: g.tick + (proved === 1 ? 30 : 120), path: [], i: 0, t: g.tick, off: 0, proved: proved };
       if (proved >= 2) PATH_NOWAY = p;
-      return -1;
+      return pathNone(g, p, tx);
     }
     /* (at: which route this is, for pStuck: the errand's, and when it was found) */
     nv = p.nav = { key: key, path: path || part, i: 0, t: g.tick, off: 0, at: g.tick + ":" + key, fire: !!p.fire };

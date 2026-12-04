@@ -1034,6 +1034,7 @@ function pTryJump(g: Game, p: Peasant, fx: number, fy: number) {
     if (pRoom(g, nfx, fy - k)) break;
   }
   if (k > P_JUMP) return false;
+  if (navHazard(g, nfx, fy - k)) return false;   /* (not up onto fire, or acid, or anything hot: no route would go there either) */
   pLeap(p, Math.sqrt(2 * P_GRAV * (k + 2)), p.dir * 0.3);
   if (p.sayT <= 0 && Math.random() < 0.15) pSay(g, p, "jump");
   return true;
@@ -1060,6 +1061,7 @@ function pTryLeap(g: Game, p: Peasant, fx: number, fy: number) {
     if (pBody(g, x, fy - 9) || pBody(g, x, fy - 12)) return false;          /* something in the way */
     for (dy = -3; dy <= 3; dy++) {
       if (pGround(g, x, fy + dy) && pRoom(g, x, fy + dy)) {
+        if (navHazard(g, x, fy + dy)) return false;   /* (the other side is on fire, or hot, or acid: as a route would not) */
         /* time in the air for a jump that comes down dy lower, then just enough speed to get there */
         var vy = 1.0, t = (vy + Math.sqrt(vy * vy + 2 * P_GRAV * dy)) / P_GRAV;
         pLeap(p, vy, dir * clamp((d + 0.5) / t, 0.15, 0.7));
@@ -2269,8 +2271,8 @@ function pStuck(p: Peasant, k: Task, d: number) {
   /* (no way there at all, as the route search found, twice: paths.ts pathGo. and no nearer walking straight at it,
      either, a while now: routes are careful, and walking straight at it can find a way they do not, a drop off a cliff
      further than any route will go down, say. a little nearer every few steps, and they go on, till the next search.
-     unless the search turned away from fire or heat on the way: straight at it is straight through that) */
-  if (PATH_NOWAY === p) { PATH_NOWAY = null; if ((p.nav && p.nav.haz) || (k.best != null && d >= k.best - 1 && (k.since || 0) >= 20)) return true; }
+     straight at it does not jump or leap onto anything dangerous, any more than a route would: pTryJump, pTryLeap) */
+  if (PATH_NOWAY === p) { PATH_NOWAY = null; if (k.best != null && d >= k.best - 1 && (k.since || 0) >= 20) return true; }
   /* (a fresh route, a good deal longer than the closest they had got: the way they were going is shut, and this is the
      long way round. counted from here: a few times a job, not for ever, or two ways round, by turns, would never end) */
   var nv = p.nav;
