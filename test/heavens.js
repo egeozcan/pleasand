@@ -257,6 +257,17 @@ module.exports = function (test, check, sim) {
     var out = w.navFind(g, sx, L.G + 1, w.pDryGoal(g), s.cx, L.G - 1, 20000);
     check(!!out, "no way out of the lake with the lighthouse built");
   });
+  test("lighthouse: ducks in its watch room and up its shaft come down through the ladder and get out, not stuck up there for good", function () {
+    var L = lighthouse(true), w = L.w, g = L.g, s = L.s, x0 = s.x0 + 1, k;
+    g.ducks.length = 0; g.duckArriveT = 1e9;
+    /* (two on the top rungs, one flying in the watch room, one on the ladder halfway up, one on the floor) */
+    var D = [[2, s.G1 - 1], [4, s.G1 - 1], [3, s.G1 - 4], [2, s.Fr - 8], [4, s.Fr - 1]].map(function (p) { return w.duckSpawn(g, x0 + p[0] + 0.5, p[1], w.D_KINDS[1], false, true); });
+    function inside(d) { return d.x >= x0 && d.x < x0 + 7 && d.y <= s.Fr && d.y > s.G1 - 11; }
+    for (k = 0; k < 4000 && D.some(inside); k++) sim.step(w, 1);
+    var left = D.filter(inside);
+    check(!left.length, left.length + " ducks still in the lighthouse after 4000 ticks: " + left.map(function (d) { return (Math.floor(d.x) - x0) + "," + (Math.floor(d.y) - s.G1) + " " + d.state; }).join("; "));
+    check(!D.some(function (d) { return d.dead; }), "a duck died getting out");
+  });
   test("lighthouse: the keeper fuels it from the well's tank, it shines (lamplight in the beam), and somebody follows the light in, once", function () {
     var L = lighthouse(true), w = L.w, g = L.g, s = L.s, k;
     var wl = well(w, s.side > 0 ? s.x0 - 14 : s.x1 + 14, L.G, 3);

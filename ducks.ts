@@ -193,6 +193,10 @@ function dWriggle(g: Game, d: Duck) {
   return best;
 }
 function dGround(g: Game, x: number, y: number) { return dSolid(g, Math.floor(x), Math.floor(y) + 1); }
+/* where a duck coming down out of the air comes to rest: the ground, but not a ladder. a duck waddles across the rungs
+   from the side, but it drops between them. (landing on them, one that flew up the shaft of a lighthouse came down on
+   the top rung in the watch room and stayed there for good: every rung under it a floor, and no way down) */
+function dLand(g: Game, x: number, y: number) { return dGround(g, x, y) && pCell(g, Math.floor(x), Math.floor(y) + 1) !== MAT.LADDER; }
 /* is it unpleasant to be at (x, y): hot, fire, acid, a drain */
 function dNasty(g: Game, x: number, y: number) {
   var c = pCell(g, x, y);
@@ -456,8 +460,8 @@ function dWalk(g: Game, d: Duck) {
     d.vy = Math.min(d.vy + P_GRAV, d.baby ? 1.2 : 2);
     if (d.vy > 0.7 && !d.baby) { d.state = "fly"; d.flyT = 0; return; }
     var target = d.y + d.vy, cy = fy;
-    while (cy < Math.floor(target) && !dGround(g, d.x, cy) && !LIQUID[pCell(g, fx, cy + 1)]) cy++;
-    if ((dGround(g, d.x, cy) || LIQUID[pCell(g, fx, cy + 1)]) && cy <= target) { d.y = cy; d.vy = 0; } else d.y = target;
+    while (cy < Math.floor(target) && !dLand(g, d.x, cy) && !LIQUID[pCell(g, fx, cy + 1)]) cy++;
+    if ((dLand(g, d.x, cy) || LIQUID[pCell(g, fx, cy + 1)]) && cy <= target) { d.y = cy; d.vy = 0; } else d.y = target;
     return;
   }
   d.vy = 0;
@@ -524,8 +528,8 @@ function dFly(g: Game, d: Duck) {
   else if (d.vy > 0) {
     /* touching down: on ground, or on water */
     var cy = Math.floor(d.y);
-    while (cy < Math.floor(ny) && !dGround(g, nx, cy) && !LIQUID[pCell(g, Math.floor(nx), cy + 1)]) cy++;
-    if ((dGround(g, nx, cy) || LIQUID[pCell(g, Math.floor(nx), cy + 1)]) && cy <= ny) {
+    while (cy < Math.floor(ny) && !dLand(g, nx, cy) && !LIQUID[pCell(g, Math.floor(nx), cy + 1)]) cy++;
+    if ((dLand(g, nx, cy) || LIQUID[pCell(g, Math.floor(nx), cy + 1)]) && cy <= ny) {
       if (d.flyT > 0 && d.vy < 0.5) { d.vy = -0.3; ny = d.y; }   /* skimming the ground while it means to cruise: up again */
       else {
         d.x = nx; d.y = cy; d.vx = d.vy = 0;
@@ -560,7 +564,7 @@ function dThrown(g: Game, d: Duck) {
   }
   /* slowed down enough to get its wings out */
   if (d.flyT > 8 && spd < 3) {
-    if (dGround(g, d.x, d.y) && Math.abs(d.vy) < 0.6) { d.state = "walk"; d.vx = d.vy = 0; d.idle = 40; dSay(g, d, "quack", true); }
+    if (dLand(g, d.x, d.y) && Math.abs(d.vy) < 0.6) { d.state = "walk"; d.vx = d.vy = 0; d.idle = 40; dSay(g, d, "quack", true); }
     else if (!d.baby) { d.state = "fly"; d.flyT = 0; d.dir = d.vx < 0 ? -1 : 1; }
   }
 }
