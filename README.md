@@ -13,7 +13,10 @@ deep down, the odd speck of gold, and here and there a pool of oil sealed in the
 to drill for it. MORE, under ERASE, opens onto the rest you can paint: that rock (coal, iron ore, gold, rock
 salt) and the peasants' building stone (stonework, concrete, firebrick, stained glass), and trestle, the
 cross-braced timber their platforms stand on: sand and water rest on it, and peasants walk straight through it
-(and so fall straight through it, if it is all there is under them). And, at the bottom of it, the hand.
+(and so fall straight through it, if it is all there is under them). And turf: sand held by roots. It does not
+move; fire and salt turn it back to sand; wet sand next to it greens over, and flowers come up on it. A field of it
+painted on the ground is a grass fire waiting to happen: set one end alight and watch it go. And, at the bottom of
+it, the hand.
 
 Every pixel has a temperature. Heat flows from hot to cold, fast through metal
 and slowly through wood, ash and air; hot air and hot water rise, cold air sinks.
@@ -255,6 +258,29 @@ next idea, and the next:
   again, mostly. A full pack is good for two flights; after that it is back to
   the well to fill it up from the tank, while the oil lasts. The ducks are not
   impressed
+- **The hill**: comes of landscaping, a mine, and a heap of rubble at the head
+  of it (a miner whose pockets are full of stone lets the next one go).
+  Once somebody thinks of it, the rubble is a real heap at the mine head, and
+  haulers carry it off a pocketful at a time, for the hill or for anything else
+  that wants stone. Near it, on level ground everybody can walk to from the heap
+  (a village that cannot get to its own mine head builds none until it can),
+  they pile it up: a stone step with a gate through the bottom, a door at each
+  end and a hall between, a ladder up the front to a terrace, a crown on top
+  with a cell in it, and then, as the mine goes deeper, another storey on top,
+  each pushing the ones under it back, so the back of it is a stair of ledges.
+  Every ledge and face is turf, laid brown out of sand scraped up about the
+  valley, greening over and putting up flowers. Somebody homeless, new, or
+  housed a long way from their work digs a room into a cell: a bed, a door, and
+  a window over it that lights up while they are in ("i can hear them walking
+  about up there"). A cell nobody wants fills up with the heap's spill, and is
+  emptied down the ladder when stone is wanted. The hill sows its own terrace,
+  and the wheat is reaped into a granary in the hall, where the hungry eat it,
+  and anybody with nowhere to sleep lies down on the hall's floor ("goodnight,
+  hill"). The bored climb to the top for the view ("is that our house") and
+  roll down the back, a ledge at a time ("the grass is in my ears"). Burn it,
+  salt it, pour acid on it or take a bite out of it, and they mend it; knock
+  most of it down and it is a ruin, the rooms with it, and in a while they
+  start another (`docs/hill-plan.md` is how)
 
 And then there is what is left over: the ash of every fire, the salt a pond of
 brine boils down to, the lumps of glass the lightning leaves in the sand, snow,
@@ -785,6 +811,11 @@ see `harness/README.md`) say whether the two still agree.
 - Let a one-screen valley run on past its storeys. Then look up
 - Set fire to the foot of the leg that stands on somebody's roof
 - Paint a trestle across a gorge and pour sand on it. Then send somebody across
+- Paint a field of turf, water one end of it, and set fire to the other
+- Let a mine go deep enough to have a heap of rubble at its head, and see what they make of it. Then set fire to its ladder
+- If they cannot walk to their mine head, paint them a way across in STONE, and watch the hill come. Paint some on the heap, too
+- Pour water on the hill's brown sods. Then salt the terrace
+- Take a bite out of the hill with the hand, and watch it mended. Then NUKE it
 - Lift the pond. Carry it to the fire
 - Lift a peasant on a hill, take them for a ride, and set them down gently
 - Flick a stone at somebody's window while they are watching
@@ -796,7 +827,7 @@ see `harness/README.md`) say whether the two still agree.
 
 - `rng.ts`: the dice: a seedable `Math.random` (the harness's own), so a save carries them; drawing and sound roll their own
 - `audio.ts`: the sound department, all synthesised: bangs, babble, screams
-- `world.ts`: the grid, the materials and their rules, particles, explosions, lightning, the starting village
+- `world.ts`: the grid, the materials and their rules, particles, explosions, lightning, turf, the starting village
 - `heat.ts`: temperature: conduction, convection, melting, boiling, freezing and burning points, and how hot things look
 - `peasants.ts`: the villagers, what they say, how they die, and how they are drawn
 - `paths.ts`: how the villagers find their way: A* over everywhere a peasant could stand, using the moves a peasant really makes (steps, drops, leaps, jumps, ladders, ropes, swims)
@@ -812,6 +843,7 @@ see `harness/README.md`) say whether the two still agree.
 - `heavens.ts`: the observatory and its falling stars, the lighthouse, the foundry, and the moon rocket
 - `storeys.ts`: a crowded valley: flats on top of the houses, their ladders, neighbours, gardyloo and fire, word getting round, going over the hills, roof gardens and washing lines
 - `platforms.ts`: when the roofs will take no more: decks on trestle legs over the village, a house on each, the high street, and sleeping under the boards
+- `hill.ts`: the stone has to go somewhere: the rubble a full-pocketed miner lets go, a heap of it at the mine head, and THE HILL built out of it, a stone step with a gate through it, a crown, and a storey on top as the mine goes deeper, every ledge turf; and living on it: rooms in its cells, the stone store, the terrace's granary, the hall to sleep in, the view from the top and rolling down the back
 - `ducks.ts`: the ducks
 - `hand.ts`: the hand: a lump of the valley lifted, held, carried and let go, set down whole or come down in pieces, with whoever was standing on it; a house set down whole is their house there, and its owner runs after it; and what the village makes of it: who thinks well of it, who hides, the fire it put out and the coal left out for it
 - `save.ts`: saving and loading: the village as json (who-is-who kept), plus a journal of what happened, checks, and keyframes for whoever debugs it

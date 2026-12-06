@@ -79,6 +79,22 @@ module.exports = function (test, check) {
     });
   });
 
+  test("wasm: turf (world.ts turfStep, JS under either step) burning, salted, watered, seeded and blown up plays as the JS does", function () {
+    [272, 1088].forEach(function (gw) {
+      var p = pair(5, gw), a = gw >> 2, b = (gw * 3) >> 2, mid = gw >> 1;
+      both(p, function (h) {
+        h.fill(a - 12, 26, 25, 3, "TURF"); h.fill(a - 12, 29, 25, 1, "STONE");
+        h.fill(b - 12, 26, 25, 3, "TURF"); h.fill(b - 12, 29, 25, 1, "STONE");
+        h.fill(mid - 6, 10, 13, 3, "TURF");   /* (in the air: it comes down as sand) */
+        h.paintDisc(a - 6, 22, 2, "WATER"); h.paintDisc(a + 2, 24, 0, "SEED");
+        h.paintDisc(b - 10, 24, 1, "SALT"); h.paintDisc(b + 10, 24, 1, "FIRE");
+      });
+      run(p, 600, 200, gw + " wide, turf");
+      both(p, function (h) { h.paintDisc(a, 20, 3, "LAVA"); h.select("NUKE"); h.tap(b, 22); });
+      run(p, 600, 200, gw + " wide, turf after lava and a nuke");
+    });
+  });
+
   test("wasm: the picture of the valley is the one the JS draws, colour for colour and die for die", function () {
     [272, 1088].forEach(function (gw) {
       var h = lib.open({ seed: 9, gw: gw });
@@ -90,7 +106,7 @@ module.exports = function (test, check) {
       h.eval("(function () {" +
         "  var AUX = [0, 1, 2, 5, 6, 3, 200, 180, 255, MAT.SAND, MAT.GLASS, MAT.METAL], TS = [-120, -30, 20, 20, 60, 300, 500, 600, 900, 1300], k = 0;" +
         "  for (var y = 20; y < 60; y++) for (var x = 4; x < g.gw - 4; x++, k++) {" +
-        "    var i = y * g.gw + x, v = ((x >> 1) + (y >> 3)) % 55;" +
+        "    var i = y * g.gw + x, v = ((x >> 1) + (y >> 3)) % 56;" +
         "    g.m[i] = v; g.sh[i] = (k * 37) & 255; g.aux[i] = AUX[(k * 7 + y) % AUX.length];" +
         /* (only what each can hold: a cloner remembers a thing or a peasant, a shirt is 0 to 6) */
         "    if (v === MAT.CLONER && g.aux[i] >= MAT.PLANK && g.aux[i] !== CLONE_PEASANT) g.aux[i] = MAT.SAND;" +

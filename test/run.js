@@ -173,6 +173,38 @@ test("a builder does not climb a ladder that goes nowhere", function () {
   check(!p.climb, "the builder climbed the dead-end ladder at " + x + "," + (gy - 1));
 });
 
+test("a ladder that gets them nowhere (its next piece over their heads) is let be a while: not up, stuck, down and up it again for ever", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, G = 170, x = 150, xx, y;
+  w.sandClear(g);
+  for (xx = 0; xx < g.gw; xx++) for (y = G; y < g.gh; y++) w.sandPlace(g, y * g.gw + xx, M.STONE);
+  g.arriveT = 1e9; g.helloT = 0; g.ideaT = 1e9; g.peasants = g.peasants.slice(0, 1); g.ducks = [];
+  var p = g.peasants[0];
+  /* a ledge nine high, a ladder up the face of it, and a piece of something (stone) over the ladder at head height: a
+     great work's ladder, not finished, with a piece of it already in over the top of it (37/0, the organ) */
+  for (xx = x + 2; xx < x + 40; xx++) for (y = G - 9; y < G; y++) w.sandPlace(g, y * g.gw + xx, M.STONE);
+  for (y = G - 9; y < G; y++) for (xx = x - 1; xx <= x + 1; xx++) { w.sandPlace(g, y * g.gw + xx, M.LADDER); g.aux[y * g.gw + xx] = xx - x + 1; }
+  w.sandPlace(g, (G - 10) * g.gw + x, M.STONE);
+  check(w.bLadderGoes(g, x, G - 1), "(the test wants a ladder that looks as if it goes somewhere)");
+  p.x = x + 0.5; p.y = G - 1; p.dir = 1; p.task = null; p.ladNo = null;
+  /* walking into the face of the ledge: up the ladder (pStepX) */
+  check(w.bLadderUp(g, p, x, G - 1), "(the test wants them up the ladder)");
+  var t;
+  for (t = 0; t < 400 && p.climb; t++) w.bClimbStep(g, p);
+  check(!p.climb && Math.floor(p.y) === G - 1, "(the test wants them stuck, and back down: at " + p.y.toFixed(1) + ")");
+  check(p.ladNo && p.ladNo[x] > g.tick, "the ladder that got them nowhere is not let be: " + JSON.stringify(p.ladNo));
+  check(!w.bLadderUp(g, p, x, G - 1), "straight back up the ladder that got them nowhere");
+  /* (and after a while, another go: somebody may have moved the piece since) */
+  g.tick = p.ladNo[x] + 1;
+  check(w.bLadderUp(g, p, x, G - 1), "the ladder is let be for ever");
+  p.climb = null;
+  /* (held up a while on the way up a ladder, and then on up it: that hold-up is not counted against the next one) */
+  w.sandPlace(g, (G - 10) * g.gw + x, M.EMPTY); p.x = x + 0.5; p.y = G - 1; p.ladNo = null;
+  check(w.bClimbStart(g, p, x, -1), "(the test wants them on the ladder)");
+  p.climb.stuck = 50; w.bClimbStep(g, p);
+  check(p.climb && p.climb.stuck === 0, "on up the ladder, and the hold-up still counted: " + (p.climb && p.climb.stuck));
+  p.climb = null;
+});
+
 test("water washing through a broken bridge does not announce repairs that never happened", function () {
   var w = sim.load(1), g = w.g, p = g.peasants[0], x = 30, y = 30, plan = [];
   for (var d = 0; d < 5; d++) plan.push(w.bE(g, x + d, y, w.MAT.PLANK, 2));
@@ -3043,6 +3075,11 @@ require("./heavens.js")(test, check, sim);
 require("./storeys.js")(test, check, sim);
 /* and when the roofs will take no more: platforms on trestle legs (platforms.ts) */
 require("./platforms.js")(test, check, sim);
+/* turf: sand held together by roots (world.ts turfStep, docs/hill-plan.md section 2) */
+require("./turf.js")(test, check, sim);
+/* the hill: the heap at the mine head, and a stepped green hill built out of it (hill.ts, docs/hill-plan.md phase 2) */
+require("./geom.js")(test, check, sim);
+require("./hill.js")(test, check, sim);
 /* the valley, four screens wide, and the view along it (docs/wide-valley-spec.md) */
 require("./valley.js")(test, check, sim);
 /* the picker's MORE row, and its flyout */

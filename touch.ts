@@ -161,7 +161,7 @@ function tpTap(g: Game, x: number, y: number) {
     else { TUI.sure = id; TUI.sureT = now; }
   }
   else if (id === "home") { if (!camHome(g, false)) g.camNote = g.t + 2; }
-  else if (id === "step") { if (g.paused) { sandStep(g); partStep(g); peasantsStep(g); ducksStep(g); } else g.paused = 1; }
+  else if (id === "step") { if (g.paused) { sandStep(g); partStep(g); turfStep(g); peasantsStep(g); ducksStep(g); } else g.paused = 1; }
   else if (id === "sound") { MUTED = !MUTED; }
   else if (id === "full" || id === "save" || id === "load") TUI.deferred = id;
 }

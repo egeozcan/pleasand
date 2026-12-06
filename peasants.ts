@@ -298,6 +298,18 @@ var P_THIN = new Uint8Array(NMAT); P_THIN[MAT.PLANK] = 1;
    (P_SOFT), nor the planks they are diving through (P_SINK, P_THIN). pStep; and wonders.ts wEvict goes by what it
    counted (p.buried) */
 function pBuriedIn(cf: number) { return SOLID[cf] && !P_PASS[cf] && !P_SOFT[cf] && !(P_SINK && P_THIN[cf]); }
+/* buried at (fx, fy), something hard over their heads: which way along (1 or -1) to the nearest column, a few either
+   side, with nothing hard over its head and nothing hard in the way between (they push through what is loose, as they
+   climb up through it). 0: none */
+function pBuriedSide(g: Game, fx: number, fy: number, dir: number) {
+  for (var d = 1; d <= 6; d++) for (var k = 0; k < 2; k++) {
+    var s = k ? -dir : dir, ok = true;
+    if (fx + s * d < 1 || fx + s * d > g.gw - 2) continue;   /* (not off the edge of the world) */
+    for (var e = 1; e <= d && ok; e++) for (var y = fy - 8; y <= fy && ok; y++) { var c = pCell(g, fx + s * e, y); if (P_HARD[c] || (SOLID[c] && !SAND_FREE[c] && !P_PASS[c] && !P_SOFT[c])) ok = false; }
+    if (ok && !P_HARD[pCell(g, fx + s * d, fy - 9)]) return s;
+  }
+  return 0;
+}
 /* is there something to stand on, under feet at row y: in this column (pFoot), or one either side (pGround) */
 function pFoot(g: Game, x: number, y: number) {
   var c;
@@ -823,6 +835,11 @@ function pStep(g: Game, p: Peasant) {
     if (!SOLID[above] || P_PASS[above]) { p.y = fy - 1; p.buried = 0; }
     else if (!P_HARD[above] && (p.anim % 3) === 0) { p.y = fy - 1; if (++p.buried === 40) pSay(g, p, "buried", true); }
     else {
+      /* hard overhead, and their feet in something loose (ash heaped at the bottom of a shaft, under the roof of the
+         gallery off it): along through it, a column at a time, to where nothing hard is over their heads, and up out of
+         it there */
+      var sd = (p.anim % 3) === 0 ? pBuriedSide(g, fx, fy, p.dir) : 0;
+      if (sd) { p.x += sd; p.dir = sd; }
       if (++p.buried === 40) pSay(g, p, "buried", true);
       if (p.buried > 260) pDie(g, p, cf === MAT.ICE || above === MAT.ICE ? "freeze" : "buried");
     }
@@ -1629,6 +1646,7 @@ function pLife(g: Game) {
     if (!q) return;
     q.born = g.tick - 20000 - ((q.voice * 7919) | 0) % 15000;   /* (grown up, and not yet old) */
     q.dir = x < rMid(g) ? 1 : -1;
+    if (g.hill) q.hlNewT = g.tick;   /* (new: a room in the hill is theirs for the asking. hill.ts) */
     var word = g.wordDue && sArrived(g, q);   /* (word got round: storeys.ts) */
     feed(g, q.name + " has moved to the valley" + (word ? " (word got round)" : ""), "#a8e08a", "arrive", q);
     if (!word) pSay(g, q, "arrive", true);
@@ -1842,7 +1860,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
     var shallows = wading && g.wAny && p.task && P_WADE_ON[p.task.kind] && !p.swimming && !LIQUID[pCell(g, fx, fy - 4)];
     /* (nor is running after their house, carried off over a puddle or the edge of the pond: they splash through after it,
        and give up only once they are swimming. a chase is only ever after a lift: hand.ts) */
-    if (!scared && !struggling && (!wading || shallows || p.wadeT > 300 || p.hunger > P_HUNGRY || (p.task && (p.task.src || p.task.kind === "tidy" || p.task.kind === "pfill" || p.task.kind === "chase" || p.task.kind === "digout") && !p.swimming))) {
+    if (!scared && !struggling && (!wading || shallows || p.wadeT > 300 || p.hunger > P_HUNGRY || (p.task && (p.task.src || p.task.kind === "tidy" || p.task.kind === "pfill" || p.task.kind === "chase" || p.task.kind === "digout" || hlErrand(p.task)) && !p.swimming))) {
       /* (starving, and busy with something else: down tools, and look for food first. once: if there is none to be had,
          eatCD keeps them at the job) */
       if (p.task && p.task.kind !== "eat" && p.task.kind !== "digout" && p.hunger > P_HUNGRY * 4 && !p.eatCD && !p.climb && !p.rope && (p.anim % 60) === 0) {
@@ -1981,6 +1999,7 @@ function pSlide(g: Game, p: Peasant) {
   if (--p.slip > 0) return;
   if (Math.abs(v) > 0.02) { p.slip = 1; return; }   /* (still going) */
   p.slip = 0; p.ivx = 0;
+  if (p.hlRoll) { hlRollStop(g, p); return; }   /* (rolling down the hill, and stopped: on, or that was the bottom. hill.ts) */
   if (p.sayT <= 0 || Math.random() < 0.5) pSay(g, p, "slipped", true);
 }
 
@@ -2246,6 +2265,7 @@ function pFoodTask(g: Game, p: Peasant) {
   if (p.hunger > P_HUNGRY && !p.eatCD) {
     var vh = p.hunger > P_HUNGRY * 2;
     t = (vh && pFieldFood(g, p)) || pFind(g, p, P_FOOD, p.hunger > P_HUNGRY * 4 ? g.gw : (vh ? 220 : 60), edible, vh ? 90 : 40);
+    if (g.hill && hlGrainFor(g, p, t)) return true;   /* (nothing near: the granary in the hill. hill.ts) */
     if (!t) p.eatCD = vh ? 400 : 900;
   }
   else if (p.hunger > 900) t = pFind(g, p, P_FOOD, 4, edible);   /* a snack, if it is right there */
@@ -2255,6 +2275,8 @@ function pFoodTask(g: Game, p: Peasant) {
 }
 function pPickTask(g: Game, p: Peasant) {
   var t = null, b;
+  /* a log chopped for a rung or a door of the hill: off to it with it, first (hill.ts) */
+  if (p.hlWood && hlWoodJoin(g, p)) return;
   /* the village is on fire, and they know about buckets: that comes before anything (ideas.ts) */
   if (iUrgent(g, p)) return;
   /* really hungry: food comes before rocket packs and building (pFoodTask again, below, for the merely peckish) */
@@ -2285,6 +2307,8 @@ function pPickTask(g: Game, p: Peasant) {
     if (want) iTreeless(g, p);   /* (and somebody had better think about that: ideas.ts) */
     if (want && !p.plantCD) { p.wantPlant = true; p.plantCD = 2400; }
   }
+  /* nothing else to do, and the hill giving way to the furnace: the hill, then (hill.ts) */
+  if (!p.task && g.know.hill && hlYield(g)) hlLate(g, p);
 }
 /* walking somewhere for a job, d away from it: true once they have gone a good while without getting any closer
    (a wall in the way, a house with its door round the other side). they cannot see round corners */
@@ -2572,6 +2596,7 @@ function pCanReachSky(g: Game, p: Peasant, free?) {
 }
 /* if horizontal/sloped exits are all blocked by impossible material, check if a thin diggable ceiling
    directly overhead within axe reach can be opened to jump/rope out through */
+var P_LOOSE_UP = 12;   /* (what a loose cell over a ceiling breakout adds to the cost of it: pTunnelCeiling) */
 function pTunnelCeiling(g: Game, spots: number[]) {
   var best = null, gw = g.gw, m = g.m;
   for (var k = 0; k < spots.length; k += 2) {
@@ -2582,6 +2607,9 @@ function pTunnelCeiling(g: Game, spots: number[]) {
       var c = m[cy * gw + x];
       if (P_BODYM[c]) {
         if (y - cy > 14) { ok = false; break; }   /* too high for an axe to reach */
+        /* (loose sand, or ash, over the roof: dug up into, it pours down the hole onto whoever dug it. a bare roof beside
+           it, if there is one, is the better way out; else that way, all the same, and up through what pours in) */
+        if (SAND_FREE[c] === 1 && !AIRY[c]) cost += P_LOOSE_UP;
         var cc = pDigCellCost(g, x, cy);
         if (cc < 0) { ok = false; break; }
         cost += cc; dug++; topY = cy;

@@ -100,9 +100,10 @@ const WHEAT: u8 = 39;
 const LAMP: u8 = 40;
 const GOLD: u8 = 43;
 const LINEN: u8 = 53;
+const TURF: u8 = 55;
 
 /* how many kinds of thing this port knows the rules of */
-const KNOWN_MATS: i32 = 55;
+const KNOWN_MATS: i32 = 56;
 const ABI: i32 = 4;
 const FIRE_CAP: usize = 4096;
 static mut FIRE_BUF: [i32; FIRE_CAP] = [0; FIRE_CAP];
@@ -2256,7 +2257,7 @@ fn powder(g: &G, i: i32, x: i32, y: i32) {
         }
     } else if v == SEED && y + 1 < g.gh {
         let t = m.g(i + gw);
-        if (t == SAND || t == ASH || t == PLANT || t == SOIL) && has(g, x, y, WATER) >= 0 && rnd() < 0.04 {
+        if (t == SAND || t == ASH || t == PLANT || t == SOIL || t == TURF) && has(g, x, y, WATER) >= 0 && rnd() < 0.04 {
             m.s(i, PLANT);
             g.aux.s(i, (12 + irnd(30)) as u8);
             score(C_SCORE);

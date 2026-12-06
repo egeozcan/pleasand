@@ -206,6 +206,7 @@ interface Idea {
   id: string; name: string; title: string; sub: string; hint: string;
   ready(g: Game, p?: Peasant, near?: any): any;
   fresh?: boolean; wonder?: boolean;
+  aside?: boolean;   /* (not in the rotation at all: it comes to whoever it was put into, by its own rule. hill.ts) */
 }
 var IDEAS: Idea[] = [
   { id: "farm", name: "farming", title: "FARMING", sub: "what if the plants came to us?", hint: "full stomachs",
@@ -281,6 +282,7 @@ function ideasReset(g: Game) {
   tReset(g);
   /* and the great works, and the tales they tell (wonders.ts) */
   wReset(g);
+  hlReset(g);   /* (the heap, and the hill: hill.ts) */
 }
 /* (plain: not counting the great works, which are ideas too: wonders.ts) */
 function iKnown(g: Game, plain?: boolean) { var n = 0; for (var k in g.know) if (!plain || !wIsWonder(k)) n++; return n; }
@@ -342,7 +344,7 @@ function iReadyScan(g: Game) {
   var p = null, k;
   for (k = 0; k < g.peasants.length && !p; k++) if (!g.peasants[k].dead && g.peasants[k].state === "walk") p = g.peasants[k];
   if (!p) return;
-  for (k = 0; k < IDEAS.length; k++) if (!g.know[IDEAS[k].id] && !g.readyT[IDEAS[k].id] && IDEAS[k].ready(g, p)) g.readyT[IDEAS[k].id] = g.tick;
+  for (k = 0; k < IDEAS.length; k++) if (!IDEAS[k].aside && !g.know[IDEAS[k].id] && !g.readyT[IDEAS[k].id] && IDEAS[k].ready(g, p)) g.readyT[IDEAS[k].id] = g.tick;
 }
 /* a lit lantern within a few steps of (x, y) */
 function iLampNear(g: Game, x: number, y: number) {
@@ -357,11 +359,13 @@ function iLampNear(g: Game, x: number, y: number) {
    (it is a full stomach doing the thinking); after that, whatever comes */
 function iEureka(g: Game, p: Peasant) {
   var idea = null, ready = [], k, old = null, fresh = [], wold = null;
+  /* (an idea that is not in the rotation: it takes no turn, and leaves the gap before the next one as it was. hill.ts) */
+  if (g.hillMind && hlEureka(g, p)) return true;
   if (g.tick < g.ideaT) return false;   /* still getting used to the last one: hold that thought */
   p.muse = 0;
   if (p.spark && g.know[p.spark]) p.spark = null;   /* (somebody else got there first) */
   if (p.wspark && g.know[p.wspark]) p.wspark = null;
-  for (k = 0; k < IDEAS.length; k++) if (!g.know[IDEAS[k].id] && IDEAS[k].ready(g, p)) {
+  for (k = 0; k < IDEAS.length; k++) if (!IDEAS[k].aside && !g.know[IDEAS[k].id] && IDEAS[k].ready(g, p)) {
     /* (the great works' ideas, and the plain ones that are theirs, concrete and stained glass, are not in the village's
        own lottery: that is master's, die for die, until one of them is thought of. they come on the side dice, below) */
     if (iFresh(IDEAS[k])) {
@@ -863,15 +867,17 @@ function iFarmPlot(g: Game, x0: number, fy: number, loose?: boolean) {
   if (x0 < 4 || x1 > g.gw - 5) return null;
   for (x = x0; x <= x1; x++) {
     G = bGround(g, x, fy);
-    if (G < 0 || bMarked(g, x, G)) return null;
+    if (G < 0 || (bMarked(g, x, G) && !hlTreadAt(g, x, G))) return null;   /* (the hill's terrace is the one place on it a field goes: hill.ts) */
     c = pCell(g, x, G);
-    if (c !== MAT.SAND && c !== MAT.ASH && c !== MAT.SOIL) return null;
+    if (c !== MAT.SAND && c !== MAT.ASH && c !== MAT.SOIL && c !== MAT.TURF) return null;
     if (gy.length && Math.abs(G - gy[gy.length - 1]) > step) return null;
     gy.push(G); lo = Math.min(lo, G); hi = Math.max(hi, G);
   }
   if (hi - lo > lump) return null;
+  var tread = !!g.hill && hlTreadAt(g, x0, gy[0]) && hlTreadAt(g, x1, gy[gy.length - 1]);
   for (k = 0; k < g.sites.length; k++) {
     var s = g.sites[k];
+    if (tread && s.hill) continue;   /* (the hill, and a storey going up on it, which never comes down onto the tread) */
     if (x1 + 3 >= s.x0 && x0 - 3 <= s.x1 && hi + 3 >= s.y0 && lo - 12 <= s.y1) return null;
   }
   for (y = lo - 12; y <= hi + 2; y++) for (x = x0 - 2; x <= x1 + 2; x++) {
@@ -1438,7 +1444,7 @@ function iJettySpot(g: Game, p: Peasant, R: number) {
   var fx = Math.floor(p.x), fy = Math.floor(p.y), d, s, x, G, dir, dy, r;
   for (d = 0; d <= R; d++) for (s = -1; s <= 1; s += 2) {
     x = fx + d * s;
-    if (x < 3 || x > g.gw - 4) continue;
+    if (x < 3 || x > g.gw - 4 || hlOn(g, x)) continue;   /* (hill.ts) */
     G = bGround(g, x, fy);
     if (G < 0 || !pSolid(g, x, G) || bMarked(g, x, G) || WOODY[pCell(g, x, G)]) continue;
     for (dir = -1; dir <= 1; dir += 2) for (dy = 0; dy <= 2; dy++) if ((r = iJettyRun(g, x, G - dy, dir))) return r;
@@ -1571,6 +1577,7 @@ function iPlanLamp(g: Game, p: Peasant) {
   for (side = -1; side <= 1; side += 2) {
     if (has[side]) continue;
     var wx = side < 0 ? h.x0 : h.x1, bx = wx + side;
+    if (hlOn(g, bx)) continue;   /* (hill.ts) */
     /* the bracket comes out of the wall over the door, the lantern hangs under it: well above anybody's head */
     for (var r = h.F - 11; r >= h.y0; r--) {
       if (pSolid(g, wx, r) && AIRY[pCell(g, bx, r)] && AIRY[pCell(g, bx, r + 1)] && !bMarked(g, bx, r) && !bMarked(g, bx, r + 1)) {
@@ -1671,7 +1678,7 @@ function iGraveSlot(g: Game, p: Peasant) {
   return null;
 }
 function iGraveOk(g: Game, x: number, fy: number) {
-  if (x < 4 || x > g.gw - 5) return null;
+  if (x < 4 || x > g.gw - 5 || hlOn(g, x)) return null;   /* (hill.ts) */
   var G = bGround(g, x, fy), y, k, c;
   if (G < 0 || Math.abs(G - fy) > 20 || !pSolid(g, x, G) || bMarked(g, x, G) || WOODY[pCell(g, x, G)]) return null;
   if (!pSolid(g, x, G + 1) && !pSolid(g, x - 1, G) && !pSolid(g, x + 1, G)) return null;   /* not on the edge of a drop */
@@ -1731,7 +1738,7 @@ function iPlanScarecrow(g: Game, p: Peasant) {
     for (var n = 0; n < 8; n++) {
       var sd = n & 1 ? 1 : -1, x = sd < 0 ? f.x0 - 3 - (n >> 1) : f.x1 + 3 + (n >> 1), G = bGround(g, x, f.G - 1), y;
       /* (its arms inside the valley: one off the edge of it is a cell at the far end of the row above) */
-      var ok = x >= 3 && x <= g.gw - 4 && G >= 0 && pSolid(g, x, G) && !bMarked(g, x, G) && !WOODY[pCell(g, x, G)];
+      var ok = x >= 3 && x <= g.gw - 4 && !hlOn(g, x) && G >= 0 && pSolid(g, x, G) && !bMarked(g, x, G) && !WOODY[pCell(g, x, G)];
       for (y = G - 7; ok && y < G; y++) for (j = -2; j <= 2; j++) if (!AIRY[pCell(g, x + j, y)] && !P_LEAF[pCell(g, x + j, y)]) ok = false;
       /* (its arms are out two either side: well clear of anybody's door, or it is a wall across it) */
       if (!ok || bSiteAround(g, x, G, null, 1) || iDoorNear(g, x, 4)) continue;
@@ -1814,7 +1821,7 @@ function iPlanStatue(g: Game, p: Peasant) {
    up under the low end of it, and the high end dug down), open sky over it, nothing hot or wet about, and nobody
    else's site. {x, y (the row the plinth stands on), fill (blocks under the low end)} or null */
 function iStatueOk(g: Game, x: number, fy: number) {
-  if (x < 6 || x > g.gw - 7) return null;
+  if (x < 6 || x > g.gw - 7 || hlOn(g, x)) return null;   /* (hill.ts) */
   var G = bGround(g, x, fy), k, y, c, gy = [], hi = -1, fill = [];
   if (G < 0 || Math.abs(G - fy) > 14) return null;
   for (k = -2; k <= 2; k++) {
@@ -2052,6 +2059,7 @@ function iPlanPost(g: Game, p: Peasant) {
 /* can a lamp post go in column x: on firm, level ground, under open sky, off everybody's site and field, clear of doors,
    nothing that burns or flows about, and not close to another post */
 function iPostOk(g: Game, x: number) {
+  if (hlOn(g, x)) return false;   /* (hill.ts) */
   var G = mGround(g, x), y, k, t;
   if (G < I_POST_H + 4 || !pSolid(g, x, G) || Math.abs(mGround(g, x - 1) - G) > 1 || Math.abs(mGround(g, x + 1) - G) > 1) return false;
   for (y = G - I_POST_H - 4; y < G; y++) if (!AIRY[pCell(g, x, y)] || bMarked(g, x, y) || P_LEAF[pCell(g, x, y)]) return false;

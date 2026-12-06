@@ -88,7 +88,7 @@ B_RES[MAT.METAL] = "plate"; B_AMT[MAT.METAL] = 1;   /* (a rocket's hull: and its
 var B_KINDS = ["wood", "stone", "iron", "gold", "glass", "firebrick", "stained", "plate", "bell"];
 /* what a spade can shift: loose stuff, and greenery */
 var B_DIG = new Uint8Array(NMAT);
-[MAT.SAND, MAT.ASH, MAT.SNOW, MAT.SALT, MAT.SEED, MAT.PLANT, MAT.FLOWER, MAT.PACKSNOW].forEach(function (v) { B_DIG[v] = 1; });
+[MAT.SAND, MAT.ASH, MAT.SNOW, MAT.SALT, MAT.SEED, MAT.PLANT, MAT.FLOWER, MAT.PACKSNOW, MAT.TURF].forEach(function (v) { B_DIG[v] = 1; });
 /* where a board can go: thin air. not into a flame */
 var B_AIR = new Uint8Array(NMAT);
 [MAT.EMPTY, MAT.SMOKE, MAT.STEAM, MAT.GAS].forEach(function (v) { B_AIR[v] = 1; });
@@ -97,7 +97,7 @@ var B_AIR = new Uint8Array(NMAT);
 var B_SHOVE = new Uint8Array(NMAT);
 [MAT.WATER, MAT.SALTWATER, MAT.OIL, MAT.ACID].forEach(function (v) { B_SHOVE[v] = 1; });
 /* what a hoe turns into tilled earth where it lies, rather than shovelling it away */
-var B_TILL = new Uint8Array(NMAT); B_TILL[MAT.SAND] = B_TILL[MAT.ASH] = 1;
+var B_TILL = new Uint8Array(NMAT); B_TILL[MAT.SAND] = B_TILL[MAT.ASH] = B_TILL[MAT.TURF] = 1;
 
 P_SAY.build = ["*tap tap tap*", "hammer time", "measure twice, cut once", "nearly there", "who needs an architect",
   "it's not crooked, it's rustic", "mind your thumbs", "OW. MY THUMB", "a bit to the left", "*whistles*", "solid work"];
@@ -144,6 +144,7 @@ interface PlanCell {
   i: number; v: number; a: number; sh: number; ph: number;
   wet?: boolean; clear?: boolean; silt?: boolean; mine?: boolean; drive?: any; bed?: any; res?: any; cost?: number;
   rx?: number; ru?: number; wait?: any; redo?: any; drain?: any; once?: any; strip?: any; rk?: any; off?: any;
+  lostAt?: number; lostF?: number; lostN?: number;   /* (a great work's cell nobody can get to: wonders.ts wLost) */
   paint?: any; gild?: any; alt?: any; soak?: number; sealed?: number; letBe?: number;
 }
 function bE(g: Game, x: number, y: number, v: number, ph: number, a?: number, sh?: number): PlanCell { return { i: y * g.gw + x, v: v, a: a || 0, sh: sh == null ? -1 : sh, ph: ph }; }
@@ -164,6 +165,7 @@ function bNew(g: Game, kind: string, p: Peasant, plan: PlanCell[], box: number[]
   s.cx = (s.x0 + s.x1 + 1) / 2; s.cy = (s.y0 + s.y1 + 1) / 2;
   g.sites.push(s);
   bMark(g, s, 1);
+  if (g.hill && (kind === "farm" || kind === "house")) hlCede(g, s);   /* (on the hill's tread: hill.ts) */
   return s;
 }
 /* every cell in a plan is marked, so that nobody chops up somebody's house for firewood */
@@ -182,18 +184,20 @@ function bGiveBack(s: Site, p: Peasant) {
   for (var r in s.stock) {
     if (!(s.stock[r] > 0)) continue;
     if (r === "wood") p.boards = (p.boards || 0) + s.stock.wood; else p[r] = (p[r] || 0) + s.stock[r];
+    if (r === "stone" && s.hill) p.rubble = 1;   /* (the hill's stone is the heap's, and goes back to it: hill.ts) */
     if (r === "stained") bTints(s, p, s.stock[r]);
     s.stock[r] = 0;
   }
 }
 function bRemove(g: Game, idx) {
   var s = g.sites[idx];
+  if (s.ceded) hlUncede(g, s);   /* (the hill's cells under a field on its tread, given back: hill.ts) */
   g.sites.splice(idx, 1);
   if (s.kind === "storey" && !s.done) sUnplan(g, s);   /* (a flat given up: the roof it was to replace is the house's again. storeys.ts) */
   /* (and whoever was on their way to it, or at it, stops: there is nothing there to do now) */
   for (var q = 0; q < g.peasants.length; q++) {
     var t = g.peasants[q].task;
-    if (t && ((t.site === s.id && t.kind !== "sow" && t.kind !== "till" && t.kind !== "water" && t.kind !== "shoo") || t.field === s.id || t.pond === s.id)) {
+    if (t && ((t.site === s.id && t.kind !== "sow" && t.kind !== "till" && t.kind !== "water" && t.kind !== "shoo" && t.kind !== "hlreap") || t.field === s.id || t.pond === s.id)) {
       if (t.kind === "cbail" && g.peasants[q].pail) mTipOut(g, g.peasants[q], t, true);   /* (a pail of the crypt's water, carried: tipped out, not lost. monuments.ts) */
       g.peasants[q].task = null;
     }
@@ -201,6 +205,7 @@ function bRemove(g: Game, idx) {
   bMark(g, s, 0);
   for (var k = 0; k < g.sites.length; k++) bMark(g, g.sites[k], 1);   /* (where two plans shared a cell) */
   lMarkMen(g);   /* (and the snowmen, which are nobody's to dig up: leftovers.ts) */
+  if (s.whole) hlRuined(g, s);   /* (the hill gone: hill.ts) */
 }
 function bMarked(g: Game, x: number, y: number) { return !!(g.bmark && x >= 0 && y >= 0 && x < g.gw && y < g.gh && g.bmark[y * g.gw + x]); }
 /* anything of anybody's in column x, rows a .. b: bMarked of any of them. with a plot's share S (wonders.ts W_GSHARE), each
@@ -239,6 +244,7 @@ function bHome(g: Game, p: Peasant) {
 function bLabel(s: Site) {
   if (s.kind === "storey") return sLabel(s);   /* (a flat, over somebody's house: storeys.ts) */
   if (s.kind === "deck") return plLabel(s);     /* (platforms.ts) */
+  if (s.hill || s.kind === "rubble") return hlLabel(s);   /* (hill.ts) */
   var what = s.hut ? "hut" : "house";
   if (s.kind === "house") return s.who ? pTitle(s.who) + "'s " + what : "the empty " + what;
   return iLabel(s) || "the " + s.kind;
@@ -401,7 +407,7 @@ function bInTheWay(g: Game, e, side: boolean, by: Peasant) {
 /* projects under way. a field being sown is not one: it wants no wood, and is never long about it */
 /* (nor is a great work: wonders.ts. the graves, the bell and the mending are never held up by one) */
 function bOpenCount(g: Game) { var n = 0; for (var k = 0; k < g.sites.length; k++) if (!g.sites[k].done && !g.sites[k].free && !g.sites[k].wonder) n++; return n; }
-function bHouses(g: Game) { var n = 0; for (var k = 0; k < g.sites.length; k++) if (g.sites[k].kind === "house") n++; return n; }
+function bHouses(g: Game) { var n = 0; for (var k = 0; k < g.sites.length; k++) if (g.sites[k].kind === "house" && !g.sites[k].dug) n++; return n; }   /* (not a room in the hill: hill.ts) */
 function bAlive(g: Game) { var n = 0; for (var k = 0; k < g.peasants.length; k++) if (!g.peasants[k].dead) n++; return n; }
 /* the site of a kind whose box (and a little round it) holds (x, y) */
 function bSiteAround(g: Game, x: number, y: number, kind: string, pad: number) {
@@ -425,15 +431,18 @@ function bUnstone(g: Game, s: Site) {
 }
 var B_NOSTONE = 6;
 /* stone the village has about it, in pockets */
-function bStoneToHand(g: Game) {
+/* (and, once the hill is thought of, the heap: as much of it as three haulers carry, while somebody has lately found they
+   could get to it. noHeap: pockets only. hill.ts) */
+function bStoneToHand(g: Game, noHeap?: boolean) {
   var n = 0, k;
   for (k = 0; k < g.peasants.length; k++) if (!g.peasants[k].dead) n += g.peasants[k].stone || 0;
+  if (!noHeap && g.know.hill && g.rubbleX != null && g.rubbleReachT > g.tick) n += Math.min(HL_HAND, g.rubble || 0);
   return n;
 }
 /* stone in pockets that nothing already going up in stone is owed (bInspect: a house done over in stone) */
-function bStoneSpare(g: Game) {
-  var n = bStoneToHand(g);
-  for (var k = 0; k < g.sites.length; k++) if (!g.sites[k].done || g.sites[k].repair) n -= Math.max(0, bNeed(g, g.sites[k], "stone"));
+function bStoneSpare(g: Game, noHeap?: boolean) {
+  var n = bStoneToHand(g, noHeap);
+  for (var k = 0; k < g.sites.length; k++) if ((!g.sites[k].done || g.sites[k].repair) && !g.sites[k].hill) n -= Math.max(0, bNeed(g, g.sites[k], "stone"));   /* (the hill has its own: hill.ts) */
   return n;
 }
 /* wood in hand, in logs */
@@ -458,11 +467,13 @@ function bDeposit(g: Game, p: Peasant, s: Site) {
   for (k = 0; k < B_KINDS.length; k++) {
     r = B_KINDS[k]; need = bNeed(g, s, r);
     if (need <= 1e-6 || bHas(p, r) <= 0) continue;
+    if (s.hill && r === "stone" && !hlStoneOk(g, p)) continue;   /* (only the heap's, or stone to spare: hill.ts) */
     if (r === "wood") {
       give = Math.min(p.boards || 0, need); p.boards = (p.boards || 0) - give; st.wood = (st.wood || 0) + give; need -= give;
       while (need > 1e-6 && p.logs > 0) { p.logs--; st.wood += B_BOARDS; need -= B_BOARDS; }
     } else { give = Math.min(p[r], need); p[r] -= give; st[r] = (st[r] || 0) + give; if (r === "stained") bTints(p, s, give); }
   }
+  if (p.rubble && !(p.stone >= 1)) p.rubble = 0;   /* (the heap's stone all handed over: hill.ts) */
 }
 /* coloured panes moved from a to b (a peasant's pockets, or a site's pile): their colours with them, the first in first
    out (a.tints, kept beside the count, for panes fired at the kiln: wonders.ts). a pane with no colour kept goes in as
@@ -473,11 +484,13 @@ function bTints(a, b, n: number) {
   b.tints = (b.tints || []).concat(mv);
 }
 function bCanPay(g: Game, p: Peasant, s: Site, e) {
+  if (s.hill) { var h = hlCanPay(g, p, s, e); if (h != null) return h; }   /* (stone and sand: hill.ts) */
   var pr = bPrice(e);
   return !pr || ((s.stock && s.stock[pr.r]) || 0) + (pr.r === "mortar" ? ((s.stock && s.stock.lump) || 0) : 0) + (p ? bHas(p, pr.r) : 0) >= pr.n - 1e-6;
 }
 /* pay for a cell: off the site's pile first, then out of their pockets (sawing a log into boards if it comes to that) */
 function bPay(g: Game, p: Peasant, s: Site, e) {
+  if (s.hill) { var h = hlPay(g, p, s, e); if (h != null) return h; }   /* (hill.ts) */
   var pr = bPrice(e), st = s.stock || (s.stock = {});
   if (!pr) return true;
   var r = pr.r, have = st[r] > 0 ? st[r] : 0;
@@ -506,11 +519,12 @@ function bPay(g: Game, p: Peasant, s: Site, e) {
 function bTint(o, e) { if (e.v === MAT.STAINED && o.tints && o.tints.length) e.a = o.tints.shift(); }
 /* do they carry anything site s still wants */
 function bBrings(g: Game, p: Peasant, s: Site) {
-  for (var k = 0; k < B_KINDS.length; k++) if (bHas(p, B_KINDS[k]) >= 0.2 - 1e-6 && bNeed(g, s, B_KINDS[k]) > 1e-6) return true;   /* (a fifth of a bar is a girder's worth) */
+  for (var k = 0; k < B_KINDS.length; k++) if (bHas(p, B_KINDS[k]) >= 0.2 - 1e-6 && bNeed(g, s, B_KINDS[k]) > 1e-6 && !(s.hill && B_KINDS[k] === "stone" && !hlStoneOk(g, p))) return true;   /* (a fifth of a bar is a girder's worth) */
   return false;
 }
 /* would they be any use on site s: they carry something it wants, or there is enough on its pile for the next cell */
 function bUseful(g: Game, p: Peasant, s: Site) {
+  if (s.wonder && wSetAside(g, s)) return false;   /* (what is left of it let be a while: wonders.ts wLost) */
   if (bBrings(g, p, s)) return true;
   var e = bNext(g, s, s.wonder ? p : null);   /* (a great work: anything of it there are the makings for. above) */
   return !!e && bCanPay(g, s.wonder ? p : null, s, e);
@@ -551,6 +565,7 @@ function bNearestSite(g: Game, p: Peasant, R: number, left?: boolean) {
 }
 /* off to work on s */
 function bJoin(g: Game, p: Peasant, s: Site) {
+  if (p.task && hlUpTrip(p.task)) return;   /* (on their way up the hill, for the view or a roll: hill.ts) */
   p.task = { kind: "build", site: s.id, t: 0, act: 0, idle: 0, wait: 0 };
   if (s.owner !== p.id && !s.helped[p.id]) {
     s.helped[p.id] = 1;
@@ -687,6 +702,7 @@ function bTryWall(g: Game, p: Peasant, fx: number, fy: number) {
   }
   /* (nor a foundry: nobody builds a way up its warm jacket, onto its roof. a ladder against it would only catch) */
   if (bSiteAround(g, wx, fy, "foundry", 2)) return false;
+  if (hlOn(g, wx)) return false;   /* (nor the hill, nor the heap: they have their own ladders. hill.ts) */
   var s = bSiteAround(g, wx, fy, "stairs", 2) || bSiteAround(g, wx, fy, "ladder", 2);
   if (s) return s.done ? false : bJoinHere(g, p, s);
   if (bOpenCount(g) >= B_OPEN || p.planCD || Math.random() > (bWood(p) >= 1 ? 1 : 0.4)) return false;
@@ -806,6 +822,8 @@ function bTryBridge(g: Game, p: Peasant, fx: number, fy: number, water: boolean)
    ------------------------------------------------------------------- */
 /* could not get on with s: leave it to somebody else for a while */
 function bFail(g: Game, p: Peasant, s: Site, t: number, why: string) {
+  var k0 = p.task;
+  if (s.hill && (t = hlFail(g, p, s, t, why, k0)) < 0) return;   /* (the hill's own rules: hill.ts) */
   p.failSite = s.id; p.failT = g.tick + t; p.task = null; p.taskCD = 120;
   /* a stair or a bridge that nobody can find a way to add to, time after time, is not going to happen */
   /* nor anything nobody can find a way to, time after time (a grave across the lake from everybody, a gallery down a
@@ -813,7 +831,9 @@ function bFail(g: Game, p: Peasant, s: Site, t: number, why: string) {
      somewhere they can get to. (a gallery is written off. a pond that was dug once is mended, not given up) */
   var carries = g.know.deck && plCarries(g, s);   /* (a platform with a house on it is mended, whatever it takes: platforms.ts) */
   if (why === "walk") s.unreached = (s.unreached || 0) + 1;   /* (any kind: for the readout, bWhy) */
-  if (why === "walk" && s.kind !== "house" && s.kind !== "farm" && !s.mine && !s.wonder && !carries && (s.kind !== "pond" || !s.repair) && (s.lost = (s.lost || 0) + 1) > 24) {
+  /* (a great work is never given up: the cell of it nobody can get to is let be a while instead. wonders.ts wLost) */
+  if ((why === "walk" || why === "idle") && s.wonder && k0 && k0.ei != null) wLost(g, s, k0.ei);
+  if (why === "walk" && s.kind !== "house" && s.kind !== "farm" && !s.mine && !s.wonder && !carries && !(s.hill && (s.stage || s.whole || s.store)) && (s.kind !== "pond" || !s.repair) && (s.lost = (s.lost || 0) + 1) > 24) {   /* (a scrape of the hill's nobody can get to is given up as anybody's: hill.ts) */
     var j = g.sites.indexOf(s);
     if (j >= 0) {
       feed(g, "nobody can get to " + bLabel(s) + ". the village gave up on it", "#c8d0dc", "plan" + s.id);
@@ -828,7 +848,7 @@ function bFail(g: Game, p: Peasant, s: Site, t: number, why: string) {
     s.flood = 2; var m0 = bSite(g, s.of); if (m0 && (m0.lv || 0) === (s.lv || 0)) m0.out[s.dir] = true;
     feed(g, "nobody can get down to " + bLabel(s) + ". that way is done with", "#c8d0dc", "plan" + s.id);
   }
-  if (why === "nothing" && s.kind !== "house" && !s.free && !s.wonder && !carries && ++s.nothing > 6) {
+  if (why === "nothing" && s.kind !== "house" && !s.free && !s.wonder && !carries && !(s.hill && s.stage) && ++s.nothing > 6) {   /* (a stage of the hill: hill.ts hlFail) */
     var k = g.sites.indexOf(s);
     if (k >= 0) { feed(g, "the village gave up on " + bLabel(s), "#c8d0dc", "plan" + s.id); if (s.kind === "glasshouse") lRefund(g, s); else bGiveBack(s, p); bRemove(g, k); }
   }
@@ -841,12 +861,16 @@ function bTaskBuild(g: Game, p: Peasant, k: Task) {
   if (s.kind === "tunnel" && lChargeOn(g, s.id)) { p.task = null; p.taskCD = 120; return false; }   /* (a lit fuse down there: nobody goes near it. leftovers.ts) */
   /* too cold to hold a hammer: down tools, and go and get warm (see bPick). the site will still be there */
   if (p.cold > 150 && !p.climb) { p.task = null; p.taskDone = true; return false; }
+  /* (and hungry, on the hill: off to eat, unless up a ladder. hill.ts) */
+  if (s.hill && p.hunger > 1.5 * P_HUNGRY && !p.climb) { p.task = null; p.taskDone = true; return false; }
   k.t++;
   var e = bNext(g, s, p);
+  if ((s.hill || s.wonder) && e) k.ei = e.i;   /* (the cell they are making for: hill.ts hlFail, wonders.ts wLost) */
   if (!e) {
-    if (bFinished(g, s)) { bFinish(g, s, p); p.task = null; p.taskDone = true; return false; }
+    if (bFinished(g, s) || (s.whole && hlStageDone(g, s))) { bFinish(g, s, p); p.task = null; p.taskDone = true; return false; }   /* (the hill mended but for what is let be: hill.ts) */
     /* (waited on long enough, whatever it is: somebody else can wait on it. that is not the site being stuck) */
     if (k.t > 6000) { bFail(g, p, s, 900, "slow"); return false; }
+    if (s.wonder && wSetAside(g, s)) { bFail(g, p, s, 1200, "wait"); return false; }   /* (let be a while, all of what is left: wonders.ts wLost) */
     /* nothing that can go in yet (somebody standing in the way: wait for them. water where a board goes: see bSoak).
        come back to it later */
     var soak = bSoak(g, s);
@@ -915,7 +939,7 @@ function bTaskBuild(g: Game, p: Peasant, k: Task) {
       /* only a ladder that goes somewhere (or one this site is still putting up):
          an oil derrick's finished ladder ends under its own ironwork, and a builder
          who climbs it gets nowhere, for ever */
-      if (lc >= 0 && (bLadderGoes(g, lc, fy) || bLadderOurs(g, s, lc) || bLadderReaches(g, lc, fy, y))) {
+      if (lc >= 0 && !(p.ladNo && p.ladNo[lc] > g.tick) && (bLadderGoes(g, lc, fy) || bLadderOurs(g, s, lc) || bLadderReaches(g, lc, fy, y))) {
         /* (up it and down again, over and over, and no nearer: that is no way up) */
         if ((k.climbs = (k.climbs || 0) + 1) > 12) { bFail(g, p, s, 1500, "walk"); return false; }
         if (bClimbStart(g, p, lc, -1)) return true;
@@ -973,6 +997,7 @@ function bTaskBuild(g: Game, p: Peasant, k: Task) {
     if (!sow) mWear(g, p);
     k.best = null; k.climbs = 0; k.rides = 0; s.lost = 0;   /* somebody could get to it, after all */
     if (g.m[e.i] !== was) { s.nothing = 0; s.unreached = 0; e.letBe = 0; }   /* and that was progress: it is not stuck (and a cell let be is an ordinary one again: bLetBe) */
+    if (s.stage && hlStageDone(g, s)) { hlDone(g, s, p); p.task = null; p.taskDone = true; }   /* (a stage of the hill with nothing left that can go in: hill.ts) */
   }
   return true;
 }
@@ -1028,6 +1053,7 @@ function bPlace(g: Game, s: Site, e, p: Peasant) {
   if (e.soak) { e.soak = 0; e.wet = false; }   /* (in, at last, where the water was: next time it is waited for again. bSoak) */
   g.aux[e.i] = wet ? 128 : e.a;
   if (e.sh >= 0) g.sh[e.i] = e.sh;
+  if (e.v === MAT.TURF) { g.sh[e.i] |= 4; turfMark(g, e.i); }   /* (a sod, laid raw: it takes in time. world.ts turfStep) */
   heatAccept(g, e.i);
   s.last = g.tick;
   if (s.wonder) s.puts = (s.puts || 0) + 1;
@@ -1051,6 +1077,9 @@ function bDig(g: Game, s: Site, e, p: Peasant) {
   /* stray wheat where something else goes: pulled up, and thrown on the ground (bStray) */
   if (bStray(g, e, c)) { heatVacate(g, e.i); s.last = g.tick; g.fx.thud++; return; }
   if (!B_DIG[c]) return;
+  if (s.hill && hlDig(g, s, e, p)) return;   /* (sand off the hill is the hill's: hill.ts) */
+  /* (a sod dug is sand: thrown, it lands as sand, not as turf nobody laid. world.ts turfStep) */
+  if (c === MAT.TURF) { heatBecome(g, e.i, MAT.SAND); c = MAT.SAND; }
   g.dug++;   /* (a village that has done enough of this thinks of landscaping: ideas.ts) */
   if (g.dug >= I_DUG && !g.dugSpark) { g.dugSpark = 1; iSpark(g, p, "dig"); }
   /* (the head of a mine sunk through sand that pours back in as fast as it is dug: after enough of that, they leave
@@ -1110,6 +1139,7 @@ function bTossLands(g: Game, x: number, y: number, out: number) {
   return true;
 }
 function bFinish(g: Game, s: Site, p: Peasant) {
+  if (s.hill) { hlDone(g, s, p); return; }   /* (a stage of the hill, a scrape, the hill mended: hill.ts) */
   if (s.wonder && !wReady(g, s)) return;   /* (wet concrete in it, still going off: wonders.ts) */
   s.done = true; s.last = g.tick; s.nothing = 0;
   /* (the ground cleared for it only had to be cleared the once: a bush grown back there since is no damage) */
@@ -1135,7 +1165,8 @@ function bFinish(g: Game, s: Site, p: Peasant) {
     return;
   }
   if (s.kind === "house") {
-    if (s.hut) { feed(g, bLabel(s).charAt(0).toUpperCase() + bLabel(s).slice(1) + " has doors and a bed now", "#a8e08a", "plan" + s.id); achieve(g, "door"); }
+    if (s.dug) hlDugDone(g, s, o);   /* (a room in the hill: hill.ts) */
+    else if (s.hut) { feed(g, bLabel(s).charAt(0).toUpperCase() + bLabel(s).slice(1) + " has doors and a bed now", "#a8e08a", "plan" + s.id); achieve(g, "door"); }
     else {
       feed(g, (s.who ? pTitle(s.who) : "the village") + " has a house now", "#a8e08a", "plan" + s.id);
       achieve(g, "house");
@@ -1143,7 +1174,7 @@ function bFinish(g: Game, s: Site, p: Peasant) {
       for (var k = 0; k < g.sites.length; k++) if (g.sites[k].kind === "house" && !g.sites[k].hut && g.sites[k].done) n++;
       if (n >= 3) achieve(g, "village");
     }
-    if (o) { o.home = s.id; pSay(g, o, "homeDone", true); }
+    if (o) { o.home = s.id; pSay(g, o, s.dug ? "dugout" : "homeDone", true); }
     if (s.deck) { achieve(g, "stilts"); if (o) pSay(g, o, "deckHome", true); }   /* (a house on a platform: platforms.ts) */
   } else if (s.kind === "storey") sFinish(g, s, p);   /* (storeys.ts) */
   else if (s.kind === "roofgarden") sRoofFinish(g, s, p);
@@ -1161,6 +1192,7 @@ function bFinish(g: Game, s: Site, p: Peasant) {
 function buildStep(g: Game) {
   if (!g.sites || g.tick % 30) return;
   if (g.tick % 600 === 0) mFloodClock(g);   /* (the mines' flood clocks run whether or not anybody is planning: mines.ts) */
+  if (g.rubble != null) hlBuildTick(g);   /* (the heap, and the hill: hill.ts) */
   var S = g.sites, k, s, j;
   for (k = S.length - 1; k >= 0; k--) {
     s = S[k];
@@ -1175,7 +1207,7 @@ function buildStep(g: Game) {
       bGiveBack(s, bNearestLiving(g, s)); bRemove(g, k); g.resow = 1;   /* (and another, wherever there is room: ideas.ts) */
       iFarmNo(g, s.x0, s.x1, 30000);   /* (not there again, for a good while) */
     }
-    else if (g.tick - s.last > 20000 && !bBusy(g, s) && !s.wonder && !(g.know.deck && plCarries(g, s))) {   /* (a great work waits: wonders.ts. and a platform with a house on it: platforms.ts) */
+    else if (g.tick - s.last > 20000 && !bBusy(g, s) && !s.wonder && !(s.hill && (s.stage || s.whole || s.store)) && !(g.know.deck && plCarries(g, s))) {   /* (a great work waits: wonders.ts. and a platform with a house on it: platforms.ts) */
       /* nobody has touched it in ages. a house that is mostly up is lived in as it is; anything else is forgotten */
       if ((sDwelling(s) || s.free) && (s.repair || s.hut || bShare(g, s) > 0.6)) {
         s.done = true; s.repair = s.sow = s.quiet = false; s.last = g.tick;
@@ -1233,16 +1265,18 @@ function bInspect(g: Game, s: Site, idx) {
   if (s.melts) return;   /* (the ice palace melts, and is mourned, not mended: pleasures.ts) */
   if (s.kind === "tunnel" && mRetired(g, s)) return;   /* (a gallery written off: nobody is going to clear it out. mines.ts) */
   mSpotSilt(g, s);   /* (sand slid over the place to stand at a furnace, or a pump: mines.ts) */
-  for (y = s.y0; y <= s.y1; y++) for (x = s.x0; x <= s.x1; x++) {
+  if (s.whole) { if (hlBurning(g, s)) return; }   /* (the hill: only fire on it, not a camp fire in its box. hill.ts) */
+  else for (y = s.y0; y <= s.y1; y++) for (x = s.x0; x <= s.x1; x++) {
     var c = pCell(g, x, y);
     if (c === MAT.FIRE || c === MAT.EMBER) return;   /* still burning: wait until it is out */
   }
   for (k = 0; k < s.plan.length; k++) {
     e = s.plan[k];
     if (e.letBe > g.tick) continue;   /* (never put up, and let be a while: bLetBe) */
+    if (e.late) { if (bOk(g, e)) e.late = false; else continue; }   /* (a rung or a door of the hill's not in yet: not damage. hill.ts) */
     /* (sand slid back into a pond, or a mine; a log fallen into one counts for more: it stops up the ladder) */
     if (e.v === MAT.EMPTY) {
-      if ((s.kind === "pond" || s.mine || e.clear) && !bOk(g, e) && bFree(g, e)) { wt = g.m[e.i] === MAT.WOOD || LIQUID[g.m[e.i]] || e.clear ? 5 : 1; silt += wt; if (e.letBe) siltStale += wt; }
+      if ((s.kind === "pond" || s.mine || e.clear) && !bOk(g, e) && bFree(g, e)) { wt = e.foot ? (g.m[e.i] === MAT.SAND ? 1 : 0) : g.m[e.i] === MAT.WOOD || LIQUID[g.m[e.i]] || e.clear ? 5 : 1; silt += wt; if (e.letBe) siltStale += wt; }
       continue;
     }
     var lost = !bOk(g, e) && bFree(g, e);
@@ -1311,6 +1345,11 @@ function bPick(g: Game, p: Peasant) {
     }
     if ((h = bHome(g, p)) && !bInside(h, p)) { p.task = { kind: "home", t: 0, stay: 600 }; return true; }
   }
+  /* the heap's stone in their pockets: back to the hill with it. carrying nothing: hauling or scraping for it (hill.ts) */
+  if (g.know.hill && p.cold <= 80) {
+    if (p.rubble && p.stone >= 1 && (t = hlRejoin(g, p))) { bJoin(g, p, t); return true; }
+    if (!bCarries(p) && !hlYield(g) && hlTry(g, p)) return true;   /* (unless the hill gives way to the furnace: then last of all, hlLate) */
+  }
   /* something going up that they could help with: with what they carry, or (now and then, empty-handed) a site left
      with what it needs on its pile and nobody building it */
   var s = bCarries(p) ? bNearestSite(g, p, 170) : (Math.random() < 0.2 ? bNearestSite(g, p, 170, true) : null);
@@ -1342,7 +1381,10 @@ function bPick(g: Game, p: Peasant) {
 }
 /* one tick of one of the jobs in here, or undefined if it is not one of ours */
 function bTask(g: Game, p: Peasant, k: Task) {
+  if (p.hlsand && hlCarryNow(g, p, k)) return false;   /* (a pocketful of sand for the hill: carried first. hill.ts) */
   if (k.kind === "build") return bTaskBuild(g, p, k);
+  if (k.kind === "rubble") return hlTaskRubble(g, p, k);   /* (hill.ts) */
+  if (k.kind === "hlsand") return hlTaskSand(g, p, k);
   if (k.kind === "sleep") return bTaskSleep(g, p, k);
   if (k.kind === "warm") return bTaskWarm(g, p, k);
   if (k.kind === "home") return bTaskHome(g, p, k);
@@ -1357,6 +1399,7 @@ function bTask(g: Game, p: Peasant, k: Task) {
 function bTaskSleep(g: Game, p: Peasant, k: Task) {
   var h = bHome(g, p);
   if (!h && g.know.deck) { var u = plUnder(g, p, k); if (u !== undefined) return u; }   /* (no home: under a platform, then. platforms.ts) */
+  if (!h && g.hill) { var uh = hlUnder(g, p, k); if (uh !== undefined) return uh; }   /* (or the hall, in the hill: hill.ts) */
   if (++k.t > 1500 || !h || !h.bed || pCell(g, h.bed.x, h.bed.y) !== MAT.BED) { bNap(g, p); return true; }
   var bx = h.bed.x + 0.5, dx = bx - p.x, fy = Math.floor(p.y);
   if (Math.abs(dx) < 0.7 && Math.abs(fy - (h.bed.y - 1)) <= 1) {
@@ -1489,6 +1532,7 @@ function bPlantSpot(g: Game, p: Peasant, R: number, loose: boolean) {
 function bPlantOk(g: Game, x: number, y: number, loose) {
   var c = pCell(g, x, y + 1), k, yy, W = loose ? 6 : 10, H = loose ? 20 : 30;
   if (c !== MAT.SAND && c !== MAT.ASH) return false;
+  if (hlOn(g, x)) return false;   /* (not on the hill, nor the heap: hill.ts) */
   if (pCell(g, x, y) !== MAT.EMPTY) return false;
   for (yy = y - H; yy <= y; yy++) for (k = -W; k <= W; k++) {
     c = pCell(g, x + k, yy);
@@ -1633,6 +1677,7 @@ function bClimbStart(g: Game, p: Peasant, cx: number, dir: number) {
 function bLadderUp(g: Game, p: Peasant, fx: number, fy: number) {
   var cx = bLadderNear(g, fx, fy);
   if (cx < 0 || !bLadderGoes(g, cx, fy)) return false;
+  if (p.ladNo && p.ladNo[cx] > g.tick) return false;   /* (one that got them nowhere a while ago: bClimbStep) */
   return bClimbStart(g, p, cx, -1);
 }
 /* at the top of one, walking off the edge onto it: down they go */
@@ -1644,6 +1689,7 @@ function bLadderDown(g: Game, p: Peasant, nfx: number, fy: number) {
   return false;
 }
 /* one tick on a ladder */
+var B_LADNO = 900;   /* (how long a ladder that got them nowhere is let be: bClimbStep) */
 function bClimbStep(g: Game, p: Peasant) {
   var c = p.climb, cx = c.x, fy = Math.floor(p.y);
   c.t++;
@@ -1666,8 +1712,14 @@ function bClimbStep(g: Game, p: Peasant) {
       if (bStepOff(g, cx, fy, sd)) { p.x = cx + 2 * sd + 0.5; p.dir = sd; p.climb = null; return; }
     }
     /* (feet a rung short of the bottom of it, in the floor it stands on, say: up onto it all the same) */
-    if ((pCell(g, cx, fy) === MAT.LADDER || pCell(g, cx, fy - 1) === MAT.LADDER) && !pBody(g, cx, fy - 9)) p.y -= sp;
-    else if (++c.stuck > 60) c.dir = 1;   /* nowhere to go up there: back down */
+    if ((pCell(g, cx, fy) === MAT.LADDER || pCell(g, cx, fy - 1) === MAT.LADDER) && !pBody(g, cx, fy - 9)) { p.y -= sp; c.stuck = 0; }   /* (on up: a hold-up a while ago is not this one) */
+    else if (++c.stuck > 60) {
+      /* nowhere to go up there: back down. and not up it again a while, by the way they were going or by walking into
+         the wall it stands against: a ladder going up a great work, not finished, with its next piece over their heads,
+         say. up, stuck, down, and up again, otherwise, for ever, with the jump the way they were going never tried */
+      c.dir = 1;
+      if (c.stuck === 61) { p.ladNo = p.ladNo || {}; p.ladNo[cx] = g.tick + B_LADNO; if (p.nav) p.nav.t = -1e9; }
+    }
   } else {
     if (pGround(g, cx, fy) && !(pCell(g, cx, fy + 1) === MAT.LADDER)) { p.climb = null; return; }
     if (pCell(g, cx, fy + 1) === MAT.LADDER || pCell(g, cx, fy) === MAT.LADDER) p.y += sp;
@@ -1737,12 +1789,13 @@ function bDraw(g: Game) {
       if (g.m[j] === MAT.DOOR) px[j] = (x === fx - p.dir || g.aux[j] === 1) ? B_DOOR_EDGE : B_DOOR_OPEN;
     }
   }
+  if (g.hill) hlDraw(g);   /* (the granary, in the hall: hill.ts) */
   return lit;
 }
 /* why an unfinished site is not going up, in a few words, for the readout */
 function bWhy(g: Game, s: Site) {
   if (bBusy(g, s)) return s.sow ? " (BEING SOWN)" : (s.repair ? " (BEING FIXED)" : " (GOING UP)");
-  if (!bNext(g, s, null)) return " (STUCK)";
+  if (!bNext(g, s, null)) return s.wonder && wSetAside(g, s) ? " (WAITING: NOBODY CAN GET TO THE REST OF IT YET)" : " (STUCK)";
   if (s.free) return s.sow ? " (TO BE SOWN)" : " (WAITING FOR HANDS)";
   var r = bShort(g, s), e = bNext(g, s, null);
   /* (somebody has what it wants, and somebody has been trying to get to it, and could not: unreached is how many times

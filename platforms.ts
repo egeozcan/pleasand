@@ -312,7 +312,7 @@ function plFind(g: Game, fx: number) {
   if (best) return best;
   for (var xa = fx - PL_NEAR - 31; xa <= fx + PL_NEAR; xa++) for (var d = -1; d <= 1; d += 2) for (var j = 0; j < PL_WIDTHS.length; j++) for (var n = 0; n < 2; n++) {
     var r = plPlan(g, xa, PL_WIDTHS[j], d, n === 1, tops);
-    if (!r) continue;
+    if (!r || hlOn(g, r.xa) || hlOn(g, r.xb)) continue;   /* (hill.ts) */
     var sc = r.tall + (r.xb - r.xa) * 0.5 + Math.abs(r.hx0 + 5.5 - fx) * 0.15 - (plStreetReady(g, r, tops) ? PL_STREET_UP + 2 : 0);
     if (sc < bs) { bs = sc; best = r; }
     /* (and the same a few rows higher, if that is what it takes for the next deck along, run on from its far end, to

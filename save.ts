@@ -599,6 +599,7 @@ function saveLoad(g: Game, doc, opts) {
   SAVE_J.ev.length = 0; SAVE_J.inputs.length = 0; SAVE_J.trail.length = 0; SAVE_J.keys.length = 0; SAVE_J.errKey = null;
   SAVE_J.lastTrail = SAVE_J.lastKey = -1e9;
   saveNote(g, "loaded", from);
+  turfAfterLoad(g);   /* (a save from before turf was kept track of: world.ts) */
   return from;
 }
 

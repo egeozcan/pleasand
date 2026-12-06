@@ -25,7 +25,11 @@ interface Game {
   np?: number; ppx?: Float32Array; ppy?: Float32Array; pk?: Uint8Array; pl?: Int16Array; pc?: Uint32Array;
   pm?: Uint8Array; popGoal?: number; pt?: Float32Array; ps?: Uint8Array; ph?: Uint8Array; score?: number;
   booms?: any; arriveT?: number; pvx?: Float32Array; pvy?: Float32Array;
+  /* (where the turf is: each row's first and last column of it, made by the first sod laid. turfStep) */
+  turfLo?: Int32Array; turfHi?: Int32Array;
 }
+/* (a hill's own sites: turf spreads into their boxes, and into nobody else's. turfRow) */
+interface Site { hill?: any; }
 
 /* -------------------------------------------------------------------
    0. GEOMETRY + SMALL MATH
@@ -83,7 +87,9 @@ var MAT = { EMPTY: 0, SAND: 1, WATER: 2, OIL: 3, WOOD: 4, FIRE: 5, LAVA: 6, STON
             LINEN: 53,
             /* and what a crowded valley stands its platforms on (platforms.ts): cross-braced timber legs, which they
                walk through, as they do a lift's girders */
-            TRESTLE: 54 };
+            TRESTLE: 54,
+            /* and what a hill is grassed over with: sand held together by roots (turfStep, below) */
+            TURF: 55 };
 /* how many kinds of thing there may ever be: the size of every per-thing table */
 var NMAT = 64;
 
@@ -134,6 +140,7 @@ var PICK = [
   { m: MAT.FIREBRICK,  name: "FIREBRICK", key: "", more: "build", desc: "a pale brick that stands a furnace. carries heat badly, and lasts to 2000." },
   { m: MAT.STAINED,    name: "STAINED GLASS", key: "", more: "build", desc: "ruby, green and amber, a pane to a grain. glows with a light behind it. melts at 1400." },
   { m: MAT.TRESTLE,    name: "TRESTLE",   key: "", more: "build", desc: "timber legs, cross-braced. peasants walk through it. sand and water do not. it burns." },
+  { m: MAT.TURF,       name: "TURF",      key: "", more: "build", desc: "sand held together by roots. does not move. fire takes it back to sand, and so does salt. wet sand by it greens over. seeds take on it." },
   /* (and a tool, last of all, so that every brush above keeps its place: hand.ts) */
   { tool: "hand",      name: "HAND",      key: "Y", more: "hand", desc: "lifts what is under it, ground, people and all. let go to set it down. flick it, and it flies." }
 ];
@@ -158,6 +165,8 @@ var SAND_FREE = [0, 1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 1, 0, 
 var SAND_POUR = [0, 0.3, 0.35, 0.35, 0, 0.35, 0.35, 0, 0, 0, 0, 0.3, 0.35, 0.3, 0, 0, 0, 0, 0, 0.3, 0, 0.35, 0, 0.03, 0, 0.012, 0, 0.35, 0, 0.25, 0,
                  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                  0.3, 0, 0, 0, 0];
+/* (and past the literals, by index: 53 and 54 stay holes, as they were. turf is as heavy as stone, and stays put) */
+SAND_DENS[MAT.TURF] = 9; SAND_FREE[MAT.TURF] = 0; SAND_POUR[MAT.TURF] = 0;
 
 /* colours. several shades per thing; each grain is dealt one and keeps it */
 var SAND_SHADES = [
@@ -225,7 +234,9 @@ var SAND_SHADES = [
   /* linen: the cord (aux 6), and five shirts (aux 1 to 5: game.ts) */
   ["#e4dcc4", "#d8484c", "#4a78d4", "#e8c040", "#58b45a", "#f2f0ea"],
   /* trestle: sawn timber, a little darker than a board, in a lattice (game.ts) */
-  ["#9a6a3c", "#8e6036", "#a67444", "#855a32"]
+  ["#9a6a3c", "#8e6036", "#a67444", "#855a32"],
+  /* turf: green, and (shade & 4: a raw sod, newly laid, that has not taken yet) brown */
+  ["#5d9a3c", "#68a845", "#548c36", "#72b04e", "#7e7c46", "#88854c", "#747040", "#918b54"]
 ];
 
 /* every (thing, shade) pair is worked out once, up here, not sixty times a second */
@@ -253,7 +264,7 @@ var SOLID = new Uint8Array(NMAT), LIQUID = new Uint8Array(NMAT), HOT = new Uint8
  MAT.GLASS, MAT.SALT, MAT.CLONER, MAT.TORCH, MAT.SEED, MAT.FLOWER, MAT.FIREWORK, MAT.NUKE, MAT.METAL, MAT.SNOW, MAT.INERT,
  MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.SAPLING, MAT.SOIL, MAT.CROP, MAT.WHEAT, MAT.LAMP,
  MAT.COAL, MAT.ORE, MAT.GOLD, MAT.BRICK, MAT.GIRDER, MAT.PACKSNOW, MAT.ROCKSALT,
- MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE].forEach(function (v) { SOLID[v] = 1; });
+ MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE, MAT.TURF].forEach(function (v) { SOLID[v] = 1; });
 /* rock: what a pick is for (mines.ts). it all stays where it is, whatever is dug out from under it */
 var ROCK = new Uint8Array(NMAT);
 [MAT.STONE, MAT.COAL, MAT.ORE, MAT.GOLD, MAT.ROCKSALT].forEach(function (v) { ROCK[v] = 1; });
@@ -270,7 +281,7 @@ var STILL = new Uint8Array(NMAT);
 [MAT.EMPTY, MAT.STONE, MAT.WOOD, MAT.GLASS, MAT.FLOWER, MAT.METAL, MAT.INERT,
  MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.WHEAT, MAT.LAMP,
  MAT.COAL, MAT.ORE, MAT.GOLD, MAT.BRICK, MAT.GIRDER, MAT.PACKSNOW, MAT.ROCKSALT,
- MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE].forEach(function (v) { STILL[v] = 1; });
+ MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE, MAT.TURF].forEach(function (v) { STILL[v] = 1; });
 /* (wet concrete is a liquid, but not a fluid: nothing sinks into it, it sinks into nothing but water. sand sits on it) */
 [MAT.WATER, MAT.OIL, MAT.ACID, MAT.LAVA, MAT.SALTWATER, MAT.MORTAR].forEach(function (v) { LIQUID[v] = 1; });
 /* water, as far as fire, plants, peasants and lightning are concerned */
@@ -372,6 +383,8 @@ function sandSet(g: Game, j: number, v: number) {
 function sandPlace(g: Game, j: number, v: number) {
   g.m[j] = v; g.vy[j] = 0; g.aux[j] = 0; g.sh[j] = irnd(256);
   g.T[j] = HEAT_T0[v]; g.lat[j] = 0;
+  /* (a sod painted, poured or cloned: green, and six generations of spread in it. turfStep) */
+  if (v === MAT.TURF) { g.sh[j] &= ~4; g.aux[j] = 6; turfMark(g, j); }
   heatAccept(g, j);
 }
 
@@ -1013,7 +1026,7 @@ function sandPowder(g: Game, i: number, x: number, y: number) {
     /* a seed sitting on soil, with water touching it, sprouts. the number it is
        given is how tall it is going to get. */
     t = m[i + g.gw];
-    if ((t === MAT.SAND || t === MAT.ASH || t === MAT.PLANT || t === MAT.SOIL) && sandHas(g, x, y, MAT.WATER) >= 0 && Math.random() < 0.04) {
+    if ((t === MAT.SAND || t === MAT.ASH || t === MAT.PLANT || t === MAT.SOIL || t === MAT.TURF) && sandHas(g, x, y, MAT.WATER) >= 0 && Math.random() < 0.04) {
       m[i] = MAT.PLANT; g.aux[i] = 12 + irnd(30); g.score++; return;
     }
   }
@@ -1399,6 +1412,144 @@ function sandStepJs(g: Game) {
 }
 
 /* -------------------------------------------------------------------
+   5b. TURF: sand held together by roots. it never moves (it is STILL:
+       the step passes it by), and what it does, it does here, after the
+       particles, in JS whichever step played the tick (the WebAssembly
+       one too). its dice are its own, a hash of the cell and the tick:
+       it never rolls the world's, and a valley with no turf in it never
+       comes here at all
+   ------------------------------------------------------------------- */
+/* (a die of 0 to 255, the same for the same cell on the same tick) */
+function turfDie(i: number, t: number) { return (Math.imul(i, 0x9E3779B1) ^ Math.imul(t, 0x85EBCA77)) >>> 24; }
+/* a sod at cell j: its row has turf in it, as far as j's column. the fire pass looks there, and only there. (the first
+   sod in a valley makes the lists: a valley with none has neither, and its saves are as they were) */
+function turfMark(g: Game, j: number) {
+  var gw = g.gw, y = (j / gw) | 0, x = j - y * gw;
+  if (!g.turfLo) { g.turfLo = new Int32Array(g.gh).fill(gw); g.turfHi = new Int32Array(g.gh).fill(-1); }
+  if (x < g.turfLo[y]) g.turfLo[y] = x;
+  if (x > g.turfHi[y]) g.turfHi[y] = x;
+}
+/* a new valley, a cleared one: no turf, and no lists of where it is */
+function turfClear(g: Game) { delete g.turfLo; delete g.turfHi; }
+/* a save from before the lists (or one made by hand, with turf in its grid): they are made from the grid */
+function turfAfterLoad(g: Game) {
+  if (g.turfLo) return;
+  var m = g.m, n = m.length, i;
+  for (i = 0; i < n; i++) if (m[i] === MAT.TURF) turfMark(g, i);
+}
+/* water (fresh: salt water is the salt's rule) beside cell j, up, down or to either side */
+function turfWet(g: Game, j: number) {
+  var m = g.m, gw = g.gw, x = j % gw;
+  return (j >= gw && m[j - gw] === MAT.WATER) || (j + gw < m.length && m[j + gw] === MAT.WATER) ||
+         (x > 0 && m[j - 1] === MAT.WATER) || (x < gw - 1 && m[j + 1] === MAT.WATER);
+}
+/* is (x, y) in a site's box: anybody's but a hill's own */
+function turfInBox(g: Game, x: number, y: number) {
+  var S = g.sites, k, s;
+  for (k = 0; k < S.length; k++) { s = S[k]; if (!s.hill && x >= s.x0 && x <= s.x1 && y >= s.y0 && y <= s.y1) return true; }
+  return false;
+}
+/* the cells beside cell i (at x, y), up, left, right, down: -1 off the edge */
+var TURF_NB = [0, 0, 0, 0];
+function turfNbs(g: Game, i: number, x: number, y: number) {
+  var gw = g.gw, N = TURF_NB;
+  N[0] = y > 0 ? i - gw : -1; N[1] = x > 0 ? i - 1 : -1; N[2] = x < gw - 1 ? i + 1 : -1; N[3] = y < g.gh - 1 ? i + gw : -1;
+  return N;
+}
+function turfStep(g: Game) {
+  var L = g.turfLo, R = g.turfHi;
+  if (!L) return;
+  var gw = g.gw, gh = g.gh, m = g.m, T = g.T, t = g.tick, y, x, i, lo, hi, dx, dy, c, j, k, hot, paid, N;
+  /* the fire pass, every tick, over every row's turf: a sod hot enough, or touching a flame, an ember, lava or a torch,
+     burns to sand half the time, and puts up a flame beside it (no ash: what burnt was roots). the sod pays for the
+     flame's heat */
+  for (y = 0; y < gh; y++) {
+    lo = L[y]; hi = R[y];
+    if (lo > hi) continue;
+    for (x = lo; x <= hi; x++) {
+      i = y * gw + x;
+      if (m[i] !== MAT.TURF) continue;
+      hot = T[i] >= 250;
+      for (dy = -1; dy <= 1 && !hot; dy++) {
+        if (y + dy < 0 || y + dy >= gh) continue;
+        for (dx = -1; dx <= 1; dx++) {
+          if (x + dx < 0 || x + dx >= gw) continue;
+          c = m[i + dy * gw + dx];
+          if (c === MAT.FIRE || c === MAT.EMBER || c === MAT.LAVA || c === MAT.TORCH) { hot = true; break; }
+        }
+      }
+      if (!hot || turfDie(i, t) >= 128) continue;
+      heatBecome(g, i, MAT.SAND);
+      N = turfNbs(g, i, x, y);
+      for (k = 0; k < 4; k++) if (N[k] >= 0 && m[N[k]] === MAT.EMPTY) break;
+      if (k < 4) {
+        j = N[k];
+        paid = heatSpawn(g, i, j, MAT.FIRE); g.sh[j] = SAND_CLEAN; heatAccept(g, j);
+        heatSetQ(g, i, heatQ(g, i) - paid);
+      }
+    }
+  }
+  /* the slow pass: one row in 32, the whole of it, a tick */
+  for (y = t & 31; y < gh; y += 32) turfRow(g, y);
+}
+/* the slow pass over row y: every sod takes the first of these that is so of it. with nothing under it (air, or
+   something that runs), it comes down, as sand. salt, brine or acid beside it kills it. a raw sod (newly laid) takes,
+   in time, and soon if it is wet. a green one creeps out over wet sand beside it that has air over it (six sods out
+   from where it was laid, at most), and now and then puts up a flower, where nothing grows near. then the row's list
+   is made again from what is there: turf that came without being marked (thrown by a bang, set down by the hand) is
+   found */
+function turfRow(g: Game, y: number) {
+  var gw = g.gw, gh = g.gh, m = g.m, sh = g.sh, aux = g.aux, t = g.tick, row = y * gw, x, i, j, k, c, d, wet, near, dx, dy, paid, N, lo, hi;
+  for (x = 0; x < gw; x++) {
+    i = row + x;
+    if (m[i] !== MAT.TURF) continue;
+    d = turfDie(i, t ^ 0x5bd1);
+    /* (the bottom row stands on the floor of the world) */
+    c = y + 1 < gh ? m[i + gw] : MAT.STONE;
+    if (AIRY[c] || LIQUID[c]) { heatBecome(g, i, MAT.SAND); continue; }
+    N = turfNbs(g, i, x, y);
+    for (k = 0; k < 4; k++) { j = N[k]; if (j >= 0 && (m[j] === MAT.SALT || m[j] === MAT.SALTWATER || m[j] === MAT.ACID)) break; }
+    if (k < 4) { if (d < 64) heatBecome(g, i, MAT.SAND); continue; }
+    if (sh[i] & 4) {
+      wet = turfWet(g, i) || (y >= 2 && m[i - 2 * gw] === MAT.WATER);
+      for (k = 0; k < 4 && !wet; k++) { j = N[k]; if (j >= 0 && m[j] === MAT.TURF && turfWet(g, j)) wet = true; }
+      if (d < (wet ? 64 : 4)) sh[i] &= ~4;
+      continue;
+    }
+    if (aux[i] >= 1) {
+      for (k = 0; k < 4; k++) {
+        j = N[k];
+        if (j < 0 || j < gw || m[j] !== MAT.SAND || m[j - gw] !== MAT.EMPTY || (g.bmark && g.bmark[j])) continue;
+        if (!(turfWet(g, i) || turfWet(g, j)) || turfInBox(g, j % gw, (j / gw) | 0)) continue;
+        break;
+      }
+      if (k < 4) {
+        if (d < 16) {
+          heatBecome(g, j, MAT.TURF); sh[j] |= 4; aux[j] = aux[i] - 1; heatAccept(g, j);
+          turfMark(g, j);
+        }
+        continue;
+      }
+    }
+    if (y > 0 && m[i - gw] === MAT.EMPTY && d === 7 && !(g.bmark && g.bmark[i - gw])) {
+      for (near = false, dy = -3; dy <= 0 && !near; dy++) {
+        if (y + dy < 0) continue;
+        for (dx = -3; dx <= 3; dx++) if (x + dx >= 0 && x + dx < gw && LEAFY[m[i + dy * gw + dx]]) { near = true; break; }
+      }
+      if (!near) {
+        j = i - gw;
+        paid = heatSpawn(g, i, j, MAT.FLOWER);
+        c = turfDie(j, t ^ 0x2c1b); sh[j] = (c % 42) * 6 + 1 + (c % 5); heatAccept(g, j);   /* (a petal's colour: sandBloom) */
+        heatSetQ(g, i, heatQ(g, i) - paid);
+      }
+    }
+  }
+  /* the row's list, from what is there now */
+  for (lo = gw, hi = -1, x = 0; x < gw; x++) if (m[row + x] === MAT.TURF) { if (x < lo) lo = x; hi = x; }
+  g.turfLo[y] = lo; g.turfHi[y] = hi;
+}
+
+/* -------------------------------------------------------------------
    6. A STARTER VILLAGE: rolling stone, a skin of sand, a pond in the
       lowest dip, a tree that is asking for it, a couple of huts, and
       the people who live in them
@@ -1414,6 +1565,8 @@ function sandClear(g: Game) {
   if (typeof lClearWorld === "function") lClearWorld(g);
   /* and the great works' things in the air or due in it: a rocket going up, a flag due on the moon (wonders.ts) */
   if (typeof wClearWorld === "function") wClearWorld(g);
+  /* and where the turf was (turfStep) */
+  hlClearWorld(g);   /* (the heap, the hill, and the turf's lists: hill.ts) */
   /* and a lump in the air: gone with the valley it came from. one in the hand is kept (hand.ts) */
   if (g.hand) handClear(g);
 }

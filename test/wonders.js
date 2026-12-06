@@ -367,6 +367,43 @@ module.exports = function (test, check, sim) {
     check(w.curPick(h.g).name === "CLONER", "restored checkpoint kf0 with " + w.curPick(h.g).name + " picked");
   });
 
+  test("wonders: a cell of a great work nobody can find a way to is let be a while, a while longer each time, and the rest of it goes on", function () {
+    var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0];
+    var x = Math.floor(p.x) + 8, G = w.mGround(g, x);
+    cairnDef(w);
+    var s = w.bNew(g, "cairn", p, [w.bE(g, x, G - 1, M.BRICK, 0), w.bE(g, x + 6, G - 1, M.BRICK, 0)], [x, G - 1, x + 6, G - 1], { wonder: true });
+    var e = s.plan[0], o = s.plan[1];
+    p.x = x + 0.5; p.y = G - 1;
+    check(w.bNext(g, s, p) === e, "(the test wants the near cell picked first)");
+    function lose(n, why) { for (var k = 0; k < n; k++) { p.task = { kind: "build", site: s.id, t: 0, ei: e.i }; w.bFail(g, p, s, 1500, why || "walk"); } }
+    lose(2);
+    check(!(e.wait > g.tick), "let be after only two lost walks");
+    /* (something of it laid in between: the count starts again) */
+    s.last = g.tick + 1; lose(2);
+    check(!(e.wait > g.tick), "a lost walk before something went in still counted");
+    lose(1);
+    var t1 = e.wait - g.tick;
+    check(t1 > 1000, "three lost walks running to the same cell, and it is not let be: wait " + e.wait);
+    check(w.bNext(g, s, p) === o, "the crew does not go on with the rest of it while that cell is let be");
+    check(g.sites.indexOf(s) >= 0, "the great work was given up");
+    lose(3, "idle");
+    check(e.wait - g.tick > t1, "the second time round it is not let be any longer: " + (e.wait - g.tick) + " after " + t1);
+    for (var k = 0; k < 20; k++) lose(3);
+    check(e.wait - g.tick <= 48000, "let be for ever: " + (e.wait - g.tick));
+    /* (and the rest of it let be too: nothing of it to go on with. nobody joins it, with what it wants in hand or not; a
+       builder at it goes off at once; the readout says it waits, not that it is stuck) */
+    p.boards = 0; p.stone = 5;
+    check(w.bUseful(g, p, s), "(the test wants the other cell still to be got on with)");
+    var save = e; e = o; lose(3); e = save;
+    check(!w.bNext(g, s, null), "(the test wants all of it let be)");
+    check(!w.bUseful(g, p, s), "with all of what is left let be, somebody with stone for it still joins it");
+    check(/WAITING/.test(w.bWhy(g, s)), "the readout says " + w.bWhy(g, s));
+    p.task = { kind: "build", site: s.id, t: 0, act: 0, idle: 0, wait: 0 };
+    w.bTaskBuild(g, p, p.task);
+    check(!p.task && p.failSite === s.id, "a builder at it waits on it, instead of going off");
+    p.task = null;
+  });
+
   test("wonders: gold is never waited for: planned in gold, and the gold gone, it goes in in stone, to be gilded later", function () {
     var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0];
     g.peasants.forEach(function (q) { q.gold = 0; });

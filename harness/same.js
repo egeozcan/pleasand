@@ -24,7 +24,9 @@
 
    --ignore k1,k2: keys of g (or "@globals" and the like) left out of the
    comparison, for scratch a tree has added on g on purpose. say so
-   where it is reviewed: an ignored key is not checked.
+   where it is reviewed: an ignored key is not checked. the hill's
+   bookkeeping (HILL_KEYS, below) is always left out; --hill-keys checks
+   it too.
 
    the scenarios (every one at least 20 000 sand ticks; ticks are sand
    ticks, so a 4x village plays a quarter as many updates):
@@ -34,6 +36,10 @@
      materials-*      every paintable material in heaps and mixed, with
                       fire, lava, lightning, the heat and cool brushes,
                       nukes and fireworks, through the real input path
+     turf-5, turf-w10 fields of TURF on the ground and a block of it in the
+                      air, watered, seeded, salted, set alight, flooded with
+                      lava, painted over the sky and blown up (world.ts
+                      turfStep, which is JS under either step)
      hand             playtests/hand.json replayed
      save-*           saved at tick 8 000, loaded into a fresh game, on
 
@@ -97,6 +103,8 @@ sc({ name: "chaos-w12", seed: 12, gw: 1088, speed: 4, ticks: 20000, preset: "cha
 sc({ name: "leftovers-4", seed: 4, gw: 272, speed: 2, ticks: 20000, preset: "leftovers" });
 sc({ name: "materials-4", seed: 4, gw: 272, speed: 2, ticks: 20000, script: "materials" });
 sc({ name: "materials-w9", seed: 9, gw: 1088, speed: 4, ticks: 20000, script: "materials" });
+sc({ name: "turf-5", seed: 5, gw: 272, speed: 2, ticks: 20000, script: "turf" });
+sc({ name: "turf-w10", seed: 10, gw: 1088, speed: 4, ticks: 20000, script: "turf" });
 sc({ name: "hand", replay: "playtests/hand.json" });
 sc({ name: "save-6", seed: 6, gw: 272, speed: 2, ticks: 28000, preset: "rich", saveAt: 8000 });
 sc({ name: "save-w14", seed: 14, gw: 1088, speed: 4, ticks: 28000, saveAt: 8000 });
@@ -142,6 +150,28 @@ function materials(h) {
     { at: 10000, fn: function () { h.select("SAND"); h.drag(q3 - 10, 8, q3 + 10, 8, { ticks: 30 }); h.select("ERASE"); h.drag(q1, 40, q1 + 6, 80, { ticks: 10 }); } },
     { at: 12000, fn: function () { h.select("NUKE"); h.tap(q1, 12); } },
     { at: 15000, fn: function () { h.select("LIGHTNING"); h.drag(mid - 20, 10, mid + 20, 10, { ticks: 60 }); h.select("GUNPOWDER"); h.drag(q3, 20, q3 + 6, 20, { ticks: 6 }); h.ignite(q3 + 3, 22); } }
+  ];
+}
+
+/* turf (world.ts turfStep): a field of it on the ground either side of the middle, three deep, and a block of it up in
+   the air (which comes down as sand). the one field is watered and seeded and then flooded with lava, the other salted at
+   one end and set alight at the other; then a strip painted over the sky through the real input path, and a nuke in
+   the second field. returns [{at, fn}] */
+function turf(h) {
+  var g = h.g, gw = g.gw, mid = Math.floor(gw / 2), a = Math.floor(gw / 4), b = Math.floor(gw * 3 / 4);
+  /* (the first thing down column x that is not air: a roof, a pond or a tree, as likely as the ground) */
+  function ground(x) { return h.eval("(function (x) { for (var y = 0; y < g.gh - 1; y++) if (!AIRY[g.m[y * g.gw + x]]) return y; return g.gh - 1; })(" + x + ")"); }
+  var Ga = ground(a), Gb = ground(b);
+  h.fill(a - 12, Ga - 3, 25, 3, "TURF");
+  h.fill(b - 12, Gb - 3, 25, 3, "TURF");
+  h.fill(mid - 6, 20, 13, 4, "TURF");
+  return [
+    { at: 0, fn: function () { h.paintDisc(a - 6, Ga - 8, 2, "WATER"); h.paintDisc(a + 2, Ga - 6, 1, "SEED"); h.paintDisc(a + 4, Ga - 8, 1, "WATER"); } },
+    { at: 600, fn: function () { h.paintDisc(b - 10, Gb - 6, 1, "SALT"); } },
+    { at: 2000, fn: function () { h.paintDisc(b + 10, Gb - 5, 1, "FIRE"); } },
+    { at: 4000, fn: function () { h.paintDisc(a, Ga - 9, 3, "LAVA"); } },
+    { at: 6000, fn: function () { h.select("TURF"); h.drag(a, 12, b, 12, { ticks: 20 }); } },
+    { at: 9000, fn: function () { h.select("NUKE"); h.tap(b, Gb - 6); } }
   ];
 }
 
@@ -261,7 +291,7 @@ function play(spec, o) {
     every = Math.round((spec.every || EVERY) / per);
     var total = u0 + Math.round(spec.ticks / per);
     if (spec.preset) require("./soak.js").applyPreset(h, spec.preset);
-    var ops = spec.script === "materials" ? materials(h) : spec.script === "hot" ? hot(h) : spec.script === "organ" ? organ(h, spec) : [];
+    var ops = spec.script === "materials" ? materials(h) : spec.script === "turf" ? turf(h) : spec.script === "hot" ? hot(h) : spec.script === "organ" ? organ(h, spec) : [];
     h.speed(spec.speed);
     hook(h);
     take(h, "start");
@@ -384,7 +414,17 @@ function pick(only, set) {
 function warmDir() { return path.resolve(process.env.PLEASAND_WARM || path.join(__dirname, "warm")); }
 function savesDir() { return path.resolve(process.env.PLEASAND_SAVES || path.join(__dirname, "saves")); }
 
-function ignoreSet(v) { return new Set(args.list(v).join(",").split(",").filter(Boolean)); }
+/* the hill's bookkeeping on g (hill.ts HL_GKEYS), and the turf's (world.ts): left out unless --hill-keys. they are
+   there from the first stone let go, on any tree with the hill in it, and none of it is the world (the world the hill
+   makes shows up in g.m, the sites and the peasants, which are checked) */
+var HILL_KEYS = ["rubbleSeek", "hillYieldT", "hillMind", "hillShort", "rubbleReachT", "rubble", "rubbleIn", "rubbleX", "rubbleY", "rubbleL", "rubbleDir", "rubbleNo", "rubbleBad", "rubblePile",
+  "rubbleSite", "rubbleHead", "rubbleFail", "hill", "hillFind", "hillRoom", "hillRoomT", "hillPoss", "hillPossT", "hillNoWin",
+  "hillGone", "hillKnowT", "hillPlanT", "hillPitT", "hillWalk", "hillPlanOk", "hillPlanX", "hillNoRoomT", "hillDrops", "hillDropX", "turfLo", "turfHi"];
+function ignoreSet(v, all) {
+  var s = new Set(args.list(v).join(",").split(",").filter(Boolean));
+  if (!all) HILL_KEYS.forEach(function (k) { s.add(k); });
+  return s;
+}
 
 function runAll(list, o, done) {
   var jobs = Math.max(1, o.jobs), results = {}, running = 0, i = 0, t0 = Date.now();
@@ -428,18 +468,18 @@ function main() {
   if (o.worker) {
     var spec = SCENARIOS.filter(function (s) { return s.name === o.worker; })[0];
     if (!spec) throw new Error("no scenario called " + o.worker);
-    var t0 = Date.now(), r = play(spec, { root: o.root, ignore: ignoreSet(o.ignore), warm: typeof o.warm === "string" ? o.warm : null, saves: typeof o.saves === "string" ? o.saves : null });
+    var t0 = Date.now(), r = play(spec, { root: o.root, ignore: ignoreSet(o.ignore, true), warm: typeof o.warm === "string" ? o.warm : null, saves: typeof o.saves === "string" ? o.saves : null });
     process.stdout.write(JSON.stringify({ name: spec.name, spec: spec, entries: r.entries, error: r.error || null, ms: Date.now() - t0 }));
     return;
   }
   if (o.list) { SCENARIOS.forEach(function (s) { console.log(s.name.padEnd(14) + (s.set || "short").padEnd(7) + JSON.stringify(s)); }); return; }
   if (o.help || (!o.record && !o.check)) {
-    console.log("node harness/same.js --record FILE | --check FILE [--dir CHECKOUT] [--ref-dir CHECKOUT] [--only a,b] [--set short|long|edge|all] [--warm DIR] [--saves DIR] [--jobs N] [--ignore k1,k2] [--list]");
+    console.log("node harness/same.js --record FILE | --check FILE [--dir CHECKOUT] [--ref-dir CHECKOUT] [--only a,b] [--set short|long|edge|all] [--warm DIR] [--saves DIR] [--jobs N] [--ignore k1,k2] [--hill-keys] [--list]");
     process.exit(o.help ? 0 : 2);
   }
   var root = path.resolve(o.dir ? String(o.dir) : path.join(__dirname, ".."));
   var set = typeof o.set === "string" ? o.set : null;
-  var list = pick(o.only, o.check && !set ? "all" : set), ignore = ignoreSet(o.ignore);
+  var list = pick(o.only, o.check && !set ? "all" : set), ignore = ignoreSet(o.ignore, !!o["hill-keys"]);
   var warm = path.resolve(typeof o.warm === "string" ? o.warm : warmDir());
   var saves = path.resolve(typeof o.saves === "string" ? o.saves : savesDir());
   var jobs = args.num(o.jobs, Math.max(1, Math.min(8, os.cpus().length - 2)));

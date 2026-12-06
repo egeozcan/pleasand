@@ -276,10 +276,10 @@ function tMood(g: Game, p: Peasant) {
 }
 /* a site whose puddles are its own business: a field drinks them, a pond is meant to have water in, a mine bails its own */
 /* (a field under glass keeps its own damp: leftovers.ts) */
-function tOwnWater(s: Site) { return s.kind === "heap" || s.kind === "farm" || s.kind === "pond" || s.mine || s.kind === "tunnel" || s.kind === "glasshouse" || !!s.bath; }   /* (the baths: pleasures.ts) */
+function tOwnWater(s: Site) { return s.kind === "heap" || s.kind === "rubble" || s.kind === "farm" || s.kind === "pond" || s.mine || s.kind === "tunnel" || s.kind === "glasshouse" || !!s.bath; }   /* (the baths: pleasures.ts) */
 /* a site nobody sweeps: sand on a field is tilled, a pond's banks and the collar of a mine are sand on purpose, and a
    grave is let be. (a glasshouse's roof is a roof, and is swept) */
-function tNoSweep(s: Site, g: Game) { return s.kind === "heap" || s.kind === "farm" || s.kind === "pond" || s.mine || s.kind === "tunnel" || s.kind === "grave" ||
+function tNoSweep(s: Site, g: Game) { return s.kind === "heap" || s.kind === "rubble" || s.kind === "farm" || s.kind === "pond" || s.mine || s.kind === "tunnel" || s.kind === "grave" ||
   (!!g && !!g.know.deck && plOverRoof(g, s)); }   /* (a roof with a platform low over it: nobody can stand on it to sweep. platforms.ts) */
 /* the site at (x, y), its box: a house before a platform over it (platforms.ts) */
 function tSiteAt(g: Game, x: number, y: number) { var s = bSiteAround(g, x, y, null, 0); return s && s.kind === "deck" && g.know.deck ? plSiteUnder(g, x, y) || s : s; }
@@ -1345,6 +1345,7 @@ function tSweep(g: Game, p: Peasant, k: Task, x: number, y: number) {
      bDig), and what lands out there is a pile, for later) */
   var ds0 = k.drift && bSite(g, k.site);
   if (ds0 && tFling(g, j, x + 0.5 < ds0.cx ? -1 : 1)) { g.fx.thud++; if (p.sayT <= 0 && Math.random() < 0.05) pSay(g, p, "tidyDoor"); return; }
+  if (g.hill && hlTakeSand(g, j)) { g.fx.thud++; return; }   /* (sand for the hill, while it is short: hill.ts) */
   if (r && (p[r] || 0) < L_POCKET[r]) { lTake(g, p, x, y, false); return; }
   if (c === MAT.SAND && g.know.glass && (p.sand || 0) < L_POCKET.sand) { heatVanish(g, j); p.sand = (p.sand || 0) + 1; g.fx.thud++; return; }
   heatSync(g, j);
@@ -1370,7 +1371,7 @@ function tHeapSpot(g: Game, p: Peasant, fy: number, loose?: boolean) {
   function ground(x: number) { return gy[x] != null ? gy[x] : (gy[x] = loose ? mGround(g, x) : bGround(g, x, fy)); }
   for (d = 4; d <= TD_TIP_FAR; d++) for (sd = -1; sd <= 1; sd += 2) {
     x = Math.floor(p.x) + d * sd;
-    if (x < 10 || x > g.gw - 11 || tNo(g, x)) continue;
+    if (x < 10 || x > g.gw - 11 || tNo(g, x) || hlOn(g, x)) continue;   /* (not on the hill, nor the rubble: hill.ts) */
     G = ground(x);
     if (G < 0 || G >= g.gh - 1 || !tHeapOk(g, x, G, pad)) continue;
     c = pCell(g, x, G);
@@ -1441,7 +1442,7 @@ function tCanGet(g: Game, p: Peasant, x: number, y: number, r: number) {
    in one place. {x, y, dip, tip} or null */
 function tTipSpot(g: Game, p: Peasant) {
   var t = g.tip, G;
-  if (!t || Math.abs(t.x - p.x) > TD_TIP_FAR || tNo(g, t.x)) return null;
+  if (!t || Math.abs(t.x - p.x) > TD_TIP_FAR || tNo(g, t.x) || hlOn(g, t.x)) return null;
   G = tTipTop(g);
   return G >= 0 ? { x: t.x, y: G, dip: false, tip: true } : null;
 }

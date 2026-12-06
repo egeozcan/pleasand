@@ -82,7 +82,7 @@ var TIPS = [
   "tip: the peasants pick up what is left over: ash, salt, lumps of glass. hover over one to see their pockets",
   "tip: COOL a field and the wheat stops growing. a village that makes glass knows what to do about that",
   "tip: coal, salt and ash, ground fine, go bang. the peasants will work that out. eventually",
-  "tip: MORE, under ERASE: coal, ore, gold, building stone. paint some near a mine",
+  "tip: MORE, under ERASE: coal, ore, gold, building stone, turf. paint some near a mine",
   "tip: press Y, and pick up the pond"
 ];
 /* and, in a valley wider than the screen, one of these in place of every fourth of those. (a list of their own: g.tipN
@@ -707,6 +707,7 @@ function gameUpdate1(g: Game, dt: number) {
   for (var n = 0; n < steps; n++) {
     sandStep(g);
     partStep(g);
+    turfStep(g);
     peasantsStep(g);
     ducksStep(g);
   }
@@ -1428,7 +1429,7 @@ function drawPanel(g: Game, c) {
   else if (hp) line = hp.name + "  " + pMood(g, hp);
   else if (hd) line = (hd.baby ? "DUCKLING" : hd.kind.name) + "  " + dMood(hd, g);
   else if (g.my < PLAY_Y && g.mx >= PANEL) line = iSummary(g);   /* over the header: what the village knows */
-  else if (overMore && ms < 0) line = "MORE  THE HAND (Y), and coal, iron ore, gold, rock salt, stonework, concrete, firebrick, stained glass, trestle. click to open";
+  else if (overMore && ms < 0) line = "MORE  THE HAND (Y), and coal, iron ore, gold, rock salt, stonework, concrete, firebrick, stained glass, trestle, turf. click to open";
   else if (overMore) line = info.name + "  " + info.desc;
   else if (inMore && mh < 0) line = "MORE  pick one. a click anywhere else, or Esc, closes it";
   else if (g.mx < PANEL && hov < 0 && !tui) line = tipLine(g);
@@ -1709,7 +1710,7 @@ function popRows(g: Game, key) {
     var todo = 0;
     for (k = 0; k < IDEAS.length; k++) if (!g.know[IDEAS[k].id] && !IDEAS[k].wonder) {
       if (!todo++) R.push(["#", "TO COME"]);
-      var ready = g.readyT && g.readyT[IDEAS[k].id];
+      var ready = (g.readyT && g.readyT[IDEAS[k].id]) || (IDEAS[k].id === "hill" && g.hillMind);   /* (the hill is on one mind, not the rotation: hill.ts) */
       R.push(["? " + IDEAS[k].hint, ready ? "on their minds" : "", ready ? "#f0c060" : "#8892a8"]);
     }
   } else if (key === "ducks") {
@@ -2136,7 +2137,7 @@ function gameKey(g: Game, k: string) {
   else if (k === "s") gameSpeed(g, -1);
   else if (k === "a") gameSpeed(g, 1);
   else if (k === "c") sandClear(g);
-  else if (k === ".") { if (g.paused) { sandStep(g); partStep(g); peasantsStep(g); ducksStep(g); } }
+  else if (k === ".") { if (g.paused) { sandStep(g); partStep(g); turfStep(g); peasantsStep(g); ducksStep(g); } }
   else if (k === "r") gameNew(g);
   /* looking along the valley: Shift and an arrow is a screen at a time (held, they glide: camStep), Home and End the
      ends of it, G the village */

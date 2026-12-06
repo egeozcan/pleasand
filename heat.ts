@@ -105,6 +105,7 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
   def(MAT.FIREBRICK, 0.8, 0.03); def(MAT.MOONROCK, 2.0, 0.1);
   def(MAT.LINEN, 1.5, 0.03);   /* (storeys.ts) washing: cloth, and the air in it */
   def(MAT.TRESTLE, 2.0, 0.04);   /* (platforms.ts) a trestle leg: timber, as a board is */
+  def(MAT.TURF, 1.2, 0.08);      /* (world.ts turfStep) sand and roots. no hi: heat alone never changes it. a flame does */
 
   function hi(v: number, t: number, l: number) { HEAT_HI[v] = t; HEAT_HI_L[v] = l; }
   function lo(v: number, t: number, l: number) { HEAT_LO[v] = t; HEAT_LO_L[v] = l; }

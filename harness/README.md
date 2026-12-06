@@ -286,7 +286,19 @@ node harness/same.js --check ref.json --dir ../wip     # exit 0: identical, ever
 node harness/same.js --check ref.json --dir ../wip --ref-dir ../base   # and which cells, value against value
 node harness/same.js --check ref.json --only wide,materials --jobs 6
 node harness/same.js --list
+node harness/same.js --check ref.json --hill-keys      # the hill's bookkeeping on g checked too: the full check
 ```
+The hill's bookkeeping on `g` (the heap's count and spot, the window looked
+for, the hill's own record: `HILL_KEYS` in `same.js`, `HL_GKEYS` in `hill.ts`,
+and the turf's `turfLo`/`turfHi`) is left out of the comparison unless
+`--hill-keys` is given. Against a tree from before the hill those keys are
+there on one side only, from the first stone let go, without the world being
+any different (what the hill does shows in `g.m`, the sites and the peasants,
+which are always checked); between two trees that both have the hill, check
+with `--hill-keys`. (The `hand` scenario differs from a tree from before the
+turf at its `sel`/`moreLast`, the brush's index: turf joined MORE. The playtest
+itself replays to its recorded hash: `node harness/cli.js replay
+playtests/hand.json`.)
 A difference is reported as the first update and sand tick, and the first field
 of `g`, that differ (and the rest that differ there). With `--ref-dir` both trees
 are played to that checkpoint and the first values that differ are named:

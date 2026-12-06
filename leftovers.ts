@@ -1164,6 +1164,7 @@ var P_SANDY = new Uint8Array(NMAT); P_SANDY[MAT.SAND] = 1;
 function lTaskGlass(g: Game, p: Peasant, k: Task) {
   var s = bSite(g, k.site), go;
   if (!s || !s.done || s.repair || ++k.t > 3600 + (k.trek || 0) || (p.glass || 0) > L_POCKET.glass - 2) return iDone(p, k.n > 0);
+  if (p.hlsand) return iDone(p, k.n > 0);   /* (the sand in their pocket is the hill's: hill.ts) */
   var st = s.stock || (s.stock = {});
   /* (before another batch: still wanted?) */
   if (k.n > 0 && !k.sx && (p.sand || 0) < 3 && !lGlassWanted(g, p, s)) { p.bored = 0; return iDone(p, true); }

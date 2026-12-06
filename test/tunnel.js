@@ -230,6 +230,62 @@ module.exports = function (test, check, sim) {
     check(!p.dead && escaped, "peasant did not break out through the stone ceiling (dead=" + p.dead + ", x=" + p.x.toFixed(1) + ", y=" + p.y.toFixed(1) + ")");
   });
 
+  test("tunnel: a ceiling with loose sand over it is not dug up into: the way out is through the bare roof beside it", function () {
+    var A = arena(1, 150), w = A.w, g = A.g, M = A.M, p = A.p, G = A.G, x, y;
+    /* a cave walled in metal; over most of it a roof of one stone with sand heaped over that (held in by metal), and over
+       the rest a roof of three stone with the sky over it. the sand way is cheaper to dig, and buries whoever digs it */
+    box(A, 130, 140, 10, 3, M.METAL, M.METAL, M.STONE);
+    for (x = 130; x <= 140; x++) for (y = G - 16; y <= G - 11; y++) w.sandPlace(g, y * g.gw + x, M.EMPTY);
+    for (x = 130; x <= 136; x++) { w.sandPlace(g, (G - 11) * g.gw + x, M.STONE); for (y = G - 14; y <= G - 12; y++) w.sandPlace(g, y * g.gw + x, M.SAND); }
+    for (y = G - 16; y <= G - 12; y++) { w.sandPlace(g, y * g.gw + 137, M.METAL); w.sandPlace(g, y * g.gw + 129, M.METAL); }
+    for (x = 137; x <= 140; x++) for (y = G - 13; y <= G - 11; y++) w.sandPlace(g, y * g.gw + x, M.STONE);
+    p.x = 133.5; p.y = G - 1;
+    var plan = w.pTunnelPlan(g, 133, G - 1);
+    check(plan && plan.ceil && plan.steps[0].x >= 137, "the way out is up into the sand: " + JSON.stringify(plan));
+    var out = false;
+    for (var t = 0; t < 5000 && !p.dead && !out; t++) { sim.step(w, 1); out = p.y <= G - 14 && w.pOpenSkyAt(g, Math.floor(p.x), Math.floor(p.y)); }
+    check(!p.dead && out, "did not get out (dead=" + p.dead + ", at " + p.x.toFixed(1) + "," + p.y.toFixed(1) + ")");
+  });
+
+  test("tunnel: a stone roof under a few rows of sand, and no bare roof anywhere: up through it all the same, and out", function () {
+    [1, 2, 3].forEach(function (H) {
+      var A = arena(1, 150), w = A.w, g = A.g, M = A.M, p = A.p, G = A.G, x, y;
+      for (y = G - 10 - 1 - H - 2; y < G; y++) { for (x = 127; x < 130; x++) w.sandPlace(g, y * g.gw + x, M.METAL); for (x = 141; x <= 143; x++) w.sandPlace(g, y * g.gw + x, M.METAL); }
+      for (x = 130; x <= 140; x++) { w.sandPlace(g, (G - 11) * g.gw + x, M.STONE); for (y = G - 11 - H; y < G - 11; y++) w.sandPlace(g, y * g.gw + x, M.SAND); for (y = G - 10; y < G; y++) w.sandPlace(g, y * g.gw + x, M.EMPTY); }
+      p.x = 135.5; p.y = G - 1;
+      check(w.pTunnelPlan(g, 135, G - 1), "no way out planned under " + H + " rows of sand");
+      var out = false;
+      for (var t = 0; t < 8000 && !p.dead && !out; t++) { sim.step(w, 1); out = p.y <= G - 12 && w.pOpenSkyAt(g, Math.floor(p.x), Math.floor(p.y)); }
+      check(!p.dead && out, "under " + H + " rows of sand: not out in 8000 ticks (dead=" + p.dead + ", at " + p.x.toFixed(1) + "," + p.y.toFixed(1) + ")");
+    });
+  });
+
+  test("tunnel: buried under a stone roof by the edge of the world, they are not pushed off it", function () {
+    var A = arena(1, 150), w = A.w, g = A.g, M = A.M, p = A.p, G = A.G, x, y;
+    for (x = 0; x <= 40; x++) for (y = G - 40; y < G; y++) w.sandPlace(g, y * g.gw + x, M.STONE);
+    for (x = 0; x <= 20; x++) for (y = G - 9; y < G; y++) w.sandPlace(g, y * g.gw + x, M.EMPTY);
+    for (x = 0; x <= 20; x++) for (y = G - 3; y < G; y++) w.sandPlace(g, y * g.gw + x, M.ASH);
+    p.x = 3.5; p.y = G - 1;
+    var lo = 99;
+    for (var t = 0; t < 3000 && !p.dead; t++) { sim.step(w, 1); lo = Math.min(lo, p.x); }
+    check(lo >= 1, "pushed off the edge of the world: x " + lo.toFixed(2));
+  });
+
+  test("tunnel: buried in ash under a gallery's stone roof, they push along through it to the open shaft and climb out", function () {
+    var A = arena(1, 150), w = A.w, g = A.g, M = A.M, p = A.p, G = A.G, x, y;
+    /* solid stone, a gallery nine high from 120 to 150, and a shaft up out of it at 130..132 to the sky */
+    for (x = 100; x <= 170; x++) for (y = G - 40; y < G; y++) w.sandPlace(g, y * g.gw + x, M.STONE);
+    for (x = 120; x <= 150; x++) for (y = G - 9; y < G; y++) w.sandPlace(g, y * g.gw + x, M.EMPTY);
+    for (x = 130; x <= 132; x++) for (y = G - 40; y < G - 9; y++) w.sandPlace(g, y * g.gw + x, M.EMPTY);
+    /* ash heaped on the floor where they stand, after a fire: no room left to stand up under the roof */
+    for (x = 133; x <= 150; x++) for (y = G - 3; y < G; y++) w.sandPlace(g, y * g.gw + x, M.ASH);
+    p.x = 138.5; p.y = G - 1;
+    check(w.pBuriedIn(g.m[(G - 1) * g.gw + 136]), "(the test wants them buried in the ash)");
+    for (var t = 0; t < 600 && !p.dead; t++) sim.step(w, 1);
+    check(!p.dead, "died buried in the ash (" + (p.x).toFixed(1) + "," + p.y.toFixed(1) + ")");
+    check(!w.pBuriedIn(w.pCell(g, Math.floor(p.x), Math.floor(p.y))), "still buried at " + p.x.toFixed(1) + "," + p.y.toFixed(1));
+  });
+
   test("tunnel: peasant avoids breaching into acid/lava and tunnels safely out the other side", function () {
     var A = arena(1, 150), w = A.w, g = A.g, M = A.M, p = A.p, x, y;
     /* left wall is thin 1-cell glass holding back a tank of acid (softer than right wall, but lethal!);

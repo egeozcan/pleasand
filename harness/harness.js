@@ -23,7 +23,7 @@ var loader = require("./loader.js");
 var snap = require("./snapshot.js");
 var view = require("./inspect.js");
 
-var PHASES = ["sandPaint", "toolHold", "sandStep", "partStep", "peasantsStep", "ducksStep", "heatStep"];
+var PHASES = ["sandPaint", "toolHold", "sandStep", "partStep", "turfStep", "peasantsStep", "ducksStep", "heatStep"];
 var TICK_MS = 1000 / 60;
 var DEFAULT_HISTORY = 24;
 var EVENT_MAX = 4000;

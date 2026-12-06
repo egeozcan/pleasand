@@ -938,7 +938,7 @@ function handFall(g: Game, idx) {
    great work; all of it still inside the valley; and a house not at the bottom of the lake */
 function handCan(g: Game, s: Site, w, DX: number, DY: number) {
   var gw = g.gw, gh = g.gh, k, x, y;
-  if (!H_MOVES[s.kind] || !s.handH || w.of < 2 || w.n < H_WHOLE * w.of || s.deck || s.wonder || sOver(g, s)) return false;
+  if (!H_MOVES[s.kind] || !s.handH || w.of < 2 || w.n < H_WHOLE * w.of || s.deck || s.wonder || s.dug || sOver(g, s)) return false;   /* (nor a room in the hill: hill.ts) */
   for (k = 0; k < s.plan.length; k++) {
     x = s.plan[k].i % gw + DX; y = ((s.plan[k].i / gw) | 0) + DY;
     if (x < 0 || x >= gw || y < 0 || y >= gh) return false;

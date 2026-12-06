@@ -177,6 +177,27 @@ var W_NOGO = 1500;   /* (as long as bFail lets a site be, for a walk given up) *
 /* (and for a job that comes round again only now and then, longer than the wait for it to come round: or the backoff is
    over by the time it does, and the same one is sent again. the astronomer's look, every 2400 to 3600 ticks) */
 var W_NOGO_T = { observe: 8000 };
+/* a cell of a great work that nobody can find a way to, time after time, with nothing of it laid in the meantime (a
+   piece left up in the air by a collapse, say): let be a while, and the crew goes on with whatever else of it they can
+   get to. a while longer each time it comes round again and still nobody can. (otherwise they walk at it for ever, every
+   one of them looking for a way, and the looking is what costs) */
+var W_LOSTN = 3, W_LOSTT = 3000, W_LOSTMAX = 48000;
+/* nothing of s that can go in, and that only because what is left of it is let be (wLost) for now: it waits, nobody joins
+   it (bUseful), a builder at it goes off at once (bTaskBuild), and the readout says so (bWhy) */
+function wSetAside(g: Game, s: Site) {
+  if (!s.wonder || bNext(g, s, null)) return false;
+  for (var k = 0; k < s.plan.length; k++) { var e = s.plan[k]; if (e.lostN > 0 && e.wait > g.tick && !bOk(g, e)) return true; }
+  return false;
+}
+function wLost(g: Game, s: Site, i: number) {
+  for (var k = 0; k < s.plan.length; k++) {
+    var e = s.plan[k];
+    if (e.i !== i) continue;
+    if (e.lostAt !== s.last) { e.lostAt = s.last; e.lostF = 0; e.lostN = 0; }   /* (something of it went in since: a fresh count) */
+    if (++e.lostF >= W_LOSTN) { e.lostF = 0; e.lostN++; e.wait = Math.max(e.wait || 0, g.tick + Math.min(W_LOSTMAX, W_LOSTT << (e.lostN - 1))); }
+    return;
+  }
+}
 function wBackoff(g: Game, p: Peasant, id: number | string, t?: number) { (p.noGo || (p.noGo = {}))[id] = g.tick + (t || W_NOGO); }
 function wNoGo(g: Game, p: Peasant, id: number | string) { return !!(p.noGo && p.noGo[id] > g.tick); }
 /* what of r is on its way to s already, in the pockets of whoever is hauling to it or building it (but p) */
@@ -185,6 +206,7 @@ function wInbound(g: Game, s: Site, r: string, p: Peasant) {
   for (k = 0; k < g.peasants.length; k++) {
     q = g.peasants[k];
     if (q !== p && !q.dead && q.task && q.task.site === s.id && (q.task.kind === "haul" || q.task.kind === "build")) n += r === "mortar" ? (q.lump || 0) : (q[r] || 0);
+    else if (q !== p && !q.dead && q.task && q.task.site === s.id && q.task.kind === "rubble" && r === "stone") n += M_POCKET.stone;   /* (on the way to the heap for it: hill.ts) */
   }
   return n;
 }
@@ -657,7 +679,7 @@ function wQuarryPlotAt(g: Game, near, p: Peasant, W_BENCH: number) {
     var start = Math.min(t.xa, t.xb) === t.xa && d > 0 ? t.xa : (d > 0 ? Math.min(t.xa, t.xb) : Math.max(t.xa, t.xb));
     F = wFloorAt(g, start, t.B);
     for (x = start; cols.length < W_BENCH_W && (d > 0 ? x <= Math.max(t.xa, t.xb) : x >= Math.min(t.xa, t.xb)); x += d) {
-      if (wFloorAt(g, x, t.B) !== F || !wBenchOk(g, x, F, W_BENCH)) break;
+      if (wFloorAt(g, x, t.B) !== F || !wBenchOk(g, x, F, W_BENCH) || hlOn(g, x)) break;   /* (hill.ts) */
       cols.push(x);
     }
     if (cols.length < 3) continue;
@@ -980,6 +1002,7 @@ function wGoMix(g: Game, p: Peasant, s: Site) {
 function wTaskMix(g: Game, p: Peasant, k: Task) {
   var s = bSite(g, k.site), fx = Math.floor(p.x), fy = Math.floor(p.y), j;
   if (!s || s.done || ++k.t > 4000) return iDone(p, false);
+  if (p.hlsand) return iDone(p, false);   /* (the sand in their pocket is the hill's: hill.ts) */
   /* a bucket of water first: from real water, never out of a pond being filled */
   if (k.water && !p.pail) k.water = 0;   /* (spilt on the way: another) */
   if (!k.water) {
@@ -1104,7 +1127,7 @@ function wSalvageSpot(g: Game) {
   /* (beside it: a few columns off, a few rows up or down. not at the foot of the cliff it stands on) */
   for (d = 0; d <= 12; d++) for (var sd = -1; sd <= 1; sd += 2) {
     x = a.x + sd * d;
-    if (x < 1 || x > g.gw - 2) continue;
+    if (x < 1 || x > g.gw - 2 || hlOn(g, x)) continue;   /* (hill.ts) */
     for (y = Math.max(9, a.y - 8); y < g.gh && y <= a.y + 8; y++) if (SOLID[pCell(g, x, y + 1)] && navStand(g, x, y) === 1) C.push({ x: x, y: y, c: d + Math.abs(y - a.y) * 0.5 });
     if (!d) sd = 2;
   }

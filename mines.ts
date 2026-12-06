@@ -159,6 +159,7 @@ function mTask(g: Game, p: Peasant, k: Task) {
   if (k.kind === "smelt") return mTaskSmelt(g, p, k);
   if (k.kind === "forge") return mTaskForge(g, p, k);
   if (k.kind === "lookout") return mTaskLookout(g, p, k);
+  if (k.kind === "hillroll" || k.kind === "hilllook" || k.kind === "hlreap" || k.kind === "hlgrain") return hlTask(g, p, k);   /* (hill.ts) */
   return undefined;
 }
 /* can p walk to somewhere to stand by (x, y) */
@@ -214,6 +215,7 @@ function mMine(g: Game, s: Site, e, p: Peasant) {
     p[r] = (p[r] || 0) + 1;
     if (r === "stone" && p.stone >= M_POCKET.stone) iSpark(g, p, "masonry");   /* (pockets full of it: what is it FOR) */
   }
+  else if (r === "stone") hlRubble(g, s, p);   /* (let go: rubble, the heap at the head. hill.ts) */
   g.fx.pick++;
   pChips(g, x + 0.5, y + 0.5, r === "stone" ? 3 : 6, M_CHIPS[r]);
   if (r === "stone") { if (p.sayT <= 0 && Math.random() < 0.03) pSay(g, p, "pick"); return; }
@@ -291,6 +293,7 @@ function mPlanMine(g: Game, p: Peasant) {
   mColsOn(g, true);   /* (nothing moves while they look: the columns summed once) */
   for (x = rLo(g, 24); x < rHi(g, 24); x++) {   /* (in the village's range: world.ts) */
     if (g.mineNo[x] > g.tick) continue;
+    if (hlOnHill(g, x - 4) || hlOnHill(g, x + 4) || hlOnHill(g, x)) continue;   /* (not on the hill, nor its window: hill.ts) */
     var R = mMinePlots(g, x);
     for (k = 0; k < R.length; k++) { r = R[k]; r.sc = r.score - Math.abs(x - fx) * 0.05 - Math.abs(r.ref - p.y) * 0.05; C.push(r); }
   }
@@ -461,7 +464,9 @@ function mSpoil(g: Game, s: Site, j: number) {
     }
   }
   y = y - 1;
+  if (g.hill && hlTakeSand(g, j)) return true;   /* (sand, while the hill is short of it: hill.ts) */
   if (x < 0 || y < 1) return false;
+  if (g.m[j] === MAT.TURF) heatBecome(g, j, MAT.SAND);   /* (a sod is tipped as the sand it is: world.ts turfStep) */
   sandSwap(g, j, y * g.gw + x);
   tSpoiled(g, x);   /* (and that ground is the spoil heap's: not a pile for anybody to tidy away. tidy.ts) */
   return true;
@@ -853,6 +858,7 @@ function mPlanTower(g: Game, p: Peasant) {
   var fx = Math.floor(p.x), best = null, d, sd, r;
   for (d = 0; d <= 130; d++) for (sd = -1; sd <= 1; sd += 2) {
     if (!d && sd > 0) continue;
+    if (hlOnHill(g, fx + d * sd - 3) || hlOnHill(g, fx + d * sd + 3)) continue;   /* (not on the hill's window: hill.ts) */
     r = mTowerPlot(g, fx + d * sd - 3);
     if (r && (!best || r.work + d * 0.15 < best.score)) { best = r; best.score = r.work + d * 0.15; }
   }
@@ -965,6 +971,7 @@ function mRenovate(g: Game, p: Peasant) {
 }
 /* bored: up the tower for a look round */
 function mGoLookout(g: Game, p: Peasant) {
+  if (g.hill && hlGoLook(g, p)) return true;   /* (the hill's summit: hill.ts) */
   var T = mSites(g, "tower", true), best = null, bd = 220, k, d;
   for (k = 0; k < T.length; k++) {
     d = Math.abs(T[k].cx - p.x);
@@ -1055,6 +1062,7 @@ function mPlanFurnace(g: Game, p: Peasant) {
 function mFurnacePlot(g: Game, x0: number, mouth, ref) {
   var x1 = x0 + 4, G = 1e9, x, y, c, k, sx = mouth < 0 ? x0 - 2 : x1 + 2, gy = [], fill = [], dig = [];
   if (x0 < 8 || x1 > g.gw - 9) return null;
+  for (x = x0 - 3; x <= x1 + 3; x++) if (hlOn(g, x)) return null;   /* (not on the hill, nor where its rises will go: hill.ts) */
   /* (on the floor whose ground is just under row ref, if there is one: the mine's) */
   function ground(x: number, trees?: boolean) { return ref == null ? mGround(g, x, trees) : mGroundNear(g, x, trees, ref); }
   for (x = x0; x <= x1; x++) { y = ground(x, true); if (y < 0 || !pSolid(g, x, y)) return null; gy.push(y); G = Math.min(G, y); }
@@ -1214,7 +1222,7 @@ function mPlanLift(g: Game, p: Peasant) {
   for (k = 0; k < g.sites.length; k++) if (g.sites[k].kind === "lift" && !g.sites[k].done) return false;
   for (k = 0; k < g.sites.length; k++) {
     s = g.sites[k]; L = s.done ? mLadderOf(s) : null;
-    if (!L || L.bot - L.top < 14) continue;
+    if (!L || L.bot - L.top < 14 || hlOn(g, L.cx)) continue;   /* (not on the hill: hill.ts) */
     for (j = 0, has = false; j < g.sites.length; j++) if (g.sites[j].kind === "lift" && g.sites[j].on === s.id) has = true;
     if (has) continue;
     plan = []; ok = true;
