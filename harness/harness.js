@@ -1036,6 +1036,8 @@ Harness.prototype._panelAct = function (btn) {
   if (g.mx >= this.PANEL) {
     var mk = this.game.moreAt(g, g.mx, g.my);
     if (mk >= 0) return "sel:" + this.pick[mk].name;
+    /* (anywhere else on the flyout: used up, kept so for a replay from a keyframe, which has it shut. as recorded only) */
+    if (!this._replaying && this._hasCur() && this.game.moreIn(g, g.mx, g.my)) return "more:eat";
     /* (CURSOR's card, over the field: what the press does there, as an act; any but the left button's is used up, as
        gameTap has it, before anything else. cursor.ts, in a checkout that has it) */
     if (this._hasCur() && this.game.curIn(g, g.mx, g.my)) return btn ? "cur:eat" : this.game.curActAt(g, g.mx, g.my);

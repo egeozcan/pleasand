@@ -1981,8 +1981,12 @@ function gameTap(g: Game, x: number, y: number, act?) {
   var cact = act != null && act.slice(0, 4) === "cur:" ? act : undefined;
   saveInput(g, "tap", { x: saveR(x), y: saveR(y), cell: x >= PANEL && y >= PLAY_Y ? [Math.round(g.cx), Math.round(g.cy)] : null, btn: g.btn, pick: curPick(g).name, act: cact });
   if (cact) { g.eaten = 1; g.intro = Math.max(g.intro, 4.5); curDo(g, cact); return; }
-  /* (a press on a count's popup, journalled so: a replay from a keyframe, which has no popup, uses it up as well) */
+  /* (a press on a count's popup, or on MORE's flyout, journalled so: a replay from a keyframe, which has neither open, uses
+     it up as well, and picks what was picked) */
   if (act === "pop:eat") { g.pop = null; g.eaten = 1; return; }
+  /* (only with it shut: open, where it is says, as it always did. a replay of an old layout's flyout goes by that) */
+  if (act === "more:eat" && !g.moreOpen) { g.eaten = 1; return; }
+  if (act != null && x >= PANEL && !g.moreOpen && act.slice(0, 4) === "sel:") { g.eaten = 1; if (g.btn === 0) { panelDo(g, act); moreClose(g); } moreNote(g); return; }
   g.intro = Math.max(g.intro, 4.5);
   /* the big buttons, and the box of brushes over the field, where they are up (touch.ts) */
   if (tuiTap(g, x, y)) return;

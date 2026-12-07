@@ -396,10 +396,10 @@ function curRaise(g: Game, s: Site) {
     e = s.plan[k];
     if (e.letBe > g.tick) continue;
     /* (concrete poured and still wet: gone off, now. bOk has it, the finishing does not: wonders.ts wReady) */
-    if (e.v === MAT.CONCRETE && g.m[e.i] === MAT.MORTAR && !bInTheWay(g, e, false, null)) { heatSync(g, e.i); g.m[e.i] = MAT.CONCRETE; heatAccept(g, e.i); }
+    if (e.v === MAT.CONCRETE && g.m[e.i] === MAT.MORTAR && !bInTheWay(g, e, false, null)) { heatSync(g, e.i); g.m[e.i] = MAT.CONCRETE; heatAccept(g, e.i); put++; }
     if (curOk(g, e)) continue;
-    if (e.strip) { if (g.m[e.i] !== MAT.EMPTY && g.m[e.i] !== MAT.INERT) heatVacate(g, e.i); e.gone = true; continue; }
-    if (e.v === MAT.EMPTY) { if (g.m[e.i] !== MAT.INERT) heatVacate(g, e.i); continue; }
+    if (e.strip) { if (g.m[e.i] !== MAT.EMPTY && g.m[e.i] !== MAT.INERT) { heatVacate(g, e.i); put++; } e.gone = true; continue; }
+    if (e.v === MAT.EMPTY) { if (g.m[e.i] !== MAT.INERT) { heatVacate(g, e.i); put++; } continue; }
     if (g.m[e.i] === MAT.INERT || bInTheWay(g, e, false, null)) continue;
     if (B_SHOVE[g.m[e.i]] && !bShove(g, e.i)) continue;
     sandSet(g, e.i, e.v);   /* (concrete goes in set: it has had its time to go off) */
@@ -423,6 +423,7 @@ function curRaise(g: Game, s: Site) {
   if (p && !(s.done && !s.repair) && (bFinished(g, s) || (s.whole && hlStageDone(g, s)))) {
     s.curBy = "raise";
     try { bFinish(g, s, p); } finally { s.curBy = null; }
+    put++;
     if (p.task && p.task.site === s.id && p.task.kind === "build") { p.task = null; p.taskDone = true; }
   }
   var news = !put ? "the sky could not get at " + label + ". somebody is in the way"
@@ -495,6 +496,9 @@ function curRaze(g: Game, s: Site, under?: boolean) {
   for (k = 0; k < W.length && said < 2; k++) if (W[k] !== o && Math.random() < 0.4) { pSay(g, W[k], "curRazed", true); said++; }
   /* (the village settles it, as it settles any ruin: a finished one inspected now, and gone; one going up, given up) */
   var idx = g.sites.indexOf(s);
+  /* (what was brought to it, a furnace's ore and coal as much as a house's boards: back to whoever is nearest, or on the
+     ground) */
+  if (idx >= 0) { var gb = bNearestLiving(g, s); if (gb) bGiveBack(s, gb); else curSpill(g, s); }
   if (idx >= 0) {
     s.curBy = "raze";
     if (s.done) {
@@ -504,7 +508,7 @@ function curRaze(g: Game, s: Site, under?: boolean) {
       idx = g.sites.indexOf(s);
       if (under && idx >= 0) { if (o && sDwelling(s) && o.home === s.id) { o.home = 0; pSay(g, o, "lostHome", true); } bRemove(g, idx); }
     }
-    else { var gb = bNearestLiving(g, s); if (gb) bGiveBack(s, gb); else curSpill(g, s); bRemove(g, idx); }
+    else bRemove(g, idx);
   }
   var fav = o ? [o] : [];
   curBook(g, "razed", fav.concat(W.filter(function (q) { return q.state === "fly"; })), -3);
@@ -555,7 +559,7 @@ function curStep(g: Game) {
   }
   /* FOLLOW: the one selected kept in the middle third of the view, gliding. the view taken by hand, any way (a drag, the
      strip, an arrow, a news arrow), and it lets go */
-  if (g.curFollow && t && c.k !== "s") {
+  if (g.curFollow && t && c.k !== "s" && !g.curGrab) {   /* (not while CURSOR has hold of the view: a drag lets go of FOLLOW) */
     if (g.curFollowX != null && Math.abs(g.camT - g.curFollowX) > 0.5) g.curFollow = false;
     else if (!(c.k === "p" && t.state === "space")) {
       var x = curX(g, c, t), M = camMax(g);
