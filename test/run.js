@@ -126,6 +126,23 @@ test("a route down through a bush is not started from a row too high", function 
   check(p.nav.i === 0 && left === 2, "the wrong waypoint: " + p.nav.i + " of " + left);
 });
 
+test("got on a ladder off a heap a rung or two under the top of it, they step off at the top, not up, stuck and down again for ever", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], spot = clearSpot(w, 200), x = spot.x, gy = spot.gy, y, xx;
+  for (y = gy - 30; y < gy; y++) for (xx = x - 12; xx <= x + 10; xx++) w.sandSet(g, y * g.gw + xx, M.EMPTY);
+  for (xx = x - 12; xx <= x + 10; xx++) w.sandSet(g, gy * g.gw + xx, M.STONE);
+  /* a ladder twelve up to an upper floor on its left, level with its top rung; a heap of stone on its right, its top two
+     rows under the ladder's (a storey's outside ladder with ash heaped against it, in a player's village) */
+  for (y = gy - 12; y < gy; y++) for (xx = x - 1; xx <= x + 1; xx++) { w.sandSet(g, y * g.gw + xx, M.LADDER); g.aux[y * g.gw + xx] = xx - (x - 1); }
+  for (xx = x - 12; xx <= x - 2; xx++) w.sandSet(g, (gy - 12) * g.gw + xx, M.STONE);
+  for (y = gy - 10; y < gy; y++) for (xx = x + 2; xx <= x + 6; xx++) w.sandSet(g, y * g.gw + xx, M.STONE);
+  p.x = x + 0.5; p.y = gy - 11; p.dir = 1; p.task = null;
+  check(w.bClimbStart(g, p, x, -1), "(the test wants them on the ladder)");
+  var t, down = false;
+  for (t = 0; t < 400 && p.climb; t++) { w.bClimbStep(g, p); if (p.climb && p.climb.dir > 0) down = true; }
+  check(!p.climb && !down, "turned back down (" + t + " ticks, at " + p.x.toFixed(1) + "," + p.y.toFixed(1) + ")");
+  check(Math.floor(p.x) === x - 2 && Math.floor(p.y) <= gy - 13, "not off onto the upper floor: at " + p.x.toFixed(1) + "," + p.y.toFixed(1));
+});
+
 test("a builder level with work they cannot step off the ladder to looks a few times, rides on to the far end, and the second time gives it up as no way there", function () {
   var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], spot = clearSpot(w, 200), x = spot.x, gy = spot.gy, y, xx;
   for (y = gy - 40; y < gy; y++) for (xx = x - 4; xx <= x + 10; xx++) w.sandSet(g, y * g.gw + xx, M.EMPTY);

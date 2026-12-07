@@ -1694,6 +1694,14 @@ function bLadderDown(g: Game, p: Peasant, nfx: number, fy: number) {
   }
   return false;
 }
+/* off the top of a ladder, either side, the way they face first */
+function bClimbOffTop(g: Game, p: Peasant, cx: number, fy: number) {
+  for (var s = 0; s < 2; s++) {
+    var sd = s ? -p.dir : p.dir;
+    if (bStepOff(g, cx, fy, sd)) { p.x = cx + 2 * sd + 0.5; p.dir = sd; p.climb = null; return true; }
+  }
+  return false;
+}
 /* one tick on a ladder */
 var B_LADNO = 900;   /* (how long a ladder that got them nowhere is let be: bClimbStep) */
 function bClimbStep(g: Game, p: Peasant) {
@@ -1713,12 +1721,12 @@ function bClimbStep(g: Game, p: Peasant) {
   if (p.task && p.task.kind === "build" && bTaskBuild(g, p, p.task)) return;
   if (!p.climb) return;
   if (c.dir < 0) {
-    if (p.y < c.y0 - 3) for (var s = 0; s < 2; s++) {
-      var sd = s ? -p.dir : p.dir;
-      if (bStepOff(g, cx, fy, sd)) { p.x = cx + 2 * sd + 0.5; p.dir = sd; p.climb = null; return; }
-    }
+    if (p.y < c.y0 - 3 && bClimbOffTop(g, p, cx, fy)) return;
     /* (feet a rung short of the bottom of it, in the floor it stands on, say: up onto it all the same) */
     if ((pCell(g, cx, fy) === MAT.LADDER || pCell(g, cx, fy - 1) === MAT.LADDER) && !pBody(g, cx, fy - 9)) { p.y -= sp; c.stuck = 0; }   /* (on up: a hold-up a while ago is not this one) */
+    /* (at the top rung and still short of three up from where they got on: got on a little way up it, off a heap beside
+       it, say, a rung or two under the top. off it here all the same, the way it goes on, before up, stuck and down) */
+    else if (c.stuck === 0 && p.y < c.y0 - 1 && bClimbOffTop(g, p, cx, fy)) return;
     else if (++c.stuck > 60) {
       /* nowhere to go up there: back down. and not up it again a while, by the way they were going or by walking into
          the wall it stands against: a ladder going up a great work, not finished, with its next piece over their heads,

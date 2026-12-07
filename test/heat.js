@@ -44,7 +44,9 @@ function suite(test, check, sim, wasm) {
   }
   /* one heat step in each; null if they agree, else where they part.
      exact bits by default; allowNanPayload is passed only by the fuzzer that combines multiple NaNs/infinities
-     (documented two-NaN payload policy: wasm/src/lib.rs, at the top) */
+     (documented two-NaN payload policy: wasm/src/lib.rs, at the top. it holds for the JS against itself too: V8 compiles
+     the two walks apart and may swap a sum's sides in one, and x86 makes a fresh NaN with its sign set where arm does not,
+     so on CI's x86 the walks part on a NaN's sign bit alone) */
   function stepBoth(p, allowNanPayload) {
     var ga = p.a.g, gb = p.b.g, n = ga.m.length, i;
     p.a.heatStep(ga); p.b.heatStep(gb);
@@ -52,7 +54,7 @@ function suite(test, check, sim, wasm) {
     ga = p.a.g;   /* (its arrays are views of the module's memory now: simwasm.ts simBind) */
     var Ta = new Int32Array(ga.T.buffer, ga.T.byteOffset, n), Tb = new Int32Array(gb.T.buffer, gb.T.byteOffset, n);
     var La = new Int32Array(ga.lat.buffer, ga.lat.byteOffset, n), Lb = new Int32Array(gb.lat.buffer, gb.lat.byteOffset, n);
-    var nan = function (A, B) { return allowNanPayload && wasm && A[i] !== A[i] && B[i] !== B[i]; };
+    var nan = function (A, B) { return allowNanPayload && A[i] !== A[i] && B[i] !== B[i]; };
     for (i = 0; i < n; i++)
       if ((Ta[i] !== Tb[i] && !nan(ga.T, gb.T)) || (La[i] !== Lb[i] && !nan(ga.lat, gb.lat)) ||
           ga.m[i] !== gb.m[i] || ga.aux[i] !== gb.aux[i] ||
