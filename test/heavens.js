@@ -821,7 +821,8 @@ module.exports = function (test, check, sim) {
     check(s.repair && !s.done, "(the test wants the lens to mend)");
     Object.assign(p, { task: null, x: f.sx + 0.5, y: w.mSpotRow(g, f), coal: 0, ore: 0, glass: 0, sand: 3, logs: 2 });
     g.wPlanT = 1e9;
-    for (i = 0; i < 5000 && !s.done && !p.dead; i++) sim.step(w, 1);
+    /* (time enough for a mine sunk first, if they get to that before the glass: the mine is in what they know) */
+    for (i = 0; i < 8000 && !s.done && !p.dead; i++) sim.step(w, 1);
     check(s.done && g.m[lens.i] === M.GLASS, "not mended: done " + s.done + ", logs " + p.logs + ", coal " + p.coal);
   });
   test("an observatory's lens to mend, a pane already in hand, and no coal: the pane is fitted, and no logs are burnt for it (pi's round 32)", function () {

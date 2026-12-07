@@ -49,6 +49,7 @@ var P_MAX = 120, P_BREATH = 300;
 var P_GRAV = 0.09, P_JUMP = 10, P_GAP = 12;
 /* the ninja rope: how far it reaches, how fast the hook flies, how fast they climb and let themselves down */
 var P_ROPE = 45, P_HOOK_V = 4, P_REEL = 0.22, P_ABSEIL = 0.35;
+var P_ABSEIL_STILL = 45;   /* ticks an abseiler can hang without getting any lower before they untie (pRopeStep) */
 /* the parachute: too fast to open it above P_CHUTE_V, not worth it with less than P_CHUTE_H below,
    comes down at P_CHUTE_SINK under a good canopy, and does not open at all one time in P_CHUTE_FAIL */
 var P_CHUTE_V = 1.6, P_CHUTE_H = 30, P_CHUTE_SINK = 0.35, P_CHUTE_FAIL = 0.15;
@@ -353,7 +354,15 @@ var P_FOOTM = (function () {
 })();
 function pBody(g: Game, x: number, y: number) { var c = pCell(g, x, y); return P_BODYM[c] === 1 || (c === MAT.EMPTY && pGr(g, x, y)); }
 function pStiff(g: Game, x: number, y: number) { var c = pCell(g, x, y); return (SOLID[c] === 1 && !P_PASS[c] && !P_LEAF[c]) || (c === MAT.EMPTY && pGr(g, x, y)); }
-function pStiffAt(g: Game, x: number, y: number) { var fx = Math.floor(x), fy = Math.floor(y); return pStiff(g, fx, fy) || pStiff(g, fx, fy - 4) || pStiff(g, fx, fy - 7); }
+/* (in a village with great works going on, every row of them, feet to crown, fy - 7 up to fy. three rows looked at and
+   the rest taken on trust, a slab a row or two thick goes between the ones looked at: swung in sideways on a rope, or
+   thrown, they end up with a floor through their middle, and hang there. pBlocked the same) */
+function pStiffAt(g: Game, x: number, y: number) {
+  var fx = Math.floor(x), fy = Math.floor(y);
+  if (!g.wAny) return pStiff(g, fx, fy) || pStiff(g, fx, fy - 4) || pStiff(g, fx, fy - 7);
+  for (var k = 0; k <= 7; k++) if (pStiff(g, fx, fy - k)) return true;
+  return false;
+}
 /* the next step along, into column x from feet at row y: how far up it is (0 to 3; 4 or more is a wall). the first
    height with room for them, and with their feet clear of anything soft, or held up in it: walking into a bush, they go
    through it along the ground; walking along the top of one, they keep to the top, up its bumps */
@@ -373,7 +382,12 @@ function pRoom(g: Game, x: number, y: number) {
   }
   return !pBody(g, x, y) && !pBody(g, x, y - 3) && !pBody(g, x, y - 6) && !pBody(g, x, y - 8);
 }
-function pBlocked(g: Game, x: number, y: number) { var fx = Math.floor(x), fy = Math.floor(y); return pBody(g, fx, fy) || pBody(g, fx, fy - 4) || pBody(g, fx, fy - 7); }
+function pBlocked(g: Game, x: number, y: number) {
+  var fx = Math.floor(x), fy = Math.floor(y);
+  if (!g.wAny) return pBody(g, fx, fy) || pBody(g, fx, fy - 4) || pBody(g, fx, fy - 7);
+  for (var k = 0; k <= 7; k++) if (pBody(g, fx, fy - k)) return true;
+  return false;
+}
 
 function peasantAt(g: Game, x: number, y: number, pad?: number) {
   pad = pad || 0;
@@ -1398,7 +1412,11 @@ function pRopeStep(g: Game, p: Peasant) {
   if (r.mode === "abseil" && !hurts && pNasty(g, fx, fy) && pDropBelow(g, fx, fy, 14) < 14) { r.mode = "escape"; r.esc = 0; pEscapeDir(g, p); }
   /* reel in, pay out */
   if (r.mode === "climb") r.len = Math.max(1.5, r.len - P_REEL * (hurts ? 3 : 1));
-  else if (r.mode === "abseil") r.len = Math.min(P_ROPE * 3, r.len + P_ABSEIL);
+  else if (r.mode === "abseil") {
+    /* (paid out only as they take it up: held fast somewhere, they would be paying out slack into a heap) */
+    dx = p.x - r.ax; dy = hy - r.ay;
+    r.len = Math.min(P_ROPE * 3, Math.min(r.len, Math.sqrt(dx * dx + dy * dy) + 1) + P_ABSEIL);
+  }
   else if (r.mode !== "escape") r.len = Math.max(4, r.len - 0.03);
   p.vy += wet ? P_GRAV * 0.3 : P_GRAV;
   if (wet) {
@@ -1468,6 +1486,11 @@ function pRopeStep(g: Game, p: Peasant) {
     /* abseiled all the way down. untie, and off you go */
     p.rope = null; p.ropeCD = 90; p.vx = p.vy = 0;
     return wet ? false : true;
+  } else if (r.mode === "abseil") {
+    /* hung up on something, and not getting any lower: as far down as this rope goes. untie, and let their feet sort
+       it out from here */
+    if (r.low == null || p.y > r.low + 0.05) { r.low = p.y; r.still = 0; }
+    else if (++r.still > P_ABSEIL_STILL) { p.rope = null; p.ropeCD = 90; p.vx = p.vy = 0; return true; }
   }
   if (r.t > 900) { pRopeDrop(g, p); return true; }   /* arms give out */
   return true;
@@ -3148,12 +3171,13 @@ function peasantsDraw(g: Game) {
 
 /* the rope: from their hands to the hook, or to wherever the hook has got to so far */
 var P_ROPE32 = [hex32("#d8c090"), hex32("#b0905c")], P_HOOK32 = hex32("#c8ccd4");
+var P_SAG_MAX = 4;   /* as far as the middle of a slack line hangs below straight, drawn: past that it is lying in a heap */
 function pDrawRope(g: Game, p: Peasant, ox: number) {
   var r = p.rope, x0 = ox + 0.5, y0 = Math.floor(p.y) - 6, x1 = r.ax, y1 = r.ay;
   if (!r.on) { var f = Math.min(1, r.hook / (r.dist || 1)); x1 = x0 + (r.ax - x0) * f; y1 = y0 + (r.ay - y0) * f; }
   var dx = x1 - x0, dy = y1 - y0, n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))) || 1, px = g.px, gw = g.gw, gh = g.gh;
   /* a slack line sags a little in the middle */
-  var sag = r.on ? Math.max(0, r.len - Math.sqrt(dx * dx + dy * dy)) * 0.5 : 0;
+  var sag = r.on ? Math.min(P_SAG_MAX, Math.max(0, r.len - Math.sqrt(dx * dx + dy * dy)) * 0.5) : 0;
   for (var s = 0; s <= n; s++) {
     var t = s / n, X = Math.floor(x0 + dx * t), Y = Math.floor(y0 + dy * t + sag * 4 * t * (1 - t));
     if (X < 0 || Y < 0 || X >= gw || Y >= gh) continue;

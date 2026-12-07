@@ -82,6 +82,52 @@ test("a porch light is put up even when the builder is standing under it", funct
   check(g.m[(gy - 12) * g.gw + x] === w.MAT.LAMP, "no lantern in the bracket");
 });
 
+test("an abseiler hung up on a slab between their body's sample rows pays out no slack and unties, not a rope sagging down through the rock for 900 ticks", function () {
+  var w = sim.load(1), g = w.g, p = g.peasants[0], spot = clearSpot(w, 210), x = spot.x, gy = spot.gy, Y = gy - 3, t, r, d, worst = 0;
+  /* a two-row slab at their middle (pBlocked looks at rows fy, fy-4, fy-7): no lower, and nothing under their feet */
+  w.sandPlace(g, (Y - 6) * g.gw + x, w.MAT.STONE);
+  w.sandPlace(g, (Y - 5) * g.gw + x, w.MAT.STONE);
+  w.sandPlace(g, (Y - 22) * g.gw + x, w.MAT.STONE);
+  p.x = x + 0.5; p.y = Y + 0.5; p.vx = p.vy = 0; p.task = null; p.climb = null; p.jumping = false; p.falling = false;
+  w.pRopeThrow(g, p, "abseil", x + 0.5, Y - 21, x, Y - 22, 0, true);
+  check(p.rope && p.rope.on, "(the test wants them on the rope)");
+  for (t = 0; t < 300 && p.rope; t++) {
+    r = p.rope; w.pRopeStep(g, p);
+    d = Math.sqrt((p.x - r.ax) * (p.x - r.ax) + (p.y - 6 - r.ay) * (p.y - 6 - r.ay));
+    worst = Math.max(worst, r.len - d);
+  }
+  check(Math.floor(p.y) === Y, "(the test wants them held where they are: at " + p.y + ", not " + Y + ")");
+  check(!p.rope, "still on the rope after 300 ticks, not getting any lower (" + (p.rope && p.rope.len.toFixed(1)) + " of it paid out)");
+  check(worst <= 2, "paid out " + worst.toFixed(1) + " of slack, hanging there");
+});
+
+test("great works: a spadeful dug out from under ash right over both shoulders of the hole is not flung into that ash and back into the hole, over and over", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, spot = clearSpot(w, 220), x = spot.x, y = spot.gy - 3, xx, yy;
+  g.wAny = true;
+  /* (open air all round, for as far as a spadeful flies, and dry stone for it to come down on: not the pond nearby) */
+  for (yy = y - 30; yy <= y; yy++) for (xx = x - 40; xx <= x + 40; xx++) w.sandPlace(g, yy * g.gw + xx, M.EMPTY);
+  for (xx = x - 40; xx <= x + 40; xx++) w.sandPlace(g, (y + 1) * g.gw + xx, M.STONE);
+  w.sandPlace(g, y * g.gw + x, M.ASH);
+  w.sandPlace(g, (y - 1) * g.gw + x - 1, M.ASH);
+  w.sandPlace(g, (y - 1) * g.gw + x + 1, M.ASH);
+  var np = g.np;
+  check(!w.bToss(g, y * g.gw + x, 1), "thrown, into the ash over the hole");
+  check(g.np === np && g.m[y * g.gw + x] === M.ASH, "(nothing thrown, and the spadeful still where it was)");
+  /* (and with the shoulders clear, it flies) */
+  w.sandPlace(g, (y - 1) * g.gw + x + 1, M.EMPTY);
+  check(w.bToss(g, y * g.gw + x, 1), "not thrown, with the way out clear");
+});
+
+test("great works: a slab two rows thick through somebody's middle is in their way (pBlocked, pStiffAt), not slipped between the rows looked at", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, spot = clearSpot(w, 230), x = spot.x, Y = spot.gy - 3;
+  g.wAny = true;
+  w.sandPlace(g, (Y - 6) * g.gw + x, M.STONE);
+  w.sandPlace(g, (Y - 5) * g.gw + x, M.STONE);
+  check(w.pBlocked(g, x + 0.5, Y + 0.5), "pBlocked: a slab at rows fy-6 and fy-5 not in the way");
+  check(w.pStiffAt(g, x + 0.5, Y + 0.5), "pStiffAt: a slab at rows fy-6 and fy-5 not in the way");
+  check(!w.pBlocked(g, x + 0.5, Y - 7.5) && !w.pStiffAt(g, x + 0.5, Y - 7.5), "(standing on it, nothing in the way)");
+});
+
 test("a capped ladder is still climbed when the work is within reach of the top", function () {
   var w = sim.load(1), g = w.g, p = g.peasants[0], spot = clearSpot(w, 230), x = spot.x, gy = spot.gy, y;
   for (y = gy - 6; y <= gy - 1; y++) { w.sandPlace(g, y * g.gw + x, w.MAT.LADDER); g.aux[y * g.gw + x] = 1; }

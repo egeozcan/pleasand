@@ -1169,10 +1169,15 @@ function bDig(g: Game, s: Site, e, p: Peasant) {
    clear for the first dozen cells or so, or it hits whatever is in the way and lands right back where it came from */
 function bToss(g: Game, j: number, out: number) {
   var gw = g.gw, x = j % gw, y = (j / gw) | 0, k, t, X, Y, ok;
+  /* (in a village with great works going on: in quarter-ticks, from the hole out. a tick at a time, the first look is
+     already two rows up, past a cell of ash or sand right over the shoulder of the hole, which the spadeful hits on the
+     way out and drops back in: dug, and back, a field under a heap of ash, for ever) */
+  var dt = g.wAny ? 0.25 : 1;
   for (k = 0; k < 2; k++, out = -out) {
-    for (ok = true, t = 1; t <= 14 && ok; t++) {
+    for (ok = true, t = dt; t <= 14 && ok; t += dt) {
       X = x + 0.5 + out * t; Y = y + 0.5 - 1.7 * t + 0.055 * t * t;
       if (X < 0 || X >= gw || Y < 0) break;
+      if (Math.floor(X) === x && Math.floor(Y) === y) continue;   /* (the spadeful itself, still in the hole) */
       if (!AIRY[pCell(g, Math.floor(X), Math.floor(Y))]) ok = false;
     }
     if (ok && g.wAny && !bTossLands(g, x, y, out)) ok = false;
