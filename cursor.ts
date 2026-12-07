@@ -506,7 +506,7 @@ function curRaze(g: Game, s: Site, under?: boolean) {
   if (idx >= 0 && s.tank > 0) { curSpill(g, s, { oil: s.tank }); s.tank = 0; }
   /* (and a rocket's fuel, and a lighthouse's: the barrels in them) */
   if (idx >= 0 && s.oil > 0) { curSpill(g, s, { oil: s.oil }); s.oil = 0; }
-  if (idx >= 0 && s.fuel > 0 && s.kind === "lighthouse") { curSpill(g, s, { oil: Math.floor(s.fuel / H_BARREL) }); s.fuel = 0; }
+  if (idx >= 0 && s.fuel > 0 && s.kind === "lighthouse") { curSpill(g, s, { oil: Math.ceil(s.fuel / H_BARREL) }); s.fuel = 0; }
   if (idx >= 0) {
     s.curBy = "raze";
     if (s.done || s.repair) {   /* (one finished once, being mended: a ruin, as one standing is. and done, not being mended:
@@ -518,7 +518,7 @@ function curRaze(g: Game, s: Site, under?: boolean) {
       idx = g.sites.indexOf(s);
       if (idx >= 0) {
         if (o && sDwelling(s) && o.home === s.id) { o.home = 0; pSay(g, o, "lostHome", true); }
-        if (s.kind === "house" && !under) achieve(g, "ruin");
+        if (s.kind === "house" && !under) { achieve(g, "ruin"); wTale(g, "house", o, label, s.cx, s.y1); }
         bRemove(g, idx);
       }
     }

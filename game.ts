@@ -1983,7 +1983,7 @@ function gameTap(g: Game, x: number, y: number, act?) {
   camJournal(g);
   moreNote(g);
   /* (a press on CURSOR's card is what it does there, an act, worked out now and journalled with it: cursor.ts) */
-  if (act == null && x >= PANEL && curIn(g, x, y)) act = g.btn === 0 ? curActAt(g, x, y) : "cur:eat";
+  if (act == null && x >= PANEL && curIn(g, x, y)) act = g.btn === 0 && !g.keys.alt ? curActAt(g, x, y) : "cur:eat";   /* (Alt: the eyedropper's, used up) */
   var cact = act != null && act.slice(0, 4) === "cur:" ? act : undefined;
   saveInput(g, "tap", { x: saveR(x), y: saveR(y), cell: x >= PANEL && y >= PLAY_Y ? [Math.round(g.cx), Math.round(g.cy)] : null, btn: g.btn, pick: curPick(g).name, act: cact });
   if (cact) { moreClose(g); g.eaten = 1; g.intro = Math.max(g.intro, 4.5); curDo(g, cact); return; }

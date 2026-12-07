@@ -1040,7 +1040,7 @@ Harness.prototype._panelAct = function (btn) {
     if (!this._replaying && this._hasCur() && this.game.moreIn(g, g.mx, g.my)) return "more:eat";
     /* (CURSOR's card, over the field: what the press does there, as an act; any but the left button's is used up, as
        gameTap has it, before anything else. cursor.ts, in a checkout that has it) */
-    if (this._hasCur() && this.game.curIn(g, g.mx, g.my)) return btn ? "cur:eat" : this.game.curActAt(g, g.mx, g.my);
+    if (this._hasCur() && this.game.curIn(g, g.mx, g.my)) return btn || (g.keys && g.keys.alt) ? "cur:eat" : this.game.curActAt(g, g.mx, g.my);
     /* (a press on a count's popup is used up: kept so, for a replay from a keyframe, which has no popup. game.ts. as it is
        recorded, not worked out again in a replay: one recorded before this was kept is replayed as it went then) */
     if (!this._replaying && this._popIn(g.mx, g.my)) return "pop:eat";
