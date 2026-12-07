@@ -24,7 +24,7 @@ interface Game {
   held?: Peasant; zn?: number; zt?: number; pgen?: number; pressN?: number; vrange?: any; helloT?: number; helloP?: Peasant;
   np?: number; ppx?: Float32Array; ppy?: Float32Array; pk?: Uint8Array; pl?: Int16Array; pc?: Uint32Array;
   pm?: Uint8Array; popGoal?: number; pt?: Float32Array; ps?: Uint8Array; ph?: Uint8Array; score?: number;
-  booms?: any; arriveT?: number; pvx?: Float32Array; pvy?: Float32Array;
+  booms?: any; arriveT?: number; arriveDue?: number[]; pvx?: Float32Array; pvy?: Float32Array;
   /* (where the turf is: each row's first and last column of it, made by the first sod laid. turfStep) */
   turfLo?: Int32Array; turfHi?: Int32Array;
 }
@@ -1795,7 +1795,7 @@ function sandLandscape(g: Game) {
   /* and the villagers */
   g.peasants.length = 0; g.ghosts.length = 0; g.held = null;
   /* (a new valley counts its own villagers, and waits a while for its first visitors) */
-  g.popGoal = null; g.arriveT = 0; g.duckArriveT = null;
+  g.popGoal = null; g.arriveT = 0; g.arriveDue = null; g.duckArriveT = null;
   for (k = 0; k < 7; k++) {
     for (tries = 0; tries < 20; tries++) {
       x = V0 + 6 + irnd(VW0 - 12);

@@ -1415,6 +1415,33 @@ test("peasants grow old and go quietly, and somebody new walks into the valley",
   check(g.got.arrive, "nobody noticed the newcomer");
 });
 
+/* a valley whose first villagers reached their time a few hundred ticks apart, for years: each going put the next
+   newcomer off again, and nobody new came at all until they had nearly all gone */
+test("each villager who goes of old age is owed somebody new, and the next one going does not put that off", function () {
+  var w = sim.load(1), g = w.g;
+  sim.step(w, 120);
+  function alive() { return g.peasants.filter(function (q) { return !q.dead; }).length; }
+  function old(p) { p.born = g.tick - w.pLifespan(p) - 10; p.sleep = 100; p.task = null; p.state = "walk"; p.climb = null; p.fire = 0; p.panic = 0; }
+  var n = alive(), L = g.peasants.filter(function (q) { return !q.dead; }), a = L[0], b = L[1];
+  check(n >= 3 && g.popGoal === n, "(the test wants a village of three or more: " + n + ")");
+  g.arriveT = 0;
+  old(a); w.pLife(g);
+  check(a.dead && g.arriveDue && g.arriveDue.length === 1, "the first did not go, or nobody is owed for them");
+  var due = g.arriveDue[0];
+  check(due > g.tick, "somebody new is due the same day");
+  /* the second goes a little before the first one's newcomer is due */
+  g.tick = due - 200; old(b); w.pLife(g);
+  check(b.dead && g.arriveT > due, "(the test wants the second going to put the next newcomer off)");
+  g.tick = due; w.pLife(g);
+  check(alive() === n - 1, "the first one's newcomer did not come when due: " + alive() + " of " + n);
+  g.tick = g.arriveDue[0]; w.pLife(g);
+  check(alive() === n && !g.arriveDue.length, "the second one's did not come: " + alive() + " of " + n);
+  /* (and a village made up some other way owes nobody) */
+  old(L[2]); w.pLife(g);
+  g.popGoal = alive(); w.pLife(g);
+  check(!g.arriveDue.length, "a village at its count still owes " + g.arriveDue.length);
+});
+
 test("one graveyard, never more than ten crosses: the oldest weathers away, and nobody puts it back", function () {
   var w = sim.load(1), g = w.g, p = g.peasants[0], k, L;
   know(g, ["grave"]);

@@ -1652,14 +1652,23 @@ function pLife(g: Game) {
     /* (quietly: in bed or sitting about, on the ground, not in the middle of anything) */
     if (pAge(g, p) > pLifespan(p) && p.state === "walk" && !p.climb && !p.fire && !p.panic && (p.sleep > 0 || (!p.task && p.idle > 0))) {
       pDie(g, p, "old"); alive--;
-      /* (somebody new comes along in a while: not the same day) */
-      g.arriveT = Math.max(g.arriveT || 0, g.tick + 1500 + ((p.voice * 31) | 0) % 3000);
+      /* (somebody new comes along in a while: not the same day. and each of them is owed one of their own: a valley
+         whose first villagers all reach their time in the same few years had nobody new at all while they went, each
+         going putting off the next newcomer again, and then one at a time, slower than the old went) */
+      var due = g.tick + 1500 + ((p.voice * 31) | 0) % 3000;
+      g.arriveT = Math.max(g.arriveT || 0, due);
+      (g.arriveDue = g.arriveDue || []).push(due);
     }
   }
   if (g.popGoal == null) { if (g.tick > 60 && alive) g.popGoal = alive; return; }
+  var owed = g.arriveDue;
+  if (owed && owed.length && (alive >= g.popGoal || !g.hadPeasants)) owed.length = 0;   /* (made up for some other way) */
   /* somebody new: from whichever edge of the valley has ground to walk in on */
-  if (alive >= g.popGoal || g.tick < (g.arriveT || 0) || !g.hadPeasants || !g.popGoal) return;
-  g.arriveT = g.tick + P_ARRIVE;
+  var forDead = -1;
+  if (owed) for (var j = 0; j < owed.length && forDead < 0; j++) if (owed[j] <= g.tick) forDead = j;
+  if (alive >= g.popGoal || (g.tick < (g.arriveT || 0) && forDead < 0) || !g.hadPeasants || !g.popGoal) return;
+  g.arriveT = Math.max(g.arriveT || 0, g.tick + P_ARRIVE);
+  if (forDead >= 0) owed[forDead] = g.tick + P_ARRIVE;   /* (until they turn up: nowhere to walk in, and they try again later) */
   for (var t = 0; t < 400; t++) {
     /* (in from one edge, or the other, as far as there is somewhere to stand: on the ground the village lives on, and
        if there is none of that near either edge, the first ground there is) */
@@ -1668,6 +1677,7 @@ function pLife(g: Game) {
     if (y < 10 || !pRoom(g, x, y - 1)) continue;
     var q = peasantSpawn(g, x + 0.5, y - 1, true);
     if (!q) return;
+    if (forDead >= 0) owed.splice(forDead, 1);
     q.born = g.tick - 20000 - ((q.voice * 7919) | 0) % 15000;   /* (grown up, and not yet old) */
     q.dir = x < rMid(g) ? 1 : -1;
     if (g.hill) q.hlNewT = g.tick;   /* (new: a room in the hill is theirs for the asking. hill.ts) */
