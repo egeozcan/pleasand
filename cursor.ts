@@ -162,7 +162,7 @@ function curRelease(g: Game, act?: string) {
 function curIn(g: Game, x: number, y: number) {
   var C = g.curCard;
   /* (under MORE's flyout, or the touch panel's box of brushes and its buttons, it is theirs: touch.ts) */
-  if (tuiOn() && (TUI.open || tpIn(x, y))) return false;
+  if (tuiOn() && (TUI.open || TUI.pan || tpIn(x, y))) return false;   /* (and PAN on: a finger on the field is the view's) */
   return !!C && x >= C.x && x < C.x + C.w && y >= C.y && y < C.y + C.h && !moreIn(g, x, y);
 }
 function curBtnAt(g: Game, x: number, y: number) {
@@ -423,8 +423,8 @@ function curRaise(g: Game, s: Site) {
   if (p && !(s.done && !s.repair) && (bFinished(g, s) || (s.whole && hlStageDone(g, s)))) {
     s.curBy = "raise";
     try { bFinish(g, s, p); } finally { s.curBy = null; }
-    put++; fin = true;
-    if (p.task && p.task.site === s.id && p.task.kind === "build") { p.task = null; p.taskDone = true; }
+    fin = !!s.done && !s.repair;   /* (bFinish may yet refuse it: concrete still wet somewhere) */
+    if (fin) { put++; if (p.task && p.task.site === s.id && p.task.kind === "build") { p.task = null; p.taskDone = true; } }
   }
   var news = !put ? "the sky could not get at " + label + ". somebody is in the way"
            : !laid && !was ? "the sky set " + label + " hard" + (fin ? ". the village finished it" : "")
@@ -503,7 +503,9 @@ function curRaze(g: Game, s: Site, under?: boolean) {
   if (idx >= 0) { var gb = bNearestLiving(g, s); if (gb) bGiveBack(s, gb); else curSpill(g, s); }
   if (idx >= 0) {
     s.curBy = "raze";
-    if (s.done || s.repair) {   /* (one finished once, being mended: a ruin, as one standing is) */
+    if (s.done || s.repair) {   /* (one finished once, being mended: a ruin, as one standing is. and done, not being mended:
+                                   the builders leave it, and a fire's wait is the inspections' to see out) */
+      s.done = true; s.repair = false;
       s.handX = 1; bInspect(g, s, idx);
       /* (a flat over a house, still burning, waits for its inspection: down it comes now, or the house under it sees it
          standing and is mended) */

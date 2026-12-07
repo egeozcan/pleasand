@@ -1101,7 +1101,7 @@ Harness.prototype._doUp = function (act) { return this._release(act); };
 /* a click: down, the real tap handler, one frame of painting, up */
 Harness.prototype.tap = function (x, y) {
   var a = { x: x, y: y }, s = this._screen(numArg(x, "x"), numArg(y, "y"));
-  if (s.mx < this.PANEL || this.game.moreIn(this.g, s.mx, s.my) || (this._hasCur() && this.game.curIn(this.g, s.mx, s.my)) || this._popIn(s.mx, s.my)) {   /* (the panel, MORE's flyout over the field, or CURSOR's card) */
+  if (s.mx < this.PANEL || this.game.moreIn(this.g, s.mx, s.my) || (this._hasCur() && (this.game.curIn(this.g, s.mx, s.my) || this.game.feedTabAt(this.g, s.mx, s.my))) || this._popIn(s.mx, s.my)) {   /* (the panel, MORE's flyout over the field, or CURSOR's card) */
     var g = this.g, mx = g.mx, my = g.my;
     g.mx = s.mx; g.my = s.my; a.act = this._panelAct(); g.mx = mx; g.my = my;
     if (a.act == null) delete a.act;
@@ -1121,7 +1121,7 @@ Harness.prototype._doTap = function (x, y, act) {
 Harness.prototype.drag = function (x0, y0, x1, y1, opts) {
   opts = opts || {};
   var a = { x0: x0, y0: y0, x1: x1, y1: y1, ticks: opts.ticks || 8, btn: opts.btn || 0 }, s = this._screen(numArg(x0, "x0"), numArg(y0, "y0"));
-  if (s.mx < this.PANEL || this.game.moreIn(this.g, s.mx, s.my) || (this._hasCur() && this.game.curIn(this.g, s.mx, s.my)) || this._popIn(s.mx, s.my)) {   /* (the panel, MORE's flyout over the field, or CURSOR's card) */
+  if (s.mx < this.PANEL || this.game.moreIn(this.g, s.mx, s.my) || (this._hasCur() && (this.game.curIn(this.g, s.mx, s.my) || this.game.feedTabAt(this.g, s.mx, s.my))) || this._popIn(s.mx, s.my)) {   /* (the panel, MORE's flyout over the field, or CURSOR's card) */
     var g = this.g, mx = g.mx, my = g.my;
     g.mx = s.mx; g.my = s.my; a.act = this._panelAct(a.btn); g.mx = mx; g.my = my;
     if (a.act == null) delete a.act;
