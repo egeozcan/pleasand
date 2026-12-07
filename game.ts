@@ -303,6 +303,9 @@ function gameNew(g: Game) {
   if (camMax(g) > 0 || g.gw !== (g.bootW || gameBootW())) { g.lx = null; g.ax = null; if (g.down) g.eaten = 1; }
   if (g.gw !== (g.bootW || gameBootW())) gameResize(g, g.bootW || gameBootW());
   g.moreOpen = 0;
+  /* (and CURSOR: nothing of the old valley selected, nor the view held) */
+  if (g.curGrab) { g.curGrab = null; CAM_HELD = false; }
+  g.cur = null; g.curGone = null; g.curCard = null; g.curFollow = false; g.curArm = null;
   sandLandscape(g);
   camHome(g, true);
   g.camJ = g.camI;
@@ -355,6 +358,7 @@ function camJournal(g: Game) {
 }
 /* a pan by d cells, straight away (a swipe, a drag): the picture stays under your fingers */
 function camPan(g: Game, d) {
+  g.curFollow = false;   /* (the view taken by hand: cursor.ts) */
   g.camX = g.camT = clamp(g.camX + d, 0, camMax(g));   /* (from where the view is, not where a glide was going) */
   /* (camI, what is drawn and what a click lands on, follows at the next update: the two never disagree) */
 }
@@ -1986,6 +1990,7 @@ function gameTap(g: Game, x: number, y: number, act?) {
   /* (a press on a count's popup, or on MORE's flyout, journalled so: a replay from a keyframe, which has neither open, uses
      it up as well, and picks what was picked) */
   if (act === "pop:eat") { g.pop = null; g.eaten = 1; return; }
+  if (act != null && act.slice(0, 5) === "feed:") { moreClose(g); g.pop = null; g.curFollow = false; camGo(g, +act.slice(5)); g.eaten = 1; return; }   /* (a news line's arrow: where it pointed) */
   /* (only with it shut: open, where it is says, as it always did. a replay of an old layout's flyout goes by that) */
   if (act === "more:eat" && !g.moreOpen) { g.eaten = 1; return; }
   if (act != null && x >= PANEL && !g.moreOpen && act.slice(0, 4) === "sel:") { g.eaten = 1; if (g.btn === 0) { panelDo(g, act); moreClose(g); } moreNote(g); return; }

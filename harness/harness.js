@@ -1044,6 +1044,8 @@ Harness.prototype._panelAct = function (btn) {
     /* (a press on a count's popup is used up: kept so, for a replay from a keyframe, which has no popup. game.ts. as it is
        recorded, not worked out again in a replay: one recorded before this was kept is replayed as it went then) */
     if (!this._replaying && this._popIn(g.mx, g.my)) return "pop:eat";
+    /* (a news line's arrow, drawn, so not there in a replay without a screen: where it pointed, kept) */
+    if (!this._replaying && this._hasCur() && !btn) { var ft = this.game.feedTabAt(g, g.mx, g.my); if (ft) return "feed:" + this.game.feedX(g, ft); }
     return null;
   }
   a = this.game.panelAt(g.mx, g.my, L || undefined);

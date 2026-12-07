@@ -391,7 +391,7 @@ function curLight(g: Game, j: number) {
 /* COMPLETE: every cell of it not as planned made so, at once, as a builder would have laid it (bPlace), for nothing.
    the cells somebody is standing in are left to the builders; cells switched off, or let be, are left be */
 function curRaise(g: Game, s: Site) {
-  var k, e, put = 0, laid = 0;
+  var k, e, put = 0, laid = 0, fin = false;
   for (k = 0; k < s.plan.length; k++) {
     e = s.plan[k];
     if (e.letBe > g.tick) continue;
@@ -423,11 +423,11 @@ function curRaise(g: Game, s: Site) {
   if (p && !(s.done && !s.repair) && (bFinished(g, s) || (s.whole && hlStageDone(g, s)))) {
     s.curBy = "raise";
     try { bFinish(g, s, p); } finally { s.curBy = null; }
-    put++;
+    put++; fin = true;
     if (p.task && p.task.site === s.id && p.task.kind === "build") { p.task = null; p.taskDone = true; }
   }
   var news = !put ? "the sky could not get at " + label + ". somebody is in the way"
-           : !laid && !was ? "the sky set " + label + " hard. the village finished it"
+           : !laid && !was ? "the sky set " + label + " hard" + (fin ? ". the village finished it" : "")
            : was ? "the sky mended " + label + ". good as new"
            : s.wonder ? "the sky put up " + label + ". the village stands and stares"
            : iCap(label) + " went up all at once. " + (p ? pTitle(iShort(p.name)) + " takes the credit" : "nobody knows who");
@@ -478,7 +478,7 @@ function curRaze(g: Game, s: Site, under?: boolean) {
     var p = g.peasants[k];
     if (p.dead || p.state !== "walk" || p.climb || p.rope || p.ride || p === g.held) continue;
     if (p.x < s.x0 - 1 || p.x > s.x1 + 1 || p.y < s.y0 - 1 || p.y > s.y1 + 2) continue;
-    p.state = "fly"; p.flyT = 0; p.immune = 6; p.fallY = p.y;
+    p.state = "fly"; p.flyT = 0; p.immune = 240; p.fallY = p.y;   /* (knocked down, not killed: however far there is to fall) */
     p.vx = handShove(g, p.x, (p.x - cx) * 0.1 + (p.x < cx ? -0.3 : 0.3)); p.vy = -1.2; p.shoved = 1;
   }
   for (k = 0; k < L.length; k++) {
@@ -503,7 +503,7 @@ function curRaze(g: Game, s: Site, under?: boolean) {
   if (idx >= 0) { var gb = bNearestLiving(g, s); if (gb) bGiveBack(s, gb); else curSpill(g, s); }
   if (idx >= 0) {
     s.curBy = "raze";
-    if (s.done) {
+    if (s.done || s.repair) {   /* (one finished once, being mended: a ruin, as one standing is) */
       s.handX = 1; bInspect(g, s, idx);
       /* (a flat over a house, still burning, waits for its inspection: down it comes now, or the house under it sees it
          standing and is mended) */
