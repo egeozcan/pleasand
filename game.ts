@@ -26,9 +26,10 @@ interface Game {
 
 var UI_FONT = '"Menlo", "Consolas", "DejaVu Sans Mono", "Courier New", monospace';
 /* (the field's size is in world.ts: VIEW_GW columns on screen, GH rows, a valley g.gw wide) */
-var ROW0 = PLAY_Y + 2, ROWH = 10, FUN_N = 7, FUN_GAP = 4;
-/* (the picker runs down to 350, and MORE's row under it to 360) */
-var SIZE_Y = 361, BTN_Y = 373, BTN2_Y = 385, BTN3_Y = 397;
+var ROW0 = PLAY_Y + 2, ROWH = 10, FUN_N = 8, FUN_GAP = 4;
+/* (the picker runs down to 360, and MORE's row under it to 370. the four rows of buttons under that are 10 apart, and
+   end at the bottom of the game: before CURSOR went in at the top of the list they were 12 apart, from 361) */
+var SIZE_Y = 370, BTN_Y = 380, BTN2_Y = 390, BTN3_Y = 400, BTN_H = 10;
 /* how fast time goes: sand ticks per frame, slowest first. SPEED_1 is normal */
 var SKY_MOON = null;   /* the moon in the sky: where it is, and how big (gameInit; the flag on it is heavens.ts) */
 var SPEEDS = [0.25, 0.5, 1, 2, 4], SPEED_NAMES = ["1/4", "1/2", "1x", "2x", "4x"], SPEED_1 = 2;
@@ -125,6 +126,9 @@ function iconCanvas(rows: string[], cols) {
   return cv;
 }
 var ICONS = {
+  /* an arrow, the pointer of any screen: the one tool that looks, and touches nothing it is not asked to (cursor.ts) */
+  cursor: iconCanvas(["w.......", "ww......", "wkw.....", "wkkw....", "wkkkw...", "wkkww...", "ww.kw...", "....w..."],
+                     { w: "#f4f4f4", k: "#5a6a8a" }),
   peasant: iconCanvas(["..hhh...", ".hhhhh..", ".hhhhhH.", "..sse...", "..sss...", ".scccs..", "..cCc...", "..p.p..."],
                       { h: "#a8322a", H: "#5a1a1a", s: "#f1c7a0", e: "#101010", c: "#3a7ac8", C: "#2a1a10", p: "#4a3a2a" }),
   duck: iconCanvas(["........", "....hh..", "....heBB", "t..bbb..", "tbbbbbb.", ".bbWWbb.", "..bbbb..", "...f.f.."],
@@ -519,7 +523,7 @@ function sandBrush(g: Game) { return g.btn === 2 ? MAT.EMPTY : curPick(g).m; }  
 /* (the cell under the cursor is one in view: past the edge of it, while a stroke is carried along, the edge's) */
 function sandCell(g: Game) { var c = g.camI || 0; return { x: clamp(g.cx, c, Math.min(g.gw, c + SCR_GW) - 1), y: clamp(g.cy, 0, g.gh - 1) }; }
 function inPlay(g: Game) { return g.mx >= PANEL && g.mx < VW && g.my >= PLAY_Y && g.my < PLAY_B && !moreIn(g, g.mx, g.my); }   /* (MORE's flyout is not the field) */
-function painting(g: Game) { var p = curPick(g); return g.btn === 2 || (!p.tool && p.m !== MAT.NUKE); }
+function painting(g: Game) { var p = curPick(g); if (p.tool === "cursor") return false; return g.btn === 2 || (!p.tool && p.m !== MAT.NUKE); }   /* (CURSOR paints nothing, with any button: cursor.ts) */
 
 function sandPaint(g: Game) {
   if (!g.down || g.btn === 1 || g.keys.alt || g.ax != null || !painting(g) || g.stripDrag || g.eaten) { g.lx = null; return; }
@@ -571,8 +575,8 @@ function toolHold(g: Game) {
 }
 /* middle-click (or alt-click) picks up whatever is under the cursor */
 function sandEyedrop(g: Game) {
-  if (peasantAt(g, g.cx, g.cy)) { g.sel = 0; return; }
-  if (duckAt(g, g.cx, g.cy)) { g.sel = 1; return; }
+  if (peasantAt(g, g.cx, g.cy)) { g.sel = pickIdx("PEASANT"); return; }
+  if (duckAt(g, g.cx, g.cy)) { g.sel = pickIdx("DUCK"); return; }
   var p = sandCell(g), v = g.m[Math.round(p.y) * g.gw + Math.round(p.x)];
   if (v === MAT.STEAM) v = MAT.WATER;
   else if (v === MAT.SMOKE) v = MAT.FIRE;
@@ -581,10 +585,14 @@ function sandEyedrop(g: Game) {
   for (var k = 0; k < PICK.length; k++) if (!PICK[k].tool && PICK[k].m === v) { g.sel = k; moreNote(g); return; }
 }
 
-function rowY(k) { return ROW0 + k * ROWH + (k >= FUN_N ? FUN_GAP : 0); }
-function rowAt(x: number, y: number, n?: number) {
+/* a brush's place in the list, by its name (-1: none such). nothing counts on a brush's place: the list changes */
+function pickIdx(name: string) { for (var k = 0; k < PICK.length; k++) if (PICK[k].name === name) return k; return -1; }
+/* the k'th row's top. L: a layout of the panel (panelAt), for a recording made with another: L.fun, where the gap under
+   the toys was */
+function rowY(k: number, L?) { return ROW0 + k * ROWH + (k >= (L && L.fun != null ? L.fun : FUN_N) ? FUN_GAP : 0); }
+function rowAt(x: number, y: number, n?: number, L?) {
   if (x >= PANEL || y < ROW0 || tuiOn()) return -1;   /* (with the big buttons up, there is no list: touch.ts) */
-  for (var k = 0; k < (n == null ? PICK_N : n); k++) if (y >= rowY(k) && y < rowY(k) + ROWH) return k;
+  for (var k = 0; k < (n == null ? PICK_N : n); k++) if (y >= rowY(k, L) && y < rowY(k, L) + ROWH) return k;
   return -1;
 }
 
@@ -636,17 +644,19 @@ function moreStep(g: Game, d: number) {
 /* the side panel, as a click on it means: "row:<k>" (the k'th brush in the list), "size-", "size+", "pause", "clear",
    "slower", "faster", "new", "thermal", "hush", "more" (MORE's row), or "tip". L is a layout of the panel (how many rows, and where the
    buttons are), for a recording made with another (harness.js); with none, the panel as it is */
-var PANEL_LAYOUT = { n: null, more: true, SIZE_Y: SIZE_Y, BTN_Y: BTN_Y, BTN2_Y: BTN2_Y, BTN3_Y: BTN3_Y };
+/* (L.BH: how tall a row of buttons is, 12 before CURSOR; L.fun: rowY's; L.moreY: where MORE's row is. a layout without
+   them is one from before CURSOR, whose own numbers they are) */
+var PANEL_LAYOUT = { n: null, more: true, SIZE_Y: SIZE_Y, BTN_Y: BTN_Y, BTN2_Y: BTN2_Y, BTN3_Y: BTN3_Y, BH: BTN_H, fun: FUN_N, moreY: null };
 function panelAt(x: number, y: number, L?) {
   L = L || PANEL_LAYOUT;
-  var row = rowAt(x, y, L.n);
+  var row = rowAt(x, y, L.n, L), bh = L.BH || 12, my = L.moreY != null ? L.moreY : MORE_Y;
   if (row >= 0) return "row:" + row;
-  if ((L.n == null || L.more) && x < PANEL && y >= MORE_Y && y < MORE_Y + ROWH) return "more";   /* (a panel from before MORE has no such row) */
-  if (y >= L.SIZE_Y && y < L.SIZE_Y + 12) return x >= 44 && x < 58 ? "size-" : (x >= 76 && x < 90 ? "size+" : "");
-  if (y >= L.BTN_Y && y < L.BTN_Y + 12) return x < 48 ? "pause" : "clear";
-  if (y >= L.BTN2_Y && y < L.BTN2_Y + 12) return x < 14 ? "slower" : (x >= 36 && x < 48 ? "faster" : (x >= 48 ? "new" : ""));
-  if (y >= L.BTN3_Y && y < L.BTN3_Y + 12) return x < 48 ? "thermal" : "hush";
-  if (y >= Math.max(400, L.BTN3_Y + 12)) return "";   /* (under the buttons: nothing) */
+  if ((L.n == null || L.more) && x < PANEL && y >= my && y < my + ROWH) return "more";   /* (a panel from before MORE has no such row) */
+  if (y >= L.SIZE_Y && y < L.SIZE_Y + bh) return x >= 44 && x < 58 ? "size-" : (x >= 76 && x < 90 ? "size+" : "");
+  if (y >= L.BTN_Y && y < L.BTN_Y + bh) return x < 48 ? "pause" : "clear";
+  if (y >= L.BTN2_Y && y < L.BTN2_Y + bh) return x < 14 ? "slower" : (x >= 36 && x < 48 ? "faster" : (x >= 48 ? "new" : ""));
+  if (y >= L.BTN3_Y && y < L.BTN3_Y + bh) return x < 48 ? "thermal" : "hush";
+  if (y >= (L.BH ? L.BTN3_Y + bh : Math.max(400, L.BTN3_Y + 12))) return "";   /* (under the buttons: nothing) */
   return "tip";
 }
 /* and what it does. "sel:<NAME>": that brush, by name */
@@ -1350,10 +1360,11 @@ function drawCursor(g: Game, c) {
 /* -------------------------------------------------------------------
    6. THE PICKER, THE HEADER, THE NEWS
    ------------------------------------------------------------------- */
-function button(c, x: number, y: number, w: number, label: string, on, hot: boolean) {
-  rct(c, x, y, w, 12, on ? "#6a3d12" : (hot ? "#26385a" : "#1d2a42"));
-  box(c, x, y, w, 12, on ? "#c87a2a" : "#3a4e72");
-  txt(c, label, x + w / 2, y + 9, 7, "#ffffff", "center", true);
+function button(c, x: number, y: number, w: number, label: string, on, hot: boolean, h?: number) {
+  h = h || 12;
+  rct(c, x, y, w, h, on ? "#6a3d12" : (hot ? "#26385a" : "#1d2a42"));
+  box(c, x, y, w, h, on ? "#c87a2a" : "#3a4e72");
+  txt(c, label, x + w / 2, y + Math.round(h * 0.75), 7, "#ffffff", "center", true);
 }
 /* a brush's little square, at (x, y): its icon, or a swatch of its colours (stained glass: its three, side by side) */
 function drawSwatch(c, pk, x: number, y: number) {
@@ -1526,21 +1537,21 @@ function drawPanelPicker(g: Game, c, hov: number, overMore: boolean) {
   }
   drawMoreRow(g, c, overMore);
   /* size, and the buttons */
-  var bh = g.my >= SIZE_Y && g.mx < PANEL;
-  txt(c, "SIZE", 5, SIZE_Y + 9, 7, "#9aa6b8", "left", true);
-  button(c, 44, SIZE_Y, 14, "-", false, bh && g.my < SIZE_Y + 12 && g.mx >= 44 && g.mx < 58);
-  txt(c, String(g.size), 67, SIZE_Y + 9, 8, "#ffd94a", "center", true);
-  button(c, 76, SIZE_Y, 14, "+", false, bh && g.my < SIZE_Y + 12 && g.mx >= 76);
-  var r1 = g.my >= BTN_Y && g.my < BTN_Y + 12 && g.mx < PANEL, r2 = g.my >= BTN2_Y && g.my < BTN2_Y + 12 && g.mx < PANEL;
-  button(c, 4, BTN_Y, 42, g.paused ? "PLAY" : "PAUSE", g.paused, r1 && g.mx < 48);
-  button(c, 48, BTN_Y, 42, "CLEAR", false, r1 && g.mx >= 48);
-  button(c, 4, BTN2_Y, 10, "-", false, r2 && g.mx < 14);
-  txt(c, SPEED_NAMES[g.speed], 25, BTN2_Y + 9, 8, g.speed === SPEED_1 ? "#9aa6b8" : "#ffd94a", "center", true);
-  button(c, 36, BTN2_Y, 10, "+", false, r2 && g.mx >= 36 && g.mx < 48);
-  button(c, 48, BTN2_Y, 42, "NEW", false, r2 && g.mx >= 48);
-  var r3 = g.my >= BTN3_Y && g.my < BTN3_Y + 12 && g.mx < PANEL;
-  button(c, 4, BTN3_Y, 42, "THERMAL", g.thermal, r3 && g.mx < 48);
-  button(c, 48, BTN3_Y, 42, "BUBBLES", !g.hush, r3 && g.mx >= 48);
+  var bh = g.my >= SIZE_Y && g.mx < PANEL, H = BTN_H;
+  txt(c, "SIZE", 5, SIZE_Y + H - 2, 7, "#9aa6b8", "left", true);
+  button(c, 44, SIZE_Y, 14, "-", false, bh && g.my < SIZE_Y + H && g.mx >= 44 && g.mx < 58, H - 1);
+  txt(c, String(g.size), 67, SIZE_Y + H - 2, 8, "#ffd94a", "center", true);
+  button(c, 76, SIZE_Y, 14, "+", false, bh && g.my < SIZE_Y + H && g.mx >= 76, H - 1);
+  var r1 = g.my >= BTN_Y && g.my < BTN_Y + H && g.mx < PANEL, r2 = g.my >= BTN2_Y && g.my < BTN2_Y + H && g.mx < PANEL;
+  button(c, 4, BTN_Y, 42, g.paused ? "PLAY" : "PAUSE", g.paused, r1 && g.mx < 48, H - 1);
+  button(c, 48, BTN_Y, 42, "CLEAR", false, r1 && g.mx >= 48, H - 1);
+  button(c, 4, BTN2_Y, 10, "-", false, r2 && g.mx < 14, H - 1);
+  txt(c, SPEED_NAMES[g.speed], 25, BTN2_Y + H - 2, 8, g.speed === SPEED_1 ? "#9aa6b8" : "#ffd94a", "center", true);
+  button(c, 36, BTN2_Y, 10, "+", false, r2 && g.mx >= 36 && g.mx < 48, H - 1);
+  button(c, 48, BTN2_Y, 42, "NEW", false, r2 && g.mx >= 48, H - 1);
+  var r3 = g.my >= BTN3_Y && g.my < BTN3_Y + H && g.mx < PANEL;
+  button(c, 4, BTN3_Y, 42, "THERMAL", g.thermal, r3 && g.mx < 48, H - 1);
+  button(c, 48, BTN3_Y, 42, "BUBBLES", !g.hush, r3 && g.mx >= 48, H - 1);
 }
 /* the header: the name, the counts (segs: [key, label]), SAVE, LOAD and the sound. makes g.hdrHit, where each is */
 function drawHeader(g: Game, c, segs) {

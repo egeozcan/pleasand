@@ -537,7 +537,7 @@ function saveApplyState(g: Game, state, keepPointer: boolean) {
    works in it (g.tales), without if it is from before them). null if there is no knowing */
 function saveSelOf(doc, st, own: boolean) {
   if (typeof PICK === "undefined") return null;
-  var names = (doc.ui && doc.ui.picks) || PICK.filter(function (q) { return !q.more; }).map(function (q) { return q.name; }).filter(function (n) { return "tales" in st || n !== "WET CONCRETE"; });
+  var names = (doc.ui && doc.ui.picks) || PICK.filter(function (q) { return !q.more; }).map(function (q) { return q.name; }).filter(function (n) { return ("tales" in st || n !== "WET CONCRETE") && n !== "CURSOR"; });   /* (a save without its list is from before CURSOR, too) */
   var sel = own && doc.ui && doc.ui.sel ? doc.ui.sel : names[st.sel];
   for (var k = 0; k < PICK.length; k++) if (PICK[k].name === sel) return k;
   return null;

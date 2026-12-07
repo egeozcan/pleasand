@@ -96,6 +96,7 @@ var NMAT = 64;
 /* the picker, top to bottom. the fun ones first, then the classics with their digit
    keys. STEAM, SMOKE, EMBER and FLOWER are not in it: you do not pour those, you earn them. */
 var PICK = [
+  { tool: "cursor",    name: "CURSOR",    key: "Q", desc: "click anybody or anything to see how they are doing, and do something about it. drag to look along the valley." },
   { tool: "peasant",   name: "PEASANT",   key: "V", desc: "click to make one, or grab one. drag and let go to throw. they have names. and feelings." },
   { tool: "duck",      name: "DUCK",      key: "D", desc: "click to make a duck, or grab one and throw it. they love water and seeds. some bring ducklings." },
   { m: MAT.FIREWORK,   name: "FIREWORK",  key: "F", desc: "a rocket with a short fuse. goes up, goes bang, peasants go ooooh." },
@@ -130,7 +131,8 @@ var PICK = [
   { m: MAT.INERT,      name: "INERT",     key: "",  desc: "magic. stays exactly where you put it. does not burn, melt, dissolve, conduct or care. only erase moves it." },
   { m: MAT.EMPTY,      name: "ERASE",     key: "E", desc: "removes whatever it touches. right-drag erases from anywhere, too." },
   /* and MORE, under ERASE (game.ts): a row that opens onto these, the rock the mines find and the stone the great works
-     are built of. after ERASE, so every brush above keeps its place in the list (saves, and recordings, count on it) */
+     are built of. (saves and recordings keep the brush by its name, and the list they were made with: a brush may go in
+     anywhere. CURSOR went in at the top) */
   { m: MAT.COAL,       name: "COAL",      key: "", more: "rock",  desc: "black rock that burns. slow to catch, at 400, then smoulders a long while. it is what a mine is for." },
   { m: MAT.ORE,        name: "IRON ORE",  key: "", more: "rock",  desc: "rock shot through with rust. runs at 1250, and what runs out of it sets as iron." },
   { m: MAT.GOLD,       name: "GOLD",      key: "", more: "rock",  desc: "soft, heavy and shiny. does not burn or rust. carries heat well. the peasants will want it." },

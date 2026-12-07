@@ -1195,13 +1195,19 @@ Harness.prototype.replay = function (sc, opts) {
   this._replaying = true;
   var wasPicks = this._scPicks, wasLayout = this._scLayout, wasVersion = this._scVersion;
   this._scVersion = sc.version || 1;
-  this._scPicks = sc.picks || this.pick.filter(function (q) { return !q.more; }).map(function (q) { return q.name; }).filter(function (n) { return n !== "WET CONCRETE"; });
+  this._scPicks = sc.picks || this.pick.filter(function (q) { return !q.more; }).map(function (q) { return q.name; }).filter(function (n) { return n !== "WET CONCRETE" && n !== "CURSOR"; });
   /* (a list recorded with MORE's brushes in it: the panel's rows are the ones before them, and MORE's row is under) */
   var more = this.pick.filter(function (q) { return q.more; }).map(function (q) { return q.name; });
   var rows = sc.picks ? sc.picks.filter(function (n) { return more.indexOf(n) < 0; }).length : 0;
-  this._scLayout = sc.picks && rows < sc.picks.length ? { n: rows, more: true, SIZE_Y: this.game.SIZE_Y, BTN_Y: this.game.BTN_Y, BTN2_Y: this.game.BTN2_Y, BTN3_Y: this.game.BTN3_Y }
-                  : sc.picks ? { n: rows, SIZE_Y: 351, BTN_Y: 363, BTN2_Y: 375, BTN3_Y: 387 }   /* (the panel before MORE) */
-                            : { n: this._scPicks.length, SIZE_Y: 341, BTN_Y: 354, BTN2_Y: 367, BTN3_Y: 380 };   /* (master's panel) */
+  /* (and one recorded before CURSOR went in at the top of the list: the gap under the toys a row higher, MORE's row and
+     its flyout 10 higher, and the buttons 12 apart, from 361) */
+  var preCur = !sc.picks || sc.picks.indexOf("CURSOR") < 0, rowh0 = this._eval("ROWH");
+  this._scLayout = sc.picks && rows < sc.picks.length ? (preCur ? { n: rows, more: true, SIZE_Y: 361, BTN_Y: 373, BTN2_Y: 385, BTN3_Y: 397, fun: 7, moreY: this._eval("MORE_Y") - rowh0 }
+                                                                : { n: rows, more: true, SIZE_Y: this.game.SIZE_Y, BTN_Y: this.game.BTN_Y, BTN2_Y: this.game.BTN2_Y, BTN3_Y: this.game.BTN3_Y, BH: this._eval("BTN_H") })
+                  : sc.picks ? { n: rows, SIZE_Y: 351, BTN_Y: 363, BTN2_Y: 375, BTN3_Y: 387, fun: 7 }   /* (the panel before MORE) */
+                            : { n: this._scPicks.length, SIZE_Y: 341, BTN_Y: 354, BTN2_Y: 367, BTN3_Y: 380, fun: 7 };   /* (master's panel) */
+  var moreAt0 = [this._eval("MORE_Y"), this._eval("MORE_TOP")];
+  if (preCur && sc.picks && rows < sc.picks.length) this._eval("(function (d) { MORE_Y -= d; MORE_TOP -= d; })")(rowh0);
   /* (a list recorded with fewer of MORE's brushes than there are now: MORE's flyout as tall as it was then, so that a
      click just over it lands on the field as it did. the brushes are appended, so the rows it had are where they were,
      and only its top is lower) */
@@ -1241,8 +1247,9 @@ Harness.prototype.replay = function (sc, opts) {
     if (target > this.ticks) this._runTo(target);
   } finally {
     this.recording = was; this._replaying = wasReplay; this._scPicks = wasPicks; this._scLayout = wasLayout; this._scVersion = wasVersion;
+    this._eval("(function (y, t) { MORE_Y = y; MORE_TOP = t; })")(moreAt0[0], moreAt0[1]);
     if (flyout) {
-      this._eval("(function (t, h) { MORE_TOP = t; MORE_H = h; })")(flyout[0], flyout[1]);
+      this._eval("(function (h) { MORE_H = h; })")(flyout[1]);   /* (MORE_TOP: put back with MORE_Y, above) */
       var MR2 = this._eval("MORE_ROWS"); MR2.length = 0; flyout[2].forEach(function (r) { MR2.push(r); });
     }
   }

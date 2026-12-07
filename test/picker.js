@@ -34,7 +34,7 @@ module.exports = function (test, check) {
       check(q.more && q.desc && (q.tool ? w.ICONS[q.tool] : w.SAND_SHADES[q.m] && h.matName[q.m] === q.name), q.name + " is missing something");
     });
     check(w.MORE_ROWS.filter(function (r) { return r.k != null; }).length === NEW.length, "the flyout has the wrong rows");
-    check(w.MORE_TOP > h.PLAY_Y && w.MORE_Y + w.ROWH <= w.SIZE_Y && w.BTN3_Y + 12 <= h._eval("VH"), "the panel does not fit");
+    check(w.MORE_TOP > h.PLAY_Y && w.MORE_Y + w.ROWH <= w.SIZE_Y && w.BTN3_Y + h._eval("BTN_H") <= h._eval("VH"), "the panel does not fit");
   });
 
   test("picker: MORE opens the flyout, a brush on it is picked and shuts it, and the row shows it after; a click on the row shuts it", function () {
@@ -130,7 +130,7 @@ module.exports = function (test, check) {
     h.key("arrowdown");
     check(h.pick[g.sel].name === "HAND", "down from TURF is " + h.pick[g.sel].name);
     h.key("arrowdown");
-    check(h.pick[g.sel].name === "PEASANT", "down from HAND is " + h.pick[g.sel].name);
+    check(h.pick[g.sel].name === "CURSOR", "down from HAND (round to the top of the list) is " + h.pick[g.sel].name);
   });
 
   test("picker: painted stained glass comes in its three colours, and a held brush does not shuffle them", function () {
