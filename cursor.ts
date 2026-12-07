@@ -404,6 +404,8 @@ function curRaise(g: Game, s: Site) {
     /* (concrete poured and still wet: gone off, now. bOk has it, the finishing does not: wonders.ts wReady) */
     if (e.v === MAT.CONCRETE && g.m[e.i] === MAT.MORTAR && !bInTheWay(g, e, false, null)) { heatSync(g, e.i); g.m[e.i] = MAT.CONCRETE; heatAccept(g, e.i); put++; }
     if (curOk(g, e)) continue;
+    /* (the old roof, out and into the pocket of whoever takes the credit, as a builder takes it out: storeys.ts sStrip) */
+    if (e.strip && p && !AIRY[g.m[e.i]] && g.m[e.i] !== MAT.FIRE && g.m[e.i] !== MAT.EMBER && g.m[e.i] !== MAT.INERT) { sStrip(g, s, e, p); put++; continue; }
     if (e.strip) { if (g.m[e.i] !== MAT.EMPTY && g.m[e.i] !== MAT.INERT) { heatVacate(g, e.i); put++; } e.gone = true; continue; }
     if (e.v === MAT.EMPTY) { if (g.m[e.i] !== MAT.INERT) { heatVacate(g, e.i); put++; } continue; }
     if (g.m[e.i] === MAT.INERT || bInTheWay(g, e, false, null)) continue;
@@ -454,7 +456,9 @@ function curStanding(g: Game, s: Site) {
   var out = [];
   for (var k = 0; k < s.plan.length; k++) {
     var e = s.plan[k], c = g.m[e.i];
-    if (e.v !== MAT.EMPTY && (c === e.v || (e.v === MAT.CONCRETE && c === MAT.MORTAR) || (e.v === MAT.CROP && c === MAT.WHEAT)) && out.indexOf(e.i) < 0) out.push(e.i);
+    /* (and what stands where it is going up anew, the old wall a mason is to replace: it is the house still) */
+    var old = (e.redo || (e as any).over || e.gild) && SOLID[c] && c !== MAT.INERT;
+    if (e.v !== MAT.EMPTY && (old || c === e.v || (e.v === MAT.CONCRETE && c === MAT.MORTAR) || (e.v === MAT.CROP && c === MAT.WHEAT)) && out.indexOf(e.i) < 0) out.push(e.i);
   }
   return out;
 }
