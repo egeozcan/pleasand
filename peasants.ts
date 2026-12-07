@@ -255,6 +255,11 @@ function pCell(g: Game, x: number, y: number) {
   if (y >= g.gh) return MAT.STONE;   /* the bottom of the world is a floor */
   return g.m[y * g.gw + x];
 }
+/* a leaf (P_LEAF) with water beside it or over it: weed, under water. to a peasant in it, water (pStep, pSwim) */
+function pWeed(g: Game, x: number, y: number) {
+  return P_LEAF[pCell(g, x, y)] === 1 && (WET[pCell(g, x - 1, y)] === 1 || WET[pCell(g, x + 1, y)] === 1 || WET[pCell(g, x, y - 1)] === 1);
+}
+function pWater(g: Game, x: number, y: number) { return LIQUID[pCell(g, x, y)] === 1 || pWeed(g, x, y); }
 function pSolid(g: Game, x: number, y: number) { var c = pCell(g, x, y); return (SOLID[c] === 1 && !P_PASS[c]) || (c === MAT.EMPTY && pGr(g, x, y)); }
 /* an empty cell that is a grate to a peasant, though not to steam: an organ's valves and pipe tops (pleasures.ts pGrate).
    only where there are great works */
@@ -801,6 +806,11 @@ function pStep(g: Game, p: Peasant) {
     if (Math.random() < 0.06) { j = (fy - irnd(5)) * gw + fx; if (j >= 0 && j < m.length && m[j] === MAT.ACID && !heatTaken(g, j)) m[j] = MAT.EMPTY; }
   } else if (p.acid > 0) p.acid = Math.max(0, p.acid - 0.3);
   var liquid = LIQUID[cm] || LIQUID[cf], sub = LIQUID[ch] && ch !== MAT.LAVA;
+  /* (weed in the water, a stalk standing up through it: as wet as the water round it. no air in there, and nothing to
+     fall down through, out of the water and breathing all the way, to come up at the top again none the worse. where
+     there are great works) */
+  if (g.wAny && !liquid && (P_LEAF[cm] || P_LEAF[cf])) liquid = pWeed(g, fx, fy - 4) || pWeed(g, fx, fy) ? 1 : 0;
+  if (g.wAny && !sub && P_LEAF[ch]) sub = pWeed(g, fx, fy - 7);
   if (p.fire && (WET[cm] || WET[cf] || WET[ch] || WET[cb])) {
     p.fire = 0; p.fireTo = null; g.fx.hiss++;
     pSay(g, p, "phew", true);
@@ -995,7 +1005,7 @@ function pLand(g: Game, p: Peasant, cause?: string) {
 function pSwim(g: Game, p: Peasant, sub: boolean) {
   p.falling = false; p.fallY = p.y; p.stun = 0; p.idle = 0;
   var fx = Math.floor(p.x), fy = Math.floor(p.y), depth = 0;
-  while (depth < 10 && LIQUID[pCell(g, fx, fy - depth)]) depth++;
+  while (depth < 10 && (g.wAny ? pWater(g, fx, fy - depth) : LIQUID[pCell(g, fx, fy - depth)])) depth++;
   /* salt water holds you up higher. you can float in it, like in the dead sea */
   var salt = pCell(g, fx, fy - 4) === MAT.SALTWATER, want = salt ? 4 : 6, err = depth - want, target;
   if (salt && p.sayT <= 0 && Math.random() < 0.004) pSay(g, p, "float");

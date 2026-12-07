@@ -407,7 +407,13 @@ module.exports = function (test, check, sim) {
 
   test("organ: the steam comes back down as rain in the valley, and the gutter's catch goes back in the tank", function () {
     var O = organ(2), w = O.w, g = O.g, s = O.s, M = O.M;
-    function wet() { var n = 0; for (var j = 0; j < g.m.length; j++) if (g.m[j] === M.WATER || g.m[j] === M.STEAM) n++; return n; }
+    /* (and what is in the organist's bucket: bailing, as it may be at the end) */
+    function wet() {
+      var n = 0;
+      for (var j = 0; j < g.m.length; j++) if (g.m[j] === M.WATER || g.m[j] === M.STEAM) n++;
+      g.peasants.forEach(function (q) { if (!q.dead && q.pail) q.pail.forEach(function (c) { if (c.m === M.WATER || c.m === M.STEAM) n++; }); });
+      return n;
+    }
     w.pOrganPlay(g, "test");
     for (var t = 0; t < 9000 && !s.concerts; t += 30) sim.step(w, 30);
     check(s.concerts === 1, "(the test wants a concert)");
@@ -558,7 +564,9 @@ module.exports = function (test, check, sim) {
       "  function stand1(x, y) {\n" +
       "    if (!room(x, y) || hazard(x, y)) return 0;\n" +
       "    if (g.wAny && (pBody(g, x, y - 1) || pBody(g, x, y - 2))) return 0;\n" +
-      "    if (ground(x, y)) return 1;\n" +
+      "    var gr = ground(x, y);\n" +
+      "    if (g.wAny && y >= 7 && pWater(g, x, y - 7) && pCell(g, x, y - 7) !== MAT.LAVA) return 0;\n" +
+      "    if (gr) return 1;\n" +
       "    if (WET[pCell(g, x, y + 1)] && !LIQUID[pCell(g, x, y)]) return 2;\n" +
       "    return 0;\n" +
       "  }\n" +

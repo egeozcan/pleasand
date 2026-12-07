@@ -40,6 +40,8 @@ var NAV_NOROPE = false;             /* set while looking for a route for somebod
 var NAV_NOLEAP = false;             /* and for somebody burning: no leaps, no ladders */
 var NAV_LADNO = null;               /* and for somebody a ladder would not have: {column: until}, no climbing it (build.ts bClimbStart) */
 var NAV_HOTOK = false;              /* (while finding where a burning peasant starts from: hot ground will do) */
+var NAV_WETOK = false;              /* (while finding where a swimmer starts from, under an overhang: the bottom will do. navHere) */
+var NAV_WETX = -1, NAV_WETY = 0;    /* (and a route from there: the bottom a stroke or two either side of it will do too. pathGo) */
 var NAV_MOVES = ["walk", "drop", "leap", "jump", "rope", "ladder", "hook", "up", "down", "abseil", "swing"];
 var NAV_WALK = 0, NAV_DROP = 1, NAV_LEAP = 2, NAV_JUMP = 3, NAV_ROPE = 4, NAV_LADDER = 5, NAV_HOOK = 6, NAV_UP = 7, NAV_DOWN = 8, NAV_ABSEIL = 9, NAV_SWING = 10;
 var NAV_ABSEIL_MAX = 135;           /* the longest way down a rope there is: all of it, paid out (peasants.ts pRopeStep) */
@@ -49,7 +51,7 @@ var NAV_SWING_OUT = { x: 0, y: 0 };
 function navStand(g: Game, x: number, y: number) {
   if (x < 1 || x > g.gw - 2 || y < 9 || y >= g.gh) return 0;
   /* (in the middle of a search, the world stands still: each place is looked at once, and then remembered. navFind) */
-  if (NAV_SG && NAV_SGG === g && NAV_SHOT === NAV_HOTOK && !P_SINK) {
+  if (NAV_SG && NAV_SGG === g && NAV_SHOT === NAV_HOTOK && !P_SINK && !NAV_WETOK) {
     var i = y * g.gw + x, v = NAV_SM[i];
     if ((v >>> 2) === NAV_SG) return v & 3;
     v = navStand1(g, x, y);
@@ -93,7 +95,12 @@ function navStand1(g: Game, x: number, y: number) {
     if (x >= 0 && x < g.gw && y >= 2 && y < g.gh && pNoGrCol(g, x)) { if (P_BODYM[g.m[(y - 1) * g.gw + x]] || P_BODYM[g.m[(y - 2) * g.gw + x]]) return 0; }
     else if (pBody(g, x, y - 1) || pBody(g, x, y - 2)) return 0;
   }
-  if (pGround(g, x, y)) return 1;
+  /* (not on the bottom with their head under: whoever is there swims, up and off it, and goes nowhere along it.
+     peasants.ts pStep. the way across is along the top. where there are great works) */
+  var gr = pGround(g, x, y);
+  if (g.wAny && !NAV_WETOK && y >= 7 && pWater(g, x, y - 7) && pCell(g, x, y - 7) !== MAT.LAVA &&
+      !(NAV_WETX >= 0 && Math.abs(x - NAV_WETX) <= 2 && Math.abs(y - NAV_WETY) <= 3)) return 0;
+  if (gr) return 1;
   if (WET[pCell(g, x, y + 1)] && !LIQUID[pCell(g, x, y)]) return 2;
   return 0;
 }
@@ -521,7 +528,7 @@ function navTrace(g: Game, best: number, start: number) {
 
 /* where p is standing, as far as the map is concerned: its feet, or the top of the water it is swimming in */
 /* a place on a route: where, the move that gets there (NAV_*), and the ladder it goes by */
-interface PathStep { x: number; y: number; m?: number; lc?: number; c?: number; }
+interface PathStep { x: number; y: number; m?: number; lc?: number; c?: number; wet?: boolean; }
 function navHere(g: Game, p: Peasant): PathStep {
   var fx = Math.floor(p.x), fy = Math.floor(p.y), d, s, k;
   /* (their own column first. then, half a step off anywhere to stand in it (against a wall, at the lip of something),
@@ -534,6 +541,16 @@ function navHere(g: Game, p: Peasant): PathStep {
   }
   /* (beside them, only where a step would take them: level, a row up, or a step or two down, as pStepX goes) */
   for (k = 1; k < 3; k++) for (d = -1; d <= 2; d++) if (navStand(g, cols[k], fy + d)) return { x: cols[k], y: fy + d };
+  /* (swimming under an overhang, with no room to come up into: the bottom under them, as before there was any looking
+     at heads (navStand1), to start from, and a stroke or two along it (pathGo). nowhere else on a way. where there are
+     great works) */
+  if (g.wAny && p.swimming && !NAV_WETOK) {
+    NAV_WETOK = true;
+    var sh = navHere(g, p);
+    NAV_WETOK = false;
+    if (sh) sh.wet = true;
+    return sh;
+  }
   return null;
 }
 /* what is left of route nv, from the last place on it they reached: its cost (as the search counted it: about a cell's
@@ -583,10 +600,12 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
     /* (a rope they cannot use yet, after a fall off one: no routes that need it, until they can) */
     /* (burning, too: no rope, no hook, no leap. pTryHook, pTryLeap) */
     NAV_NOROPE = p.ropeCD > 0 || !!p.fire; NAV_NOLEAP = !!p.fire; NAV_LADNO = p.ladNo || null;
+    if (here && here.wet) { NAV_WETX = here.x; NAV_WETY = here.y; }
     var path = here ? navFind(g, here.x, here.y, goal, tx, ty) : null, part = null, all = false;
     NAV_NOROPE = NAV_NOLEAP = false;
     /* (no way without one: the way with one, then, and they wait at the foot of it until they can) */
     if (!path && here && p.ropeCD > 0 && !p.fire) path = navFind(g, here.x, here.y, goal, tx, ty);
+    NAV_WETX = -1;
     NAV_LADNO = null;
     if (!path && here) {
       /* every place they could get to looked at, with every move they have (not burning, and no ladder put by for a

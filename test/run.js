@@ -1630,6 +1630,29 @@ test("a peasant swimming in a lake whose only bank leans out over the water rope
   check(!p.swimming && !p.dead && g.rip === rip, "still in the lake after 6000 ticks, at " + Math.floor(p.x) + "," + Math.floor(p.y));
 });
 
+/* (from a player's save: half a dozen of them by a lighthouse, round and round for good between two weeds in a pool. into
+   the stalk, down it, breathing all the way; up off the bottom and back. their way out went along the bottom of it) */
+test("great works: a stalk of weed up through a lake is water to a swimmer, not air to fall down through, and no way goes along the bottom", function () {
+  var w = sim.load(1), g = w.g, p = g.peasants[0], M = w.MAT, t, x, y, rip = g.rip;
+  know(g, ["concrete"]);
+  sim.step(w, 120);
+  skyLake(w);
+  for (y = 30; y < 47; y++) for (x = 90; x <= 91; x++) w.sandPlace(g, y * g.gw + x, M.PLANT);
+  g.wAny = true;
+  check(w.navStand(g, 70, 46) === 0, "the bottom of the lake, head under, is somewhere to stand on a way");
+  check(w.navStand(g, 70, 35) === 2, "(the test wants the top of the lake swum along)");
+  /* in the stalk, a good way under: swimming, short of breath, and up, not falling down it */
+  p.x = 90.5; p.y = 44; p.task = null; p.rope = null; p.climb = null; p.jumping = false; p.falling = false; p.nav = null; p.breath = w.P_BREATH;
+  sim.step(w, 1);
+  check(p.swimming && !p.falling, "in the weed under the water they are " + (p.falling ? "falling" : "not swimming"));
+  check(p.breath < w.P_BREATH, "in the weed under the water they breathe");
+  for (t = 0; t < 40; t++) sim.step(w, 1);
+  check(p.y < 44, "in the weed under the water they went down, to " + Math.floor(p.y));
+  /* and out of the lake, as from any other */
+  for (t = 0; t < 6000 && (p.swimming || p.rope || p.y > 36 && p.y < 47); t++) sim.step(w, 1);
+  check(!p.swimming && !p.dead && g.rip === rip, "still in the lake after 6000 ticks, at " + Math.floor(p.x) + "," + Math.floor(p.y));
+});
+
 test("somebody new walks in on the ground the village lives on, not onto a shelf or a pond in the sky", function () {
   var w = sim.load(1), g = w.g, i, x, y;
   sim.step(w, 120);
