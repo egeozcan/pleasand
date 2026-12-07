@@ -313,7 +313,7 @@ function tuiTap(g: Game, x: number, y: number) {
   /* PAN: a finger on the field takes hold of the view, and nothing else (the press is used up: no tool, no paint) */
   if (TUI.pan && x >= PANEL && x < VW && y >= PLAY_Y && y < PLAY_B) {
     g.eaten = 1;
-    g.curFollow = false;   /* (the view taken by hand lets go of CURSOR's FOLLOW: cursor.ts) */
+    g.curFollow = false; g.camT = g.camX;   /* (the view taken by hand, caught where it is, lets go of CURSOR's FOLLOW: cursor.ts) */
     TUI.drag = { x: x, cam: g.camX };
     CAM_HELD = true;
     return true;

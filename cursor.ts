@@ -504,16 +504,23 @@ function curRaze(g: Game, s: Site, under?: boolean) {
   if (idx >= 0) { var gb = bNearestLiving(g, s); if (gb) bGiveBack(s, gb); else curSpill(g, s, s.stock); }
   /* (an oil well's tank: on the ground, barrel by barrel) */
   if (idx >= 0 && s.tank > 0) { curSpill(g, s, { oil: s.tank }); s.tank = 0; }
+  /* (and a rocket's fuel, and a lighthouse's: the barrels in them) */
+  if (idx >= 0 && s.oil > 0) { curSpill(g, s, { oil: s.oil }); s.oil = 0; }
+  if (idx >= 0 && s.fuel > 0 && s.kind === "lighthouse") { curSpill(g, s, { oil: Math.floor(s.fuel / H_BARREL) }); s.fuel = 0; }
   if (idx >= 0) {
     s.curBy = "raze";
     if (s.done || s.repair) {   /* (one finished once, being mended: a ruin, as one standing is. and done, not being mended:
                                    the builders leave it, and a fire's wait is the inspections' to see out) */
       s.done = true; s.repair = false;
       s.handX = 1; bInspect(g, s, idx);
-      /* (a flat over a house, still burning, waits for its inspection: down it comes now, or the house under it sees it
-         standing and is mended) */
+      /* (one its inspection waits on, still burning, comes down now all the same: a ruin left waiting is a ruin something
+         may be brought to, or built on, meanwhile) */
       idx = g.sites.indexOf(s);
-      if (under && idx >= 0) { if (o && sDwelling(s) && o.home === s.id) { o.home = 0; pSay(g, o, "lostHome", true); } bRemove(g, idx); }
+      if (idx >= 0) {
+        if (o && sDwelling(s) && o.home === s.id) { o.home = 0; pSay(g, o, "lostHome", true); }
+        if (s.kind === "house" && !under) achieve(g, "ruin");
+        bRemove(g, idx);
+      }
     }
     else bRemove(g, idx);
   }
