@@ -424,6 +424,7 @@ function camLoaded(g: Game) {
 /* a step of a page or a notch: on from where a glide the same way is going, or from where the view is if it was going
    the other way (End, then Shift-Left, goes left) */
 function camNudge(g: Game, d: number) {
+  g.curFollow = false;   /* (the view taken by hand lets go of FOLLOW, whether or not it can go any further: cursor.ts) */
   var base = (g.camT - g.camX) * d > 0 ? g.camT : g.camX;
   g.camT = clamp(base + d, 0, camMax(g));
 }
@@ -1980,7 +1981,7 @@ function gameTap(g: Game, x: number, y: number, act?) {
   if (act == null && x >= PANEL && curIn(g, x, y)) act = g.btn === 0 ? curActAt(g, x, y) : "cur:eat";
   var cact = act != null && act.slice(0, 4) === "cur:" ? act : undefined;
   saveInput(g, "tap", { x: saveR(x), y: saveR(y), cell: x >= PANEL && y >= PLAY_Y ? [Math.round(g.cx), Math.round(g.cy)] : null, btn: g.btn, pick: curPick(g).name, act: cact });
-  if (cact) { g.eaten = 1; g.intro = Math.max(g.intro, 4.5); curDo(g, cact); return; }
+  if (cact) { moreClose(g); g.eaten = 1; g.intro = Math.max(g.intro, 4.5); curDo(g, cact); return; }
   /* (a press on a count's popup, or on MORE's flyout, journalled so: a replay from a keyframe, which has neither open, uses
      it up as well, and picks what was picked) */
   if (act === "pop:eat") { g.pop = null; g.eaten = 1; return; }
@@ -2025,7 +2026,7 @@ function gameTap(g: Game, x: number, y: number, act?) {
   /* the strip under the field, and the bar under that: the handle you look along the valley by */
   if (x >= PANEL && y >= MAP_Y) { if (g.btn === 0) stripPress(g, x); return; }
   /* a news line's arrow: there */
-  if (x >= PANEL && g.btn === 0 && feedTabAt(g, x, y)) { var ft = feedTabAt(g, x, y); camGo(g, feedX(g, ft)); g.eaten = 1; return; }   /* (and the press is used up: nothing paints till it is let go) */
+  if (x >= PANEL && g.btn === 0 && feedTabAt(g, x, y)) { var ft = feedTabAt(g, x, y); g.curFollow = false; camGo(g, feedX(g, ft)); g.eaten = 1; return; }   /* (and the press is used up: nothing paints till it is let go) */
   if (x >= PANEL) {
     if (!inPlay(g)) return;
     if (g.btn === 1 || g.keys.alt) { sandEyedrop(g); return; }
@@ -2197,6 +2198,7 @@ function stripCol(g: Game, x: number) { return (x - PANEL) * g.gw / STRIP_W; }
 function stripBox(g: Game) { return { x0: PANEL + g.camX * STRIP_W / g.gw, w: SCR_GW * STRIP_W / g.gw }; }
 function stripPress(g: Game, x: number) {
   if (camMax(g) <= 0) return;
+  g.curFollow = false;
   var b = stripBox(g), off;
   if (x >= b.x0 && x < b.x0 + b.w) off = x - b.x0;   /* (the box, taken hold of where you took it) */
   else { camGo(g, stripCol(g, x), true); off = x - stripBox(g).x0; }   /* (somewhere else: there, at once. held where the box is now, ends and all) */
@@ -2245,8 +2247,8 @@ function gameKey(g: Game, k: string) {
   /* looking along the valley: Shift and an arrow is a screen at a time (held, they glide: camStep), Home and End the
      ends of it, G the village */
   else if ((k === "arrowleft" || k === "arrowright") && g.keys.shift) { camJournal(g); camNudge(g, (k === "arrowleft" ? -1 : 1) * (SCR_GW - 32)); }
-  else if (k === "home") g.camT = 0;
-  else if (k === "end") g.camT = camMax(g);
+  else if (k === "home") { g.camT = 0; g.curFollow = false; }
+  else if (k === "end") { g.camT = camMax(g); g.curFollow = false; }
   else if (k === "g") { if (!camHome(g, false)) g.camNote = g.t + 2; }
   else if (k === "`") g.debug = !g.debug;
   else if (k === "t") g.thermal = !g.thermal;
@@ -2445,7 +2447,8 @@ function initInput() {
   }
   cv.addEventListener("pointerdown", down);
   window.addEventListener("pointerup", up);
-  window.addEventListener("pointercancel", up);
+  /* (a press the page took away is no click: CURSOR's picks nobody. cursor.ts) */
+  window.addEventListener("pointercancel", function (e) { if (g.curGrab && e.pointerId === g.ptr) g.curGrab.moved = true; up(e); });
   window.addEventListener("pointermove", function (e) {
     if (touches[e.pointerId]) { touches[e.pointerId].x = e.clientX; touches[e.pointerId].y = e.clientY; }
     if (PAN) {

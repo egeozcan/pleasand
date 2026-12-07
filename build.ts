@@ -192,6 +192,8 @@ function bGiveBack(s: Site, p: Peasant) {
 }
 function bRemove(g: Game, idx) {
   var s = g.sites[idx];
+  /* (knocked down by the sky, its ruin waiting on a fire to go out meanwhile: what came to it since, back. cursor.ts) */
+  if (s.curBy === "raze" && s.stock) { var gb = bNearestLiving(g, s); if (gb) bGiveBack(s, gb); }
   if (s.ceded) hlUncede(g, s);   /* (the hill's cells under a field on its tread, given back: hill.ts) */
   g.sites.splice(idx, 1);
   if (s.kind === "storey" && !s.done) sUnplan(g, s);   /* (a flat given up: the roof it was to replace is the house's again. storeys.ts) */

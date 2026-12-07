@@ -391,7 +391,7 @@ function curLight(g: Game, j: number) {
 /* COMPLETE: every cell of it not as planned made so, at once, as a builder would have laid it (bPlace), for nothing.
    the cells somebody is standing in are left to the builders; cells switched off, or let be, are left be */
 function curRaise(g: Game, s: Site) {
-  var k, e, put = 0;
+  var k, e, put = 0, laid = 0;
   for (k = 0; k < s.plan.length; k++) {
     e = s.plan[k];
     if (e.letBe > g.tick) continue;
@@ -403,7 +403,7 @@ function curRaise(g: Game, s: Site) {
     if (g.m[e.i] === MAT.INERT || bInTheWay(g, e, false, null)) continue;
     if (B_SHOVE[g.m[e.i]] && !bShove(g, e.i)) continue;
     sandSet(g, e.i, e.v);   /* (concrete goes in set: it has had its time to go off) */
-    put++;
+    put++; laid++;
     g.aux[e.i] = e.a || 0;
     if (e.sh >= 0) g.sh[e.i] = e.sh;
     if (e.v === MAT.TURF) { g.sh[e.i] |= 4; turfMark(g, e.i); }
@@ -419,7 +419,7 @@ function curRaise(g: Game, s: Site) {
   if (!p) p = bNearestLiving(g, s);
   /* (one standing and only knocked about, its damage not yet seen to, is mended, not put up: its builders keep it) */
   var label = bLabel(s), was = s.repair || s.done;
-  if (s.wonder && !was && put) s.sky = 1;   /* (and only if the sky put something up: else it is still theirs) */
+  if (s.wonder && !was && laid) s.sky = 1;   /* (and only if the sky put something up: else it is still theirs) */
   if (p && !(s.done && !s.repair) && (bFinished(g, s) || (s.whole && hlStageDone(g, s)))) {
     s.curBy = "raise";
     try { bFinish(g, s, p); } finally { s.curBy = null; }
@@ -468,7 +468,8 @@ function curRaze(g: Game, s: Site, under?: boolean) {
   for (k = g.sites.length - 1; k >= 0; k--) {
     var t = g.sites[k];
     if (t === s || t.x0 == null) continue;
-    if (t.kind === "storey" && t.base === s.id) curRaze(g, t, true);
+    /* (and a roof garden on the stack, and its field: theirs, too) */
+    if ((t.kind === "storey" && t.base === s.id) || (t.kind === "roofgarden" && (t.top === s.id || t.house === s.id)) || (t.kind === "farm" && t.roof === s.id)) curRaze(g, t, true);
   }
   var L = curStanding(g, s), cx = (s.x0 + s.x1 + 1) / 2, cy = (s.y0 + s.y1) / 2, half = Math.max(2, (s.x1 - s.x0 + 1) / 2), gw = g.gw;
   /* (whoever is in it: knocked flat, not hurt. a hop, along, out of the way) */

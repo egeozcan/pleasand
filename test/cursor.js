@@ -366,4 +366,18 @@ module.exports = function (test, check, sim) {
     act(h, "cur:raze:s:" + s.id);
     check(!w.bSite(g, s.id) && g.feed.some(function (f) { return /called off/.test(f.text); }), "a house not begun was not called off");
   });
+
+  test("cursor: Home, the strip or an arrow key lets go of FOLLOW, even with the view already there", function () {
+    var h = H.open({ seed: 2, gw: 816 }), g = h.g, w = h.game, p = calm(h);
+    h.cam(0); h.select("CURSOR"); w.curDo(g, "cur:sel:p:" + p.id); w.curDo(g, "cur:follow");
+    h.key("home");
+    check(!g.curFollow, "Home left FOLLOW on");
+  });
+
+  test("cursor: a tap on the field with CURSOR is journalled as the field's, not hit-tested against a card again", function () {
+    var h = H.open({ seed: 4 }), p = calm(h);
+    h.select("CURSOR"); h.tap(Math.floor(p.x), Math.floor(p.y) - 2);
+    var op = h.ops[h.ops.length - 1];
+    check(op.op === "tap" && op.args.act === "", "a field tap kept no word that it was the field's: " + JSON.stringify(op));
+  });
 };
