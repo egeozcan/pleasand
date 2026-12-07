@@ -44,7 +44,7 @@
 /* (what this file keeps in g) */
 interface Game {
   dmask?: Uint8Array; ironSpare?: number; tales?: any; lastKing?: any; thinkerDied?: any; wNo?: any; wQuarryFar?: any;
-  wQuarryNo?: number; wSalvNo?: number; wSandNo?: any; draught?: any; kiln?: any; wDone?: Record<string, any>; swims?: number; wRngS?: any;
+  wQuarryNo?: number; wSalvNo?: number; wSandNo?: any; draught?: any; kiln?: any; wDone?: Record<string, any>; wSky?: Record<string, any>; swims?: number; wRngS?: any;
   kingDied?: any; lastSwim?: number; salvage?: any; wPlanT?: number; wChar?: number; kilnN?: any; wLump?: number;
   wSalv?: number; wIronTest?: any; wQuarryOk?: boolean;
 }
@@ -160,7 +160,7 @@ function wClearWorld(g: Game) {
 }
 function wReset(g: Game) {
   for (var k = 0; k < W_GKEYS.length; k++) delete g[W_GKEYS[k]];
-  g.tales = []; g.kiln = []; g.wDone = {}; g.wAny = false; g.swims = 0;
+  g.tales = []; g.kiln = []; g.wDone = {}; g.wSky = {}; g.wAny = false; g.swims = 0;
 }
 /* DESTINATIONS: a great work (or the salvage, the moon rock's spot) somebody could not get to, or gave up on, is let be
    by them a while, and the next one tried (peasants.ts pGiveUp; the tasks' own timeouts). id: a site's, or a task's kind */
@@ -1530,9 +1530,13 @@ function wFinish(g: Game, s: Site, p: Peasant) {
   if (s.repair) return true;
   s.laid = false;
   if (!g.wDone) g.wDone = {};
-  /* (one put up by the sky all at once is not the village's first: its achievement waits for one they build. cursor.ts) */
-  var first = !g.wDone[d.id] && !s.sky;
-  if (!s.sky) g.wDone[d.id] = g.wDone[d.id] || g.tick;
+  /* (one put up by the sky all at once stands as well as any, for what comes after it (the foundry for the rocket), but it
+     is not the village's first: its achievement waits for one they build. g.wSky: the ones only the sky has put up.
+     cursor.ts) */
+  var sky = g.wSky || (g.wSky = {}), first = !s.sky && (!g.wDone[d.id] || !!sky[d.id]);
+  if (s.sky && !g.wDone[d.id]) sky[d.id] = 1;
+  if (!s.sky) delete sky[d.id];
+  g.wDone[d.id] = g.wDone[d.id] || g.tick;
   if (d.finish) d.finish(g, s, p);
   if (s.sky) { achieve(g, "skyown"); g.fx.fanfare++; }
   else if (first) {

@@ -210,4 +210,45 @@ module.exports = function (test, check, sim) {
     var k = names.indexOf("SAND");
     check(w.PICK[w.saveSelOf({}, { sel: k, tales: 1 }, false)].name === "SAND", "an old save's brush, by its place in the old list, is not the same brush");
   });
+
+  test("cursor: Q in a recording from before CURSOR picked nothing, and replays so", function () {
+    var h = H.open({ seed: 3 });
+    h.select("SAND"); h.key("q"); h.tap(100, 30); h.step(30);
+    var sc = h.scenario();
+    sc.picks = sc.picks.filter(function (n) { return n !== "CURSOR"; });
+    var r = H.open({ seed: 3 });
+    r.replay(sc);
+    check(r.pick[r.g.sel].name === "SAND", "an old Q picked CURSOR on replay: " + r.pick[r.g.sel].name);
+  });
+
+  test("cursor: a drag let go before the update that would have seen it moving is a drag, not a click", function () {
+    var h = H.open({ seed: 2, gw: 816 }), g = h.g, w = h.game, p = calm(h);
+    h.cam(200); h.select("CURSOR");
+    h.mouse(Math.floor(p.x), Math.floor(p.y) - 2); h.down(0);
+    h.mouse(Math.floor(p.x) - 20, Math.floor(p.y) - 2); h.up();
+    check(!g.cur, "a fast drag selected what it began on");
+    void w;
+  });
+
+  test("cursor: a right press on SMITE is used up, and smites nobody", function () {
+    var h = H.open({ seed: 4 }), g = h.g, w = h.game, p = calm(h);
+    h.select("CURSOR"); w.curDo(g, "cur:sel:p:" + p.id); h.step(1);
+    var b = g.curCard.btns.filter(function (q) { return /smite/.test(q.act); })[0];
+    h.mouse((b.x + b.w / 2 - h.PANEL) / h.CELL - 0.5 + (g.camI || 0), (b.y + b.h / 2 - h.PLAY_Y) / h.CELL - 0.5);
+    h.down(2); h.up(); h.step(2);
+    check(!p.dead, "a right press on SMITE smote");
+  });
+
+  test("cursor: a great work put up by the sky counts for what comes after it, and its achievement waits for one the village builds", function () {
+    var h = H.open({ seed: 4 }), g = h.g, w = h.game, p = calm(h);
+    var s = { kind: "foundry", sky: 1, plan: [] };
+    check(w.wOf("foundry"), "(the test wants a foundry)");
+    g.tick = 100;
+    w.wFinish(g, s, p);
+    check(g.wDone.foundry, "a sky-built foundry does not count for the rocket");
+    check(!g.got.foundry && g.got.skyown, "a sky-built foundry won the village's own achievement, or not the sky's");
+    s.sky = 0;
+    w.wFinish(g, s, p);
+    check(g.got.foundry, "the village's own foundry, after the sky's, is not counted as its first");
+  });
 };

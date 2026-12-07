@@ -113,7 +113,7 @@ function curDrag(g: Game) {
   var d = g.curGrab;
   if (!d) return;
   if (!g.down) { curRelease(g); return; }
-  if (!d.moved && (Math.abs(g.mx - d.x) > CUR_CLICK || Math.abs(g.my - d.y) > CUR_CLICK)) { d.moved = true; g.curFollow = false; }
+  curMoved(g, d);
   if (!d.moved) return;
   var was = g.camX;
   if (camMax(g) > 0) g.camX = g.camT = clamp(d.cam - (g.mx - d.x) / CELL, 0, camMax(g));
@@ -121,10 +121,16 @@ function curDrag(g: Game) {
   d.hist.push(g.camX - was);
   if (d.hist.length > 5) d.hist.shift();
 }
+/* past CUR_CLICK from the press, it is a drag. (asked at the let-go too: a hand that went past it and let go before the
+   next update dragged) */
+function curMoved(g: Game, d) {
+  if (!d.moved && (Math.abs(g.mx - d.x) > CUR_CLICK || Math.abs(g.my - d.y) > CUR_CLICK)) { d.moved = true; g.curFollow = false; }
+  return d.moved;
+}
 /* what letting go will do, as an act ("" for nothing to journal): a click selects, a drag is only the view */
 function curReleaseAct(g: Game) {
   var d = g.curGrab;
-  if (!d || d.moved) return "";
+  if (!d || curMoved(g, d)) return "";
   var h = curHit(g, g.cx, g.cy);
   return h ? "cur:sel:" + h.k + ":" + h.id : "cur:sel:none";
 }
@@ -132,6 +138,8 @@ function curRelease(g: Game, act?: string) {
   var d = g.curGrab;
   if (!d) return;
   if (act == null) act = curReleaseAct(g);
+  /* (a drag let go before the update that would have moved the view: the view goes where the hand let go) */
+  if (curMoved(g, d) && camMax(g) > 0) g.camX = g.camT = clamp(d.cam - (g.mx - d.x) / CELL, 0, camMax(g));
   g.curGrab = null; CAM_HELD = false;
   if (d.moved) {
     /* (let go moving: it glides on. camStep's glide; camJournal once it is still) */
@@ -147,6 +155,8 @@ function curRelease(g: Game, act?: string) {
 /* the card, and where a press on it lands: (x, y) on the screen */
 function curIn(g: Game, x: number, y: number) {
   var C = g.curCard;
+  /* (under MORE's flyout, or the touch panel's box of brushes and its buttons, it is theirs: touch.ts) */
+  if (tuiOn() && (TUI.open || tpIn(x, y))) return false;
   return !!C && x >= C.x && x < C.x + C.w && y >= C.y && y < C.y + C.h && !moreIn(g, x, y);
 }
 function curBtnAt(g: Game, x: number, y: number) {
@@ -376,7 +386,10 @@ function curRaise(g: Game, s: Site) {
   var k, e;
   for (k = 0; k < s.plan.length; k++) {
     e = s.plan[k];
-    if (bOk(g, e) || e.letBe > g.tick) continue;
+    if (e.letBe > g.tick) continue;
+    /* (concrete poured and still wet: gone off, now. bOk has it, the finishing does not: wonders.ts wReady) */
+    if (g.m[e.i] === MAT.MORTAR) { heatSync(g, e.i); g.m[e.i] = MAT.CONCRETE; heatAccept(g, e.i); }
+    if (bOk(g, e)) continue;
     if (e.strip) { if (g.m[e.i] !== MAT.EMPTY && g.m[e.i] !== MAT.INERT) heatVacate(g, e.i); e.gone = true; continue; }
     if (e.v === MAT.EMPTY) { if (g.m[e.i] !== MAT.INERT) heatVacate(g, e.i); continue; }
     if (g.m[e.i] === MAT.INERT || bInTheWay(g, e, false, null)) continue;
@@ -443,8 +456,7 @@ function curRaze(g: Game, s: Site, under?: boolean) {
   for (k = g.sites.length - 1; k >= 0; k--) {
     var t = g.sites[k];
     if (t === s || t.x0 == null) continue;
-    var on = t.kind === "storey" && t.base === s.id;
-    if (on && t.done && curStanding(g, t).length) curRaze(g, t, true);
+    if (t.kind === "storey" && t.base === s.id) curRaze(g, t, true);
   }
   var L = curStanding(g, s), cx = (s.x0 + s.x1 + 1) / 2, cy = (s.y0 + s.y1) / 2, half = Math.max(2, (s.x1 - s.x0 + 1) / 2), gw = g.gw;
   /* (whoever is in it: knocked flat, not hurt. a hop, along, out of the way) */
