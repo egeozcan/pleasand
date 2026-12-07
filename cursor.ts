@@ -427,6 +427,7 @@ function curRaise(g: Game, s: Site) {
     if (p.task && p.task.site === s.id && p.task.kind === "build") { p.task = null; p.taskDone = true; }
   }
   var news = !put ? "the sky could not get at " + label + ". somebody is in the way"
+           : !laid && !was ? "the sky set " + label + " hard. the village finished it"
            : was ? "the sky mended " + label + ". good as new"
            : s.wonder ? "the sky put up " + label + ". the village stands and stares"
            : iCap(label) + " went up all at once. " + (p ? pTitle(iShort(p.name)) + " takes the credit" : "nobody knows who");
@@ -659,6 +660,9 @@ function curClutter(g: Game, r) {
   var x0 = Math.max(0, Math.floor((r[0] - PANEL) / CELL) + c0), x1 = Math.min(gw - 1, Math.floor((r[0] + r[2] - PANEL) / CELL) + c0);
   var y0 = Math.max(0, Math.floor((r[1] - PLAY_Y) / CELL)), y1 = Math.min(g.gh - 1, Math.floor((r[1] + r[3] - PLAY_Y) / CELL));
   for (var y = y0; y <= y1; y += 3) for (var x = x0; x <= x1; x += 3) if (SOLID[g.m[y * gw + x]]) n++;
+  /* (and the news's arrows: a card over them would hide what a tap there is for) */
+  var F = g.feedHit || [];
+  for (k = 0; k < F.length; k++) if (F[k].x0 + 9 > r[0] && F[k].x0 < r[0] + r[2] && F[k].y0 + 9 > r[1] && F[k].y0 < r[1] + r[3]) n += 400;
   return n;
 }
 /* the selected thing's box on the screen: [x, y, w, h] */

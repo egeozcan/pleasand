@@ -385,6 +385,7 @@ function camStep(g: Game) {
   /* the arrow keys: held, faster the longer they are held (with Shift, they page instead: gameKey) */
   var dir = (g.keys.arrowright ? 1 : 0) - (g.keys.arrowleft ? 1 : 0);
   if (dir && !g.keys.shift) {
+    g.curFollow = false;   /* (the view taken by hand: cursor.ts) */
     g.arrowT = Math.min(30, (g.arrowT || 0) + 1);
     g.camT = clamp(g.camX + dir * lerp(CAM_KEYPAN[0], CAM_KEYPAN[1], g.arrowT / 30), 0, M);   /* (from where the view is) */
     g.camX = g.camT;
@@ -2005,7 +2006,7 @@ function gameTap(g: Game, x: number, y: number, act?) {
   /* MORE's flyout: a press on it is used up (a brush on it picked, and the flyout shut); one anywhere but on it, or on
      MORE's row (which shuts it itself), shuts it, and goes on to do what it does */
   if (g.moreOpen) {
-    if (moreIn(g, x, y)) {
+    if (act !== "" && moreIn(g, x, y)) {   /* ("": a press journalled as the field's, the flyout open or not by then) */
       g.eaten = 1;
       /* (only the left button picks, and shuts it: a right or middle press on it is used up, and it stays open) */
       if (g.btn === 0) {
@@ -2249,7 +2250,7 @@ function gameKey(g: Game, k: string) {
   else if ((k === "arrowleft" || k === "arrowright") && g.keys.shift) { camJournal(g); camNudge(g, (k === "arrowleft" ? -1 : 1) * (SCR_GW - 32)); }
   else if (k === "home") { g.camT = 0; g.curFollow = false; }
   else if (k === "end") { g.camT = camMax(g); g.curFollow = false; }
-  else if (k === "g") { if (!camHome(g, false)) g.camNote = g.t + 2; }
+  else if (k === "g") { g.curFollow = false; if (!camHome(g, false)) g.camNote = g.t + 2; }
   else if (k === "`") g.debug = !g.debug;
   else if (k === "t") g.thermal = !g.thermal;
   else if (k === "b") g.hush = !g.hush;   /* speech bubbles off (and on again) */
