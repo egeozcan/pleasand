@@ -131,7 +131,8 @@ function curMoved(g: Game, d) {
 function curReleaseAct(g: Game) {
   var d = g.curGrab;
   if (!d || curMoved(g, d)) return "";
-  var h = curHit(g, g.cx, g.cy);
+  /* (from where the hand is on the screen now: one screen wide, g.cx is from the last update) */
+  var h = curHit(g, (g.mx - PANEL) / CELL + (g.camI || 0), (g.my - PLAY_Y) / CELL);
   return h ? "cur:sel:" + h.k + ":" + h.id : "cur:sel:none";
 }
 function curRelease(g: Game, act?: string) {
@@ -486,7 +487,13 @@ function curRaze(g: Game, s: Site, under?: boolean) {
   var idx = g.sites.indexOf(s);
   if (idx >= 0) {
     s.curBy = "raze";
-    if (s.done) { s.handX = 1; bInspect(g, s, idx); }
+    if (s.done) {
+      s.handX = 1; bInspect(g, s, idx);
+      /* (a flat over a house, still burning, waits for its inspection: down it comes now, or the house under it sees it
+         standing and is mended) */
+      idx = g.sites.indexOf(s);
+      if (under && idx >= 0) { if (o && sDwelling(s) && o.home === s.id) { o.home = 0; pSay(g, o, "lostHome", true); } bRemove(g, idx); }
+    }
     else { bGiveBack(s, bNearestLiving(g, s)); bRemove(g, idx); }
   }
   var fav = o ? [o] : [];

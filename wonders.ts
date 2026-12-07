@@ -432,7 +432,7 @@ function wPick(g: Game, p: Peasant, hungry: boolean) {
     var O = W_DEFS.slice().sort(function (a, b) { return wRank(a) - wRank(b); });
     for (k = 0; k < O.length; k++) {
       d = O[k];
-      if (!d.plan || !g.know[d.id] || (g.wDone && g.wDone[d.id] && !d.again) || iCount(g, d.id) || (!d.exempt && !wRoomFor(g))) continue;
+      if (!d.plan || !g.know[d.id] || (g.wDone && g.wDone[d.id] && !d.again && !(g.wSky && g.wSky[d.id])) || iCount(g, d.id) || (!d.exempt && !wRoomFor(g))) continue;
       if (g.wNo && g.wNo[d.id] > g.tick) continue;
       if (d.wait && d.wait(g)) continue;   /* (not for want of room: the ice palace, waiting for a freeze. pleasures.ts) */
       /* (nor before there is a furnace, for anything that wants what only a furnace makes: it would take the ground the

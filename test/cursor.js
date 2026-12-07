@@ -251,4 +251,12 @@ module.exports = function (test, check, sim) {
     w.wFinish(g, s, p);
     check(g.got.foundry, "the village's own foundry, after the sky's, is not counted as its first");
   });
+
+  test("cursor: a let-go recorded with its pick picks, even with the press lost (a replay from a keyframe taken while held)", function () {
+    var h = H.open({ seed: 4 }), g = h.g, w = h.game, p = calm(h);
+    h.select("CURSOR");
+    g.curGrab = null;
+    w.sandRelease(g, "cur:sel:p:" + p.id);
+    check(g.cur && g.cur.id === p.id, "a recorded pick with no press to go with it did nothing");
+  });
 };

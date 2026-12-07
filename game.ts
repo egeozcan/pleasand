@@ -547,10 +547,11 @@ function sandRelease(g: Game, act?: string) {
   if (camMax(g) > 0) { g.cx = (g.mx - PANEL) / CELL + (g.camI || 0); g.cy = (g.my - PLAY_Y) / CELL; g.lx = null; }
   g.stripDrag = null; g.eaten = 0;
   /* (what CURSOR's press comes to, let go: a pick, as an act, journalled with it. cursor.ts) */
-  var cact = g.curGrab ? (act != null ? act : curReleaseAct(g)) : "";
+  var cact = act ? act : g.curGrab ? curReleaseAct(g) : "";
   camJournal(g);
   saveInput(g, "up", { x: saveR(g.cx), y: saveR(g.cy), pick: curPick(g).name, held: g.held ? g.held.name : undefined, act: cact || undefined });
   if (g.curGrab) curRelease(g, cact);
+  else if (cact) curDo(g, cact);   /* (a replay from a keyframe taken while it was held: the press is gone, its pick is not) */
   if (g.held) peasantThrow(g, g.held);
   if (g.heldDuck) duckThrow(g, g.heldDuck);
   if (g.hand && g.hand.held) {   /* (from where the hand is now, between updates or not, and flicked, it flies: hand.ts) */
