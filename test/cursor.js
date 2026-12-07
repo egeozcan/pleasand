@@ -266,4 +266,39 @@ module.exports = function (test, check, sim) {
     h.mouse(x, y); h.down(0); h.mouse(x - 10, y); h.mouse(x, y); h.up();
     check(!g.cur, "out and back picked what it began on");
   });
+
+  test("cursor: a brush picked by its key while CURSOR is dragging paints nothing till let go", function () {
+    var h = H.open({ seed: 2, gw: 816 }), g = h.g, w = h.game, M = w.MAT;
+    h.cam(200); h.select("CURSOR");
+    var n0 = 0, n1 = 0, j;
+    for (j = 0; j < g.m.length; j++) if (g.m[j] === M.SAND) n0++;
+    h.mouse(260, 20); h.down(0); h.mouse(250, 20); h.step(1);
+    h.key("1"); h.select("SAND");
+    for (var k = 0; k < 6; k++) { h.mouse(250 - k * 3, 20); h.step(1); }
+    h.up();
+    for (j = 0; j < g.m.length; j++) if (g.m[j] === M.SAND) n1++;
+    check(n1 <= n0 + 2, "SAND picked mid-drag painted " + (n1 - n0) + " cells");
+  });
+
+  test("cursor: COMPLETE on a house standing but knocked about mends it, and does not finish it again", function () {
+    var C = housed(6), h = C.h, g = C.g, w = C.w, s = C.s, M = C.M;
+    var e = s.plan.filter(function (q) { return q.v === M.PLANK; })[0];
+    w.sandSet(g, e.i, M.EMPTY);
+    g.feed = [];
+    act(h, "cur:raise:s:" + s.id);
+    check(g.m[e.i] === M.PLANK, "the missing plank was not put back");
+    check(g.feed.some(function (f) { return /mended/.test(f.text); }), "no news of the house mended: " + JSON.stringify(g.feed.map(function (f) { return f.text; })));
+  });
+
+  test("cursor: DESTROY of a site going up with nobody left alive spills what was brought to it", function () {
+    var C = housed(6, false), h = C.h, g = C.g, w = C.w, s = C.s, M = C.M;
+    s.plan.slice(0, 4).forEach(function (e) { if (e.v !== M.EMPTY) w.sandSet(g, e.i, e.v); });   /* (some of it up) */
+    s.stock = { wood: 12 };
+    g.peasants.forEach(function (p) { p.dead = true; });
+    var np = g.np;
+    act(h, "cur:raze:s:" + s.id);
+    check(!w.bSite(g, s.id), "(the test wants the site knocked down)");
+    check(g.np - np >= 12, "the stock went nowhere: " + (g.np - np) + " grains");
+    void M;
+  });
 };

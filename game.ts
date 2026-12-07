@@ -2390,7 +2390,8 @@ function initInput() {
     e.preventDefault();
     /* (the first finger's press is over: whatever it was doing ends, as if it had let go) */
     g.ptr = null; TUI.deferred = null; TUI.drag = null;
-    if (g.down) { g.down = 0; sandRelease(g); g.btn = 0; }
+    /* (CURSOR's first finger was no click: a second came down. nothing picked: cursor.ts) */
+    if (g.down) { g.down = 0; sandRelease(g, g.curGrab ? "" : undefined); g.btn = 0; }
     try { cv.setPointerCapture(e.pointerId); } catch (err) {}
     PAN = { x: touchMid(), n: nTouch }; CAM_HELD = true;
   }

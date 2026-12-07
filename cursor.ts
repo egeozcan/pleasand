@@ -113,6 +113,8 @@ function curDrag(g: Game) {
   var d = g.curGrab;
   if (!d) return;
   if (!g.down) { curRelease(g); return; }
+  /* (another brush picked while it is held, by a key: the press was CURSOR's, and is used up, painting nothing) */
+  if (!curOn(g)) { curRelease(g, ""); g.eaten = 1; return; }
   curMoved(g, d);
   if (!d.moved) return;
   var was = g.camX;
@@ -409,9 +411,10 @@ function curRaise(g: Game, s: Site) {
   var p = null;
   for (k = 0; k < g.peasants.length; k++) { var q = g.peasants[k]; if (!q.dead && q.task && q.task.site === s.id) { p = q; break; } }
   if (!p) p = bNearestLiving(g, s);
-  if (s.wonder) s.sky = 1;
-  var label = bLabel(s), was = s.repair;
-  if (p && (bFinished(g, s) || (s.whole && hlStageDone(g, s)))) {
+  /* (one standing and only knocked about, its damage not yet seen to, is mended, not put up: its builders keep it) */
+  var label = bLabel(s), was = s.repair || s.done;
+  if (s.wonder && !was) s.sky = 1;
+  if (p && !(s.done && !s.repair) && (bFinished(g, s) || (s.whole && hlStageDone(g, s)))) {
     s.curBy = "raise";
     try { bFinish(g, s, p); } finally { s.curBy = null; }
     if (p.task && p.task.site === s.id && p.task.kind === "build") { p.task = null; p.taskDone = true; }
@@ -494,10 +497,29 @@ function curRaze(g: Game, s: Site, under?: boolean) {
       idx = g.sites.indexOf(s);
       if (under && idx >= 0) { if (o && sDwelling(s) && o.home === s.id) { o.home = 0; pSay(g, o, "lostHome", true); } bRemove(g, idx); }
     }
-    else { bGiveBack(s, bNearestLiving(g, s)); bRemove(g, idx); }
+    else { var gb = bNearestLiving(g, s); if (gb) bGiveBack(s, gb); else curSpill(g, s); bRemove(g, idx); }
   }
   var fav = o ? [o] : [];
   curBook(g, "razed", fav.concat(W.filter(function (q) { return q.state === "fly"; })), -3);
+}
+
+/* what was brought to a site going up, with nobody left alive to take it back: on the ground, as what it was, kicked out
+   of the middle with the rest (as many grains as the air has room for) */
+var CUR_SPILL = { wood: MAT.WOOD, stone: MAT.STONE, coal: MAT.COAL, glass: MAT.GLASS, iron: MAT.METAL, gold: MAT.GOLD, firebrick: MAT.STONE };
+function curSpill(g: Game, s: Site) {
+  if (!s.stock) return;
+  var gw = g.gw, cx = Math.floor((s.x0 + s.x1 + 1) / 2), y = Math.max(0, s.y0 - 2), j = y * gw + cx;
+  for (var r in s.stock) {
+    var v = CUR_SPILL[r], n = Math.floor(s.stock[r] || 0);
+    if (v == null) continue;
+    for (var k = 0; k < n && g.np < PMAX - 300; k++) {
+      if (g.m[j] !== MAT.EMPTY) break;
+      sandPlace(g, j, v);
+      var q = g.np;
+      if (sandFling(g, j, (Math.random() - 0.5) * 1.2, -0.4 - Math.random() * 0.6)) g.ph[q] = 1; else break;
+    }
+    s.stock[r] = 0;
+  }
 }
 
 /* -------------------------------------------------------------------
