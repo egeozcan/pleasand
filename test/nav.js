@@ -49,6 +49,47 @@ function go(A, p, tx, ty, T, each) {
   function res(how) { return { how: how, t: t, x: +p.x.toFixed(1), y: +p.y.toFixed(1), moves: moves }; }
 }
 
+/* (the burned deck, as it was in a player's village: % ash, B stonework, X trestle, H ladder, D door, E girder, p bush) */
+var DECK_ASH = [
+".....HHHB..................B...................",
+".....HHHB..................B......%%%..........",
+".....HHHB.....%%%%.........BBBBBBBBBBB.........",
+".....HHHBBBBBBBBBBB........B.........B.........",
+".....HHHB.........B............................",
+".....HHHD......................................",
+".....HHHD......................................",
+".....HHHD......................................",
+".....HHHD......................................",
+".....HHHD........%.............................",
+".....HHHD.......%%%............................",
+".....HHHD......%%%%%...........................",
+".....HHHD.....%%%%%%%..........................",
+".....HHHD....%%%%%%%%%.........................",
+".HHHBBBBBBBBBBBBBBBBBBB........................",
+".HHH.................XX........................",
+".HHH.................XX........................",
+".HHH.................XX%.......................",
+".HHH.................XX%%......................",
+".HHH.................XX%%%.....................",
+".HHH................%XX%%%%....................",
+".HHH...............%%XX%%%%%...................",
+".HHH..............%%%XX%%%%%%..................",
+".HHH.............%%%%XX%%%%%%%.................",
+".HHH............%%%%%XX%%%%%%%%................",
+".HHH...........%%%%%%XX%%%%E%%%E...............",
+".HHH..........%%%%%%%XX%%%%EEEEE...............",
+".HHH%%...p..%%%%%%%%%XX%%%%EHHHE%..............",
+".HHH%%%....%%%%%%%%%%XX%%%%EHHHE%%.............",
+".HHH%%%%..%%%%%%%%%%%XX%%%%EHHHE%%%............",
+"%HHH%%%%%%%%%%%%%%%%%XX%%%%EHHHE%%%%....X......",
+"%HHH%%%%%%%%%%%%%%%%%XX%%%%EHHHE%%%%%...X......",
+"%HH%%%%%%%%%%%%%%%%%%X%%%%%EHHHE%%%%%%..X......",
+"%%%%%%%%%%%%%%%%%%%%%X%%%%%EHHHE%%%%%%%........",
+"%%%%%%%%%%%%%%%%%%%%%%%%%%%EHHHE%%%%%%%%%......",
+"%%%%%%%%%%%%%%%%%%%%%%%%%%%EHHHE%%%%%%%%%%.....",
+"%%%%%%%%%%%%%%%%%%%%%%%%%%%EHHHE%%%%%%%%%%%....",
+"%%%%%%%%%%%%%%%%%%%%%%%%%%%%EEE%%%%%%%%%%%%%...",
+"%%%%%%%%%%%%%%%%%%%%%%%%%%%%EEE%%%%%%%%%%%%%%.."];
 /* the course. each: name, build(A) -> { tx, ty } (and puts the peasant where it starts), want ("there" or "gaveup"),
    T (ticks it may take at most) */
 var COURSE = [
@@ -165,6 +206,24 @@ var COURSE = [
     var left = A.ps.filter(function (p) { return p.task && p.task.kind === "explore"; }).length;
     return { how: left ? "timeout" : "gaveup", t: t, x: calls, y: left, note: calls + " searches" };
   }, ok: function (r) { return r.t < 700 && r.x <= 7 * 6; } },
+  /* a player's village: a deck burned and came down in ash against the trestle it stands on, the ash slope going up under
+     the edge of its floor, and a girder ladder on the far side of the slope. the route has them off the top of the slope
+     into the trestle's column, ducking under the floor, and a hook thrown up onto the ash on the deck from there; the
+     ground beside held them up a row short, every time, and a hook thrown from a row short never went (paths.ts pathGo).
+     in a village with great works going on (and a plain village's finds its way as it always did) */
+  { name: "up onto a burned deck from the ash heaped under the edge of it, in a village with great works going on", want: "there", T: 4000, build: function (A) {
+    var g = A.g, M = A.M, X0 = 100, Y0 = A.G - DECK_ASH.length, V = { "%": M.ASH, B: M.BRICK, X: M.TRESTLE, H: M.LADDER, D: M.DOOR, E: M.GIRDER, p: M.PLANT };
+    DECK_ASH.forEach(function (r, i) {
+      for (var c = 0, a = 0; c < r.length; c++) {
+        var v = V[r[c]], j = (Y0 + i) * g.gw + X0 + c;
+        a = r[c] === "H" ? a + 1 : 0;
+        if (v != null) { A.w.sandPlace(g, j, v); if (v === M.LADDER) g.aux[j] = a - 1; }
+      }
+    });
+    g.know.storey = "TEST";   /* (a village with great works going on: wonders.ts wStep) */
+    A.p.x = X0 + 44.5; A.p.y = Y0 + DECK_ASH.length - 3;
+    return { tx: X0 + 10, ty: Y0 + 13 };
+  } },
   { name: "trapped in a pit too deep to climb and too wide to call a shaft", want: "there", T: 9000, build: function (A) {
     var M = A.M, G = A.G;
     fill(A, 90, 99, G - 60, G - 1, M.STONE);

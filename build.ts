@@ -52,7 +52,7 @@ interface Site {
   repair?: boolean; lost?: number; x0?: number; x1?: number; flood?: number; nothing?: number; last?: number; puts?: any;
   done?: boolean; sow?: boolean; quiet?: boolean; redo?: boolean; stone?: boolean; handH?: number; handD?: any;
   y0?: number; y1?: number; handX?: any; handWet?: number; handT?: any; clearNews?: number; bed?: any; F?: any; side?: number;
-  t0?: number; ix0?: number; ix1?: number; noStone?: number; unreached?: number;
+  t0?: number; ix0?: number; ix1?: number; noStone?: number; unreached?: number; stoned?: boolean;
 }
 
 var B_BOARDS = 4;                 /* boards out of one log */
@@ -61,6 +61,7 @@ var B_HOUSES = 6;                 /* houses there is room for in a valley this s
 var B_REACH_X = 4.5, B_REACH_UP = 13, B_REACH_DOWN = 2;   /* how far a hammer reaches */
 var B_SLEEPY = 9000, B_SLEEP = 1300;                     /* ticks awake before bed, and asleep in it */
 var B_CLIMB = 0.25;               /* rows a tick, on a ladder */
+var B_LAPS = 2;                   /* times a builder goes down a shaft and up again, for work on its upper level, nothing done there between, before it is no way there */
 var B_TURNS = 2;                  /* times a builder on a ladder turns back for another look at work they could not get off to */
 var B_LIFT = 1;                   /* and in a lift (mines.ts) */
 
@@ -580,6 +581,20 @@ function bHouseWaits(g: Game, s: Site) {
   var o = bOwner(g, s);
   return !!o && !bHome(g, o);
 }
+/* a cross waited on a good while (bHouseWaits), and not a log in the pocket of anybody within a walk of it: the rest of it
+   goes up in stone, if there is stone about and the village knows how. in a village with great works going on: the
+   works took every log, the one peasant with wood in their pocket was the far end of the valley, and the crosses were
+   given up untouched (buildStep) */
+function bStoneCross(g: Game, s: Site) {
+  if (s.stoned || !g.know.masonry || !bHouseWaits(g, s)) return;
+  var k, q, e, n = 0;
+  for (k = 0; k < g.peasants.length; k++) { q = g.peasants[k]; if (!q.dead && Math.abs(q.x - s.cx) < 200 && bWood(q) > 0.3) return; }
+  for (k = 0; k < s.plan.length; k++) { e = s.plan[k]; if (e.v === MAT.WOOD && !bOk(g, e)) n++; }
+  if (!n || bStoneToHand(g, true) < n * B_AMT[MAT.BRICK]) return;
+  for (k = 0; k < s.plan.length; k++) { e = s.plan[k]; if (e.v === MAT.WOOD && !bOk(g, e)) { e.v = MAT.BRICK; e.redo = false; } }
+  s.stoned = true; s.last = g.tick;   /* (a fresh start: buildStep's give-up is counted from now) */
+  feed(g, "no wood to be had. the cross for " + iName(s.of) + " goes up in stone", "#c8d0dc", "fix" + s.id);
+}
 /* off to work on s */
 function bJoin(g: Game, p: Peasant, s: Site) {
   if (p.task && hlUpTrip(p.task)) return;   /* (on their way up the hill, for the view or a roll: hill.ts) */
@@ -881,6 +896,16 @@ function bFail(g: Game, p: Peasant, s: Site, t: number, why: string) {
     if (k >= 0) { feed(g, "the village gave up on " + bLabel(s), "#c8d0dc", "plan" + s.id); if (s.kind === "glasshouse") lRefund(g, s); else bGiveBack(s, p); bRemove(g, k); }
   }
 }
+/* the laps of shaft s.of a builder has made, working at upper gallery s (bTaskBuild): at the foot of it and then at the
+   head of it, nothing done at s by anybody since the last lap began */
+function bLaps(g: Game, p: Peasant, s: Site, k: Task) {
+  var m = bSite(g, s.of), fy = Math.floor(p.y);
+  if (k.lapSeen !== s.last) { k.lapSeen = s.last; k.laps = k.heads = 0; k.lapEnd = 0; }
+  if (!m || Math.abs(p.x - m.col - 0.5) > 3) return k.laps || 0;
+  var end = fy >= m.B - 1 ? 1 : fy <= m.S ? -1 : 0;
+  if (end && end !== k.lapEnd) { if (k.lapEnd === 1) k.laps = (k.laps || 0) + 1; k.lapEnd = end; }
+  return k.laps || 0;
+}
 /* one tick of building. true if they spent it working; false to walk (towards the work, or out of its way) */
 function bTaskBuild(g: Game, p: Peasant, k: Task) {
   var s = bSite(g, k.site);
@@ -928,6 +953,11 @@ function bTaskBuild(g: Game, p: Peasant, k: Task) {
   }
   if (!bReach(g, p, e)) {
     k.act = 0;
+    /* an upper gallery, and down the shaft they go and up again, and down, and nothing done at it by anybody between: no
+       way to it from the shaft, or from the foot of it, either one (its floor gone at the far end of the one they would
+       get to it through, say: riding the ladder, or off at the foot and back up, and off at the head, the way round from
+       there no better). a lap or two, and that is no way there. in a village with great works going on */
+    if (g.wAny && s.kind === "tunnel" && s.lv && bLaps(g, p, s, k) > B_LAPS) { bFail(g, p, s, 1500, "walk"); return false; }
     /* up a ladder to reach the rest of it */
     /* (steering the climb, but only on a ladder that is by the work, and that goes on that way: a ladder somewhere else
        is the way there, and goes where the way goes) */
@@ -988,6 +1018,11 @@ function bTaskBuild(g: Game, p: Peasant, k: Task) {
       if (!(k.shaftT > g.tick)) k.shaftT = g.tick + 600;
       left = pathGo(g, p, "shaft" + shaft.id, sx, sy, function (X, Y) { return Math.abs(X - sx) <= 2 && Y === sy; });
       if (!left) k.shaftT = 0;   /* (there: the ladder down, from here) */
+      /* (back at the head of it, the way round from the foot no better, and still no way from here: as many laps, bLaps) */
+      if (g.wAny) {
+        if (!left && !k.atHead && (k.heads = (k.heads || 0) + 1) > B_LAPS) { bFail(g, p, s, 1500, "walk"); return false; }
+        k.atHead = !left;
+      }
       if (pStuck(p, k, left > 0 ? left : Math.abs(sx + 0.5 - p.x) + Math.abs(sy - fy))) { bFail(g, p, s, 1500, "walk"); return false; }
       return false;
     }
@@ -1227,6 +1262,7 @@ function buildStep(g: Game) {
     /* the owner is gone. their name stays on it until somebody moves in */
     if (s.owner && !bOwner(g, s)) { s.owner = 0; if (!sDwelling(s) || !s.done) s.who = ""; }
     if (!s.done) bSoak(g, s);   /* (the wait for water to run off goes on with nobody there: bSoak) */
+    if (!s.done && s.kind === "grave") bStoneCross(g, s);
     if (s.done) { if (((g.tick / 30) + s.id) % 4 === 0) bInspect(g, s, k); }
     /* a field that has not come on at all in a good while (buried under a fall of sand, say, its earth out of anybody's
        reach): given up, busy or not, so that another can be started. a village is not to starve waiting on it */

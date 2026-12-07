@@ -504,6 +504,36 @@ test("a mine worked out along the bottom opens an upper level, dug from the ladd
   check(w.mWorkedOut(m), "a mine worked out on both levels still counts as being worked");
 });
 
+test("a builder who cannot find a way to an upper gallery from its shaft, nor from the foot of it, gives it up after a lap or two of the ladder, in a village with great works going on; a plain village's rides on", function () {
+  function run(wAny) {
+    var w = sim.load(1), g = w.g, p = null, k, x, y;
+    know(g, ["farm", "dig", "mine", "lift"]);
+    for (k = 0; k < g.peasants.length && !sites(g, "mine").length; k++) { p = g.peasants[k]; w.mPlanMine(g, p); }
+    var m = sim.build(w, sites(g, "mine")[0]);
+    p.iron = 9; w.mPlanLift(g, p); sim.build(w, sites(g, "lift")[0]);
+    m.out = { "1": true, "-1": true }; p.task = null;
+    check(w.mPlanTunnel(g, p), "(the test wants a gallery on the upper level)");
+    var t = sites(g, "tunnel")[0], dir = t.x0 > m.col ? 1 : -1, far = dir > 0 ? t.x1 : t.x0;
+    /* all but the top of the far end of it dug out, and the floor under it gone, down to the foot of the shaft: what is
+       left is out of reach of the ladder, and of anywhere to stand (an upper gallery whose floor the one under it dug away) */
+    for (x = m.col + 2 * dir; x !== far; x += dir) for (y = t.y0; y <= m.B; y++) w.sandSet(g, y * g.gw + x, w.MAT.EMPTY);
+    for (y = t.B - 6; y <= m.B; y++) w.sandSet(g, y * g.gw + far, w.MAT.EMPTY);
+    for (k = 0; k < g.peasants.length; k++) if (g.peasants[k] !== p) { g.peasants[k].x = 5; g.peasants[k].y = w.mGround(g, 5) - 1; }
+    p.x = m.col + 0.5; p.y = m.S - 1; p.climb = null; p.task = btask(t.id); p.failSite = 0;
+    var laps = 0, end = 0;
+    for (k = 0; k < 6000 && p.task && p.task.site === t.id; k++) {
+      p.hunger = 0; g.wAny = wAny; sim.step(w, 1);   /* (wAny: as if a great work were going on, or not. wonders.ts wStep) */
+      for (var q = 0; q < g.peasants.length; q++) if (g.peasants[q] !== p) { g.peasants[q].task = null; g.peasants[q].taskCD = 999; }
+      var e = p.y >= m.B - 1 ? 1 : p.y <= m.S ? -1 : 0;
+      if (e && e !== end) { if (end === 1) laps++; end = e; }
+    }
+    return { gaveUp: p.failSite === t.id, ticks: k, laps: laps };
+  }
+  var a = run(true), b = run(false);
+  check(a.gaveUp && a.laps <= 3, "never gave it up as no way there: " + JSON.stringify(a));
+  check(a.ticks * 2 < b.ticks, "no sooner than a plain village: " + JSON.stringify(a) + " against " + JSON.stringify(b));
+});
+
 test("a peasant who could not plan a mine tries again later", function () {
   var w = sim.load(3), g = w.g, p = g.peasants[0];
   p.mineCD = 1500;
@@ -3324,6 +3354,82 @@ test("a back door drifted shut, the front open, is dug out by anybody, in a vill
   g.wAny = true;
   var t = w.tFindLitter(g, p, 300, h);
   check(t && t.drift, "the back door, drifted shut, was not dug out by somebody who does not live there");
+});
+
+/* the same save: the crosses waited on wood that the great works took, the one peasant with a log in their pocket the
+   far end of the valley, and were given up untouched. there was stone in every pocket */
+test("a cross waited on a good while, and not a log within a walk of it, goes up in stone, in a village with great works going on; a plain village's waits on wood", function () {
+  function cross(wAny, woodNear) {
+    var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], x = 200, G = w.mGround(g, x);
+    g.know.masonry = "TEST"; g.wAny = wAny;
+    g.peasants.forEach(function (q) { q.logs = 0; q.boards = 0; q.stone = 0; q.x = 600.5; });
+    p.stone = 10;
+    if (woodNear) { g.peasants[1].logs = 2; g.peasants[1].x = x + 50.5; }
+    var s = w.bNew(g, "grave", p, [w.bE(g, x, G - 1, M.WOOD, 10), w.bE(g, x, G - 2, M.WOOD, 11), w.bE(g, x, G - 3, M.WOOD, 12)], [x - 1, G - 4, x + 1, G - 1], { of: "TEST" });
+    s.last = g.tick - 9000;
+    w.bStoneCross(g, s);
+    return { w: w, s: s, stone: s.plan.every(function (e) { return e.v === M.BRICK; }) };
+  }
+  var a = cross(true, false);
+  check(a.stone && a.s.last === a.w.g.tick, "the cross, with no wood to be had, did not go up in stone");
+  check(!cross(false, false).stone, "a plain village's cross went up in stone");
+  check(!cross(true, true).stone, "a cross went up in stone with somebody with a log in their pocket close by");
+  /* (and a cross in stone weathers away, stone and all) */
+  var g = a.w.g;
+  a.s.plan.forEach(function (e) { a.w.sandSet(g, e.i, a.w.MAT.BRICK); });
+  a.w.iWeather(g, a.s, false);
+  check(a.s.plan.every(function (e) { return g.m[e.i] !== a.w.MAT.BRICK; }), "a cross in stone stood on after it weathered away");
+});
+
+/* the same save: a deck's timbers burned, and their ash came down under its floor, a slope of it over the field there,
+   ten deep and more. the ground was under the boards, out of the sky's sight, and the village never saw it */
+test("ash lying deep under a deck is shovelled off, in a village with great works going on; a plain village's is let be", function () {
+  function under(wAny) {
+    var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], x, y, n0 = 0, n = 0;
+    w.sandClear(g); g.peasants = [p]; g.ducks = []; g.sites = [];
+    for (x = 1; x < g.gw - 1; x++) for (y = 150; y < g.gh; y++) w.sandPlace(g, y * g.gw + x, M.STONE);
+    for (x = 100; x <= 130; x++) w.sandPlace(g, 120 * g.gw + x, M.BRICK);   /* (the deck's floor, row 120) */
+    for (x = 106; x <= 124; x++) for (y = 144; y < 150; y++) w.sandPlace(g, y * g.gw + x, M.ASH);   /* (and six deep of ash under it) */
+    var d = w.bNew(g, "deck", p, [], [100, 120, 130, 149], { P: 120, xa: 100, xb: 130 });
+    d.done = true;
+    if (wAny) g.know.storey = "TEST";   /* (a village with great works going on: wonders.ts wStep) */
+    Object.assign(p, { x: 80.5, y: 149, vx: 0, vy: 0, task: null, home: 0, hunger: 0 });
+    sim.step(w, 120);
+    for (x = 100; x <= 130; x++) for (y = 121; y < 150; y++) if (g.m[y * g.gw + x] === M.ASH) n0++;
+    w.tGroundKeep(g); w.tGroundKeep(g);
+    var t = w.tFindLump(g, p);
+    for (var k = 0; k < 3000; k++) {
+      p.hunger = 0; p.tired = 0; p.cold = 0;
+      if (!p.task || p.task.kind !== "tidy") { g.tidyT = 0; w.tGoTidy(g, p); }
+      sim.step(w, 1);
+    }
+    for (x = 100; x <= 130; x++) for (y = 121; y < 150; y++) if (g.m[y * g.gw + x] === M.ASH) n++;
+    return { found: !!(t && t.lump && t.lump.under === 121), before: n0, after: n };
+  }
+  var a = under(true), b = under(false);
+  check(a.found, "the ash under the deck was not taken for a pile: " + JSON.stringify(a));
+  check(a.after <= a.before - 20, "the ash under the deck was not shovelled off: " + JSON.stringify(a));
+  check(!b.found && b.after === b.before, "a plain village shovelled the ash out from under a deck: " + JSON.stringify(b));
+});
+
+/* a player's village: bushes grew up the side of a lighthouse, across the door that the way through the valley went in
+   at. the village had litter for ever, and the weeding never came round */
+test("a bush grown up across the door of a lighthouse (or anything not a house) is cut back before the litter, in a village with great works going on", function () {
+  function weed(wAny) {
+    var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], x = 200, G = w.mGround(g, x), y;
+    for (y = G - 12; y < G; y++) for (var xx = x - 4; xx <= x + 8; xx++) w.sandSet(g, y * g.gw + xx, M.EMPTY);
+    var plan = [];
+    for (y = G - 4; y < G; y++) plan.push(w.bE(g, x, y, M.DOOR, 0));
+    var s = w.bNew(g, "tower", p, plan, [x - 3, G - 10, x, G - 1], {});
+    plan.forEach(function (e) { w.sandSet(g, e.i, M.DOOR); });
+    s.done = true;
+    for (y = G - 4; y < G; y++) for (xx = x + 1; xx <= x + 2; xx++) w.sandSet(g, y * g.gw + xx, M.PLANT);   /* (the bush, across the door) */
+    g.wAny = wAny; g.tidyT = 0; p.task = null; p.x = x + 10.5; p.y = G - 1;
+    w.tGoTidy(g, p);
+    return !!(p.task && p.task.weed && p.task.site === s.id);
+  }
+  check(weed(true), "the bush across the lighthouse's door was not cut back");
+  check(!weed(false), "a plain village cut back the bush across something not a house first");
 });
 
 /* the great works: the framework (wonders.ts), the ones in stone (monuments.ts), and the ones for enjoying (pleasures.ts) */

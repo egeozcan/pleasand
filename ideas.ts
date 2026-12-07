@@ -1622,7 +1622,7 @@ function iWeather(g: Game, s: Site, flower: boolean) {
   var k = g.sites.indexOf(s), x = Math.round(s.cx - 0.5), j;
   if (k < 0) return;
   bRemove(g, k);
-  for (j = 0; j < s.plan.length; j++) if (g.m[s.plan[j].i] === MAT.WOOD && !heatTaken(g, s.plan[j].i)) sandSet(g, s.plan[j].i, MAT.EMPTY);
+  for (j = 0; j < s.plan.length; j++) if ((g.m[s.plan[j].i] === MAT.WOOD || (s.stoned && g.m[s.plan[j].i] === MAT.BRICK)) && !heatTaken(g, s.plan[j].i)) sandSet(g, s.plan[j].i, MAT.EMPTY);   /* (or in stone: build.ts bStoneCross) */
   for (j = 0; j < g.dead.length; j++) if (g.dead[j].site === s.id) g.dead[j].site = -1;
   feed(g, "the cross for " + iName(s.of) + " has weathered away", "#c8d0dc");
   wSpark(g, pOther(g, { x: s.cx, y: s.y1 }, 60), "cathedral");   /* (whoever was at the graveyard when it went: monuments.ts) */

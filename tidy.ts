@@ -62,7 +62,7 @@
 interface Game {
   tidyNo?: any; bailNo?: any; bailT?: number; tidyT?: number; bailed?: number; tidied?: number; filled?: number;
   tipped?: number; tip?: any; tidyNewsT?: number; cleanNewsT?: number; levelNewsT?: number; driftNewsT?: number;
-  weedNewsT?: number; tGround?: Int16Array; tLumps?: any; tSpoil?: any; tPiled?: any; tPileFail?: any;
+  weedNewsT?: number; tGround?: Int16Array; tLumps?: any; tSpoil?: any; tPiled?: any; tPileFail?: any; tUnder?: any;
 }
 /* (what this file keeps on a villager) */
 interface Peasant {
@@ -71,7 +71,7 @@ interface Peasant {
 /* (what this file keeps on a site) */
 interface Site {
   sweptT?: number; bailDestNo?: number; tidyRest?: number; cleanT?: number;
-  pourC?: any; bailRest?: number; nowhereT?: number; weedT?: number; tdoors?: any; doorDune?: any;
+  pourC?: any; bailRest?: number; nowhereT?: number; weedT?: number; tdoors?: any; doorDune?: any; ashRest?: number;
 }
 
 var TD_PUDDLE = 16;          /* fresh water in a body this many cells or fewer is a puddle */
@@ -148,7 +148,7 @@ P_ACHIEVE.tidy = ["A PLACE FOR EVERYTHING", "and everything in its place. the pe
 function tReset(g: Game) {
   g.tidyNo = {}; g.bailNo = {}; g.bailT = 0; g.tidyT = 0; g.bailed = 0; g.tidied = 0; g.filled = 0; g.tipped = 0; g.tip = null;
   g.tidyNewsT = g.cleanNewsT = g.levelNewsT = g.driftNewsT = g.weedNewsT = 0;   /* (when each kind of news is next worth telling) */
-  g.tGround = null; g.tLumps = []; g.tSpoil = {}; g.tPiled = {}; g.tPileFail = {};   /* (the ground as it was, and the piles on it: tGroundKeep) */
+  g.tGround = null; g.tLumps = []; g.tUnder = []; g.tSpoil = {}; g.tPiled = {}; g.tPileFail = {};   /* (the ground as it was, and the piles on it: tGroundKeep) */
 }
 /* somewhere they lately found they could not get to (by the four columns) */
 /* (one book for puddles, one for roofs and heaps: a roof nobody can climb onto says nothing about the floor under it) */
@@ -939,6 +939,37 @@ function tGroundKeep(g: Game) {
     for (q = x0; q <= x1; q++) B[q] = cur[q];
   }
   g.tLumps = lumps;
+  g.tUnder = tUnderLumps(g);
+}
+/* ASH UNDER A DECK: a platform's timbers burned, and the ash came down under its floor, a slope of it ten deep and more,
+   over a field and against the ladder. the ground there is under the boards, out of the sky's sight, and the look at the
+   ground above (tGroundKeep) sees the deck. so each deck is looked under: ash lying deep under it is a pile like any other
+   (g.tUnder: {x0, x1, under, deck}, under the first row under its floor), shovelled off the top down, to TD_LUMP deep.
+   in a village with great works going on */
+function tUnderLumps(g: Game) {
+  var out = [];
+  if (!g.wAny) return out;
+  for (var k = 0; k < g.sites.length; k++) {
+    var d = g.sites[k];
+    if (d.kind !== "deck" || d.P == null || d.xa == null || (d.ashRest || 0) > g.tick) continue;
+    var L = { x0: d.xa, x1: d.xb, lev: 0, under: d.P + 1, deck: d.id };
+    for (var x = L.x0; x <= L.x1; x++) if (tUnderTop(g, L, x) >= 0) { out.push(L); break; }
+  }
+  return out;
+}
+/* the top of the ash lying deep under deck-pile L in column x (the first thing under the floor, and ash TD_LUMP deep or
+   more), or -1 */
+function tUnderTop(g: Game, L, x: number) {
+  var G = mGroundFrom(g, x, false, L.under);
+  if (G < 0 || !tAshAt(g, x, G)) return -1;
+  for (var ad = 1; ad < TD_LUMP && G + ad < g.gh && pCell(g, x, G + ad) === MAT.ASH; ad++);
+  return ad >= TD_LUMP ? G : -1;
+}
+/* is (x, y) a handful off deck-pile L: the top of the ash under it, lying still, cool, nobody's, air over it, and not on
+   ground that keeps its ash (tAshKept) */
+function tUnderCell(g: Game, L, x: number, y: number) {
+  if (x < L.x0 || x > L.x1 || tUnderTop(g, L, x) !== y || bMarked(g, x, y) || !AIRY[pCell(g, x, y - 1)]) return false;
+  return g.T[y * g.gw + x] < 60 && tStill(g, x, y) && !tAshKept(g, x, y);
 }
 /* how many are shovelling up a pile in columns x0 .. x1 */
 function tLumpWork(g: Game, x0: number, x1: number) {
@@ -948,6 +979,7 @@ function tLumpWork(g: Game, x0: number, x1: number) {
 /* is (x, y) a handful of pile L to shovel off: sand (or ash, or salt), on the top, lying still, cool, nobody's, and over
    both the ground as it was in that column and the ground either side of the pile (it is dug down level, no lower) */
 function tLumpCell(g: Game, L, x: number, y: number) {
+  if (L.under != null) return tUnderCell(g, L, x, y);   /* (ash under a deck: tUnderLumps) */
   if (!g.tGround || x < L.x0 || x > L.x1 || !TD_LITTER[pCell(g, x, y)] || bMarked(g, x, y) || !AIRY[pCell(g, x, y - 1)]) return false;
   if (g.T[y * g.gw + x] >= 60 || !tStill(g, x, y)) return false;
   /* (in a site, nobody's handful: but ash heaped there, where the site's ground is not its own, is: tGroundBusy) */
@@ -960,12 +992,12 @@ function tLumpCell(g: Game, L, x: number, y: number) {
 function tLumpNext(g: Game, p: Peasant, L) {
   var best = null, bd = 1e9, x, G, d, k;
   /* (the pile as it is now: shovelling at it changes its outline, and the ground either side) */
-  for (k = 0; g.tLumps && k < g.tLumps.length; k++) {
+  for (k = 0; g.tLumps && L.under == null && k < g.tLumps.length; k++) {
     var o = g.tLumps[k];
     if (o.x0 <= L.x1 + 2 && o.x1 >= L.x0 - 2) { L.x0 = o.x0; L.x1 = o.x1; L.lev = o.lev; break; }
   }
   for (x = L.x0; x <= L.x1; x++) {
-    if (tNo(g, x) || (G = mGround(g, x)) < 0 || !tLumpCell(g, L, x, G)) continue;
+    if (tNo(g, x) || (G = L.under != null ? tUnderTop(g, L, x) : mGround(g, x)) < 0 || !tLumpCell(g, L, x, G)) continue;
     d = G * 4 + Math.abs(x - p.x) * 0.5;
     if (d < bd) { bd = d; best = { x: x, y: G }; }
   }
@@ -974,23 +1006,27 @@ function tLumpNext(g: Game, p: Peasant, L) {
 /* the nearest pile anybody could be shovelling, that nobody is: {x, y, lump} */
 function tFindLump(g: Game, p: Peasant) {
   var best = null, bd = 1e9, k, L, t, d;
-  for (k = 0; g.tLumps && k < g.tLumps.length; k++) {
-    L = g.tLumps[k];
+  var A = (g.tLumps || []).concat(g.tUnder || []);   /* (and the ash under a deck: tUnderLumps) */
+  for (k = 0; k < A.length; k++) {
+    L = A[k];
     if (Math.abs((L.x0 + L.x1) / 2 - p.x) > TD_LOOK || pAvoid(g, p, (L.x0 + L.x1) >> 1)) continue;
     /* (one to a pile, two to a big one) */
-    if (tLumpWork(g, L.x0, L.x1) >= (L.x1 - L.x0 >= 12 ? 2 : 1) || !(t = tLumpNext(g, p, { x0: L.x0, x1: L.x1, lev: L.lev }))) continue;
+    var L2 = L.under != null ? { x0: L.x0, x1: L.x1, lev: 0, under: L.under, deck: L.deck } : { x0: L.x0, x1: L.x1, lev: L.lev };
+    if (tLumpWork(g, L.x0, L.x1) >= (L.x1 - L.x0 >= 12 ? 2 : 1) || !(t = tLumpNext(g, p, L2))) continue;
     d = Math.abs(t.x - p.x) + Math.abs(t.y - p.y);
-    if (d < bd) { bd = d; best = { x: t.x, y: t.y, lump: { x0: L.x0, x1: L.x1, lev: L.lev } }; }
+    if (d < bd) { bd = d; best = { x: t.x, y: t.y, lump: L2 }; }
   }
   return best;
 }
 /* is any of pile L (or a pile next to it) still a pile, as the village last looked */
 function tLumpLeft(g: Game, L) {
+  if (L.under != null) { for (var x = L.x0; x <= L.x1; x++) if (tUnderTop(g, L, x) >= 0) return true; return false; }
   for (var k = 0; g.tLumps && k < g.tLumps.length; k++) if (g.tLumps[k].x0 <= L.x1 + 2 && g.tLumps[k].x1 >= L.x0 - 2) return true;
   return false;
 }
 /* nobody can get at pile L: it is the lie of the land now */
 function tLumpLetBe(g: Game, L) {
+  if (L.under != null) { var d = bSite(g, L.deck); if (d) d.ashRest = g.tick + TD_LETBE; return; }   /* (under a deck: that deck, a good long while) */
   for (var x = L.x0; g.tGround && x <= L.x1; x++) g.tGround[x] = mGround(g, x);
   for (x = L.x0 >> 2; g.tPiled && x <= L.x1 >> 2; x++) delete g.tPiled[x];
 }
@@ -1008,6 +1044,7 @@ function tLumpGaveUp(g: Game, L) {
 }
 /* "the pile of sand by marge's hut", or wherever it is */
 function tLumpLabel(g: Game, L) {
+  if (L.under != null) return "the ash under the platform";
   var best = null, bd = TD_VILLAGE, cx = (L.x0 + L.x1) / 2;
   for (var k = 0; k < g.sites.length; k++) { var s = g.sites[k], d = Math.abs(s.cx - cx); if (s.kind === "house" && d < bd) { bd = d; best = s; } }
   return "the pile of sand " + (best ? "by " + bLabel(best) : "in the village");
@@ -1040,11 +1077,12 @@ function tFindWeed(g: Game, p: Peasant, s: Site) {
   return best;
 }
 /* a house near p with a bush grown up in its doorway (or house s alone): off to clear it. a doorstep gone to seed is the
-   first thing anybody sees of a house. true if so */
-function tGoWeed(g: Game, p: Peasant, only?: Site) {
+   first thing anybody sees of a house. true if so. (ways: the doors of anything else finished, a lighthouse, a tower,
+   that are a way through: tGoTidy) */
+function tGoWeed(g: Game, p: Peasant, only?: Site, ways?: boolean) {
   for (var k = 0; k < g.sites.length; k++) {
     var s = only || g.sites[k], t;
-    if (s.kind === "house" && s.done && !(s.weedT > g.tick) && Math.abs(s.cx - p.x) <= TD_LOOK && !(!only && pAvoid(g, p, s.cx)) &&
+    if ((ways ? s.kind !== "house" && !sDwelling(s) && tDoors(g, s).length : s.kind === "house") && s.done && !(s.weedT > g.tick) && Math.abs(s.cx - p.x) <= TD_LOOK && !(!only && pAvoid(g, p, s.cx)) &&
         !tSiteTidying(g, s.id) && (t = tFindWeed(g, p, s)) && t.n >= TD_WEED_MIN) {
       p.task = { kind: "tidy", site: s.id, weed: true, x: t.x, y: t.y, t: 0, t0: g.tick, act: 0, n: 0, trips: 0, mine: p.home === s.id };
       return true;
@@ -1249,6 +1287,10 @@ function tFindLitter(g: Game, p: Peasant, R: number, only?) {
 function tGoTidy(g: Game, p: Peasant) {
   if (g.tick < (g.tidyT || 0)) return false;
   g.tidyT = g.tick + TD_TIDY_GAP;
+  /* (a bush grown up in the doorway of something the way through the valley goes in at, a lighthouse, a tower, before
+     anything: up the side of a lighthouse, its bushes cut the village in two, and the litter never ran out, so the
+     weeding never came round. in a village with great works going on) */
+  if (g.wAny && tGoWeed(g, p, null, true)) return true;
   /* (a roof first, or the door: those are somebody's. a pile in the street after) */
   var t = tFindLitter(g, p, TD_LOOK);
   if (t && pAvoid(g, p, t.x)) return false;

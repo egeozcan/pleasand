@@ -657,10 +657,28 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
   var hx = n.m === NAV_HOOK ? (nv.i > 0 ? P[nv.i - 1].x : (n.x > Math.floor(p.x) ? n.x - 1 : n.x + 1)) : n.x;
   var dx = hx + 0.5 - p.x;
   if (Math.abs(dx) > 0.3) p.dir = dx < 0 ? -1 : 1;
+  /* (in the column a step off an edge is to, held up at the old height by the ground beside it, where the route has
+     nobody standing (navStand: the beam of a deck over their heads, say): the fall the route expects never comes, and
+     a foothold beside them is a foothold, however far over they stand. on through the column the way they were going, off
+     the edge there, and back: under the edge of a deck, ash against the trestle it stands on, they stood there for ever.
+     in a village with great works going on) */
+  if (g.wAny && n.m === NAV_WALK && nv.i > 0 && pfx === n.x && n.y - pfy >= 1 && n.y - pfy <= 6 && P[nv.i - 1].x !== n.x &&
+      !p.climb && !p.jumping && !p.rope && !p.swimming && pGround(g, pfx, pfy) && !navStand(g, pfx, pfy)) p.dir = n.x > P[nv.i - 1].x ? 1 : -1;
   p.navMove = NAV_MOVES[n.m];
+  /* (in the column the route throws a hook from, a row under where it has them stand: on a slope of ash, held up by the
+     heap beside them, or sunk into the top of it. that place is never reached, and the hook never thrown: they stood there
+     for ever, by the stacked houses on a deck. thrown from where they are, if it will catch from there, or as if from where
+     the route has them; else the way looked for again from here. in a village with great works going on) */
+  var nh = P[nv.i + 1], hs;
+  if (g.wAny && nh && nh.m === NAV_HOOK && n.m === NAV_WALK && !p.rope && !p.jumping && !p.climb && !p.swimming && pfx === n.x &&
+      Math.abs(p.x - n.x - 0.5) < 0.7 && Math.abs(py - n.y) >= 0.75 && Math.abs(py - n.y) < 1.5 && pGround(g, pfx, pfy)) {
+    if (p.ropeCD) p.hold = true;
+    else if (pTryHook(g, p, pfx, pfy, hs = nh.x > n.x ? 1 : nh.x < n.x ? -1 : p.dir) || pTryHook(g, p, pfx, n.y, hs)) { nv.i++; return pathLeft(nv) + (nv.part || 0); }   /* (or aimed as from there: the ash at their elbow is not the ledge) */
+    else pathStale(p);
+  }
   /* the route hooks a ledge from here: throw the hook (before the walking carries them on under it) */
   if (n.m === NAV_HOOK && !p.rope) {
-    var hs = n.x > hx ? 1 : -1;
+    hs = n.x > hx ? 1 : -1;
     if (Math.floor(p.x) === hx) { if (p.ropeCD) p.hold = true; else if (!pTryHook(g, p, Math.floor(p.x), Math.floor(p.y), hs)) pathStale(p); }   /* (a rope they cannot use yet: wait) */
   }
   /* the route goes down a rope from here, or swings across on one, and the rope is not to be had yet: wait at the lip */
