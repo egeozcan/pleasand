@@ -216,7 +216,7 @@ function curSelect(g: Game, c) {
   if (!c) return;
   if (g.pop) g.pop = null;   /* (one popup at a time) */
   var t = curGet(g);
-  if (c.k === "p" && t && !same) curEye(g, t);
+  if (c.k === "p" && t) curEye(g, t);   /* (picked again or not: its own while, saved with them, says. a replay agrees) */
 }
 /* the sky's eye on somebody: one who thinks ill of it flinches, one who thinks well of it waves, one with no view of it
    glances up. (once in a while for each, as under the hand: hand.ts handHover. and never so as to send them anywhere) */
@@ -389,7 +389,7 @@ function curRaise(g: Game, s: Site) {
     e = s.plan[k];
     if (e.letBe > g.tick) continue;
     /* (concrete poured and still wet: gone off, now. bOk has it, the finishing does not: wonders.ts wReady) */
-    if (g.m[e.i] === MAT.MORTAR) { heatSync(g, e.i); g.m[e.i] = MAT.CONCRETE; heatAccept(g, e.i); }
+    if (e.v === MAT.CONCRETE && g.m[e.i] === MAT.MORTAR && !bInTheWay(g, e, false, null)) { heatSync(g, e.i); g.m[e.i] = MAT.CONCRETE; heatAccept(g, e.i); }
     if (bOk(g, e)) continue;
     if (e.strip) { if (g.m[e.i] !== MAT.EMPTY && g.m[e.i] !== MAT.INERT) heatVacate(g, e.i); e.gone = true; continue; }
     if (e.v === MAT.EMPTY) { if (g.m[e.i] !== MAT.INERT) heatVacate(g, e.i); continue; }
@@ -592,7 +592,12 @@ function curLayout(g: Game, t) {
   g.curCard = C;
 }
 /* a DESTROY that asks first: a great work, or a house with somebody in it */
-function curAsks(g: Game, s: Site) { return !!(s.wonder || (sDwelling(s) && bOccupied(g, s))); }
+/* (a house is asked about with anybody at home in it, or in a flat over it: those come down with it) */
+function curAsks(g: Game, s: Site): boolean {
+  if (s.wonder || (sDwelling(s) && bOccupied(g, s))) return true;
+  for (var k = 0; k < g.sites.length; k++) { var t = g.sites[k]; if (t !== s && t.kind === "storey" && t.base === s.id && curAsks(g, t)) return true; }
+  return false;
+}
 function curActs(g: Game, c, t) {
   if (c.k === "s") return [{ what: "raise", label: "FINISH", full: "COMPLETE  put the rest of it up, all at once" },
                            { what: "burn", label: "BURN", full: "SET ON FIRE", bad: 1 },

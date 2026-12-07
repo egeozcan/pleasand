@@ -528,8 +528,11 @@ function saveApplyState(g: Game, state, keepPointer: boolean) {
   if (!g.ph) g.ph = new Uint8Array(PMAX);
   /* (and a lump that was in the hand is let go where it was, still: nobody is holding it now. hand.ts) */
   if (g.hand && g.hand.held) handLetGo(g, [0, 0]);
-  /* (and nothing is selected with CURSOR: that is the screen's, not the village's. cursor.ts) */
-  g.cur = null; g.curGone = null; g.curCard = null; g.curFollow = false; g.curGrab = null; g.curArm = null;
+  /* (and nothing is selected with CURSOR, loaded in the browser (keepPointer: its own pointer, and its own screen): that
+     is the screen's, not the village's. cursor.ts. the harness, going on from a keyframe as the browser went on, keeps
+     what was selected and followed: FOLLOW moves the view) */
+  g.curGrab = null; g.curArm = null;
+  if (keepPointer) { g.cur = null; g.curGone = null; g.curCard = null; g.curFollow = false; }
   return g;
 }
 

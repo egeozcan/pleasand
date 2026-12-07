@@ -2471,6 +2471,7 @@ function cursorSample(g: Game) {
      carried along at the edge meanwhile) */
   s.push([t, (g.mx - PANEL) / CELL, (g.my - PLAY_Y) / CELL]);
   while (s.length > 12 || (s.length > 2 && t - s[0][0] > 150)) s.shift();
+  if (g.curGrab) curMoved(g, g.curGrab);   /* (out and back between updates: a drag, still. cursor.ts) */
 }
 /* cursor speed in cells per tick, measured over the last ~80ms */
 function cursorVel(g: Game) {

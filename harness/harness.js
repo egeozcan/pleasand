@@ -1222,7 +1222,7 @@ Harness.prototype.replay = function (sc, opts) {
      its flyout 10 higher, and the buttons 12 apart, from 361) */
   var preCur = this._hasCur() && (!sc.picks || sc.picks.indexOf("CURSOR") < 0), rowh0 = this._eval("ROWH");
   this._scLayout = sc.picks && rows < sc.picks.length ? (preCur ? { n: rows, more: true, SIZE_Y: 361, BTN_Y: 373, BTN2_Y: 385, BTN3_Y: 397, fun: 7, moreY: this._eval("MORE_Y") - rowh0 }
-                                                                : { n: rows, more: true, SIZE_Y: this.game.SIZE_Y, BTN_Y: this.game.BTN_Y, BTN2_Y: this.game.BTN2_Y, BTN3_Y: this.game.BTN3_Y, BH: this._eval("BTN_H") })
+                                                                : { n: rows, more: true, SIZE_Y: this.game.SIZE_Y, BTN_Y: this.game.BTN_Y, BTN2_Y: this.game.BTN2_Y, BTN3_Y: this.game.BTN3_Y, BH: this._hasCur() ? this._eval("BTN_H") : undefined })
                   : sc.picks ? { n: rows, SIZE_Y: 351, BTN_Y: 363, BTN2_Y: 375, BTN3_Y: 387, fun: 7 }   /* (the panel before MORE) */
                             : { n: this._scPicks.length, SIZE_Y: 341, BTN_Y: 354, BTN2_Y: 367, BTN3_Y: 380, fun: 7 };   /* (master's panel) */
   var moreAt0 = [this._eval("MORE_Y"), this._eval("MORE_TOP")];

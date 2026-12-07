@@ -259,4 +259,11 @@ module.exports = function (test, check, sim) {
     w.sandRelease(g, "cur:sel:p:" + p.id);
     check(g.cur && g.cur.id === p.id, "a recorded pick with no press to go with it did nothing");
   });
+
+  test("cursor: out and back between two updates is a drag, and picks nothing", function () {
+    var h = H.open({ seed: 4 }), g = h.g, p = calm(h), x = Math.floor(p.x), y = Math.floor(p.y) - 2;
+    h.select("CURSOR");
+    h.mouse(x, y); h.down(0); h.mouse(x - 10, y); h.mouse(x, y); h.up();
+    check(!g.cur, "out and back picked what it began on");
+  });
 };
