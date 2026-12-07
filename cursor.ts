@@ -259,6 +259,7 @@ function curWhyNot(g: Game, c, t, what: string) {
     if (s.mine || s.kind === "tunnel") return "a hole in the ground: nothing to knock down";
     if (s.melts) return "it is melting. give it time";
     if (s.hill || s.kind === "rubble") return "it is the hill. it will be a hill";
+    if (s.kind === "roofgarden" || (s.kind === "farm" && s.roof)) return "it is the roof. the house comes down with it";
     if (plCarries(g, s)) return "houses stand on it. those first";
     if (!curStanding(g, s).length && s.done) return "nothing standing to knock down";   /* (one going up, with nothing up yet: called off) */
     return null;
@@ -393,6 +394,10 @@ function curLight(g: Game, j: number) {
    the cells somebody is standing in are left to the builders; cells switched off, or let be, are left be */
 function curRaise(g: Game, s: Site) {
   var k, e, put = 0, laid = 0, fin = false;
+  /* who gets the credit: whoever was on it, else whoever is nearest. (nobody alive: it is left for the inspection) */
+  var p = null;
+  for (k = 0; k < g.peasants.length; k++) { var q = g.peasants[k]; if (!q.dead && q.task && q.task.site === s.id) { p = q; break; } }
+  if (!p) p = bNearestLiving(g, s);
   for (k = 0; k < s.plan.length; k++) {
     e = s.plan[k];
     if (e.letBe > g.tick) continue;
@@ -403,6 +408,14 @@ function curRaise(g: Game, s: Site) {
     if (e.v === MAT.EMPTY) { if (g.m[e.i] !== MAT.INERT) { heatVacate(g, e.i); put++; } continue; }
     if (g.m[e.i] === MAT.INERT || bInTheWay(g, e, false, null)) continue;
     if (B_SHOVE[g.m[e.i]] && !bShove(g, e.i)) continue;
+    /* (what it takes the place of, back to them, as a builder has it back: build.ts bPlace) */
+    var was0 = g.m[e.i];
+    if (p) {
+      if (e.redo && was0 === MAT.PLANK) p.boards = (p.boards || 0) + 1;
+      if (e.over && was0 !== e.v) { if (was0 === MAT.PLANK) p.boards = (p.boards || 0) + 1; else if (was0 === MAT.BRICK) p.stone = (p.stone || 0) + 0.5; }
+      if (e.gild && was0 === MAT.BRICK) p.stone = (p.stone || 0) + 0.5;
+      if (e.v === MAT.STAINED && was0 === MAT.GLASS) p.glass = (p.glass || 0) + 1;
+    }
     sandSet(g, e.i, e.v);   /* (concrete goes in set: it has had its time to go off) */
     put++; laid++;
     g.aux[e.i] = e.a || 0;
@@ -414,10 +427,6 @@ function curRaise(g: Game, s: Site) {
   var gw = g.gw, cx = (s.x0 + s.x1 + 1) / 2, cy = (s.y0 + s.y1) / 2;
   sparks(g, cx, cy, 24, 1.2, [hex32("#ffd94a"), hex32("#fff0a0"), hex32("#9ad0ff")], 30, 0.4, PK_GLINT);
   g.fx.pop++;
-  /* who gets the credit: whoever was on it, else whoever is nearest. (nobody alive: it is left for the inspection) */
-  var p = null;
-  for (k = 0; k < g.peasants.length; k++) { var q = g.peasants[k]; if (!q.dead && q.task && q.task.site === s.id) { p = q; break; } }
-  if (!p) p = bNearestLiving(g, s);
   /* (one standing and only knocked about, its damage not yet seen to, is mended, not put up: its builders keep it) */
   var label = bLabel(s), was = s.repair || s.done;
   if (s.wonder && !was && laid) s.sky = 1;   /* (and only if the sky put something up: else it is still theirs) */
