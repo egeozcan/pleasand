@@ -1368,6 +1368,7 @@ function bInspect(g: Game, s: Site, idx) {
     return;
   }
   if (s.handX) delete s.handX;   /* (a flat stands on it, or a house on it: mended, then. hand.ts) */
+  if (s.curBy === "raze") s.curBy = null;   /* (and the sky's knocking down, too: cursor.ts) */
   if (silt > 4) {
     s.done = false; s.repair = true; s.last = g.tick; s.helped = {};
     /* (the same site cleared out again so soon is not news) */

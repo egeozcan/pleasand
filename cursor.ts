@@ -252,6 +252,7 @@ function curWhyNot(g: Game, c, t, what: string) {
   }
   var s = t;
   if (s.handH || s.handD) return "it is in the hand";
+  if (what === "raise" && s.curBy === "raze") return "it is coming down";
   if (what === "raise") return s.done && !s.repair && curWhole(g, s) ? "already finished" : (!bNearestLiving(g, s) ? "nobody left to finish it for" : null);
   if (what === "burn") return curBurnable(g, s).length ? null : "nothing here burns";
   if (what === "raze") {
@@ -428,7 +429,7 @@ function curRaise(g: Game, s: Site) {
   }
   var news = !put ? "the sky could not get at " + label + ". somebody is in the way"
            : !laid && !was ? "the sky set " + label + " hard" + (fin ? ". the village finished it" : "")
-           : was ? "the sky mended " + label + ". good as new"
+           : was ? (curWhole(g, s) ? "the sky mended " + label + ". good as new" : "the sky mended some of " + label)
            : s.wonder ? "the sky put up " + label + ". the village stands and stares"
            : iCap(label) + " went up all at once. " + (p ? pTitle(iShort(p.name)) + " takes the credit" : "nobody knows who");
   feed(g, news, "#ffe08a", "raise" + s.id, s);
@@ -500,7 +501,9 @@ function curRaze(g: Game, s: Site, under?: boolean) {
   var idx = g.sites.indexOf(s);
   /* (what was brought to it, a furnace's ore and coal as much as a house's boards: back to whoever is nearest, or on the
      ground) */
-  if (idx >= 0) { var gb = bNearestLiving(g, s); if (gb) bGiveBack(s, gb); else curSpill(g, s); }
+  if (idx >= 0) { var gb = bNearestLiving(g, s); if (gb) bGiveBack(s, gb); else curSpill(g, s, s.stock); }
+  /* (an oil well's tank: on the ground, barrel by barrel) */
+  if (idx >= 0 && s.tank > 0) { curSpill(g, s, { oil: s.tank }); s.tank = 0; }
   if (idx >= 0) {
     s.curBy = "raze";
     if (s.done || s.repair) {   /* (one finished once, being mended: a ruin, as one standing is. and done, not being mended:
@@ -520,17 +523,17 @@ function curRaze(g: Game, s: Site, under?: boolean) {
 
 /* what was brought to a site going up, with nobody left alive to take it back: on the ground, as what it was, kicked out
    of the middle with the rest (as many grains as the air has room for) */
-var CUR_SPILL = { wood: MAT.WOOD, stone: MAT.STONE, coal: MAT.COAL, glass: MAT.GLASS, iron: MAT.METAL, gold: MAT.GOLD, firebrick: MAT.STONE };
-function curSpill(g: Game, s: Site) {
-  if (!s.stock) return;
+var CUR_SPILL = { oil: MAT.OIL, wood: MAT.WOOD, stone: MAT.STONE, coal: MAT.COAL, glass: MAT.GLASS, iron: MAT.METAL, gold: MAT.GOLD, firebrick: MAT.STONE };
+function curSpill(g: Game, s: Site, stock) {
+  if (!stock) return;
   /* (the open cells in and round it, nearest the middle of its top first: room for all of it, as a rule) */
   var gw = g.gw, cx = (s.x0 + s.x1 + 1) / 2, ty = s.y0 - 2, open = [], x, y;
   for (y = 0; y <= s.y1; y++) for (x = Math.max(0, s.x0 - 40); x <= Math.min(gw - 1, s.x1 + 40); x++)
     if (g.m[y * gw + x] === MAT.EMPTY) open.push(y * gw + x);
   open.sort(function (a, b) { var ax = a % gw - cx, ay = ((a / gw) | 0) - ty, bx = b % gw - cx, by = ((b / gw) | 0) - ty; return ax * ax + ay * ay - bx * bx - by * by || a - b; });
   var o = 0;
-  for (var r in s.stock) {
-    var v = CUR_SPILL[r], n = Math.floor(s.stock[r] || 0);
+  for (var r in stock) {
+    var v = CUR_SPILL[r], n = Math.floor(stock[r] || 0);
     if (v == null) continue;
     for (var k = 0; k < n && o < open.length; k++) {
       var j = open[o++];
@@ -539,7 +542,7 @@ function curSpill(g: Game, s: Site) {
       var q = g.np;
       if (g.np < PMAX - 300 && sandFling(g, j, (Math.random() - 0.5) * 1.2, -0.4 - Math.random() * 0.6)) g.ph[q] = 1;
     }
-    s.stock[r] = n - k;
+    stock[r] = n - k;
   }
 }
 
