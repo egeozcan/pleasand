@@ -107,6 +107,7 @@ function curPress(g: Game) {
   if (g.btn === 2) { curDo(g, "cur:sel:none"); g.eaten = 1; return; }
   if (g.btn !== 0) { g.eaten = 1; return; }
   g.camT = g.camX;   /* (a view gliding is caught where it is) */
+  if (g.curFollow) g.curFollowX = g.camT;   /* (and that is not a hand taking the view from FOLLOW: a drag is) */
   g.curGrab = { x: g.mx, y: g.my, cam: g.camX, moved: false, hist: [] };
   CAM_HELD = true;
 }
@@ -258,7 +259,7 @@ function curWhyNot(g: Game, c, t, what: string) {
     if (s.melts) return "it is melting. give it time";
     if (s.hill || s.kind === "rubble") return "it is the hill. it will be a hill";
     if (plCarries(g, s)) return "houses stand on it. those first";
-    if (!curStanding(g, s).length) return "nothing standing to knock down";
+    if (!curStanding(g, s).length && s.done) return "nothing standing to knock down";   /* (one going up, with nothing up yet: called off) */
     return null;
   }
   return null;
@@ -424,7 +425,8 @@ function curRaise(g: Game, s: Site) {
     try { bFinish(g, s, p); } finally { s.curBy = null; }
     if (p.task && p.task.site === s.id && p.task.kind === "build") { p.task = null; p.taskDone = true; }
   }
-  var news = was ? "the sky mended " + label + ". good as new"
+  var news = !put ? "the sky could not get at " + label + ". somebody is in the way"
+           : was ? "the sky mended " + label + ". good as new"
            : s.wonder ? "the sky put up " + label + ". the village stands and stares"
            : iCap(label) + " went up all at once. " + (p ? pTitle(iShort(p.name)) + " takes the credit" : "nobody knows who");
   feed(g, news, "#ffe08a", "raise" + s.id, s);
@@ -488,7 +490,7 @@ function curRaze(g: Game, s: Site, under?: boolean) {
   g.fx.boom++;
   g.shake = Math.max(g.shake || 0, 4);
   var o = bOwner(g, s), label = bLabel(s), W = curWitnesses(g, cx, cy), said = 0;
-  if (!under) feed(g, "the sky knocked down " + label, "#ff9a8a", "raze" + s.id, s);
+  if (!under) feed(g, L.length ? "the sky knocked down " + label : "the sky called off " + label, "#ff9a8a", "raze" + s.id, s);
   if (o && !o.dead && Math.abs(o.x - cx) < CUR_SEE * 2) { pSay(g, o, "curRazed", true); said++; }
   for (k = 0; k < W.length && said < 2; k++) if (W[k] !== o && Math.random() < 0.4) { pSay(g, W[k], "curRazed", true); said++; }
   /* (the village settles it, as it settles any ruin: a finished one inspected now, and gone; one going up, given up) */
@@ -515,7 +517,7 @@ function curSpill(g: Game, s: Site) {
   if (!s.stock) return;
   /* (the open cells in and round it, nearest the middle of its top first: room for all of it, as a rule) */
   var gw = g.gw, cx = (s.x0 + s.x1 + 1) / 2, ty = s.y0 - 2, open = [], x, y;
-  for (y = Math.max(0, s.y0 - 8); y <= s.y1; y++) for (x = Math.max(0, s.x0 - 12); x <= Math.min(gw - 1, s.x1 + 12); x++)
+  for (y = 0; y <= s.y1; y++) for (x = Math.max(0, s.x0 - 40); x <= Math.min(gw - 1, s.x1 + 40); x++)
     if (g.m[y * gw + x] === MAT.EMPTY) open.push(y * gw + x);
   open.sort(function (a, b) { var ax = a % gw - cx, ay = ((a / gw) | 0) - ty, bx = b % gw - cx, by = ((b / gw) | 0) - ty; return ax * ax + ay * ay - bx * bx - by * by || a - b; });
   var o = 0;

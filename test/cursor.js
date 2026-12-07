@@ -350,4 +350,20 @@ module.exports = function (test, check, sim) {
     h.select("SAND"); h.up();
     check(!g.cur, "CURSOR's press, let go with SAND picked, picked somebody");
   });
+
+  test("cursor: a click on the one followed keeps following", function () {
+    var h = H.open({ seed: 2, gw: 816 }), g = h.g, w = h.game, p = calm(h);
+    h.select("CURSOR"); w.curDo(g, "cur:sel:p:" + p.id); w.curDo(g, "cur:follow"); h.step(5);
+    h.tap(Math.floor(p.x), Math.floor(p.y) - 2); h.step(2);
+    check(g.cur && g.cur.id === p.id && g.curFollow, "a click on the one followed stopped following");
+  });
+
+  test("cursor: a house planned and not begun can be called off", function () {
+    var C = housed(6, false), h = C.h, g = C.g, w = C.w, s = C.s;
+    check(!w.curStanding(g, s).length, "(the test wants nothing of it up)");
+    check(!w.curWhyNot(g, { k: "s", id: s.id }, s, "raze"), "DESTROY is refused on a house not begun");
+    g.feed = [];
+    act(h, "cur:raze:s:" + s.id);
+    check(!w.bSite(g, s.id) && g.feed.some(function (f) { return /called off/.test(f.text); }), "a house not begun was not called off");
+  });
 };
