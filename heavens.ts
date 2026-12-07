@@ -53,7 +53,7 @@ interface Site {
   gone?: number; oil?: number; fuel?: number; lookT?: number; astro?: number; shower?: number; showers?: any; dropT?: number;
   xl?: any; through?: boolean; Fr?: any; lx?: any; ly?: number; wasLit?: boolean; keeper?: any; noOil?: number;
   G1?: number; xf?: number; R0?: number; casts?: number; mould?: string; phase?: number; meltT?: number; idleT?: number;
-  ironWaitT?: number; cutT?: number; founder?: any; streamT?: number; streamTo?: any; crew?: any; count?: number;
+  ironWaitT?: number; coalWait?: boolean; cutT?: number; founder?: any; streamT?: number; streamTo?: any; crew?: any; count?: number;
   boardT?: number; countT?: number; rx?: number;
 }
 
@@ -978,6 +978,7 @@ var H_CHARGE = 10;          /* cells of iron to a charge: two bars */
 var H_RUN = 0.7;            /* "mostly running": tapped when this much of it is liquid */
 var H_POURED = 1500;        /* ticks to let it run out, the bellows still going, before the plug goes back in */
 var H_FIRE = 10;            /* coals kept burning in the chamber, at most */
+var H_BELLCOAL = 20;        /* coals a bell's cast takes: ten in the charge, and about as many again stoked (17 to 23, measured) */
 var H_STALL = 2000;         /* a melt that has run no further in this long is tapped as it is */
 var H_PRISE = 100;          /* and it is prised out of the mould under this */
 
@@ -1317,6 +1318,11 @@ function hFoundryStep(g: Game, s: Site) {
     s.mould = bell ? (!hMouldFull(g, s, "bell") ? "bell" : "") : (!hMouldFull(g, s, "plate") ? "plate" : (!hMouldFull(g, s, "bell") ? "bell" : ""));
     /* (and for a bell, not until there is iron enough for one, whole: in the chamber, and in pockets that can get here) */
     if (s.mould === "bell") { var cb = hChamber(g, s); if (s.ironWaitT > g.tick || cb.met + cb.liq + wCellsSure(g, "iron") < H_CHARGE) { s.note = "waiting for iron enough for a bell"; s.mould = ""; } }
+    /* (nor until there is coal enough to see one through: a bell melts whole or not at all, and a charge fed a coal at a
+       time as it turns up goes cold, is given up, and has burnt what it was fed for nothing. waiting on it, charcoal is
+       burnt for it: wonders.ts wKilnOrders) */
+    s.coalWait = bell && hCoalSure(g, s) + hChamber(g, s).emb < H_BELLCOAL;
+    if (s.mould === "bell" && s.coalWait) { s.note = "waiting for coal enough for a bell"; s.mould = ""; }
     /* (nor while a cast, its roof too hot to walk on, would cut somebody hungry off from all the food they can get to:
        their own eating takes them across it while it is cool, and then it is charged. a while at most, counted from when
        its roof is cool enough to cross again: still hot from the last cast, nobody is getting across it yet) */
@@ -1341,12 +1347,26 @@ function hFounder(g: Game, s: Site) {
   }
   return q;
 }
-/* a coal for the fire: their own, off the foundry's pile, off the furnace's, or off whoever has one */
+/* coals the kiln's orders waiting on it will burn, firebrick and lime: a coal to a batch of two (wonders.ts wTaskKiln).
+   kept on the furnace's pile for them: not fed to the foundry while a great work stands laid by for its firebrick */
+function hKilnCoal(orders: any[]) {
+  var n = 0;
+  for (var k = 0; orders && k < orders.length; k++) { var o = orders[k]; if (o.r === "firebrick" || o.r === "lime") n += Math.ceil(o.n / 2); }
+  return n;
+}
+/* what of the furnace's pile the foundry may have: all of it, less what the kiln wants */
+function hFurnaceCoal(g: Game) {
+  var f = mSites(g, "furnace", true)[0];
+  return f && f.stock ? Math.max(0, Math.floor(f.stock.coal || 0) - hKilnCoal(g.kiln)) : 0;
+}
+/* coal the founder can count on: the foundry's pile, the furnace's (what the kiln can spare of it), and pockets */
+function hCoalSure(g: Game, s: Site) { return Math.floor((s.stock && s.stock.coal) || 0) + hFurnaceCoal(g) + wPocketedSure(g, "coal"); }
+/* a coal for the fire: their own, off the foundry's pile, off the furnace's (what the kiln can spare), or off whoever has one */
 function hCoal(g: Game, p: Peasant, s: Site) {
   if ((p.coal || 0) >= 1) { p.coal--; return true; }
   if (s.stock && (s.stock.coal || 0) >= 1) { s.stock.coal--; return true; }
   var f = mSites(g, "furnace", true)[0];
-  if (f && f.stock && (f.stock.coal || 0) >= 1) { f.stock.coal--; return true; }
+  if (f && f.stock && hFurnaceCoal(g) >= 1) { f.stock.coal--; return true; }
   return iChipIn(g, "coal", 1) > 0;
 }
 /* the founder's shift: charge it (iron and coal in layers), work the bellows and keep the fire fed until it is mostly

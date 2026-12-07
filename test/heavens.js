@@ -485,7 +485,7 @@ module.exports = function (test, check, sim) {
     var e = w.bE(g, 176, 148, M.METAL, 0, 1 / 9); e.res = "bell"; e.cost = 1 / 9;
     var pad = w.bNew(g, "moonrocket", p, [e], [175, 148, 182, 149], { wonder: true }); pad.repair = true;
     var fo = w.hFoundryAt(g, p, 110, 150, []); fo.done = true; fo.casts = 1;
-    p.iron = 12; p.coal = 12;
+    p.iron = 12; p.coal = w.H_BELLCOAL;   /* (coal enough to see a bell through: hFoundryStep) */
     w.wDropAll(g, { x: 214.5, name: "the bell carrier", bell: 1 / 9 });
     check(g.salvage && g.salvage.bell > 0, "(the test wants the bell's ninth kept, up at the store)");
     check(w.hFoundryWant(g, fo) === "an engine bell", "the foundry counts on a bell's ninth nobody can get to: " + JSON.stringify(w.hFoundryWant(g, fo)));
@@ -978,6 +978,30 @@ module.exports = function (test, check, sim) {
     p.iron += 1;
     for (i = 0; i < 12000 && !(p.bell >= 1); i++) { p.hunger = 0; sim.step(w, 1); }
     check(p.bell >= 1, "two bars, and no bell: " + s.casts + " casts, phase " + s.phase + ", plates " + (p.plate || 0));
+  });
+  test("foundry: coal on the furnace's pile that the kiln's firebrick wants is not fed to it; what the kiln can spare is", function () {
+    var F = fflat(1), w = F.w, g = F.g, p = F.p, s = fFoundry(F);
+    var f = w.bNew(g, "furnace", p, [], [230, 140, 240, 149], { sx: 229, sy: 149, G: 150 }); f.done = true;
+    p.coal = 0; f.stock = { coal: 4 };
+    g.kiln = [{ r: "firebrick", n: 7, site: 999 }];   /* (seven firebricks: four batches, four coals) */
+    check(!w.hCoal(g, p, s) && f.stock.coal === 4, "the foundry took the kiln's coal: " + f.stock.coal + " left");
+    f.stock.coal = 6;
+    check(w.hCoal(g, p, s) && w.hCoal(g, p, s) && !w.hCoal(g, p, s) && f.stock.coal === 4, "the two the kiln can spare: " + f.stock.coal + " left");
+    g.kiln = [];
+    check(w.hCoal(g, p, s) && f.stock.coal === 3, "no order in, and the pile was let be: " + f.stock.coal);
+  });
+  test("foundry: a bell is not charged without coal enough to see it through; charcoal is burnt for it meanwhile, and then it is cast", function () {
+    var F = fflat(6), w = F.w, g = F.g, p = F.p, s = fFoundry(F), i;
+    var r = fRocketWantingBell(F);
+    var f = w.bNew(g, "furnace", p, [], [230, 140, 240, 149], { sx: 229, sy: 149, G: 150 }); f.done = true;
+    p.iron = 2; p.coal = w.H_BELLCOAL - 1; p.logs = 0;
+    for (i = 0; i < 2000; i++) { p.hunger = 0; w.hFoundryStep(g, s); }
+    check(s.phase === 0 && s.coalWait && /coal enough/.test(s.note), "charged short of coal: phase " + s.phase + ", " + s.note);
+    var o = w.wKilnOrders(g).filter(function (k) { return k.r === "coal"; });
+    check(o.length === 1 && o[0].site === r.id, "no charcoal ordered for it, " + (w.H_BELLCOAL - 1) + " coals in hand: " + JSON.stringify(w.wKilnOrders(g)));
+    p.coal = w.H_BELLCOAL;
+    for (i = 0; i < 12000 && !(p.bell >= 1); i++) { p.hunger = 0; sim.step(w, 1); }
+    check(p.bell >= 1, "coal enough, and no bell: " + s.casts + " casts, phase " + s.phase + ", " + s.note);
   });
   test("foundry: not planned where a bellows station is in the cliff next to it; planned beside open ground, it charges", function () {
     function run(cliff) {

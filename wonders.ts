@@ -851,7 +851,11 @@ function wKilnOrders(g: Game) {
   /* and no coal in the valley to fire any of it with, nor to smelt a wonder's iron: charcoal, out of logs, onto the
      furnace's pile. last, so that a coal that does turn up goes on the order it was wanted for */
   var f = mSites(g, "furnace", true)[0];
-  if (f && U.length && wPocketedSure(g, "coal") + ((f.stock && f.stock.coal) || 0) < W_CHAR) {
+  /* (and while a foundry waits on coal enough for a bell, until there is that much over what the kiln's orders will burn:
+     heavens.ts hFoundryStep) */
+  var cw = W_CHAR;
+  for (k = 0; k < g.sites.length; k++) if (g.sites[k].kind === "foundry" && g.sites[k].coalWait) { cw = Math.max(cw, H_BELLCOAL + hKilnCoal(out)); break; }
+  if (f && U.length && wPocketedSure(g, "coal") + ((f.stock && f.stock.coal) || 0) < cw) {
     /* (plain glass too, the observatory's lens say: blowing it takes a coal, leftovers.ts. but not for panes already in
        pockets, and those counted once over all the works, not once for each: one pane in hand is not two lenses mended) */
     var glass = -wPocketedSure(g, "glass");
