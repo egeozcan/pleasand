@@ -301,4 +301,31 @@ module.exports = function (test, check, sim) {
     check(g.np - np >= 12, "the stock went nowhere: " + (g.np - np) + " grains");
     void M;
   });
+
+  test("cursor: Escape replayed from a keyframe shuts what it shut, not what CURSOR has selected", function () {
+    var h = H.open({ seed: 4 }), g = h.g, w = h.game, p = calm(h);
+    h.select("CURSOR"); w.curDo(g, "cur:sel:p:" + p.id);
+    g.pop = "pop"; h.key("escape");
+    check(g.cur && !g.pop, "Escape with a popup open did not shut just the popup");
+    var op = h.ops[h.ops.length - 1];
+    check(op.op === "key" && op.args.esc === "ui", "Escape kept no word of what it shut: " + JSON.stringify(op));
+    /* (as from a keyframe: the popup gone, the selection kept) */
+    g.pop = null; h._doKey("escape", undefined, "ui");
+    check(g.cur, "a replayed Escape that shut a popup let go of the selection");
+  });
+
+  test("cursor: a right press with CURSOR, then a brush by its key, erases nothing", function () {
+    var h = H.open({ seed: 4 }), g = h.g;
+    h.select("CURSOR"); h.mouse(100, 60); h.down(2);
+    h.select("SAND");
+    check(g.eaten, "the right press with CURSOR is not used up");
+    h.up();
+  });
+
+  test("cursor: a field gone to ripe wheat is finished, and COMPLETE does not take it back to sprouts", function () {
+    var h = H.open({ seed: 4 }), g = h.g, w = h.game, M = w.MAT;
+    var e = { i: 50 * g.gw + 40, v: M.CROP };
+    w.sandSet(g, e.i, M.WHEAT);
+    check(w.curOk(g, e), "ripe wheat does not count as the crop planned there");
+  });
 };

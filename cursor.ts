@@ -103,8 +103,9 @@ function curName(g: Game, c, t) {
 /* a press on the field with CURSOR picked. the left button takes hold of the view (or is a click, if it never moves);
    the right one lets go of what was selected */
 function curPress(g: Game) {
-  if (g.btn === 2) { curDo(g, "cur:sel:none"); return; }
-  if (g.btn !== 0) return;
+  /* (and any but the left one is used up till it is let go: a brush picked meanwhile by its key does not erase with it) */
+  if (g.btn === 2) { curDo(g, "cur:sel:none"); g.eaten = 1; return; }
+  if (g.btn !== 0) { g.eaten = 1; return; }
   g.curGrab = { x: g.mx, y: g.my, cam: g.camX, moved: false, hist: [] };
   CAM_HELD = true;
 }
@@ -261,7 +262,9 @@ function curWhyNot(g: Game, c, t, what: string) {
   }
   return null;
 }
-function curWhole(g: Game, s: Site) { for (var k = 0; k < s.plan.length; k++) if (!bOk(g, s.plan[k]) && !(s.plan[k].letBe > g.tick)) return false; return true; }
+function curWhole(g: Game, s: Site) { for (var k = 0; k < s.plan.length; k++) if (!curOk(g, s.plan[k]) && !(s.plan[k].letBe > g.tick)) return false; return true; }
+/* as planned, as the sky sees it: a crop gone to ripe wheat is a crop, too */
+function curOk(g: Game, e) { return bOk(g, e) || (e.v === MAT.CROP && g.m[e.i] === MAT.WHEAT); }
 /* nothing a FEED would mend */
 function curFine(g: Game, p: Peasant) {
   return !(p.hunger > I_FED) && !p.fire && !(p.cold > 0) && !(p.warm > 0) && !(p.acid > 0) && !(p.stun > 0) && !(p.panic > 0) && !(p.breath < P_BREATH) && !(p.lava > 0);
@@ -392,7 +395,7 @@ function curRaise(g: Game, s: Site) {
     if (e.letBe > g.tick) continue;
     /* (concrete poured and still wet: gone off, now. bOk has it, the finishing does not: wonders.ts wReady) */
     if (e.v === MAT.CONCRETE && g.m[e.i] === MAT.MORTAR && !bInTheWay(g, e, false, null)) { heatSync(g, e.i); g.m[e.i] = MAT.CONCRETE; heatAccept(g, e.i); }
-    if (bOk(g, e)) continue;
+    if (curOk(g, e)) continue;
     if (e.strip) { if (g.m[e.i] !== MAT.EMPTY && g.m[e.i] !== MAT.INERT) heatVacate(g, e.i); e.gone = true; continue; }
     if (e.v === MAT.EMPTY) { if (g.m[e.i] !== MAT.INERT) heatVacate(g, e.i); continue; }
     if (g.m[e.i] === MAT.INERT || bInTheWay(g, e, false, null)) continue;
@@ -419,8 +422,8 @@ function curRaise(g: Game, s: Site) {
     try { bFinish(g, s, p); } finally { s.curBy = null; }
     if (p.task && p.task.site === s.id && p.task.kind === "build") { p.task = null; p.taskDone = true; }
   }
-  var news = s.wonder ? "the sky put up " + label + ". the village stands and stares"
-           : was ? "the sky mended " + label + ". good as new"
+  var news = was ? "the sky mended " + label + ". good as new"
+           : s.wonder ? "the sky put up " + label + ". the village stands and stares"
            : iCap(label) + " went up all at once. " + (p ? pTitle(iShort(p.name)) + " takes the credit" : "nobody knows who");
   feed(g, news, "#ffe08a", "raise" + s.id, s);
   var W = curWitnesses(g, cx, cy), said = 0;
@@ -508,12 +511,17 @@ function curRaze(g: Game, s: Site, under?: boolean) {
 var CUR_SPILL = { wood: MAT.WOOD, stone: MAT.STONE, coal: MAT.COAL, glass: MAT.GLASS, iron: MAT.METAL, gold: MAT.GOLD, firebrick: MAT.STONE };
 function curSpill(g: Game, s: Site) {
   if (!s.stock) return;
-  var gw = g.gw, cx = Math.floor((s.x0 + s.x1 + 1) / 2), y = Math.max(0, s.y0 - 2), j = y * gw + cx;
+  var gw = g.gw, cx = Math.floor((s.x0 + s.x1 + 1) / 2), y0 = Math.max(0, s.y0 - 2), j, d;
   for (var r in s.stock) {
     var v = CUR_SPILL[r], n = Math.floor(s.stock[r] || 0);
     if (v == null) continue;
     for (var k = 0; k < n && g.np < PMAX - 300; k++) {
-      if (g.m[j] !== MAT.EMPTY) break;
+      /* (the nearest open cell over the middle of it, up and along) */
+      for (j = -1, d = 0; d < 40 && j < 0; d++) {
+        var x = cx + (d & 1 ? -(d + 1) >> 1 : d >> 1), y = y0 - (d % 5);
+        if (x >= 0 && x < gw && y >= 0 && g.m[y * gw + x] === MAT.EMPTY) j = y * gw + x;
+      }
+      if (j < 0) break;
       sandPlace(g, j, v);
       var q = g.np;
       if (sandFling(g, j, (Math.random() - 0.5) * 1.2, -0.4 - Math.random() * 0.6)) g.ph[q] = 1; else break;

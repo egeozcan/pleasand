@@ -976,13 +976,27 @@ Harness.prototype._stepSel = function (d) {
 };
 Harness.prototype.key = function (k) {
   var a = { k: k }, kk = String(k).toLowerCase();
-  this._doKey(k);
+  /* (Escape shuts one thing: a popup, MORE's flyout or the box of brushes (none of which a save keeps), else what CURSOR
+     has selected. which, kept with it, so that a replay from a keyframe shuts the same) */
+  if (kk === "escape") a.esc = this._escWhat();
+  this._doKey(k, undefined, a.esc);
   if (kk === "arrowup" || kk === "arrowdown") a.sel = this.pick[this.g.sel].name;
   this._op("key", a);
   return this;
 };
-Harness.prototype._doKey = function (k, sel) {
+Harness.prototype._escWhat = function () {
+  var g = this.g, tui = false;
+  try { tui = !!this._eval("TUI").open; } catch (e) {}
+  return g.moreOpen || g.pop || tui ? "ui" : g.cur ? "cur" : "";
+};
+Harness.prototype._doKey = function (k, sel, esc) {
   var g = this.g, kk = String(k).toLowerCase();
+  if (kk === "escape" && esc != null && this._hasCur()) {
+    this.game.moreNote(g);
+    if (esc === "ui") { this.game.moreClose(g); g.pop = null; try { this._eval("TUI").open = false; } catch (e) {} }
+    else if (esc === "cur") this.game.curDo(g, "cur:close");
+    return this;
+  }
   this.game.moreNote(g);   /* (as gameKey does first: what was picked since the last tick is remembered) */
   var was = g.sel, wasMore = g.moreLast;   /* (and what MORE's row remembered) */
   this.game.gameKey(g, kk);
@@ -1190,7 +1204,7 @@ Harness.prototype._apply = function (op) {
     case "give": return this._doGive(a);
     case "set": return this._doSet(a.path, a.value);
     case "select": return this._doSelect(a.sel);
-    case "key": return this._doKey(a.k, a.sel);
+    case "key": return this._doKey(a.k, a.sel, a.esc);
     case "wheel": return this._doWheel(a.d, a.sel);
     case "mouse": return this._doMouse(a.x, a.y);
     case "cam": return this._doCam(a.x);

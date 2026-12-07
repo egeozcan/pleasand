@@ -547,7 +547,7 @@ function sandRelease(g: Game, act?: string) {
   if (camMax(g) > 0) { g.cx = (g.mx - PANEL) / CELL + (g.camI || 0); g.cy = (g.my - PLAY_Y) / CELL; g.lx = null; }
   g.stripDrag = null; g.eaten = 0;
   /* (what CURSOR's press comes to, let go: a pick, as an act, journalled with it. cursor.ts) */
-  var cact = act ? act : g.curGrab ? curReleaseAct(g) : "";
+  var cact = act != null ? act : g.curGrab ? curReleaseAct(g) : "";   /* ("": nothing, as a second finger has it) */
   camJournal(g);
   saveInput(g, "up", { x: saveR(g.cx), y: saveR(g.cy), pick: curPick(g).name, held: g.held ? g.held.name : undefined, act: cact || undefined });
   if (g.curGrab) curRelease(g, cact);
