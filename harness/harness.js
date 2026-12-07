@@ -1032,6 +1032,8 @@ Harness.prototype._doWheel = function (d, sel) {
    the buttons under it where they were (master's, below a list without wet concrete: _scLayout) */
 Harness.prototype._panelAct = function (btn) {
   var g = this.g, a, L = this._replaying ? this._scLayout : null;
+  /* (a press on a count's popup is used up: kept so, for a replay from a keyframe, which has no popup. game.ts) */
+  if (this._popIn(g.mx, g.my)) return "pop:eat";
   /* (a brush on MORE's flyout, over the field: by name, too) */
   if (g.mx >= this.PANEL) {
     var mk = this.game.moreAt(g, g.mx, g.my);
@@ -1048,6 +1050,10 @@ Harness.prototype._panelAct = function (btn) {
 };
 /* one pointer at a time, as the shell's pointer handler leaves it */
 /* (a checkout from before CURSOR, opened with root: none of it to ask) */
+Harness.prototype._popIn = function (x, y) {
+  var g = this.g, r = g.popRect;
+  return !!(this._hasCur() && g.pop && r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+};
 Harness.prototype._hasCur = function () {
   if (this._curOk == null) { try { this._curOk = typeof this.game.curIn === "function"; } catch (e) { this._curOk = false; } }
   return this._curOk;
@@ -1086,7 +1092,7 @@ Harness.prototype._doUp = function (act) { return this._release(act); };
 /* a click: down, the real tap handler, one frame of painting, up */
 Harness.prototype.tap = function (x, y) {
   var a = { x: x, y: y }, s = this._screen(numArg(x, "x"), numArg(y, "y"));
-  if (s.mx < this.PANEL || this.game.moreIn(this.g, s.mx, s.my) || (this._hasCur() && this.game.curIn(this.g, s.mx, s.my))) {   /* (the panel, MORE's flyout over the field, or CURSOR's card) */
+  if (s.mx < this.PANEL || this.game.moreIn(this.g, s.mx, s.my) || (this._hasCur() && this.game.curIn(this.g, s.mx, s.my)) || this._popIn(s.mx, s.my)) {   /* (the panel, MORE's flyout over the field, or CURSOR's card) */
     var g = this.g, mx = g.mx, my = g.my;
     g.mx = s.mx; g.my = s.my; a.act = this._panelAct(); g.mx = mx; g.my = my;
     if (a.act == null) delete a.act;
@@ -1105,7 +1111,7 @@ Harness.prototype._doTap = function (x, y, act) {
 Harness.prototype.drag = function (x0, y0, x1, y1, opts) {
   opts = opts || {};
   var a = { x0: x0, y0: y0, x1: x1, y1: y1, ticks: opts.ticks || 8, btn: opts.btn || 0 }, s = this._screen(numArg(x0, "x0"), numArg(y0, "y0"));
-  if (s.mx < this.PANEL || this.game.moreIn(this.g, s.mx, s.my) || (this._hasCur() && this.game.curIn(this.g, s.mx, s.my))) {   /* (the panel, MORE's flyout over the field, or CURSOR's card) */
+  if (s.mx < this.PANEL || this.game.moreIn(this.g, s.mx, s.my) || (this._hasCur() && this.game.curIn(this.g, s.mx, s.my)) || this._popIn(s.mx, s.my)) {   /* (the panel, MORE's flyout over the field, or CURSOR's card) */
     var g = this.g, mx = g.mx, my = g.my;
     g.mx = s.mx; g.my = s.my; a.act = this._panelAct(a.btn); g.mx = mx; g.my = my;
     if (a.act == null) delete a.act;

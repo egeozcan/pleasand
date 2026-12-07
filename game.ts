@@ -1981,6 +1981,8 @@ function gameTap(g: Game, x: number, y: number, act?) {
   var cact = act != null && act.slice(0, 4) === "cur:" ? act : undefined;
   saveInput(g, "tap", { x: saveR(x), y: saveR(y), cell: x >= PANEL && y >= PLAY_Y ? [Math.round(g.cx), Math.round(g.cy)] : null, btn: g.btn, pick: curPick(g).name, act: cact });
   if (cact) { g.eaten = 1; g.intro = Math.max(g.intro, 4.5); curDo(g, cact); return; }
+  /* (a press on a count's popup, journalled so: a replay from a keyframe, which has no popup, uses it up as well) */
+  if (act === "pop:eat") { g.pop = null; g.eaten = 1; return; }
   g.intro = Math.max(g.intro, 4.5);
   /* the big buttons, and the box of brushes over the field, where they are up (touch.ts) */
   if (tuiTap(g, x, y)) return;

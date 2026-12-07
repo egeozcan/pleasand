@@ -328,4 +328,26 @@ module.exports = function (test, check, sim) {
     w.sandSet(g, e.i, M.WHEAT);
     check(w.curOk(g, e), "ripe wheat does not count as the crop planned there");
   });
+
+  test("cursor: a press on a popup, replayed with the popup gone, is used up all the same", function () {
+    var h = H.open({ seed: 4 }), g = h.g, p = calm(h), x = Math.floor(p.x), y = Math.floor(p.y) - 2;
+    h.select("CURSOR");
+    var sx = h.PANEL + (x - (g.camI || 0) + 0.5) * h.CELL, sy = h.PLAY_Y + (y + 0.5) * h.CELL;
+    g.pop = "pop"; g.popRect = { x: sx - 20, y: sy - 20, w: 40, h: 40 };
+    h.mouse(x, y); h.down(0);
+    var op = h.ops[h.ops.length - 1];
+    check(op.args.act === "pop:eat", "a press on the popup is not journalled as one: " + JSON.stringify(op));
+    h.up();
+    check(!g.cur && !g.pop, "a press on a popup picked somebody, or left it open");
+    g.pop = null; g.popRect = null;
+    h._doDown(0, "pop:eat"); h._doUp();
+    check(!g.cur, "a press on a popup, replayed without one, picked somebody");
+  });
+
+  test("cursor: a brush picked between the press and the let-go picks nobody", function () {
+    var h = H.open({ seed: 4 }), g = h.g, p = calm(h);
+    h.select("CURSOR"); h.mouse(Math.floor(p.x), Math.floor(p.y) - 2); h.down(0);
+    h.select("SAND"); h.up();
+    check(!g.cur, "CURSOR's press, let go with SAND picked, picked somebody");
+  });
 };

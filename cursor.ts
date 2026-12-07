@@ -133,7 +133,7 @@ function curMoved(g: Game, d) {
 /* what letting go will do, as an act ("" for nothing to journal): a click selects, a drag is only the view */
 function curReleaseAct(g: Game) {
   var d = g.curGrab;
-  if (!d || curMoved(g, d)) return "";
+  if (!d || curMoved(g, d) || !curOn(g)) return "";   /* (another brush picked since the press: nothing) */
   /* (from where the hand is on the screen now: one screen wide, g.cx is from the last update) */
   var h = curHit(g, (g.mx - PANEL) / CELL + (g.camI || 0), (g.my - PLAY_Y) / CELL);
   return h ? "cur:sel:" + h.k + ":" + h.id : "cur:sel:none";
@@ -250,7 +250,7 @@ function curWhyNot(g: Game, c, t, what: string) {
   }
   var s = t;
   if (s.handH || s.handD) return "it is in the hand";
-  if (what === "raise") return s.done && !s.repair && curWhole(g, s) ? "already finished" : null;
+  if (what === "raise") return s.done && !s.repair && curWhole(g, s) ? "already finished" : (!bNearestLiving(g, s) ? "nobody left to finish it for" : null);
   if (what === "burn") return curBurnable(g, s).length ? null : "nothing here burns";
   if (what === "raze") {
     if (s.mine || s.kind === "tunnel") return "a hole in the ground: nothing to knock down";
@@ -438,7 +438,7 @@ function curStanding(g: Game, s: Site) {
   var out = [];
   for (var k = 0; k < s.plan.length; k++) {
     var e = s.plan[k], c = g.m[e.i];
-    if (e.v !== MAT.EMPTY && (c === e.v || (e.v === MAT.CONCRETE && c === MAT.MORTAR)) && out.indexOf(e.i) < 0) out.push(e.i);
+    if (e.v !== MAT.EMPTY && (c === e.v || (e.v === MAT.CONCRETE && c === MAT.MORTAR) || (e.v === MAT.CROP && c === MAT.WHEAT)) && out.indexOf(e.i) < 0) out.push(e.i);
   }
   return out;
 }
