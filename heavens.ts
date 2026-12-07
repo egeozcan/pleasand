@@ -53,7 +53,7 @@ interface Site {
   gone?: number; oil?: number; fuel?: number; lookT?: number; astro?: number; shower?: number; showers?: any; dropT?: number;
   xl?: any; through?: boolean; Fr?: any; lx?: any; ly?: number; wasLit?: boolean; keeper?: any; noOil?: number;
   G1?: number; xf?: number; R0?: number; casts?: number; mould?: string; phase?: number; meltT?: number; idleT?: number;
-  ironWaitT?: number; coalWait?: boolean; cutT?: number; founder?: any; streamT?: number; streamTo?: any; crew?: any; count?: number;
+  ironWaitT?: number; coalWait?: boolean; coalNeed?: number; cutT?: number; founder?: any; streamT?: number; streamTo?: any; crew?: any; count?: number;
   boardT?: number; countT?: number; rx?: number;
 }
 
@@ -978,7 +978,8 @@ var H_CHARGE = 10;          /* cells of iron to a charge: two bars */
 var H_RUN = 0.7;            /* "mostly running": tapped when this much of it is liquid */
 var H_POURED = 1500;        /* ticks to let it run out, the bellows still going, before the plug goes back in */
 var H_FIRE = 10;            /* coals kept burning in the chamber, at most */
-var H_BELLCOAL = 20;        /* coals a bell's cast takes: ten in the charge, and about as many again stoked (17 to 23, measured) */
+var H_CASTCOAL = 20;        /* coals a cast takes, bell or plates: ten in the charge, and about as many again stoked (16 to 25, measured) */
+var H_CASTCOAL_MAX = 80;    /* (more, for a foundry that has gone cold on that much: hCastCoal) */
 var H_STALL = 2000;         /* a melt that has run no further in this long is tapped as it is */
 var H_PRISE = 100;          /* and it is prised out of the mould under this */
 
@@ -1310,7 +1311,7 @@ function hFoundryStep(g: Game, s: Site) {
   if (s.phase === 2) {
     var ch = hChamber(g, s);
     /* (or nobody has been able to get a fire going in it a good while: no coal burning in it, cold, since the charge) */
-    if (ch.hi < 100 && (!mCrew(g, "found", s.id) || (!ch.emb && g.tick - (s.meltT || 0) > 1200))) { s.phase = 0; s.mould = ""; s.idleT = g.tick + 1500; }
+    if (ch.hi < 100 && (!mCrew(g, "found", s.id) || (!ch.emb && g.tick - (s.meltT || 0) > 1200))) { if (!ch.emb) hColdOnCoal(g, s); s.phase = 0; s.mould = ""; s.idleT = g.tick + 1500; }
   }
   if (s.phase === 0 && !(s.idleT > g.tick) && hFoundryWant(g, s)) {   /* (a while after one was given up, before the next) */
     /* (a bell wanted is cast as a bell, when the bell's mould is free of the last one: never plates instead) */
@@ -1318,11 +1319,11 @@ function hFoundryStep(g: Game, s: Site) {
     s.mould = bell ? (!hMouldFull(g, s, "bell") ? "bell" : "") : (!hMouldFull(g, s, "plate") ? "plate" : (!hMouldFull(g, s, "bell") ? "bell" : ""));
     /* (and for a bell, not until there is iron enough for one, whole: in the chamber, and in pockets that can get here) */
     if (s.mould === "bell") { var cb = hChamber(g, s); if (s.ironWaitT > g.tick || cb.met + cb.liq + wCellsSure(g, "iron") < H_CHARGE) { s.note = "waiting for iron enough for a bell"; s.mould = ""; } }
-    /* (nor until there is coal enough to see one through: a bell melts whole or not at all, and a charge fed a coal at a
-       time as it turns up goes cold, is given up, and has burnt what it was fed for nothing. waiting on it, charcoal is
-       burnt for it: wonders.ts wKilnOrders) */
-    s.coalWait = bell && hCoalSure(g, s) + hChamber(g, s).emb < H_BELLCOAL;
-    if (s.mould === "bell" && s.coalWait) { s.note = "waiting for coal enough for a bell"; s.mould = ""; }
+    /* (nor, bell or plates, until there is coal enough to see a cast through: a charge fed a coal at a time as it turns up
+       never gets hot enough to run, goes cold, is given up, and has burnt what it was fed for nothing. waiting on it,
+       charcoal is burnt for it: wonders.ts wKilnOrders) */
+    s.coalWait = hCoalSure(g, s) + hChamber(g, s).emb < hCastCoal(s);
+    if (s.mould && s.coalWait) { s.note = "waiting for coal enough for a cast"; s.mould = ""; }
     /* (nor while a cast, its roof too hot to walk on, would cut somebody hungry off from all the food they can get to:
        their own eating takes them across it while it is cool, and then it is charged. a while at most, counted from when
        its roof is cool enough to cross again: still hot from the last cast, nobody is getting across it yet) */
@@ -1359,6 +1360,24 @@ function hFurnaceCoal(g: Game) {
   var f = mSites(g, "furnace", true)[0];
   return f && f.stock ? Math.max(0, Math.floor(f.stock.coal || 0) - hKilnCoal(g.kiln)) : 0;
 }
+/* coal on the furnace's pile that is not for smelting: what the kiln's orders will burn; and, while a foundry waits on coal
+   enough for a cast with iron enough for its charge already to hand, all of it. (smelting more iron burns a coal a bar:
+   the foundry, waiting, would never see twenty together. mines.ts mTaskSmelt) */
+function hSmeltHold(g: Game) {
+  var n = hKilnCoal(g.kiln);
+  for (var k = 0; k < g.sites.length; k++) {
+    var s = g.sites[k];
+    if (s.kind !== "foundry" || !s.coalWait || !s.cells) continue;
+    var c = hChamber(g, s);
+    if (c.met + c.liq + wCellsSure(g, "iron") >= H_CHARGE) return 1e9;
+  }
+  return n;
+}
+/* coal to have in hand before a charge: what a cast takes, or more, for a foundry that has had charges go cold for want
+   of coal to keep them fed. some burn more than others (wind over the chimney, cold ground under it): ten more for each
+   given up so, as many as it took */
+function hCastCoal(s: Site) { return s.coalNeed || H_CASTCOAL; }
+function hColdOnCoal(g: Game, s: Site) { if (hCoalSure(g, s) < H_FIRE) s.coalNeed = Math.min(H_CASTCOAL_MAX, hCastCoal(s) + 10); }
 /* coal the founder can count on: the foundry's pile, the furnace's (what the kiln can spare of it), and pockets */
 function hCoalSure(g: Game, s: Site) { return Math.floor((s.stock && s.stock.coal) || 0) + hFurnaceCoal(g) + wPocketedSure(g, "coal"); }
 /* a coal for the fire: their own, off the foundry's pile, off the furnace's (what the kiln can spare), or off whoever has one */
@@ -1460,6 +1479,7 @@ function hTaskFound(g: Game, p: Peasant, k: Task) {
         /* (not before they have had a go at stoking it. given up: back to idle, the iron left in the chamber, where the next
            charge counts it (phase 1)) */
         if (p.sayT <= 0) pSay(g, p, "nocoal");
+        hColdOnCoal(g, s);
         s.phase = 0; s.mould = ""; s.idleT = g.tick + 1500;
         return iDone(p, false);
       }

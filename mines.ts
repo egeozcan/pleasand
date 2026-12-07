@@ -43,7 +43,7 @@
 
 /* (what this file keeps in g) */
 interface Game {
-  mineFar?: any; mineNo?: any; renoT?: number; furnaceNo?: any; bellT?: number; mcave?: Uint8Array;
+  mineFar?: any; mineNo?: any; coalShort?: boolean; renoT?: number; furnaceNo?: any; bellT?: number; mcave?: Uint8Array;
 }
 /* (what this file keeps on a villager) */
 interface Peasant {
@@ -187,7 +187,11 @@ function mSites(g: Game, kind: string, done?: boolean) {
   return out;
 }
 /* what a cell of rock is worth to them: more, a good deal, if they have never found any of it */
-function mWorth(g: Game, c: number) { var w = M_WORTH[c]; return w && M_YIELD[c] && !g.found[M_YIELD[c]] ? w * 5 : w; }
+function mWorth(g: Game, c: number) { var w = mWant(g, c); return w && M_YIELD[c] && !g.found[M_YIELD[c]] ? w * 5 : w; }
+/* and as it is now: coal, while the great works are short of it and charcoal is being burnt for them (wonders.ts
+   wKilnOrders), worth going after as ore is not */
+var M_COALSHORT = 3;
+function mWant(g: Game, c: number) { return g.coalShort && c === MAT.COAL ? M_WORTH[c] * M_COALSHORT : M_WORTH[c]; }
 /* something that pours (sand, water, lava, salt...): dig next to it and it pours in */
 function mLoose(c) { return SAND_FREE[c] === 1 && !AIRY[c]; }
 /* rock that will hold up a roof, or stand as a wall */
@@ -779,7 +783,7 @@ function mReach(g: Game, m, d, lv?: number) {
 /* how much is worth having in the rock ahead of the galleries of m, going way d, near enough the floor to get at */
 function mAhead(g: Game, m, d: number) {
   var x0 = mReach(g, m, d).end + d, n = 0, x, y, B = mFloor(m);
-  for (x = x0; Math.abs(x - x0) <= M_LOOK; x += d) for (y = B - M_ROOF - 3; y <= B + 2; y++) n += M_WORTH[pCell(g, x, y)];
+  for (x = x0; Math.abs(x - x0) <= M_LOOK; x += d) for (y = B - M_ROOF - 3; y <= B + 2; y++) n += mWant(g, pCell(g, x, y));
   return n;
 }
 /* can a gallery go through column x, floor at B: rock (or air: an old working, a cave) the whole height of it, a firm
@@ -803,7 +807,7 @@ function mTunnelPlot(g: Game, m, d) {
   var R = mReach(g, m, d), B = mFloor(m), start = R.end + d, cols = [], plan = [], x, y, k, c, e, best = null, worth = 0;
   for (x = start; Math.abs(x - start) <= M_LOOK; x += d) for (y = B - M_ROOF - 3; y <= B + 2; y++) {
     c = pCell(g, x, y);
-    if (M_WORTH[c]) { worth += M_WORTH[c]; if (!best || M_WORTH[c] > M_WORTH[best]) best = c; }
+    if (M_WORTH[c]) { worth += mWant(g, c); if (!best || mWant(g, c) > mWant(g, best)) best = c; }
   }
   /* (nothing worth having ahead: on they go for the stone, and to see what is further along, as long as the rock
      lasts. a gallery only stops where it cannot go on: the edge of the valley, a pool, somebody's cellar) */
@@ -1111,7 +1115,7 @@ function mGoSmelt(g: Game, p: Peasant) {
   var ore = p.ore || 0, coal = (st.coal || 0) >= 2 ? Math.max(0, (p.coal || 0) - 3) : (p.coal || 0);
   /* a pocketful, to be worth the walk; or enough, with what is on the pile already, to make a bar. (and with ore and
      coal both waiting on the pile, anybody with nothing better to do goes and works the bellows, now and then) */
-  if (ore + coal < 3 && !(ore + (st.ore || 0) >= 1 && coal + (st.coal || 0) >= 1 && (ore + coal > 0 || Math.random() < 0.3))) return false;
+  if (ore + coal < 3 && !(ore + (st.ore || 0) >= 1 && coal + (st.coal || 0) - (g.wAny ? hSmeltHold(g) : 0) >= 1 && (ore + coal > 0 || Math.random() < 0.3))) return false;
   p.task = { kind: "smelt", site: s.id, t: 0, act: 0, n: 0 };
   mTrekOn(g, s, p, 220);
   return true;
@@ -1130,7 +1134,8 @@ function mTaskSmelt(g: Game, p: Peasant, k: Task) {
   if (p.ore) { st.ore = (st.ore || 0) + p.ore; p.ore = 0; }
   /* (a few lumps kept back for a fire of their own, if the furnace has some by it already) */
   if (p.coal) { var kept = (st.coal || 0) >= 2 ? Math.min(p.coal, 3) : 0; st.coal = (st.coal || 0) + p.coal - kept; p.coal = kept; }
-  if (!(st.ore >= 1 && st.coal >= 1)) {
+  /* (and none of what is kept for the kiln, or for a foundry's cast: heavens.ts hSmeltHold. put on the pile, and left) */
+  if (!(st.ore >= 1 && st.coal - (g.wAny ? hSmeltHold(g) : 0) >= 1)) {
     if (!k.n && p.sayT <= 0) pSay(g, p, st.ore >= 1 ? "nocoal" : "noore");
     return iDone(p, k.n > 0);
   }

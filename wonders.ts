@@ -838,6 +838,7 @@ function wLimeWant(g: Game, s: Site) {
 }
 function wKilnOrders(g: Game) {
   var out = [], k, s, n, U = wUp(g);
+  g.coalShort = false;
   /* (what is in pockets is counted once over all the works, the first ones first, not once for each: three firebricks
      in hand are not three for every foundry) */
   var hand = { firebrick: wPocketedSure(g, "firebrick"), lime: wPocketedSure(g, "lime"), stained: wPocketedSure(g, "stained") };
@@ -854,7 +855,7 @@ function wKilnOrders(g: Game) {
   /* (and while a foundry waits on coal enough for a bell, until there is that much over what the kiln's orders will burn:
      heavens.ts hFoundryStep) */
   var cw = W_CHAR;
-  for (k = 0; k < g.sites.length; k++) if (g.sites[k].kind === "foundry" && g.sites[k].coalWait) { cw = Math.max(cw, H_BELLCOAL + hKilnCoal(out)); break; }
+  for (k = 0; k < g.sites.length; k++) if (g.sites[k].kind === "foundry" && g.sites[k].coalWait) { cw = Math.max(cw, hCastCoal(g.sites[k]) + hKilnCoal(out)); break; }
   if (f && U.length && wPocketedSure(g, "coal") + ((f.stock && f.stock.coal) || 0) < cw) {
     /* (plain glass too, the observatory's lens say: blowing it takes a coal, leftovers.ts. but not for panes already in
        pockets, and those counted once over all the works, not once for each: one pane in hand is not two lenses mended) */
@@ -862,7 +863,7 @@ function wKilnOrders(g: Game) {
     for (k = 0; k < U.length; k++) glass += bNeed(g, U[k], "glass");
     for (k = 0; k < U.length; k++) {
       s = U[k];
-      if (bNeed(g, s, "firebrick") > 0 || wLimeWant(g, s) > 0 || bNeed(g, s, "stained") > 0 || (glass > 0 && bNeed(g, s, "glass") > 0) || bNeed(g, s, "iron") > 0.01 || bNeed(g, s, "plate") > 0.01 || bNeed(g, s, "bell") > 0.01) { out.push({ r: "coal", n: W_CHAR, site: s.id }); break; }
+      if (bNeed(g, s, "firebrick") > 0 || wLimeWant(g, s) > 0 || bNeed(g, s, "stained") > 0 || (glass > 0 && bNeed(g, s, "glass") > 0) || bNeed(g, s, "iron") > 0.01 || bNeed(g, s, "plate") > 0.01 || bNeed(g, s, "bell") > 0.01) { out.push({ r: "coal", n: W_CHAR, site: s.id }); g.coalShort = true; break; }
     }
   }
   return out;

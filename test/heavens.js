@@ -485,7 +485,7 @@ module.exports = function (test, check, sim) {
     var e = w.bE(g, 176, 148, M.METAL, 0, 1 / 9); e.res = "bell"; e.cost = 1 / 9;
     var pad = w.bNew(g, "moonrocket", p, [e], [175, 148, 182, 149], { wonder: true }); pad.repair = true;
     var fo = w.hFoundryAt(g, p, 110, 150, []); fo.done = true; fo.casts = 1;
-    p.iron = 12; p.coal = w.H_BELLCOAL;   /* (coal enough to see a bell through: hFoundryStep) */
+    p.iron = 12; p.coal = w.H_CASTCOAL;   /* (coal enough to see a bell through: hFoundryStep) */
     w.wDropAll(g, { x: 214.5, name: "the bell carrier", bell: 1 / 9 });
     check(g.salvage && g.salvage.bell > 0, "(the test wants the bell's ninth kept, up at the store)");
     check(w.hFoundryWant(g, fo) === "an engine bell", "the foundry counts on a bell's ninth nobody can get to: " + JSON.stringify(w.hFoundryWant(g, fo)));
@@ -692,6 +692,35 @@ module.exports = function (test, check, sim) {
     for (i = 0; i < w.W_KILN; i++) { g.tick++; w.wTaskKiln(g, p, p.task); }
     check(p.firebrick === 2 && p.stone === 23 && ((f.stock && f.stock.stone) || 0) === st0, "after a batch: " + p.firebrick + " firebrick, " + p.stone + " stone in the pocket, " + ((f.stock && f.stock.stone) || 0) + " on the furnace's pile");
     check(w.bCanPay(g, p, s, bricks[0]), "the stone left over cannot pay for the foundry's masonry");
+  });
+  test("smelting leaves the coal a foundry waits on for a cast, once there is iron for its charge; and the kiln's, always", function () {
+    var F = fFlat30(), w = F.w, g = F.g, M = F.M, p = F.p, G = F.G, x, y, i;
+    know(g, ["farm", "dig", "masonry", "smelt", "concrete", "foundry"]);
+    for (x = 0; x < g.gw; x++) for (y = G; y < g.gh; y++) F.put(x, y, y < G + 6 ? M.SAND : M.STONE);
+    check(w.mPlanFurnace(g, p), "(the test wants a furnace)"); var f = sim.build(w, sites(g, "furnace")[0]);
+    check(w.hPlanFoundry(g, p), "(the test wants a foundry)"); var s = sim.build(w, sites(g, "foundry")[0]);
+    g.wAny = true; g.kiln = [];
+    function smelt(coal, iron) {
+      Object.assign(p, { task: null, x: f.sx + 0.5, y: w.mSpotRow(g, f), ore: 3, coal: coal, iron: iron, sayT: 100 });
+      f.stock = {}; var bars = 0;
+      p.task = { kind: "smelt", site: f.id, t: 0, act: 0, n: 0 };
+      for (i = 0; i < w.M_SMELT * 4 && p.task; i++) { g.tick++; if (w.mTaskSmelt(g, p, p.task) === undefined) break; }
+      return { bars: p.iron - iron, pile: (f.stock.coal || 0) + p.coal };
+    }
+    s.coalWait = true;
+    var r = smelt(3, 2);   /* (two bars: a charge's worth) */
+    check(r.bars === 0 && r.pile === 3, "smelted with the foundry waiting on coal, its charge's iron to hand: " + JSON.stringify(r));
+    r = smelt(3, 0);
+    check(r.bars >= 1, "no iron for the charge, and none smelted for it: " + JSON.stringify(r));
+    s.coalWait = false; g.kiln = [{ r: "firebrick", n: 4, site: s.id }];   /* (two batches: two coals) */
+    r = smelt(3, 0);
+    check(r.bars === 1 && r.pile === 2, "the kiln's coal smelted, or not what it can spare: " + JSON.stringify(r));
+  });
+  test("mines go after coal while the great works are short of it, as they would ore", function () {
+    var w = sim.load(1), g = w.g, M = w.MAT;
+    check(w.mWant(g, M.COAL) < w.mWant(g, M.ORE), "(the test wants ore worth more than coal, as it is)");
+    g.coalShort = true;
+    check(w.mWant(g, M.COAL) > w.mWant(g, M.ORE) && w.mWorth(g, M.COAL) > w.mWorth(g, M.ORE), "short of coal, and coal still worth less than ore: " + w.mWant(g, M.COAL));
   });
   test("of two ladders down side by side, the one the way goes by is the one climbed: the other, that will not have them, is not tried over and over (pi's round 30)", function () {
     var F = fFlat30(), w = F.w, g = F.g, M = F.M, p = F.p, x, y, i, at = 0;
@@ -994,14 +1023,25 @@ module.exports = function (test, check, sim) {
     var F = fflat(6), w = F.w, g = F.g, p = F.p, s = fFoundry(F), i;
     var r = fRocketWantingBell(F);
     var f = w.bNew(g, "furnace", p, [], [230, 140, 240, 149], { sx: 229, sy: 149, G: 150 }); f.done = true;
-    p.iron = 2; p.coal = w.H_BELLCOAL - 1; p.logs = 0;
+    p.iron = 2; p.coal = w.H_CASTCOAL - 1; p.logs = 0;
     for (i = 0; i < 2000; i++) { p.hunger = 0; w.hFoundryStep(g, s); }
     check(s.phase === 0 && s.coalWait && /coal enough/.test(s.note), "charged short of coal: phase " + s.phase + ", " + s.note);
     var o = w.wKilnOrders(g).filter(function (k) { return k.r === "coal"; });
-    check(o.length === 1 && o[0].site === r.id, "no charcoal ordered for it, " + (w.H_BELLCOAL - 1) + " coals in hand: " + JSON.stringify(w.wKilnOrders(g)));
-    p.coal = w.H_BELLCOAL;
+    check(o.length === 1 && o[0].site === r.id, "no charcoal ordered for it, " + (w.H_CASTCOAL - 1) + " coals in hand: " + JSON.stringify(w.wKilnOrders(g)));
+    p.coal = w.H_CASTCOAL;
     for (i = 0; i < 12000 && !(p.bell >= 1); i++) { p.hunger = 0; sim.step(w, 1); }
     check(p.bell >= 1, "coal enough, and no bell: " + s.casts + " casts, phase " + s.phase + ", " + s.note);
+  });
+  test("foundry: a charge gone cold for want of coal to keep it fed: the next waits on ten more, up to H_CASTCOAL_MAX; not for one let go with coal to hand", function () {
+    var F = fflat(1), w = F.w, g = F.g, p = F.p, s = fFoundry(F), i;
+    p.coal = 0;
+    check(w.hCastCoal(s) === w.H_CASTCOAL, "(the test wants it to ask H_CASTCOAL first)");
+    w.hColdOnCoal(g, s);
+    check(w.hCastCoal(s) === w.H_CASTCOAL + 10, "gone cold with no coal, and it asks " + w.hCastCoal(s));
+    for (i = 0; i < 20; i++) w.hColdOnCoal(g, s);
+    check(w.hCastCoal(s) === w.H_CASTCOAL_MAX, "and never past H_CASTCOAL_MAX: " + w.hCastCoal(s));
+    s.coalNeed = 0; p.coal = 50; w.hColdOnCoal(g, s);
+    check(w.hCastCoal(s) === w.H_CASTCOAL, "let go with coal enough to hand, and it asks more: " + w.hCastCoal(s));
   });
   test("foundry: not planned where a bellows station is in the cliff next to it; planned beside open ground, it charges", function () {
     function run(cliff) {
@@ -1081,8 +1121,8 @@ module.exports = function (test, check, sim) {
   }
   test("foundry: a first pour given up for want of coal, the iron left in it counts: coal alone and it is fired again", function () {
     var F = fflat(1), w = F.w, g = F.g, p = F.p, s = fFoundry(F), i, charged = false;
-    p.iron = 12; p.coal = 0; s.casts = 0;
-    for (i = 0; i < 9000 && !(charged && s.phase === 0); i++) { p.hunger = 0; sim.step(w, 1); if (s.phase === 2) charged = true; }
+    p.iron = 12; p.coal = w.H_CASTCOAL; s.casts = 0;   /* (coal enough to begin it, all of it gone before it goes in: hFoundryStep) */
+    for (i = 0; i < 9000 && !(charged && s.phase === 0); i++) { p.hunger = 0; sim.step(w, 1); if (s.phase === 1) p.coal = 0; if (s.phase === 2) charged = true; }
     check(charged && s.phase === 0 && w.hChamber(g, s).met > 0 && w.wCellsSure(g, "iron") < 60, "(the test wants a first pour given up, the pockets under twelve bars: phase " + s.phase + ", " + w.wCellsSure(g, "iron") + " cells)");
     check(w.hFoundryWant(g, s) === "a first pour", "with the chamber's iron, it does not want its first pour: " + JSON.stringify(w.hFoundryWant(g, s)));
     p.coal = 80;
@@ -1093,7 +1133,7 @@ module.exports = function (test, check, sim) {
     var w = fBasin(2), g = w.g, M = w.MAT, i, x;
     var op = g.peasants[0], walker = g.peasants[1];
     g.peasants = [op, walker];
-    op.x = 100.5; op.iron = 12; walker.x = 176.5; walker.dir = 1;
+    op.x = 100.5; op.iron = 12; op.coal = 0; walker.x = 176.5; walker.dir = 1;
     check(w.mPlanFurnace(g, op), "(the test wants a furnace)");
     sim.build(w, g.sites[g.sites.length - 1]);
     op.x = 145.5;
@@ -1103,6 +1143,8 @@ module.exports = function (test, check, sim) {
     var gaveUp = 0, inTwo = 0, longest = 0, was = s.phase;
     for (i = 0; i < 19100 && !walker.dead; i++) {
       if (i % 60 === 0) food();
+      /* (coal enough to begin each one, all of it gone before it goes in: hFoundryStep) */
+      if (s.phase === 0) op.coal = Math.max(op.coal || 0, w.H_CASTCOAL); else if (s.phase === 1) op.coal = 0;
       sim.step(w, 1);
       if (was === 2 && s.phase === 0) gaveUp++;
       inTwo = s.phase === 2 ? inTwo + 1 : 0; longest = Math.max(longest, inTwo); was = s.phase;
@@ -1129,7 +1171,8 @@ module.exports = function (test, check, sim) {
     q.x = 125.5; q.hunger = 15700; q.dir = 1;
     function food() { for (x = 184; x < 201; x++) if (g.m[149 * g.gw + x] === M.EMPTY) w.sandSet(g, 149 * g.gw + x, M.FLOWER); }
     var charged = false;
-    for (i = 0; i < 4600 && !q.dead; i++) { if (i % 60 === 0) food(); sim.step(w, 1); if (s.phase >= 2) charged = true; }
+    /* (coal enough to begin it, all of it gone before it goes in: hFoundryStep) */
+    for (i = 0; i < 4600 && !q.dead; i++) { if (i % 60 === 0) food(); p.coal = s.phase === 0 && !charged ? w.H_CASTCOAL : 0; sim.step(w, 1); if (s.phase >= 2) charged = true; }
     check(charged && !s.casts, "(the test wants it charged and never cast: casts " + s.casts + ")");
     check(!q.dead && !g.causes.starve && q.hunger < 15000, "starved, or never fed, beyond a cold foundry: hunger " + Math.round(q.hunger) + ", " + JSON.stringify(g.causes));
   });
