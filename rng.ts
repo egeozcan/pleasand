@@ -14,6 +14,8 @@
    ===================================================================== */
 "use strict";
 
+/* immutable WeakMap registry of generators created by rngMake (checked by identity in simwasm.ts without retaining temporary RNGs) */
+var RNG_KNOWN: WeakMap<() => number, { obj: Dice; mode: number }> = new WeakMap();
 /* mulberry32: the same as harness/loader.js makeRng, number for number (test/run.js checks) */
 function rngMake(seed: number): Dice {
   var state = (seed >>> 0) || 0x9e3779b9;
@@ -27,6 +29,7 @@ function rngMake(seed: number): Dice {
     }
   } as Dice;
   Object.defineProperty(r, "state", { get: function () { return state; }, set: function (v) { state = v >>> 0; } });
+  RNG_KNOWN.set(r.random, { obj: r, mode: 1 });
   return r;
 }
 
@@ -39,6 +42,15 @@ function rngSide<F extends (...args: any[]) => any>(fn: F): F {
     try { return fn.apply(this, arguments); } finally { Math.random = keep; }
   } as F;
 }
+
+/* remember the unmodified native Math.random before replacing it in a browser (simwasm.ts mode 3) */
+var RNG_NATIVE: (() => number) = (function () {
+  try {
+    var fn = typeof globalThis !== "undefined" && globalThis.Math ? globalThis.Math.random : Math.random;
+    if (typeof fn !== "function" || fn.name !== "random" || fn.length !== 0 || Object.prototype.hasOwnProperty.call(fn, "prototype")) return null;
+    return /^function random\(\) \{\s*\[native code\]\s*\}$/.test(Function.prototype.toString.call(fn)) ? fn : null;
+  } catch (e) { return null; }
+})();
 
 /* the village's dice, in a browser. (the harness brings its own, and leaves RNG null) */
 var RNG: Dice = null;

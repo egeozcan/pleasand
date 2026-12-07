@@ -200,7 +200,7 @@ function gameGrid(g: Game, w) {
   g.sh = new Uint8Array(n);
   g.vy = new Uint8Array(n);
   g.zmark = new Uint8Array(n); g.zlist = new Int32Array(n + 8); g.zn = 0; g.zt = 0;
-  g.pmark = new Uint32Array(n); g.pstack = new Int32Array(n); g.pgen = 0; g.pressList = new Int32Array(PRESS_TRIES); g.pressN = 0;
+  g.pmark = new Uint32Array(n); g.pstack = new Int32Array(n); g.pgen = 0; g.pressList = new Int32Array(Math.max(0, Math.min(PRESS_TRIES, n))); g.pressN = 0;
   partInit(g);
   heatInit(g);
 }
@@ -773,18 +773,74 @@ function drawCols(g: Game, all?) {
   return [Math.max(0, c - 2), Math.min(g.gw, c + SCR_GW + 2)];
 }
 var STAR_RGB = [225, 232, 255];
+function drawNormLayer(v: any, n: number, forceCopy: boolean): Uint32Array {
+  if (!forceCopy && v instanceof Uint32Array && v.length === n) return v;
+  var out = new Uint32Array(n);
+  if (v instanceof Uint32Array) {
+    var c = Math.min(v.length, n);
+    if (c > 0) out.set(c === v.length ? v : v.subarray(0, c));
+  } else if (v && ArrayBuffer.isView(v)) {
+    var nb = Math.min(v.byteLength, n * 4);
+    if (nb > 0) new Uint8Array(out.buffer).set(new Uint8Array(v.buffer, v.byteOffset, nb));
+  }
+  return out;
+}
 function drawWorld(g: Game, all?) {
-  if (!(typeof GLR !== "undefined" && GLR !== null) && g.img && g.px && g.px.buffer !== g.img.data.buffer) {
-    g.px = new Uint32Array(g.img.data.buffer);
-    g.gpx = new Uint32Array(g.gimg.data.buffer);
+  var nPix = g.gw * g.gh, prot = simProtectedViews(g);
+  /* normalize both pixel layers to full-sized disjoint Uint32Array(n) before choosing 2D or WebGL */
+  g.px = drawNormLayer(g.px, nPix, !!(g.px && simOverlapsAny(g.px, prot)));
+  g.gpx = drawNormLayer(g.gpx, nPix, !!(g.gpx && (simOverlaps(g.gpx, g.px) || simOverlapsAny(g.gpx, prot))));
+  if (!(typeof GLR !== "undefined" && GLR !== null)) {
+    var needBytes = nPix * 4, simBuf = typeof SIM !== "undefined" && SIM !== null ? SIM.mem.buffer : null;
+    var imgOk = !!(g.img && g.img.data && g.img.width === g.gw && g.img.height === g.gh && (g.img.data.byteOffset & 3) === 0 &&
+                   g.img.data.byteLength === needBytes && g.img.data.buffer !== simBuf && !simOverlapsAny(g.img.data, prot));
+    var gimgOk = !!(g.gimg && g.gimg.data && g.gimg.width === g.gw && g.gimg.height === g.gh && (g.gimg.data.byteOffset & 3) === 0 &&
+                    g.gimg.data.byteLength === needBytes && g.gimg.data.buffer !== simBuf && !simOverlapsAny(g.gimg.data, prot));
+    var sharedImg = imgOk && gimgOk && g.img.data.buffer === g.gimg.data.buffer;
+    var needNewImg = !!(g.img && !imgOk);
+    var needNewGimg = !!(g.gimg && (!gimgOk || sharedImg));
+    var imgBuf = imgOk ? g.img.data.buffer : null, gimgBuf = gimgOk && !sharedImg ? g.gimg.data.buffer : null;
+    var fixPx = !!(needNewImg || (imgOk && (g.px.buffer !== imgBuf || g.px.byteOffset !== g.img.data.byteOffset || g.px.byteLength !== g.img.data.byteLength)));
+    var fixGpx = !!(needNewGimg || (gimgOk && (g.gpx.buffer !== gimgBuf || g.gpx.byteOffset !== g.gimg.data.byteOffset || g.gpx.byteLength !== g.gimg.data.byteLength)));
+    if (fixPx || fixGpx) {
+      var oldPx = g.px, oldGpx = g.gpx;
+      if (needNewImg) {
+        g.img = g.vctx && typeof g.vctx.createImageData === "function"
+          ? g.vctx.createImageData(g.gw, g.gh)
+          : ({ data: new Uint8ClampedArray(needBytes), width: g.gw, height: g.gh, colorSpace: "srgb" } as ImageData);
+        imgBuf = g.img.data.buffer; imgOk = true;
+      }
+      if (needNewGimg) {
+        g.gimg = g.gctx && typeof g.gctx.createImageData === "function"
+          ? g.gctx.createImageData(g.gw, g.gh)
+          : ({ data: new Uint8ClampedArray(needBytes), width: g.gw, height: g.gh, colorSpace: "srgb" } as ImageData);
+        gimgBuf = g.gimg.data.buffer; gimgOk = true;
+      }
+      if (fixPx && oldGpx.buffer === imgBuf) { oldGpx = oldGpx.slice(); if (!fixGpx) g.gpx = oldGpx; }
+      if (fixGpx && oldPx.buffer === gimgBuf) { oldPx = oldPx.slice(); if (!fixPx) g.px = oldPx; }
+      if (fixPx && imgOk) {
+        g.px = new Uint32Array(imgBuf, g.img.data.byteOffset, nPix);
+        g.px.set(oldPx);
+      }
+      if (fixGpx && gimgOk) {
+        g.gpx = new Uint32Array(gimgBuf, g.gimg.data.byteOffset, nPix);
+        g.gpx.set(oldGpx);
+      }
+    }
   }
   var m = g.m, sh = g.sh, px = g.px, gp = g.gpx, gw = g.gw, gh = g.gh, dep = g.dep, bg = g.bg, wave = g.wave;
   var x, y, i, v, row, d, hot = 0, W = MAT.WATER, t = g.t, k, T = g.T, tc, f, a;
   var C = drawCols(g, all), X0 = C[0], X1 = C[1];
   if (g.thermal) {
-    if (X0 === 0 && X1 === gw) gp.fill(0);
-    else for (y = 0; y < gh; y++) gp.fill(0, y * gw + X0, y * gw + X1);
-    return drawThermal(g, X0, X1);
+    var wasBusyT = typeof SIM_BUSY !== "undefined" && SIM_BUSY;
+    if (typeof SIM_BUSY !== "undefined") SIM_BUSY = true;
+    try {
+      if (X0 === 0 && X1 === gw) gp.fill(0);
+      else for (y = 0; y < gh; y++) gp.fill(0, y * gw + X0, y * gw + X1);
+      return drawThermal(g, X0, X1);
+    } finally {
+      if (typeof SIM_BUSY !== "undefined") SIM_BUSY = wasBusyT;
+    }
   }
   /* stars twinkle (only those in view, plus 1-column heat-haze margin) */
   var sx0 = X0 - 1;
@@ -794,18 +850,31 @@ function drawWorld(g: Game, all?) {
     var b = st.b * (0.55 + 0.45 * Math.sin(t * st.s + st.p));
     bg[st.i] = rgb32(STAR_RGB, b);
   }
+  /* detach scratch views if they overlap live pixel/grid buffers before populating wave & haze (simCloneView copies Buffer safely) */
+  var haze = g.haze, simMemBuf = typeof SIM !== "undefined" && SIM !== null ? SIM.mem.buffer : null;
+  if (wave && (wave.buffer === simMemBuf || simOverlaps(wave, px) || simOverlaps(wave, gp) ||
+      simOverlapsAny(wave, prot) || simOverlaps(wave, haze) || simOverlaps(wave, dep)))
+    wave = g.wave = simCloneView(wave);
+  if (haze && (haze.buffer === simMemBuf || simOverlaps(haze, px) || simOverlaps(haze, gp) ||
+      simOverlapsAny(haze, prot) || simOverlaps(haze, wave) || simOverlaps(haze, dep)))
+    haze = g.haze = simCloneView(haze);
+  if (dep && (dep.buffer === simMemBuf || simOverlaps(dep, px) || simOverlaps(dep, gp) ||
+      simOverlapsAny(dep, prot) || simOverlaps(dep, wave) || simOverlaps(dep, haze)))
+    dep = g.dep = simCloneView(dep);
   /* bit 0: where the light catches the waves; bit 1: whether wheat ears nod bright this frame */
   for (x = X0; x < X1; x++) {
     wave[x] = ((Math.sin(x * 0.37 + t * 2.6) + Math.sin(x * 0.13 - t * 1.7)) > 1.25 ? 1 : 0) |
               (Math.sin(x * 0.7 + t * 1.8) > 0.55 ? 2 : 0);
   }
   /* heat haze: each row of hot air is nudged a pixel one way or the other, and it wobbles */
-  var haze = g.haze;
   for (y = 0; y < gh; y++) haze[y] = Math.sin(y * 0.9 + t * 9) > 0 ? 1 : -1;
   var flick = (t * 8) | 0;
   /* each cell its colour: by the WebAssembly module where it can (simwasm.ts simDraw: this loop, the same colours, die for
      die), else here */
   var wh = simDraw(g, X0, X1, t, flick);
+  var wasBusy = typeof SIM_BUSY !== "undefined" && SIM_BUSY;
+  if (typeof SIM_BUSY !== "undefined") SIM_BUSY = true;
+  try {
   if (wh >= 0) { px = g.px; gp = g.gpx; hot += wh; }
   else {
     if (X0 === 0 && X1 === gw) gp.fill(0);
@@ -985,6 +1054,9 @@ function drawWorld(g: Game, all?) {
   lDrawOver(g);
   wDrawOver(g);
   return hot;
+  } finally {
+    if (typeof SIM_BUSY !== "undefined") SIM_BUSY = wasBusy;
+  }
 }
 var WIN_DARK = hex32("#1e2638"), DOOR_KNOB = hex32("#e8c050");
 

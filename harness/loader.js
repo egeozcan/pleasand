@@ -175,6 +175,7 @@ function loadGame(opts) {
   var factory = new Function("window", "document", "requestAnimationFrame", "performance", "Math", "__h",
     '"use strict";\n' + src + "\n;return function (expr) { return eval(expr); };");
   var evalIn = factory(win, doc, noop, perf, sandboxMath, host);
+  var getG = evalIn("(function(){ return g; })");
   var preBootCalls = calls;
   /* the count is only wanted for the loading (reset deals that many again). from here on the game rolls the
      dice directly: same generator, same state, three calls fewer per roll */
@@ -192,7 +193,7 @@ function loadGame(opts) {
       return true;
     },
     /* the live game object. fetched afresh: reset replaces it */
-    get g() { return evalIn("g"); }
+    get g() { return getG(); }
   };
 }
 

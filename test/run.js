@@ -661,25 +661,29 @@ test("a route's quick looks, either side of a place and down a ladder beside it,
     for (y = y0 - 10; y < y0; y++) for (k = -3; k <= 3; k++) g.m[y * gw + x + k] = M.EMPTY;
     g.m[y0 * gw + x - 2] = g.m[y0 * gw + x + 2] = M.STONE;
   }
-  var was = w.eval(NAV_EDGES_WAS), now = w.navEdges, P_SINK = w.P_SINK, looked = 0, climbs = 0, lifts = 0;
+  var was = w.eval(NAV_EDGES_WAS), now = w.navEdges, P_SINK = w.P_SINK, NAV_LADDER = w.NAV_LADDER, looked = 0, climbs = 0, lifts = 0;
   check(!P_SINK && !w.NAV_SG, "(the test wants nobody sinking, and no search going on)");
-  function edges(f, x, y) {
-    var out = [];
-    f(g, x, y, function (a, b, c, m, lc) {
-      out.push(a, b, c, m, lc == null ? -9 : lc);
-      if (f === now && m === w.NAV_LADDER) { climbs++; if (lc === T.lad && c < 2 + Math.abs(b - y) * 1.2 - 1e-9) lifts++; }
-    });
-    return out.join(",");
+  var oa = [], ob = [], curY = 0;
+  function addA(a, b, c, m, lc) { oa.push(a, b, c, m, lc == null ? -9 : lc); }
+  function addB(a, b, c, m, lc) {
+    ob.push(a, b, c, m, lc == null ? -9 : lc);
+    if (m === NAV_LADDER) { climbs++; if (lc === T.lad && c < 2 + Math.abs(b - curY) * 1.2 - 1e-9) lifts++; }
   }
   [[false, false, false], [true, false, false], [false, true, false], [false, false, true]].forEach(function (v) {
     w.eval("NAV_NOROPE = " + v[0] + "; NAV_NOLEAP = " + v[1]);
     g.wAny = v[2];
     if (v[2]) w.pGrate(g, 0);   /* (great works, and no grates: pGrate's cache good and empty for the tick) */
     check(w.pNoGr(g), "(the test wants no grates)");
-    for (y = 0; y < gh; y++) for (x = 0; x < gw; x++) {
-      var a = edges(was, x, y), b = edges(now, x, y);
-      if (a !== b) throw new Error("at " + x + "," + y + " " + JSON.stringify(v) + ": was " + a + ", now " + b);
-      if (a) looked++;
+    for (y = 0; y < gh; y++) {
+      curY = y;
+      for (x = 0; x < gw; x++) {
+        oa.length = 0; ob.length = 0;
+        was(g, x, y, addA); now(g, x, y, addB);
+        var eq = oa.length === ob.length;
+        if (eq) for (k = 0; k < oa.length; k++) if (oa[k] !== ob[k]) { eq = false; break; }
+        if (!eq) throw new Error("at " + x + "," + y + " " + JSON.stringify(v) + ": was " + oa.join(",") + ", now " + ob.join(","));
+        if (oa.length) looked++;
+      }
     }
   });
   w.eval("NAV_NOROPE = false; NAV_NOLEAP = false");
@@ -2196,6 +2200,84 @@ test("the sand step's shortcuts play the world as the plain cell-by-cell walk do
     check(snap.stateHash(a.g).hash === snap.stateHash(b.g).hash, gw + " wide: the whole state differs from the plain walk's after 240 ticks");
     check(a.eval("simWho(g)") === (gwW[1] ? "wasm" : "js"), gw + " wide: the step played is not the one asked for");
   });
+});
+
+test("pHeat interior fast path ignores NaN samples and honours the -1e9 sentinel", function () {
+  var w = sim.load(1), g = w.g, p = g.peasants[0], gw = g.gw;
+  p.x = 20; p.y = 30; p.state = "walk"; p.fire = 0; p.warm = 0; p.cold = 0; p.task = null;
+  var fx = 20, fy = 30, j = fy * gw + fx;
+  g.T[j] = 300; g.T[j - 4 * gw] = 20; g.T[j - 7 * gw] = NaN; g.T[j + gw] = 20;
+  w.pHeat(g, p, fx, fy);
+  check(p.fire === 1, "NaN sample suppressed ignition from 300° sample");
+
+  p.fire = 0; p.warm = 5; p.cold = 50; p.byFire = false;
+  g.T[j] = NaN; g.T[j - 4 * gw] = NaN; g.T[j - 7 * gw] = NaN; g.T[j + gw] = 20;
+  check(w.pHeat(g, p, fx, fy) === false, "all-NaN pHeat should return false");
+  check(p.warm === 5 && p.cold === 50, "all-NaN pHeat did not return early at -1e9 sentinel (warm=" + p.warm + ", cold=" + p.cold + ")");
+});
+
+test("organ grate column cache matches linear cell map on wrapped and wide columns", function () {
+  var w = sim.load(1, { gw: 272 }), g = w.g;
+  g.wAny = true;
+  g.sites = [{ id: 1, kind: "organ", done: true, x0: 270, G: 30, plan: [] }];
+  g.tick++;
+  var lid = w.pOLid(30), px = w.pOPipeX(g.sites[0], 0), idx = lid * g.gw + px;
+  g.m[idx] = w.MAT.EMPTY;
+  check(w.pGrate(g, idx) === true, "wrapped organ valve was not marked as a grate");
+  check(w.P_GRATE.c[idx % g.gw] === 1, "wrapped organ valve column bit missing at col " + (idx % g.gw));
+  check(w.pFoot(g, idx % g.gw, Math.floor(idx / g.gw) - 1) === true, "pFoot disagreed with pGrate on wrapped organ valve");
+
+  /* wide grid: column >= 32768 must clear cleanly after organ removal */
+  var w2 = sim.load(1, { gw: 32800 }), g2 = w2.g;
+  g2.sites = [{ id: 2, kind: "organ", done: true, x0: 32768, G: 40, plan: [] }];
+  g2.tick++;
+  var lid2 = w2.pOLid(40), px2 = w2.pOPipeX(g2.sites[0], 0), idx2 = lid2 * g2.gw + px2, col2 = idx2 % g2.gw;
+  check(col2 >= 32768, "expected organ pipe column >= 32768, got " + col2);
+  check(w2.pGrate(g2, idx2) === true && w2.P_GRATE.c[col2] === 1, "wide organ column bit not set");
+  g2.sites = [];
+  g2.tick++;
+  check(w2.pGrate(g2, idx2) === false && w2.P_GRATE.c[col2] === 0, "stale column bit remained at col " + col2 + " after removal");
+
+  /* pGround over three empty cells returns boolean false even when g.wAny is absent (older save) */
+  delete g.wAny;
+  for (var gx = 19; gx <= 21; gx++) g.m[21 * g.gw + gx] = w.MAT.EMPTY;
+  check(w.pGround(g, 20, 20) === false, "pGround returned " + w.pGround(g, 20, 20) + " instead of false");
+});
+
+test("pBuilt query during pFell callback does not corrupt in-progress felling queue", function () {
+  var w = sim.load(1, { gw: 16 }), g = w.g, M = w.MAT, gw = 16, gh = 7, n = gw * gh;
+  g.gw = gw; g.gh = gh;
+  g.m = new Uint8Array(n); g.T = new Float32Array(n); g.T.fill(20);
+  g.lat = new Float32Array(n); g.aux = new Uint8Array(n); g.sh = new Uint8Array(n);
+  g.vy = new Uint8Array(n); g.stamp = new Uint32Array(n);
+  g.hm = new Uint8Array(n); g.ha = new Uint8Array(n); g.hs = new Uint8Array(n);
+  g.m[3 * gw + 4] = M.WOOD; g.m[4 * gw + 4] = M.WOOD;
+  g.m[2 * gw + 10] = M.WOOD; g.m[3 * gw + 10] = M.WOOD;
+  g.hm.set(g.m);
+  w.eval("window._called = false; Math.random = function () { if (!window._called) { window._called = true; pBuilt(g, 10, 2); } return 0.5; };");
+  w.pFell(g, { dir: 1, x: 4, y: 5, sayT: 10 }, 4, 5);
+  check(g.m[3 * gw + 4] === M.EMPTY && g.m[4 * gw + 4] === M.EMPTY, "pFell left chopped tree cells standing");
+  check(g.m[2 * gw + 10] === M.WOOD && g.m[3 * gw + 10] === M.WOOD, "pFell corrupted unrelated wood via shared P_FQ");
+
+  /* nested pFell on a second suspended 2-cell tree on the SAME 16x7 grid must not corrupt active P_FQ */
+  g.m.fill(M.EMPTY); g.hm.fill(M.EMPTY);
+  g.m[3 * gw + 4] = M.WOOD; g.m[4 * gw + 4] = M.WOOD;
+  g.m[2 * gw + 10] = M.WOOD; g.m[3 * gw + 10] = M.WOOD;
+  g.hm.set(g.m);
+  w.eval("window._nestedSame = false; Math.random = function () { if (!window._nestedSame) { window._nestedSame = true; pFell(g, { dir: 1, x: 10, y: 4, sayT: 10 }, 10, 4); } return 0.5; };");
+  w.pFell(g, { dir: 1, x: 4, y: 5, sayT: 10 }, 4, 5);
+  check(g.m[3 * gw + 4] === M.EMPTY && g.m[4 * gw + 4] === M.EMPTY &&
+        g.m[2 * gw + 10] === M.EMPTY && g.m[3 * gw + 10] === M.EMPTY,
+    "nested same-grid pFell corrupted outer cut's active queue");
+
+  /* nested pFell on a 1x1 grid during piece 1's RNG callback must not corrupt piece 2 of the outer cut */
+  g.m.fill(M.EMPTY); g.hm.fill(M.EMPTY);
+  g.m[4 * gw + 4] = M.WOOD; g.m[5 * gw + 5] = M.WOOD; g.m[5 * gw + 6] = M.WOOD;
+  g.hm.set(g.m);
+  w.eval("window._nested = false; Math.random = function () { if (!window._nested) { window._nested = true; pFell({ gw: 1, gh: 1, m: new Uint8Array(1), T: new Float32Array(1), lat: new Float32Array(1), aux: new Uint8Array(1), sh: new Uint8Array(1), vy: new Uint8Array(1), stamp: new Uint32Array(1), hm: new Uint8Array(1), ha: new Uint8Array(1), hs: new Uint8Array(1), np: 0, fx: { thud: 0 }, shake: 0 }, { dir: 1, x: 0, y: 0, sayT: 10 }, 0, 0); } return 0.5; };");
+  w.pFell(g, { dir: 1, x: 4, y: 5, sayT: 10 }, 4, 5);
+  check(g.m[4 * gw + 4] === M.EMPTY && g.m[5 * gw + 5] === M.EMPTY && g.m[5 * gw + 6] === M.EMPTY,
+    "nested pFell corrupted outer cut's second piece");
 });
 
 test("the save skips what the harness's snapshots skip", function () {

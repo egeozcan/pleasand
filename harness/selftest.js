@@ -122,6 +122,33 @@ test("an invariant stops on a broken world", function () {
   eq(r.stopped.id, "std:temps", "wrong invariant");
 });
 
+test("invariants reject NaN materials and stringified numeric fields", function () {
+  var h1 = open({ seed: 2 });
+  h1.eval("SIM_WASM = false");
+  h1.standardInvariants({ grid: 1, temps: 60 });
+  var m = new Float32Array(h1.g.m.length); m.set(h1.g.m); m[10] = NaN; h1.g.m = m;
+  var r1 = h1.run(1);
+  check(r1.stopped && r1.stopped.kind === "invariant" && r1.stopped.id === "std:materials",
+    "std:materials failed to reject NaN in Float32Array g.m: " + JSON.stringify(r1.stopped));
+
+  var h2 = open({ seed: 2 });
+  h2.eval("SIM_WASM = false");
+  h2.standardInvariants({ temps: 1, grid: 60 });
+  var t = Array.from(h2.g.T); t[10 * h2.g.gw + 10] = "20"; h2.g.T = t;
+  var r2 = h2.run(1);
+  check(r2.stopped && r2.stopped.kind === "invariant" && r2.stopped.id === "std:temps",
+    "std:temps failed to reject string '20' in g.T: " + JSON.stringify(r2.stopped));
+
+  var invExpr = require("./soak.js").INVENTORY_EXPR;
+  check(typeof invExpr === "string" && invExpr.length > 0, "missing INVENTORY_EXPR export in soak.js");
+  var h3 = open({ seed: 2 });
+  h3.invariant("inventory", invExpr, { every: 1 });
+  h3.g.peasants[0].ash = "1";
+  var r3 = h3.run(1);
+  check(r3.stopped && r3.stopped.kind === "invariant" && r3.stopped.id === "inventory",
+    "soak inventory failed to reject string ash='1': " + JSON.stringify(r3.stopped));
+});
+
 /* --- tracing and profiling ------------------------------------------ */
 test("a trace samples by interval and reports the changes", function () {
   var h = open({ seed: 2 });

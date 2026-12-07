@@ -261,6 +261,7 @@ function bMarkedOther(g: Game, e) { return !!(g.bmark && g.bmark[e.i]); }
 /* could it be put right now: a board needs thin air to go into, or something loose they can shovel out of the way first */
 function bFree(g: Game, e) {
   var c = g.m[e.i];
+  if (c === MAT.EMPTY && !e.dry && e.v !== MAT.SOIL && e.v !== MAT.CROP) return true;
   if (e.dry) for (var u = e.i - g.gw, n = 0; u >= 0 && n < 12; u -= g.gw, n++) {   /* nobody digs under water (a pond's floor): not with water over it, */
     if (LIQUID[g.m[u]]) return false;                                            /* or over sand that is under it */
     if (!B_DIG[g.m[u]]) break;
@@ -323,6 +324,11 @@ function bNext(g: Game, s: Site, p: Peasant) {
       if (e.v !== MAT.EMPTY) { if (c === e.v || (e.v === MAT.CONCRETE && c === MAT.MORTAR)) continue; }
       else if (c === MAT.EMPTY || bOk(g, e)) continue;
     } else if (e.gone) continue;
+    /* same phase as an already-found supported candidate (non-wonder): prune before bFree/bSupported if out of reach and no closer */
+    if (eph === ph && !wantPay && bestAny !== null) {
+      var x0 = e.i % gw, y0 = (e.i / gw) | 0, adx = Math.abs(x0 + 0.5 - px);
+      if (adx + Math.abs(y0 - py) >= bestAnyD && !(adx <= (e.rx || B_REACH_X) && y0 >= fy - (e.ru || B_REACH_UP) && y0 <= fy + (e.rd || B_REACH_DOWN))) continue;
+    }
     if (!bFree(g, e)) continue;
     if (eph < ph) {
       ph = eph; hasPay = false; donePh = false;

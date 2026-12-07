@@ -33,6 +33,11 @@ interface Game {
 var SAVE_FORMAT = "pleasand-save", SAVE_VERSION = 1;
 /* the grids a village cannot go on without: a save without any of them, or with one the wrong size, is not loaded */
 var SAVE_GRID = ["m", "aux", "sh", "T", "lat", "stamp", "vy"];
+var SAVE_GRID_TYPES: Record<string, any> = {
+  m: Uint8Array, aux: Uint8Array, sh: Uint8Array, vy: Uint8Array,
+  T: Float32Array, lat: Float32Array, stamp: Uint32Array,
+  hm: Uint8Array, ha: Uint8Array, hs: Uint8Array, dmask: Uint8Array, bmark: Uint8Array
+};
 
 /* keys of g that are drawing or per-tick scratch, not the village. the
    harness's snapshots skip the same list (test/run.js keeps them equal) */
@@ -402,8 +407,8 @@ function saveJournalStart(g: Game) {
 /* one line of the trail: the counts, and where everybody is.
    p: [id, x, y, state, task] for each peasant, d: [id, x, y, state] for each duck */
 function saveTrailRow(g: Game) {
-  var fire = 0, hot = -1e9, i;
-  for (i = 0; i < g.m.length; i++) { if (g.m[i] === MAT.FIRE) fire++; if (g.T[i] > hot) hot = g.T[i]; }
+  var m = g.m, T = g.T, n = m.length, F = MAT.FIRE, fire = 0, hot = -1e9, i, t;
+  for (i = 0; i < n; i++) { if (m[i] === F) fire++; t = T[i]; if (t > hot) hot = t; }
   return {
     tick: g.tick, t: saveR(g.t), np: g.np, rip: g.rip, fire: fire, hottest: saveR(hot), fps: Math.round(g.fps || 0), s: g.sites.length,
     p: g.peasants.map(function (p) { return [p.id, Math.round(p.x), Math.round(p.y), p.dead ? "dead" : p.state, p.task ? p.task.kind : null]; }),
@@ -557,9 +562,17 @@ function saveLoad(g: Game, doc, opts) {
   if (!(st && Number.isInteger(st.gw) && Number.isInteger(st.gh))) throw new Error("that save does not say how big its world is");
   if (!st || typeof st !== "object" || sh !== g.gh || !(sw >= (typeof VIEW_GW === "number" ? VIEW_GW : 1)))
     throw new Error("that save's world is not whole (no grid, or a grid of the wrong size)");
-  /* (everything a village cannot go on without, there and the right size, before anything is touched) */
+  /* (everything a village cannot go on without, there, canonical type, and the right size, before anything is touched) */
   SAVE_GRID.forEach(function (k) {
-    if (!st[k] || !ArrayBuffer.isView(st[k]) || (st[k] as Uint8Array).length !== sw * sh) throw new Error("that save's world is not whole (" + k + (st[k] ? " is " + st[k].length + " long" : " is missing") + ")");
+    var Ctor = SAVE_GRID_TYPES[k];
+    if (!st[k] || !(st[k] instanceof Ctor) || (st[k] as Uint8Array).length !== sw * sh)
+      throw new Error("that save's world is not whole (" + k + (st[k] ? " is " + (st[k] instanceof Ctor ? st[k].length + " long" : "the wrong array type") : " is missing") + ")");
+  });
+  ["hm", "ha", "hs", "dmask", "bmark"].forEach(function (k) {
+    if (st[k] == null) return;
+    var Ctor = SAVE_GRID_TYPES[k];
+    if (!(st[k] instanceof Ctor) || (st[k] as Uint8Array).length !== sw * sh)
+      throw new Error("that save's world is not whole (" + k + " has the wrong type or length)");
   });
   ["peasants", "sites", "ducks", "feed", "banners", "ghosts"].forEach(function (k) { if (!Array.isArray(st[k])) throw new Error("that save has no " + k + " list"); });
   ["know", "got", "causes"].forEach(function (k) { if (!st[k] || typeof st[k] !== "object") throw new Error("that save has no " + k); });

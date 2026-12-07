@@ -275,7 +275,7 @@ function play(spec, o) {
       if (h.ticks % every) take(h, "end");   /* (and where the recording ends) */
       return { entries: entries, h: h };
     }
-    h = lib.open({ seed: spec.seed, gw: spec.gw, root: o.root });
+    h = lib.open({ seed: spec.seed, gw: spec.gw, root: o.root, trail: !!spec.saveAt });
     /* (a warm save: loaded, and played on from there. everything after counts from where it was saved) */
     if (spec.load) {
       var file = path.join(o.warm || warmDir(), spec.load);

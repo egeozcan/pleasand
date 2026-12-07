@@ -354,14 +354,16 @@ function sandEmpty(g: Game, j: number) { return g.m[j] === MAT.EMPTY; }
 /* swap two cells, everything included. the thing that moved has had its turn, and so
    has anything it shoved out of the way. the empty space it left behind has not: that
    is free for the next grain down the stream, or a pour stutters. */
+/* match WASM js_f32: quiet any signaling NaN bit across V8 JIT tiers without altering quiet NaN payloads or -0 */
+function jsF32(v: number) { return v !== v ? v + 0 : v; }
 function sandSwap(g: Game, i: number, j: number) {
   var m = g.m, t = m[j];
   m[j] = m[i]; m[i] = t;
   t = g.sh[j]; g.sh[j] = g.sh[i]; g.sh[i] = t;
   t = g.vy[j]; g.vy[j] = g.vy[i]; g.vy[i] = t;
   t = g.aux[j]; g.aux[j] = g.aux[i]; g.aux[i] = t;
-  t = g.T[j]; g.T[j] = g.T[i]; g.T[i] = t;
-  t = g.lat[j]; g.lat[j] = g.lat[i]; g.lat[i] = t;
+  t = jsF32(g.T[j]); g.T[j] = jsF32(g.T[i]); g.T[i] = t;
+  t = jsF32(g.lat[j]); g.lat[j] = jsF32(g.lat[i]); g.lat[i] = t;
   t = g.hm[j]; g.hm[j] = g.hm[i]; g.hm[i] = t;
   t = g.ha[j]; g.ha[j] = g.ha[i]; g.ha[i] = t;
   t = g.hs[j]; g.hs[j] = g.hs[i]; g.hs[i] = t;
@@ -382,7 +384,7 @@ function sandSet(g: Game, j: number, v: number) {
 /* a new thing from outside: painted, poured, dropped from a faucet or a cloner. it comes at its own temperature */
 function sandPlace(g: Game, j: number, v: number) {
   g.m[j] = v; g.vy[j] = 0; g.aux[j] = 0; g.sh[j] = irnd(256);
-  g.T[j] = HEAT_T0[v]; g.lat[j] = 0;
+  g.T[j] = jsF32(HEAT_T0[v]); g.lat[j] = 0;
   /* (a sod painted, poured or cloned: green, and six generations of spread in it. turfStep) */
   if (v === MAT.TURF) { g.sh[j] &= ~4; g.aux[j] = 6; turfMark(g, j); }
   heatAccept(g, j);
@@ -943,30 +945,68 @@ function sandSlide(g: Game, i: number, x: number, y: number) {
 var PRESS_TRIES = 12, PRESS_SCAN = 1500;
 function sandPressureCandidate(g: Game, i: number) {
   var n = ++g.pressN;
-  if (n <= PRESS_TRIES) g.pressList[n - 1] = i;
-  else { n = irnd(n); if (n < PRESS_TRIES) g.pressList[n] = i; }
+  if (n <= PRESS_TRIES) {
+    if (g.pressList.length < n) { var nl = new Int32Array(Math.min(Math.max(n, PRESS_TRIES), g.m.length)); nl.set(g.pressList); g.pressList = nl; }
+    g.pressList[n - 1] = i;
+  } else {
+    n = irnd(n);
+    if (n < PRESS_TRIES) {
+      if (g.pressList.length <= n) { var nl2 = new Int32Array(Math.min(Math.max(n + 1, Math.ceil(PRESS_TRIES)), g.m.length)); nl2.set(g.pressList); g.pressList = nl2; }
+      g.pressList[n] = i;
+    }
+  }
 }
 function sandPressure(g: Game, i: number) {
-  var gw = g.gw, gh = g.gh, m = g.m, vy = g.vy, v = m[i], x = i % gw, y = (i / gw) | 0;
-  var mark = g.pmark, stack = g.pstack, gen = ++g.pgen, sp = 0, seen = 0, j, jx, jy, k, nb, t;
+  var gw = g.gw, gh = g.gh, gh1 = gh - 1, n = g.m.length, m = g.m, vy = g.vy, v = m[i], y = (i / gw) | 0;
+  var mark = g.pmark, stack = g.pstack, gen = ++g.pgen, sp = 0, seen = 0, j, jx, jy, nbi, nx, t;
   /* left or right first is decided once per search, so it sweeps instead of wandering */
   var side = Math.random() < 0.5 ? -1 : 1;
   if (gen >= 0xffffffff) { mark.fill(0); g.pgen = gen = 1; }
   mark[i] = gen; stack[sp++] = i;
   while (sp > 0 && seen < PRESS_SCAN) {
     j = stack[--sp]; seen++;
-    jx = j % gw; jy = (j / gw) | 0;
+    jy = (j / gw) | 0; jx = j - jy * gw;
     /* pushed up, sideways, then down, so down is searched first */
-    for (k = 0; k < 4; k++) {
-      if (k === 0) nb = jy > 0 ? j - gw : -1;
-      else if (k === 3) nb = jy < gh - 1 ? j + gw : -1;
-      else { var nx = jx + (k === 1 ? -side : side); nb = nx >= 0 && nx < gw ? j - jx + nx : -1; }
-      if (nb < 0 || mark[nb] === gen) continue;
-      mark[nb] = gen;
-      t = m[nb];
-      if (t === v) { if (!vy[nb]) stack[sp++] = nb; }
-      else if (t === MAT.EMPTY && jy + (k === 0 ? -1 : (k === 3 ? 1 : 0)) > y && (nb + gw >= m.length || !AIRY[m[nb + gw]])) {
-        sandSwap(g, i, nb); g.vy[nb] = 0; return true;
+    if (jy > 0) {
+      nbi = j - gw;
+      if (mark[nbi] !== gen) {
+        mark[nbi] = gen; t = m[nbi];
+        if (t === v) { if (!vy[nbi]) stack[sp++] = nbi; }
+        else if (t === MAT.EMPTY && jy - 1 > y && (nbi + gw >= n || !AIRY[m[nbi + gw]])) {
+          sandSwap(g, i, nbi); g.vy[nbi] = 0; return true;
+        }
+      }
+    }
+    nx = jx - side;
+    if (nx >= 0 && nx < gw) {
+      nbi = j - side;
+      if (mark[nbi] !== gen) {
+        mark[nbi] = gen; t = m[nbi];
+        if (t === v) { if (!vy[nbi]) stack[sp++] = nbi; }
+        else if (t === MAT.EMPTY && jy > y && (nbi + gw >= n || !AIRY[m[nbi + gw]])) {
+          sandSwap(g, i, nbi); g.vy[nbi] = 0; return true;
+        }
+      }
+    }
+    nx = jx + side;
+    if (nx >= 0 && nx < gw) {
+      nbi = j + side;
+      if (mark[nbi] !== gen) {
+        mark[nbi] = gen; t = m[nbi];
+        if (t === v) { if (!vy[nbi]) stack[sp++] = nbi; }
+        else if (t === MAT.EMPTY && jy > y && (nbi + gw >= n || !AIRY[m[nbi + gw]])) {
+          sandSwap(g, i, nbi); g.vy[nbi] = 0; return true;
+        }
+      }
+    }
+    if (jy < gh1) {
+      nbi = j + gw;
+      if (mark[nbi] !== gen) {
+        mark[nbi] = gen; t = m[nbi];
+        if (t === v) { if (!vy[nbi]) stack[sp++] = nbi; }
+        else if (t === MAT.EMPTY && jy + 1 > y && (nbi + gw >= n || !AIRY[m[nbi + gw]])) {
+          sandSwap(g, i, nbi); g.vy[nbi] = 0; return true;
+        }
       }
     }
   }
@@ -1076,7 +1116,7 @@ function sandLiquid(g: Game, i: number, x: number, y: number) {
       var need = HEAT_C[w] * (HEAT_HI[w] - AMBIENT) + heatLat(g, j, HEAT_HI_L[w]) + heatH0(w, 0, g.sh[j]) - qw;
       if (need > 0 && g.T[i] - need * HEAT_IC[v] > HEAT_HI[w]) {
         g.T[i] -= need * HEAT_IC[v];
-        g.T[j] = HEAT_HI[w]; g.lat[j] = 0; heatAccept(g, j);
+        g.T[j] = jsF32(HEAT_HI[w]); g.lat[j] = 0; heatAccept(g, j);
         var paid = heatUp(g, j, w);
         heatSetQ(g, j, qw + need - paid);
         g.score++; g.fx.hiss++;
@@ -1191,7 +1231,7 @@ function sandStatic(g: Game, i: number, x: number, y: number) {
             /* it drinks the water: the water becomes the new growth, as warm as the water was, and the air that was
                there moves into the water's place. (not the water's heat into one cell of air: the water holds the heat
                that melted it, and one cell of air with all of that in it is a flame waiting to happen) */
-            var tw = g.T[j], ta = g.T[q];
+            var tw = jsF32(g.T[j]), ta = jsF32(g.T[q]);
             g.m[q] = MAT.PLANT; g.vy[q] = 0; g.aux[q] = 0; g.sh[q] = irnd(256); g.T[q] = tw; g.lat[q] = 0; heatAccept(g, q);
             g.m[j] = MAT.EMPTY; g.vy[j] = 0; g.aux[j] = 0; g.T[j] = ta; g.lat[j] = 0; heatAccept(g, j);
           } else sandSet(g, q, MAT.PLANT);
@@ -1316,7 +1356,7 @@ function sandStepJs(g: Game) {
   g.pressN = 0;
   if (gw > VIEW_GW && T % 300 === 0) vRangeSet(g);   /* (the village's range, now and then: section 7) */
   /* bottom to top, alternating left and right, so nothing gets a free ride */
-  if ((gw & 3) === 0 && (m.byteOffset & 3) === 0) {
+  if ((gw & 3) === 0 && m instanceof Uint8Array && (m.byteOffset & 3) === 0) {
     if (sandM32Of !== m) { sandM32 = new Int32Array(m.buffer, m.byteOffset, m.length >> 2); sandM32Of = m; }
     m32 = sandM32;
     for (y = gh - 1; y >= 0; y--) {
@@ -1340,7 +1380,7 @@ function sandStepJs(g: Game) {
           if (REST_KIND[v] === 1) {
             if (y + 1 < gh) { r = v << 6; j = i + gw;
               if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) && (x === 0 || SAND_CANT[r | m[j - 1]]) && (x === gw - 1 || SAND_CANT[r | m[j + 1]])) { vy[i] = 0; Math.random(); continue; } }
-          } else if (REST_KIND[v] === 2) {
+          } else if (REST_KIND[v] === 2 && LIQUID[v]) {
             if (y + 1 < gh) { r = v << 6; j = i + gw;
               if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) &&
                   (x === 0 || (SAND_NOFLOW[r | m[j - 1]] && SAND_NOFLOW[r | m[i - 1]])) &&
@@ -1349,7 +1389,7 @@ function sandStepJs(g: Game) {
                 if (y > 0 && m[i - gw] === MAT.EMPTY) sandPressureCandidate(g, i);
                 continue;
               } }
-          } else if (REST_KIND[v] === 3) {
+          } else if (REST_KIND[v] === 3 && !LIQUID[v]) {
             if (!aux[i] && !((y > 0 && WET[m[i - gw]]) || (y < gh - 1 && WET[m[i + gw]]) || (x > 0 && WET[m[i - 1]]) || (x < gw - 1 && WET[m[i + 1]]))) continue;
           }
           sandTurn(g, i, x, y, v);
@@ -1371,7 +1411,7 @@ function sandStepJs(g: Game) {
           if (REST_KIND[v] === 1) {
             if (y + 1 < gh) { r = v << 6; j = i + gw;
               if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) && (x === 0 || SAND_CANT[r | m[j - 1]]) && (x === gw - 1 || SAND_CANT[r | m[j + 1]])) { vy[i] = 0; Math.random(); continue; } }
-          } else if (REST_KIND[v] === 2) {
+          } else if (REST_KIND[v] === 2 && LIQUID[v]) {
             if (y + 1 < gh) { r = v << 6; j = i + gw;
               if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) &&
                   (x === 0 || (SAND_NOFLOW[r | m[j - 1]] && SAND_NOFLOW[r | m[i - 1]])) &&
@@ -1380,7 +1420,7 @@ function sandStepJs(g: Game) {
                 if (y > 0 && m[i - gw] === MAT.EMPTY) sandPressureCandidate(g, i);
                 continue;
               } }
-          } else if (REST_KIND[v] === 3) {
+          } else if (REST_KIND[v] === 3 && !LIQUID[v]) {
             if (!aux[i] && !((y > 0 && WET[m[i - gw]]) || (y < gh - 1 && WET[m[i + gw]]) || (x > 0 && WET[m[i - 1]]) || (x < gw - 1 && WET[m[i + 1]]))) continue;
           }
           sandTurn(g, i, x, y, v);

@@ -59,6 +59,7 @@ function Harness(opts) {
   this._profStart = 0;
   this._hist = { on: false, every: 1, max: 0, frames: [] };
   this.trail = [];
+  this._trailOn = opts.trail !== false;
   this._trailTick = -1;
   this._refresh();
 
@@ -610,13 +611,13 @@ Harness.prototype.standardInvariants = function (opts) {
   opts = opts || {};
   var every = opts.every || 1, grid = opts.grid || 60;
   this.invariant("std:peasants",
-    "g.peasants.every(function (p) { return Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.vx) && Number.isFinite(p.vy); })",
+    "(function(){var L=g.peasants;for(var i=0;i<L.length;i++){var p=L[i];if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||!Number.isFinite(p.vx)||!Number.isFinite(p.vy))return false;}return true;})()",
     { every: every });
   this.invariant("std:ducks",
-    "g.ducks.every(function (d) { return Number.isFinite(d.x) && Number.isFinite(d.y); })", { every: every });
-  this.invariant("std:temps", "g.T.every(Number.isFinite)", { every: opts.temps || 30 });
-  this.invariant("std:latent", "g.lat.every(Number.isFinite)", { every: opts.temps || 30 });
-  this.invariant("std:materials", "g.m.every(function (v) { return v >= 0 && v < NMAT; })", { every: grid });
+    "(function(){var L=g.ducks;for(var i=0;i<L.length;i++){var d=L[i];if(!Number.isFinite(d.x)||!Number.isFinite(d.y))return false;}return true;})()", { every: every });
+  this.invariant("std:temps", "(function(){var a=g.T;for(var i=0,n=a.length;i<n;i++)if(!Number.isFinite(a[i]))return false;return true;})()", { every: opts.temps || 30 });
+  this.invariant("std:latent", "(function(){var a=g.lat;for(var i=0,n=a.length;i<n;i++)if(!Number.isFinite(a[i]))return false;return true;})()", { every: opts.temps || 30 });
+  this.invariant("std:materials", "(function(){var a=g.m;for(var i=0,n=a.length;i<n;i++)if(!(a[i]>=0&&a[i]<NMAT))return false;return true;})()", { every: grid });
   this.invariant("std:counts", "g.peasants.length <= P_MAX && g.ducks.length <= D_MAX && g.np >= 0 && g.np <= PMAX", { every: 30 });
   this.invariant("std:grid", "g.m.length === g.gw * g.gh && g.T.length === g.m.length && g.lat.length === g.m.length", { every: grid });
   return this;
@@ -636,6 +637,7 @@ Harness.prototype._sample = function () {
 
 /* the save trail: every 120 sand ticks, where everybody is (it goes in h.save()) */
 Harness.prototype._trailStep = function () {
+  if (!this._trailOn) return;
   var g = this.g;
   if (g.tick % 120 !== 0 || g.tick === this._trailTick) return;
   this._trailTick = g.tick;

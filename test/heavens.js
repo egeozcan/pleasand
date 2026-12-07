@@ -1189,24 +1189,38 @@ module.exports = function (test, check, sim) {
       g.peasants.forEach(function (q, k) { q.home = (k % 2 ? east : west).id; q.x = k % 2 ? 196.5 - k : 112.5 - k; });
       food();
     }
-    var burnt = 0, air = 0, at = "", st = [], camp = {};
+    var burnt = 0, air = 0, at = "", gw = g.gw, gh = g.gh, AIRY = w.AIRY, navFind = w.navFind, gameUpdate = w.gameUpdate;
+    var setHot = w.eval("(function (v) { NAV_HOTOK = v; })");
+    var seen = hungry ? null : new Uint8Array(gw * gh), camp = hungry ? null : new Uint8Array(gw);
+    var stX = hungry ? null : new Int16Array((f.x1 - f.x0 + 25) * 33), stY = hungry ? null : new Int16Array((f.x1 - f.x0 + 25) * 33), stN = 0;
+    function markSeen(x, y) { seen[y * gw + x] = 1; return false; }
     for (i = 0; i < n; i++) {
-      g.peasants.forEach(function (q) { if (!hungry) q.hunger = 0; if (q.fire) burnt++; });
+      var ps = g.peasants;
+      for (var pi = 0; pi < ps.length; pi++) { var q = ps[pi]; if (!hungry) q.hunger = 0; if (q.fire) burnt++; }
       if (hungry && i % 300 === 0) food();
       /* (where anybody could stand, about it, on its roof too: all that can be got to on foot from the open ground either
          side, heat or no heat. and not by a villager's own campfire, which is their doing) */
       if (!hungry && i % 50 === 0) {
-        var seen = {}; st = []; camp = {};
-        w.eval("NAV_HOTOK = true;");
-        [[f.x1 + 40, 149], [f.x0 - 40, 149]].forEach(function (o) { w.navFind(g, o[0], o[1], function (x, y) { seen[x + "," + y] = 1; return false; }, f.cx, 149, 60000); });
-        w.eval("NAV_HOTOK = false;");
-        for (x = f.x0 - 12; x <= f.x1 + 12; x++) for (y = f.R0 - 30; y <= f.R0 + 2; y++) if (seen[x + "," + y]) st.push([x, y]);
-        for (x = f.x0 - 16; x <= f.x1 + 16; x++) if (x < f.x0 || x > f.x1) for (y = f.R0 - 30; y <= f.R0 + 2; y++) { var cm = g.m[y * g.gw + x]; if (cm === M.EMBER || cm === M.COAL) for (var d2 = -4; d2 <= 4; d2++) camp[x + d2] = 1; }
+        seen.fill(0); camp.fill(0); stN = 0;
+        setHot(true);
+        navFind(g, f.x1 + 40, 149, markSeen, f.cx, 149, 60000);
+        navFind(g, f.x0 - 40, 149, markSeen, f.cx, 149, 60000);
+        setHot(false);
+        for (x = f.x0 - 12; x <= f.x1 + 12; x++) for (y = f.R0 - 30; y <= f.R0 + 2; y++) if (seen[y * gw + x]) { stX[stN] = x; stY[stN] = y; stN++; }
+        for (x = f.x0 - 16; x <= f.x1 + 16; x++) if (x < f.x0 || x > f.x1) for (y = f.R0 - 30; y <= f.R0 + 2; y++) {
+          var cm = g.m[y * gw + x];
+          if (cm === M.EMBER || cm === M.COAL) for (var d2 = -4; d2 <= 4; d2++) { var cx = x + d2; if (cx >= 0 && cx < gw) camp[cx] = 1; }
+        }
       }
-      sim.step(w, 1);
-      if (!hungry) for (var k = 0; k < st.length; k++) {
-        if (camp[st[k][0]]) continue;
-        for (var d = 0; d <= 8; d++) { var j = (st[k][1] - d) * g.gw + st[k][0]; if (j >= 0 && w.AIRY[g.m[j]] && g.T[j] > air) { air = g.T[j]; at = st[k][0] + "," + (st[k][1] - d) + " at " + g.tick; } }
+      gameUpdate(g, 1 / 60);
+      if (!hungry) {
+        var gm = g.m, gT = g.T;
+        for (var k = 0; k < stN; k++) {
+          var sx = stX[k];
+          if (camp[sx]) continue;
+          var sy = stY[k];
+          for (var d = 0; d <= 8; d++) { var j = (sy - d) * gw + sx; if (j >= 0 && AIRY[gm[j]] && gT[j] > air) { air = gT[j]; at = sx + "," + (sy - d) + " at " + g.tick; } }
+        }
       }
     }
     return { f: f, g: g, burnt: burnt, air: air, at: at };

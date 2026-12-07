@@ -7,6 +7,7 @@ declare var SIM_WASM_B64: string;
 interface Dice {
   random(): number;
   state: number;
+  lcg?: boolean;
 }
 
 interface Window {

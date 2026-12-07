@@ -954,26 +954,40 @@ function pOValve(g: Game, s: Site, n: number) { return pOLid(s.G) * g.gw + pOPip
 /* THE GRATES: each pipe's valve, and the top of each pipe, are grates. steam goes up through them, open or shut, as it
    goes through air; a peasant does not, walking, standing or falling (peasants.ts pSolid, pFoot, pBody, pStiff). nobody
    drops down a pipe, or through an open valve into the boiling tank. cached for the tick: P_GRATE is scratch */
-var P_GRATE = { g: null, t: -1, n: -1, gen: -1, j: null, m: null, c: null };
+var P_GRATE = { g: null, t: -1, n: -1, gen: -1, j: null, m: null, c: null, jb: new Int32Array(64), xb: new Int32Array(64), jl: 0 };
 function pGrate(g: Game, j: number) {
   if (P_GRATE.g !== g || P_GRATE.t !== g.tick || P_GRATE.n !== g.sites.length || P_GRATE.gen !== SAVE_GEN) pGrateFill(g);   /* (a load: save.ts SAVE_GEN) */
   return P_GRATE.j !== null && j >= 0 && j < P_GRATE.m.length && P_GRATE.m[j] === 1;
 }
-/* (the cells as a map, by cell, and the columns they are in: P_GRATE.j is the list of them, or null for none) */
+/* (the cells as a map, by cell, and the columns they are in: P_GRATE.j is non-null iff any grates exist) */
 function pGrateFill(g: Game) {
-  var C = P_GRATE, N = g.gw * g.gh, J = null, k, i;
-  if (C.j !== null) for (k = 0; k < C.j.length; k++) { C.m[C.j[k]] = 0; C.c[C.j[k] % C.c.length] = 0; }
-  if (!C.m || C.m.length !== N || C.c.length !== g.gw) { C.m = new Uint8Array(N); C.c = new Uint8Array(g.gw); }
-  for (k = 0; k < g.sites.length; k++) {
-    var s = g.sites[k];
+  var C = P_GRATE, gw = g.gw, N = gw * g.gh, k, i, col, jl = C.jl, jb = C.jb, xb = C.xb;
+  if (jl > 0) {
+    var cm = C.m, cc = C.c;
+    for (k = 0; k < jl; k++) { cm[jb[k]] = 0; cc[xb[k]] = 0; }
+    jl = 0;
+  }
+  if (!C.m || C.m.length !== N || C.c.length !== gw) { C.m = new Uint8Array(N); C.c = new Uint8Array(gw); }
+  var m = C.m, cc2 = C.c, sites = g.sites, sn = sites.length;
+  for (k = 0; k < sn; k++) {
+    var s = sites[k];
     if (s.kind !== "organ" || !s.done) continue;
-    J = J || [];
+    var lid = pOLid(s.G);
     for (var n = 0; n < P_ON; n++) {
-      i = pOValve(g, s, n); if (i >= 0 && i < N && C.m[i] !== 1) { C.m[i] = 1; C.c[i % g.gw] = 1; J.push(i); }
-      i = (pOLid(s.G) - P_OH[n]) * g.gw + pOPipeX(s, n); if (i >= 0 && i < N && C.m[i] !== 1) { C.m[i] = 1; C.c[i % g.gw] = 1; J.push(i); }
+      var px = pOPipeX(s, n);
+      i = lid * gw + px;
+      if (i >= 0 && i < N && m[i] !== 1) {
+        if (jl === jb.length) { var nj = new Int32Array(jl << 1), nx = new Int32Array(jl << 1); nj.set(jb); nx.set(xb); C.jb = jb = nj; C.xb = xb = nx; }
+        col = i % gw; m[i] = 1; cc2[col] = 1; jb[jl] = i; xb[jl] = col; jl++;
+      }
+      i = (lid - P_OH[n]) * gw + px;
+      if (i >= 0 && i < N && m[i] !== 1) {
+        if (jl === jb.length) { var nj2 = new Int32Array(jl << 1), nx2 = new Int32Array(jl << 1); nj2.set(jb); nx2.set(xb); C.jb = jb = nj2; C.xb = xb = nx2; }
+        col = i % gw; m[i] = 1; cc2[col] = 1; jb[jl] = i; xb[jl] = col; jl++;
+      }
     }
   }
-  C.g = g; C.t = g.tick; C.n = g.sites.length; C.gen = SAVE_GEN; C.j = J;
+  C.g = g; C.t = g.tick; C.n = sn; C.gen = SAVE_GEN; C.jl = jl; C.j = jl > 0 ? jb : null;
 }
 function pOOpen(g: Game, s: Site, n: number) { var j = pOValve(g, s, n); if (g.m[j] === MAT.METAL) { heatVanish(g, j); g.fx.clank++; } }
 /* shut: the iron of the valve back in the lid, if there is nothing in the way of it (steam on its way through: next tick) */

@@ -327,13 +327,13 @@ function pGround(g: Game, x: number, y: number) {
      order, and pGr asked of the same empty cells. P_FOOTM: 1 something to stand on, 2 something soft, which holds them up
      unless they are in it) */
   if (!P_SINK && x >= 1 && x < g.gw - 1 && y >= 0 && y < g.gh - 1) {
-    var m = g.m, gw = g.gw, j = (y + 1) * gw + x, c, f;
+    var m = g.m, gw = g.gw, j = (y + 1) * gw + x, wAny = !!g.wAny, c, f;
     c = m[j]; f = P_FOOTM[c];
-    if (f === 1 || (f === 2 && !P_SOFT[m[j - gw]]) || (c === MAT.EMPTY && pGr(g, x, y + 1))) return true;
+    if (f === 1 || (f === 2 && !P_SOFT[m[j - gw]]) || (c === MAT.EMPTY && wAny && pGr(g, x, y + 1))) return true;
     c = m[j - 1]; f = P_FOOTM[c];
-    if (f === 1 || (f === 2 && !P_SOFT[m[j - 1 - gw]]) || (c === MAT.EMPTY && pGr(g, x - 1, y + 1))) return true;
+    if (f === 1 || (f === 2 && !P_SOFT[m[j - 1 - gw]]) || (c === MAT.EMPTY && wAny && pGr(g, x - 1, y + 1))) return true;
     c = m[j + 1]; f = P_FOOTM[c];
-    return f === 1 || (f === 2 && !P_SOFT[m[j + 1 - gw]]) || (c === MAT.EMPTY && pGr(g, x + 1, y + 1));
+    return f === 1 || (f === 2 && !P_SOFT[m[j + 1 - gw]]) || (c === MAT.EMPTY && wAny && pGr(g, x + 1, y + 1));
   }
   return pFoot(g, x, y) || pFoot(g, x - 1, y) || pFoot(g, x + 1, y);
 }
@@ -764,11 +764,15 @@ function pStep(g: Game, p: Peasant) {
     }
     return;
   }
-  var fx = Math.floor(p.x), fy = Math.floor(p.y), m = g.m, gw = g.gw, j;
-  var cf = pCell(g, fx, fy), cm = pCell(g, fx, fy - 4), ch = pCell(g, fx, fy - 7), cb = pCell(g, fx, fy + 1);
-
-  /* the dangers of the world, in order of how quickly they ruin your day */
-  if (navDrainAt(g, fx, fy)) { pDie(g, p, "drain"); return; }   /* (paths.ts: the same as a rocket's crew are let out clear of) */
+  var fx = Math.floor(p.x), fy = Math.floor(p.y), m = g.m, gw = g.gw, j, cf, cm, ch, cb;
+  if (fx >= 1 && fx < gw - 1 && fy >= 7 && fy < g.gh - 1) {
+    j = fy * gw + fx;
+    cf = m[j]; cm = m[j - 4 * gw]; ch = m[j - 7 * gw]; cb = m[j + gw];
+    if (cf === MAT.DRAIN || cb === MAT.DRAIN || m[j + gw - 1] === MAT.DRAIN || m[j + gw + 1] === MAT.DRAIN) { pDie(g, p, "drain"); return; }
+  } else {
+    cf = pCell(g, fx, fy); cm = pCell(g, fx, fy - 4); ch = pCell(g, fx, fy - 7); cb = pCell(g, fx, fy + 1);
+    if (navDrainAt(g, fx, fy)) { pDie(g, p, "drain"); return; }   /* (paths.ts: the same as a rocket's crew are let out clear of) */
+  }
   if (cf === MAT.LAVA || cm === MAT.LAVA || cb === MAT.LAVA) {
     pIgnite(g, p);
     if (++p.lava > 30) { pDie(g, p, "lava"); return; }
@@ -874,17 +878,37 @@ function pStep(g: Game, p: Peasant) {
 
 /* how warm it is where they are standing, and what they do about it. true if it killed them */
 function pHeat(g: Game, p: Peasant, fx: number, fy: number) {
-  if (fx < 0 || fx >= g.gw) return false;
-  var T = g.T, gw = g.gw, gh = g.gh, hi = -1e9, lo = 1e9, t, k, y;
-  for (k = 0; k < 3; k++) {
-    y = fy - (k === 0 ? 0 : (k === 1 ? 4 : 7));
-    if (y < 0 || y >= gh) continue;
-    t = T[y * gw + fx];
-    if (t > hi) hi = t;
-    if (t < lo) lo = t;
+  var gw = g.gw, gh = g.gh;
+  if (fx < 0 || fx >= gw) return false;
+  var T = g.T, hi = -1e9, lo = 1e9, t, k, y, feet;
+  if (fy >= 7 && fy < gh - 1) {
+    var j = fy * gw + fx;
+    var t0 = T[j], t4 = T[j - 4 * gw], t7 = T[j - 7 * gw];
+    feet = p.state !== "fly" ? T[j + gw] : AMBIENT;
+    if (t0 === AMBIENT && t4 === AMBIENT && t7 === AMBIENT && feet === AMBIENT &&
+        AMBIENT > P_CHILL && AMBIENT <= 30 && AMBIENT <= P_SWEAT && AMBIENT <= P_SCALD && AMBIENT <= P_IGNITE) {
+      p.warm = 0;
+      if (p.cold > 0) {
+        if ((p.anim & 7) === 0) p.byFire = bHotNear(g, fx, fy - 4, 8);
+        p.cold = Math.max(0, p.cold - (p.byFire ? 8 : (p.fire ? 4 : 0.6)));
+      }
+      return false;
+    }
+    if (t0 > hi) hi = t0; if (t0 < lo) lo = t0;
+    if (t4 > hi) hi = t4; if (t4 < lo) lo = t4;
+    if (t7 > hi) hi = t7; if (t7 < lo) lo = t7;
+    if (hi === -1e9) return false;
+  } else {
+    for (k = 0; k < 3; k++) {
+      y = fy - (k === 0 ? 0 : (k === 1 ? 4 : 7));
+      if (y < 0 || y >= gh) continue;
+      t = T[y * gw + fx];
+      if (t > hi) hi = t;
+      if (t < lo) lo = t;
+    }
+    if (hi === -1e9) return false;
+    feet = fy + 1 < gh && p.state !== "fly" ? T[(fy + 1) * gw + fx] : AMBIENT;
   }
-  if (hi === -1e9) return false;
-  var feet = fy + 1 < gh && p.state !== "fly" ? T[(fy + 1) * gw + fx] : AMBIENT;
   /* standing on something very cold chills you too, if more slowly than being in it */
   if (feet < AMBIENT) lo = Math.min(lo, AMBIENT + (feet - AMBIENT) * 0.5);
   /* too hot */
@@ -1806,7 +1830,13 @@ function pWalk(g: Game, p: Peasant, wading: number) {
       /* (a bucket in hand makes them braver: only flames a couple of steps ahead turn them back, not hot air. they
          keep themselves out of that: see iSafe in ideas.ts) */
       var brave = p.task && (p.task.kind === "bucket" || p.task.brave);   /* (or at work at something hot on purpose: heavens.ts) */
-      var ax = fx + p.dir * (brave ? 2 : 4), a0 = pCell(g, ax, fy), a1 = pCell(g, ax, fy - 3), a2 = pCell(g, ax, fy + 1), a3 = pCell(g, ax, fy - 7);
+      var ax = fx + p.dir * (brave ? 2 : 4), a0, a1, a2, a3;
+      if (ax >= 0 && ax < g.gw && fy >= 7 && fy < g.gh - 1) {
+        var am = g.m, agw = g.gw, aj = fy * agw + ax;
+        a0 = am[aj]; a1 = am[aj - 3 * agw]; a2 = am[aj + agw]; a3 = am[aj - 7 * agw];
+      } else {
+        a0 = pCell(g, ax, fy); a1 = pCell(g, ax, fy - 3); a2 = pCell(g, ax, fy + 1); a3 = pCell(g, ax, fy - 7);
+      }
       if (HOT[a0] || HOT[a1] || HOT[a2] || HOT[a3] || a2 === MAT.ACID || a0 === MAT.ACID || (!brave && (pHotAt(g, ax, fy + 1) || pHotAt(g, ax, fy - 3))) ||
           (!p.fire && !SOLID[a2] && pNasty(g, ax, fy))) {
         /* a fire they lit themselves is not frightening. just hot */
@@ -2102,20 +2132,34 @@ function pEdible(g: Game, x: number, y: number) {
 }
 /* is this wood part of something somebody built: a run of wood six wide, well up off the bottom of it, with nothing
    under most of it (a ceiling, a floor, a bridge). a trunk, a pile of logs or a solid lump is fair game; a hut is not */
+/* reusable generation-stamped flood-fill scratch for pBuilt and pFell (separate buffers, module-local, never on g) */
+var P_BMARK: Uint32Array = null, P_BQ: Int32Array = null, P_BGEN = 0;
+function pBuiltGen(n: number) {
+  if (!P_BMARK || P_BMARK.length !== n) { P_BMARK = new Uint32Array(n); P_BQ = new Int32Array(n); P_BGEN = 0; }
+  if (++P_BGEN >= 0xffffffff) { P_BMARK.fill(0); P_BGEN = 1; }
+  return P_BGEN;
+}
+var P_FMARK: Uint32Array = null, P_FQ: Int32Array = null, P_FGEN = 0, P_FELL_BUSY = false;
+function pFloodGen(n: number) {
+  if (!P_FMARK || P_FMARK.length !== n) { P_FMARK = new Uint32Array(n); P_FQ = new Int32Array(n); P_FGEN = 0; }
+  if (++P_FGEN >= 0xffffffff) { P_FMARK.fill(0); P_FGEN = 1; }
+  return P_FGEN;
+}
 function pBuilt(g: Game, x0: number, y0: number) {
-  var gw = g.gw, gh = g.gh, m = g.m, seen = {}, list = [y0 * gw + x0], n = 0, i, x, y, k, j, bottom = y0;
-  seen[list[0]] = 1;
-  while (n < list.length) {
-    if (list.length > 500) return true;   /* that much wood is a building, or as good as */
-    i = list[n++]; x = i % gw; y = (i / gw) | 0;
+  var gw = g.gw, gh = g.gh, m = g.m, gen = pBuiltGen(m.length), mk = P_BMARK, Q = P_BQ;
+  var head = 0, tail = 1, i = y0 * gw + x0, x, y, k, j, bottom = y0, gh1 = gh - 1, gw1 = gw - 1;
+  mk[i] = gen; Q[0] = i;
+  while (head < tail) {
+    if (tail > 500) return true;   /* that much wood is a building, or as good as */
+    i = Q[head++]; x = i % gw; y = (i / gw) | 0;
     if (y > bottom) bottom = y;
-    for (k = 0; k < 4; k++) {
-      j = sandNb(g, x, y, k);
-      if (j >= 0 && !seen[j] && m[j] === MAT.WOOD) { seen[j] = 1; list.push(j); }
-    }
+    if (y > 0) { j = i - gw; if (mk[j] !== gen && m[j] === MAT.WOOD) { mk[j] = gen; Q[tail++] = j; } }
+    if (y < gh1) { j = i + gw; if (mk[j] !== gen && m[j] === MAT.WOOD) { mk[j] = gen; Q[tail++] = j; } }
+    if (x > 0) { j = i - 1; if (mk[j] !== gen && m[j] === MAT.WOOD) { mk[j] = gen; Q[tail++] = j; } }
+    if (x < gw1) { j = i + 1; if (mk[j] !== gen && m[j] === MAT.WOOD) { mk[j] = gen; Q[tail++] = j; } }
   }
-  for (n = 0; n < list.length; n++) {
-    i = list[n]; x = i % gw; y = (i / gw) | 0;
+  for (head = 0; head < tail; head++) {
+    i = Q[head]; x = i % gw; y = (i / gw) | 0;
     if (bottom - y < 5 || x + 5 >= gw) continue;
     for (k = 1; k < 6 && m[i + k] === MAT.WOOD; k++);
     if (k < 6) continue;
@@ -2146,35 +2190,45 @@ function pFindCut(g: Game, p: Peasant, cx: number, row) {
 }
 /* chopped through: if what is above no longer stands on anything, down it comes */
 function pFell(g: Game, p: Peasant, x0: number, y0: number) {
-  var gw = g.gw, m = g.m, seen = {}, k, j;
-  function tree(c) { return c === MAT.WOOD || c === MAT.PLANT || c === MAT.FLOWER; }
-  /* every piece that touched the cut, separately: a stump left standing does not hold up the top */
-  for (k = 0; k < 4; k++) {
-    j = sandNb(g, x0, y0, k);
-    if (j >= 0 && tree(m[j]) && !seen[j]) pFellPiece(g, p, x0, y0, j, seen, tree);
+  var m = g.m, n = m.length, reuse = !P_FELL_BUSY, mk: Uint32Array, Q: Int32Array, gen: number, k, j;
+  if (reuse) { gen = pFloodGen(n); mk = P_FMARK; Q = P_FQ; P_FELL_BUSY = true; }
+  else { gen = 1; mk = new Uint32Array(n); Q = new Int32Array(n); }
+  try {
+    /* every piece that touched the cut, separately: a stump left standing does not hold up the top */
+    for (k = 0; k < 4; k++) {
+      j = sandNb(g, x0, y0, k);
+      if (j >= 0 && mk[j] !== gen) {
+        var c = m[j];
+        if (c === MAT.WOOD || c === MAT.PLANT || c === MAT.FLOWER) pFellPiece(g, p, x0, y0, j, gen, mk, Q);
+      }
+    }
+  } finally {
+    if (reuse) P_FELL_BUSY = false;
   }
 }
-function pFellPiece(g: Game, p: Peasant, x0: number, y0: number, start, seen, tree) {
-  var gw = g.gw, gh = g.gh, m = g.m, list = [start], n = 0, i, x, y, k, j, c, held = false;
-  seen[start] = 1;
-  while (n < list.length) {
-    if (list.length > 1200) held = true;   /* too big to topple, or tangled up in something else */
-    i = list[n++]; x = i % gw; y = (i / gw) | 0;
+function pFellPiece(g: Game, p: Peasant, x0: number, y0: number, start: number, gen: number, mk: Uint32Array, Q: Int32Array) {
+  var gw = g.gw, gh = g.gh, gh1 = gh - 1, gw1 = gw - 1, m = g.m;
+  var head = 0, tail = 1, i, x, y, j, c, held = false;
+  mk[start] = gen; Q[0] = start;
+  while (head < tail) {
+    if (tail > 1200) held = true;   /* too big to topple, or tangled up in something else */
+    i = Q[head++]; x = i % gw; y = (i / gw) | 0;
     /* standing on something that is not more of the tree: it holds */
-    c = y + 1 < gh ? m[i + gw] : MAT.STONE;
-    if (SOLID[c] && !tree(c)) held = true;
-    for (k = 0; k < 4; k++) {
-      j = sandNb(g, x, y, k);
-      if (j >= 0 && !seen[j] && tree(m[j])) { seen[j] = 1; list.push(j); }
-    }
+    c = y < gh1 ? m[i + gw] : MAT.STONE;
+    if (SOLID[c] && c !== MAT.WOOD && c !== MAT.PLANT && c !== MAT.FLOWER) held = true;
+    if (y > 0) { j = i - gw; if (mk[j] !== gen) { c = m[j]; if (c === MAT.WOOD || c === MAT.PLANT || c === MAT.FLOWER) { mk[j] = gen; Q[tail++] = j; } } }
+    if (y < gh1) { j = i + gw; if (mk[j] !== gen) { c = m[j]; if (c === MAT.WOOD || c === MAT.PLANT || c === MAT.FLOWER) { mk[j] = gen; Q[tail++] = j; } } }
+    if (x > 0) { j = i - 1; if (mk[j] !== gen) { c = m[j]; if (c === MAT.WOOD || c === MAT.PLANT || c === MAT.FLOWER) { mk[j] = gen; Q[tail++] = j; } } }
+    if (x < gw1) { j = i + 1; if (mk[j] !== gen) { c = m[j]; if (c === MAT.WOOD || c === MAT.PLANT || c === MAT.FLOWER) { mk[j] = gen; Q[tail++] = j; } } }
   }
-  if (held || g.np + list.length > PMAX - 200) return;
+  if (held || g.np + tail > PMAX - 200) return;
   /* timber. it goes over the way it was being chopped, the top falling furthest */
   var top = gh;
-  for (n = 0; n < list.length; n++) top = Math.min(top, (list[n] / gw) | 0);
-  for (n = 0; n < list.length; n++) {
-    i = list[n]; y = (i / gw) | 0;
-    var h = (y0 - y) / Math.max(1, y0 - top);
+  for (head = 0; head < tail; head++) { y = (Q[head] / gw) | 0; if (y < top) top = y; }
+  var span = Math.max(1, y0 - top);
+  for (head = 0; head < tail; head++) {
+    i = Q[head]; y = (i / gw) | 0;
+    var h = (y0 - y) / span;
     sandFling(g, i, p.dir * (0.2 + h * 1.2) + (Math.random() - 0.5) * 0.2, -0.2 * h);
   }
   g.fx.thud++; g.shake = Math.min(6, g.shake + 2);

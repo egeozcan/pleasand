@@ -234,8 +234,10 @@ by its steps, profile the JS's: `h.eval("SIM_WASM = false")`.)
 
 **The WebAssembly step and the JS.** The sand step's walk and the heat step run
 as WebAssembly (`simwasm.ts`, `wasm/`) and play the same world as the JS step,
-die for die: the harness's dice are a mulberry32 the module rolls itself
-(`window.PLEASAND_RNG`, loader.js), test/sim.js's are asked of JS one by one.
+die for die: the harness's mulberry32 (`window.PLEASAND_RNG`, loader.js) and
+`test/sim.js`'s LCG both roll inside the module, the unmodified native
+`Math.random` is imported one die at a time, and any custom `Math.random`
+callback falls back to JS.
 `h.eval("SIM_WASM = false")` plays a village with the JS. A rule changed in
 one and not the other is a difference `same.js` finds at once: record the
 reference with the tree from before the change (`--dir`), which is the JS's

@@ -1,0 +1,187 @@
+#!/usr/bin/env node
+/* =====================================================================
+   PLEASAND  --  scripts/smoke-dist.js
+
+   Headless Chromium smoke test against the built dist/ bundle (zero npm
+   dependencies; uses Node 22 built-in http + WebSocket CDP). Verifies:
+     1. Default /      : WASM active, ticks advance, non-zero pixels, 0 errors/warnings
+     2. /?gl           : WebGL2 + WASM zero-copy active (#gl visible), ticks advance, non-zero pixels
+     3. /?2d&js        : 2D JS fallback active, ticks advance, non-zero ImageData pixels
+   ===================================================================== */
+"use strict";
+var http = require("http"), fs = require("fs"), path = require("path"), os = require("os"), cp = require("child_process");
+
+var ROOT = path.join(__dirname, "..");
+var DIST = path.join(ROOT, "dist");
+var MIME = { ".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".css": "text/css",
+             ".gif": "image/gif", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json", ".map": "application/json" };
+
+function findChrome() {
+  if (process.env.CHROME_BIN && fs.existsSync(process.env.CHROME_BIN)) return process.env.CHROME_BIN;
+  var cands = [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser"
+  ];
+  for (var i = 0; i < cands.length; i++) if (fs.existsSync(cands[i])) return cands[i];
+  var pwDirs = [path.join(os.homedir(), "Library/Caches/ms-playwright"), path.join(os.homedir(), ".cache/ms-playwright")];
+  for (var d = 0; d < pwDirs.length; d++) {
+    if (!fs.existsSync(pwDirs[d])) continue;
+    var ents = fs.readdirSync(pwDirs[d]).filter(function (e) { return e.indexOf("chromium-") === 0; }).sort().reverse();
+    for (var e = 0; e < ents.length; e++) {
+      var subs = [
+        path.join(pwDirs[d], ents[e], "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
+        path.join(pwDirs[d], ents[e], "chrome-mac/Chromium.app/Contents/MacOS/Chromium"),
+        path.join(pwDirs[d], ents[e], "chrome-linux/chrome")
+      ];
+      for (var s = 0; s < subs.length; s++) if (fs.existsSync(subs[s])) return subs[s];
+    }
+  }
+  throw new Error("smoke-dist: no Chrome/Chromium binary found (set CHROME_BIN)");
+}
+
+function serveDist() {
+  return new Promise(function (resolve, reject) {
+    var srv = http.createServer(function (req, res) {
+      var urlPath = (req.url || "/").split("?")[0];
+      if (urlPath === "/") urlPath = "/index.html";
+      var file = path.resolve(DIST, "." + urlPath);
+      if (!file.startsWith(DIST) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+        res.writeHead(404); res.end("not found"); return;
+      }
+      res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream" });
+      fs.createReadStream(file).pipe(res);
+    });
+    srv.on("error", reject);
+    srv.listen(0, "127.0.0.1", function () { resolve({ srv: srv, port: srv.address().port }); });
+  });
+}
+
+function startChrome(bin, profileDir) {
+  return new Promise(function (resolve, reject) {
+    var args = [
+      "--headless=new", "--no-sandbox", "--disable-gpu-sandbox", "--use-gl=angle", "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader", "--remote-debugging-port=0", "--user-data-dir=" + profileDir, "about:blank"
+    ];
+    var proc = cp.spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
+    var buf = "", done = false;
+    var timer = setTimeout(function () { if (!done) { done = true; proc.kill("SIGKILL"); reject(new Error("smoke-dist: Chrome failed to start:\n" + buf)); } }, 15000);
+    proc.stderr.on("data", function (chunk) {
+      buf += chunk.toString("utf8");
+      var m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(buf);
+      if (m && !done) { done = true; clearTimeout(timer); resolve({ proc: proc, wsUrl: m[1] }); }
+    });
+    proc.on("exit", function (code) {
+      if (!done) { done = true; clearTimeout(timer); reject(new Error("smoke-dist: Chrome exited (" + code + "):\n" + buf)); }
+    });
+  });
+}
+
+function cdpConnect(wsUrl) {
+  return new Promise(function (resolve, reject) {
+    var ws = new WebSocket(wsUrl), nextId = 1, pending = new Map(), handlers = new Map();
+    ws.addEventListener("open", function () {
+      resolve({
+        send: function (method, params, sessionId) {
+          return new Promise(function (res, rej) {
+            var id = nextId++;
+            pending.set(id, { res: res, rej: rej });
+            var msg = { id: id, method: method, params: params || {} };
+            if (sessionId) msg.sessionId = sessionId;
+            ws.send(JSON.stringify(msg));
+          });
+        },
+        on: function (method, fn) { handlers.set(method, fn); },
+        close: function () { ws.close(); }
+      });
+    });
+    ws.addEventListener("error", function (e) { reject(new Error("CDP ws error: " + (e.message || e.type))); });
+    ws.addEventListener("message", function (ev) {
+      var msg = JSON.parse(String(ev.data));
+      if (msg.id && pending.has(msg.id)) {
+        var p = pending.get(msg.id); pending.delete(msg.id);
+        if (msg.error) p.rej(new Error(msg.error.message || JSON.stringify(msg.error)));
+        else p.res(msg.result);
+      } else if (msg.method && handlers.has(msg.method)) {
+        handlers.get(msg.method)(msg.params, msg.sessionId);
+      }
+    });
+  });
+}
+
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+async function runMode(cdp, url, modeName, expect) {
+  var t = await cdp.send("Target.createTarget", { url: "about:blank" });
+  var att = await cdp.send("Target.attachToTarget", { targetId: t.targetId, flatten: true });
+  var sid = att.sessionId;
+  var errors = [], warnings = [];
+  cdp.on("Runtime.exceptionThrown", function (p, s) { if (s === sid) errors.push(p.exceptionDetails.text + (p.exceptionDetails.exception ? ": " + p.exceptionDetails.exception.description : "")); });
+  cdp.on("Runtime.consoleAPICalled", function (p, s) {
+    if (s !== sid) return;
+    var txt = (p.args || []).map(function (a) { return a.value !== undefined ? String(a.value) : (a.description || a.type); }).join(" ");
+    if (p.type === "error") errors.push(txt);
+    else if (p.type === "warning") warnings.push(txt);
+  });
+  await cdp.send("Page.enable", {}, sid);
+  await cdp.send("Runtime.enable", {}, sid);
+  await cdp.send("Page.navigate", { url: url }, sid);
+
+  var probe = null;
+  for (var attempt = 0; attempt < 40; attempt++) {
+    await sleep(100);
+    var r = await cdp.send("Runtime.evaluate", {
+      expression: "(function () {" +
+        "var P = window.PLEASAND; if (!P || typeof P.game !== 'function') return null;" +
+        "var g = P.game(); if (!g || !g.m || !g.T || !g.px || !g.img) return null;" +
+        "var nzPx = 0, nzImg = 0, i, img32 = new Uint32Array(g.img.data.buffer, g.img.data.byteOffset, g.img.data.byteLength >>> 2);" +
+        "for (i = 0; i < g.px.length; i += 17) if (g.px[i] !== 0) { nzPx = 1; break; }" +
+        "for (i = 0; i < img32.length; i += 17) if (img32[i] !== 0) { nzImg = 1; break; }" +
+        "var glEl = document.getElementById('gl');" +
+        "return { tick: g.tick, wasmBound: g.m.buffer === g.T.buffer, pxInWasm: g.px.buffer === g.m.buffer," +
+        "         pxInImg: g.px.buffer === g.img.data.buffer, glVisible: !!(glEl && getComputedStyle(glEl).visibility === 'visible')," +
+        "         nzPx: nzPx, nzImg: nzImg, gw: g.gw, gh: g.gh };" +
+        "})()",
+      returnByValue: true
+    }, sid);
+    probe = r.result && r.result.value;
+    if (probe && probe.tick >= 5 && (probe.nzPx || probe.nzImg)) break;
+  }
+  await cdp.send("Target.closeTarget", { targetId: t.targetId });
+  if (errors.length) throw new Error(modeName + ": browser errors: " + errors.join("; "));
+  if (warnings.length) throw new Error(modeName + ": browser warnings: " + warnings.join("; "));
+  if (!probe || probe.tick < 5) throw new Error(modeName + ": game did not advance ticks: " + JSON.stringify(probe));
+  if (expect.wasm !== probe.wasmBound) throw new Error(modeName + ": expected wasmBound=" + expect.wasm + ", got " + JSON.stringify(probe));
+  if (expect.gl && (!probe.glVisible || !probe.pxInWasm || !probe.nzPx)) throw new Error(modeName + ": WebGL2+WASM check failed: " + JSON.stringify(probe));
+  if (expect.canvas2d && (!probe.pxInImg || !probe.nzImg)) throw new Error(modeName + ": 2D ImageData check failed: " + JSON.stringify(probe));
+  if (!probe.nzPx && !probe.nzImg) throw new Error(modeName + ": no non-zero rendered pixels: " + JSON.stringify(probe));
+  console.log("ok    dist smoke (" + modeName + "): tick=" + probe.tick + " " + probe.gw + "x" + probe.gh +
+              " wasm=" + probe.wasmBound + " gl=" + probe.glVisible);
+}
+
+(async function main() {
+  if (!fs.existsSync(path.join(DIST, "index.html"))) throw new Error("smoke-dist: dist/index.html missing (run npm run build first)");
+  var bin = findChrome();
+  var profileDir = fs.mkdtempSync(path.join(os.tmpdir(), "pleasand-smoke-"));
+  var srvObj = await serveDist();
+  var chrome = null, cdp = null;
+  try {
+    chrome = await startChrome(bin, profileDir);
+    cdp = await cdpConnect(chrome.wsUrl);
+    var base = "http://127.0.0.1:" + srvObj.port;
+    await runMode(cdp, base + "/", "default", { wasm: true });
+    await runMode(cdp, base + "/?gl", "webgl+wasm", { wasm: true, gl: true });
+    await runMode(cdp, base + "/?2d&js", "2d+js", { wasm: false, canvas2d: true });
+  } finally {
+    if (cdp) try { cdp.close(); } catch (e) {}
+    if (chrome) try { chrome.proc.kill("SIGKILL"); } catch (e) {}
+    srvObj.srv.close();
+    try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch (e) {}
+  }
+})().catch(function (err) {
+  console.error(err && err.stack ? err.stack : String(err));
+  process.exit(1);
+});

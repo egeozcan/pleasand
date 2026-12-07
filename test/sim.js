@@ -32,27 +32,41 @@ function stubCanvas() {
 }
 /* a fresh game, with Math.random seeded. returns a lookup: w.g is the game, w.anything is whatever the game calls it.
    opts.gw: the valley's width (by default one screen, 272, as every test here was written for; the browser's is 1088) */
+var IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 function load(seed, opts) {
   opts = opts || {};
   var s = (seed == null ? 1 : seed) >>> 0 || 1, M = Object.create(Math);
   M.random = function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  var rng = { random: M.random, lcg: true, get state() { return s; }, set state(v) { s = v >>> 0; } };
   var src = FILES.map(function (f) { return gameSource(ROOT, f); }).join("\n;\n");
   var ev = new Function("window", "document", "requestAnimationFrame", "performance", "Math",
     '"use strict";\n' + src + "\n;return function (expr) { return eval(expr); };")(
-    { addEventListener: function () {}, devicePixelRatio: 1, PLEASAND_GW: opts.gw || 272 },
+    { addEventListener: function () {}, devicePixelRatio: 1, PLEASAND_GW: opts.gw || 272, PLEASAND_RNG: rng },
     { readyState: "complete", createElement: stubCanvas, getElementById: stubCanvas, addEventListener: function () {} },
     function () {}, { now: function () { return 0; } }, M);
-  return new Proxy({}, { get: function (t, k) { return k === "eval" ? ev : (k === "g" ? ev("g") : ev(k)); } });
+  /* cache a zero-eval live getter closure per identifier so w.pCell / w.g / w.AIRY never re-parse via eval() */
+  var getters = Object.create(null);
+  return new Proxy({}, {
+    get: function (t, k) {
+      if (k === "eval") return ev;
+      if (typeof k !== "string" || !IDENT_RE.test(k)) return ev(k);
+      var fn = getters[k];
+      if (!fn) fn = getters[k] = ev("(function(){ return " + k + "; })");
+      return fn();
+    }
+  });
 }
 /* n ticks of the game (60 to a second), as the main loop runs it */
-function step(w, n) { var g = w.g; for (var i = 0; i < n; i++) w.gameUpdate(g, 1 / 60); }
+function step(w, n) { var g = w.g, u = w.gameUpdate; for (var i = 0; i < n; i++) u(g, 1 / 60); }
 /* everything in a site's plan, put in place at once, and the site finished */
 function build(w, s) {
-  var g = w.g;
-  s.plan.forEach(function (e) {
-    if (e.v === w.MAT.EMPTY) { if (g.m[e.i] !== w.MAT.EMPTY) { g.m[e.i] = w.MAT.EMPTY; w.heatSync(g, e.i); } }
-    else { w.sandSet(g, e.i, e.v); g.aux[e.i] = e.a; w.heatAccept(g, e.i); }
-  });
+  var g = w.g, EMPTY = w.MAT.EMPTY, heatSync = w.heatSync, sandSet = w.sandSet, heatAccept = w.heatAccept, m = g.m, aux = g.aux;
+  var plan = s.plan;
+  for (var k = 0; k < plan.length; k++) {
+    var e = plan[k];
+    if (e.v === EMPTY) { if (m[e.i] !== EMPTY) { m[e.i] = EMPTY; heatSync(g, e.i); } }
+    else { sandSet(g, e.i, e.v); aux[e.i] = e.a; heatAccept(g, e.i); }
+  }
   s.done = true; s.repair = false;
   return s;
 }

@@ -290,7 +290,7 @@ function heatRoom(g: Game, i: number) {
    hot as i is. returns how much more heat j holds now than before: i pays it, once it has finished changing */
 function heatSpawn(g: Game, i: number, j: number, v: number) {
   var before = heatQ(g, j);
-  g.m[j] = v; g.vy[j] = 0; g.aux[j] = 0; g.sh[j] = g.sh[i]; g.T[j] = g.T[i]; g.lat[j] = 0;
+  g.m[j] = v; g.vy[j] = 0; g.aux[j] = 0; g.sh[j] = g.sh[i]; g.T[j] = jsF32(g.T[i]); g.lat[j] = 0;
   heatAccept(g, j);
   return heatQ(g, j) - before;
 }
@@ -373,28 +373,68 @@ var HEAT_AMB64 = new Float64Array(new Float32Array([AMBIENT, AMBIENT]).buffer)[0
 /* (the world's arrays, seen four bytes (or eight) at a time, and which rows the step passed by. kept here, not on g: a
    save carries g, and these are nobody's business but the step's. made again whenever the world's arrays are new ones.
    heatW: the words can be walked (every row starts on a word, and every view lines up); heatBits: the step's bitsets) */
-var heatT32 = null, heatL32 = null, heatM32 = null, heatSkip = null, heatT64 = null, heatL64 = null, heatW = false, heatBits = null;
+var heatT32 = null, heatL32 = null, heatM32 = null, heatHm32 = null, heatSkip = null, heatT64 = null, heatL64 = null, heatW = false, heatBits = null;
 function heatQuietTables() {
+  var af = new Float32Array([AMBIENT, AMBIENT]);
+  HEAT_AMB32 = new Int32Array(af.buffer)[0];
+  HEAT_AMB64 = new Float64Array(af.buffer)[0];
   HEAT_AQ = new Uint8Array(256); HEAT_AQ2 = new Uint8Array(65536);
   /* (and its edge of the room is a sum that comes to nothing at room temperature: (20 - 20) is +0, and +0 times a
-     finite number is zero) */
+     finite number is zero. except at -0, where (-0) + (+0) is +0, or when AMBIENT is not exact as Float32) */
+  if (Object.is(AMBIENT, -0) || !isFinite(AMBIENT) || Math.fround(AMBIENT) !== AMBIENT) return;
   for (var v = 0; v < NMAT; v++)
     HEAT_AQ[v] = !HEAT_SRC[v] && v !== MAT.METAL && v !== MAT.LAVA && HEAT_LO[v] <= AMBIENT && HEAT_HI[v] >= AMBIENT &&
                  isFinite(HEAT_BK[v]) && isFinite(HEAT_IC[v]) ? 1 : 0;
   for (var a = 0; a < 256; a++) for (var b = 0; b < 256; b++) HEAT_AQ2[a | (b << 8)] = HEAT_AQ[a] & HEAT_AQ[b];
 }
+function heatDisjoint(g: Game): boolean {
+  var V = typeof SIM !== "undefined" && SIM !== null && SIM.g === g ? SIM.views : null;
+  if (V !== null && g.m === V.m && g.T === V.T && g.lat === V.lat && g.hm === V.hm &&
+      g.ha === V.ha && g.hs === V.hs && g.fastList === V.fastList && g.aux === V.aux &&
+      g.sh === V.sh && g.vy === V.vy && (!g.dmask || g.dmask === V.dmask) &&
+      V.m.buffer === SIM.mem.buffer) return true;
+  var arrs: ArrayBufferView[] = [g.m, g.T, g.lat, g.hm, g.ha, g.hs, g.fastList, g.aux, g.sh, g.vy];
+  if (g.dmask) arrs.push(g.dmask);
+  for (var i = 0; i < arrs.length; i++) {
+    var a = arrs[i];
+    if (!a || !a.buffer) continue;
+    var ab = a.buffer, a0 = a.byteOffset, a1 = a0 + a.byteLength;
+    for (var j = i + 1; j < arrs.length; j++) {
+      var b = arrs[j];
+      if (b && b.buffer === ab && a0 < b.byteOffset + b.byteLength && b.byteOffset < a1) return false;
+    }
+  }
+  return true;
+}
 function heatViews(g: Game) {
   var m = g.m, T = g.T, lat = g.lat, n = m.length, nw, NB;
-  if (heatT32 === null || heatT32.buffer !== T.buffer || heatT32.byteOffset !== T.byteOffset || heatT32.length !== T.length)
-    heatT32 = new Int32Array(T.buffer, T.byteOffset, T.length);
-  if (heatL32 === null || heatL32.buffer !== lat.buffer || heatL32.byteOffset !== lat.byteOffset || heatL32.length !== lat.length)
-    heatL32 = new Int32Array(lat.buffer, lat.byteOffset, lat.length);
+  if (!heatDisjoint(g)) {
+    heatT32 = null; heatL32 = null; heatM32 = null; heatHm32 = null; heatW = false;
+    if (heatSkip === null || heatSkip.length !== g.gh) heatSkip = new Uint8Array(g.gh);
+    return;
+  }
+  if (!(T instanceof Float32Array) || !(lat instanceof Float32Array) || T.length !== n || lat.length !== n) {
+    heatT32 = null; heatL32 = null;
+  } else {
+    if (heatT32 === null || heatT32.buffer !== T.buffer || heatT32.byteOffset !== T.byteOffset || heatT32.length !== T.length)
+      heatT32 = new Int32Array(T.buffer, T.byteOffset, T.length);
+    if (heatL32 === null || heatL32.buffer !== lat.buffer || heatL32.byteOffset !== lat.byteOffset || heatL32.length !== lat.length)
+      heatL32 = new Int32Array(lat.buffer, lat.byteOffset, lat.length);
+  }
   /* (the materials four at a time only when every row starts on a word) */
-  if ((g.gw & 3) !== 0 || (m.byteOffset & 3) !== 0) heatM32 = null;
-  else if (heatM32 === null || heatM32.buffer !== m.buffer || heatM32.byteOffset !== m.byteOffset || heatM32.length !== n >> 2)
-    heatM32 = new Uint32Array(m.buffer, m.byteOffset, n >> 2);
-  /* (and the walk by words only when the temperatures and what is soaked up line up with them too: two cells to a double) */
-  heatW = heatM32 !== null && (T.byteOffset & 7) === 0 && (lat.byteOffset & 7) === 0 && T.length === n && lat.length === n;
+  var hm = g.hm;
+  if ((g.gw & 3) !== 0 || !(m instanceof Uint8Array) || (m.byteOffset & 3) !== 0) { heatM32 = null; heatHm32 = null; }
+  else {
+    if (heatM32 === null || heatM32.buffer !== m.buffer || heatM32.byteOffset !== m.byteOffset || heatM32.length !== n >> 2)
+      heatM32 = new Uint32Array(m.buffer, m.byteOffset, n >> 2);
+    if (!(hm instanceof Uint8Array) || hm.length !== n || (hm.byteOffset & 3) !== 0) heatHm32 = null;
+    else if (heatHm32 === null || heatHm32.buffer !== hm.buffer || heatHm32.byteOffset !== hm.byteOffset || heatHm32.length !== n >> 2)
+      heatHm32 = new Uint32Array(hm.buffer, hm.byteOffset, n >> 2);
+  }
+  /* (and the walk by words only when the temperatures and what is soaked up line up with them too: two cells to a double.
+     HEAT_AMB64 must be a finite non-zero double so T64[s] === HEAT_AMB64 matches bit-for-bit without confusing +0 and -0) */
+  heatW = heatM32 !== null && heatT32 !== null && heatL32 !== null && (T.byteOffset & 7) === 0 && (lat.byteOffset & 7) === 0 && T.length === n && lat.length === n &&
+          HEAT_AMB64 !== 0 && isFinite(HEAT_AMB64);
   if (heatW) {
     if (heatT64 === null || heatT64.buffer !== T.buffer || heatT64.byteOffset !== T.byteOffset || heatT64.length !== n >> 1)
       heatT64 = new Float64Array(T.buffer, T.byteOffset, n >> 1);
@@ -413,6 +453,7 @@ function heatViews(g: Game) {
    nothing soaked up (+0, bit for bit), else 0. (the walk by words reads rows as bits instead: see COLD WORDS) */
 function heatColdRow(m: Uint8Array, a, b) {
   var T32 = heatT32, L32 = heatL32, M32 = heatM32, AQ = HEAT_AQ, AQ2 = HEAT_AQ2, AB = HEAT_AMB32, i, w;
+  if (T32 === null || L32 === null) return 0;
   if (M32 !== null) {
     for (i = a; i < b; i += 4) {
       w = M32[i >> 2];
@@ -522,10 +563,16 @@ function heatRangeBand() {
 /* the first i at or after i (a multiple of 4) whose word step 2 must look at, cell by cell; end if none. a word passed
    over is four things counted in the band, each in it, with nothing soaked up: each would have done nothing. read off
    the world as it is when the step comes to it, so a change further back that pushed steam or salt into it is seen */
-function heatSteadyScan(T32, L32, M32, BQ2, BH: number, i: number, end) {
+function heatSteadyScan(T32, L32, M32, BQ2, BH: number, i: number, end, emptyNp: boolean) {
   var w;
   for (; i < end; i += 4) {
     w = M32[i >> 2];
+    if (w === 0 && emptyNp) {
+      if ((L32[i] | L32[i + 1] | L32[i + 2] | L32[i + 3]) === 0 &&
+          (T32[i] & 0x7fffffff) <= 0x4cbebc20 && (T32[i + 1] & 0x7fffffff) <= 0x4cbebc20 &&
+          (T32[i + 2] & 0x7fffffff) <= 0x4cbebc20 && (T32[i + 3] & 0x7fffffff) <= 0x4cbebc20) continue;
+      return i;
+    }
     if ((BQ2[w & 0xffff] & BQ2[w >>> 16]) === 0 || (L32[i] | L32[i + 1] | L32[i + 2] | L32[i + 3]) !== 0 ||
         (T32[i] >>> 0) > BH || (T32[i + 1] >>> 0) > BH || (T32[i + 2] >>> 0) > BH || (T32[i + 3] >>> 0) > BH) return i;
   }
@@ -533,12 +580,18 @@ function heatSteadyScan(T32, L32, M32, BQ2, BH: number, i: number, end) {
 }
 /* the same, but passing over without a look the words whose bit is set in K (k: the word's place in its row, from the
    row's first cell r): words known to be cold and untouched since step 1 passed them by (see STEADY WORDS, in heatStep) */
-function heatSteadyScanK(T32, L32, M32, BQ2, BH: number, i: number, end, K, r: number) {
+function heatSteadyScanK(T32, L32, M32, BQ2, BH: number, i: number, end, K, r: number, emptyNp: boolean) {
   var w, k;
   for (; i < end; i += 4) {
     k = (i - r) >> 2;
     if (((K[k >> 5] >>> (k & 31)) & 1) !== 0) continue;
     w = M32[i >> 2];
+    if (w === 0 && emptyNp) {
+      if ((L32[i] | L32[i + 1] | L32[i + 2] | L32[i + 3]) === 0 &&
+          (T32[i] & 0x7fffffff) <= 0x4cbebc20 && (T32[i + 1] & 0x7fffffff) <= 0x4cbebc20 &&
+          (T32[i + 2] & 0x7fffffff) <= 0x4cbebc20 && (T32[i + 3] & 0x7fffffff) <= 0x4cbebc20) continue;
+      return i;
+    }
     if ((BQ2[w & 0xffff] & BQ2[w >>> 16]) === 0 || (L32[i] | L32[i + 1] | L32[i + 2] | L32[i + 3]) !== 0 ||
         (T32[i] >>> 0) > BH || (T32[i + 1] >>> 0) > BH || (T32[i + 2] >>> 0) > BH || (T32[i + 3] >>> 0) > BH) return i;
   }
@@ -568,13 +621,107 @@ function heatSteadyScanK(T32, L32, M32, BQ2, BH: number, i: number, end, K, r: n
    ------------------------------------------------------------------- */
 /* HEAT_IQ2: both cells of a pair of bytes are neither burning nor metal. HEAT_AIRW: a word of four zero bytes is four
    cells of air that do not burn, and is walked as AIR WORDS has it */
-var HEAT_IQ2 = null, HEAT_AIRW = false;
+var HEAT_IQ2 = null, HEAT_SQ2 = null, HEAT_AIRW = false, HEAT_TAB_GEN = 0;
+var HEAT_SNAP_HI = new Int32Array(NMAT), HEAT_SNAP_LO = new Int32Array(NMAT), HEAT_SNAP_SRC = new Int32Array(NMAT),
+    HEAT_SNAP_POW = new Int32Array(NMAT), HEAT_SNAP_HL = new Int32Array(NMAT), HEAT_SNAP_LL = new Int32Array(NMAT),
+    HEAT_SNAP_C = new Int32Array(NMAT), HEAT_SNAP_BK = new Int32Array(NMAT), HEAT_SNAP_IC = new Int32Array(NMAT),
+    HEAT_SNAP_T0 = new Int32Array(NMAT), HEAT_SNAP_LLV = new Int32Array(NMAT), HEAT_SNAP_HS = new Int32Array(NMAT),
+    HEAT_SNAP_HLAT = new Int32Array(NMAT), HEAT_SNAP_KP = new Int32Array(NMAT * NMAT),
+    HEAT_SNAP_LIQ = new Uint8Array(NMAT), HEAT_SNAP_AMB = NaN;
+var HEAT_HI32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_HI.buffer, HEAT_HI.byteOffset, NMAT),
+    HEAT_LO32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_LO.buffer, HEAT_LO.byteOffset, NMAT),
+    HEAT_SRC32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_SRC.buffer, HEAT_SRC.byteOffset, NMAT),
+    HEAT_POW32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_POW.buffer, HEAT_POW.byteOffset, NMAT),
+    HEAT_HL32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_HI_L.buffer, HEAT_HI_L.byteOffset, NMAT),
+    HEAT_LL32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_LO_L.buffer, HEAT_LO_L.byteOffset, NMAT),
+    HEAT_C32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_C.buffer, HEAT_C.byteOffset, NMAT),
+    HEAT_BK32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_BK.buffer, HEAT_BK.byteOffset, NMAT),
+    HEAT_IC32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_IC.buffer, HEAT_IC.byteOffset, NMAT),
+    HEAT_T032: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_T0.buffer, HEAT_T0.byteOffset, NMAT),
+    HEAT_LLV32: Int32Array<ArrayBufferLike> = new Int32Array(LAVA_LO.buffer, LAVA_LO.byteOffset, NMAT),
+    HEAT_HS32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_HS.buffer, HEAT_HS.byteOffset, NMAT),
+    HEAT_HLAT32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_HLAT.buffer, HEAT_HLAT.byteOffset, NMAT),
+    HEAT_KP32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_KP.buffer, HEAT_KP.byteOffset, NMAT * NMAT);
+function heatF32Tables(): boolean {
+  return HEAT_KP instanceof Float32Array && HEAT_IC instanceof Float32Array && HEAT_BK instanceof Float32Array &&
+         HEAT_C instanceof Float32Array && HEAT_T0 instanceof Float32Array && HEAT_HI instanceof Float32Array &&
+         HEAT_HI_L instanceof Float32Array && HEAT_LO instanceof Float32Array && HEAT_LO_L instanceof Float32Array &&
+         HEAT_SRC instanceof Float32Array && HEAT_POW instanceof Float32Array && LAVA_LO instanceof Float32Array &&
+         HEAT_HS instanceof Float32Array && HEAT_HLAT instanceof Float32Array;
+}
+function heatView32(a: ArrayLike<number>, cur: Int32Array<ArrayBufferLike>, len: number): Int32Array<ArrayBufferLike> {
+  if (a instanceof Float32Array && a.length >= len) {
+    if (cur.buffer === a.buffer && cur.byteOffset === a.byteOffset && cur.length === len) return cur;
+    return new Int32Array(a.buffer, a.byteOffset, len);
+  }
+  var f = new Float32Array(len);
+  for (var k = 0; k < len; k++) f[k] = a[k];
+  return new Int32Array(f.buffer);
+}
 function heatIdleTables() {
-  var Q = new Uint8Array(256), v, a, b;
+  var Q = new Uint8Array(256), S = new Uint8Array(256), v, a, b;
   HEAT_AIRW = MAT.EMPTY === 0 && !HEAT_SRC[MAT.EMPTY] && MAT.METAL !== MAT.EMPTY;
-  for (v = 0; v < 256; v++) Q[v] = v < NMAT && !HEAT_SRC[v] && v !== MAT.METAL ? 1 : 0;
+  for (v = 0; v < 256; v++) {
+    Q[v] = v < NMAT && !HEAT_SRC[v] && v !== MAT.METAL ? 1 : 0;
+    S[v] = Q[v] && v !== MAT.EMPTY && !LIQUID[v] ? 1 : 0;
+  }
   HEAT_IQ2 = new Uint8Array(65536);
-  for (a = 0; a < 256; a++) for (b = 0; b < 256; b++) HEAT_IQ2[a | (b << 8)] = Q[a] & Q[b];
+  HEAT_SQ2 = new Uint8Array(65536);
+  for (a = 0; a < 256; a++) for (b = 0; b < 256; b++) {
+    HEAT_IQ2[a | (b << 8)] = Q[a] & Q[b];
+    HEAT_SQ2[a | (b << 8)] = S[a] & S[b];
+  }
+}
+var heatF32Dirty = false;
+function heatSyncTables() {
+  if (!heatF32Tables()) { heatF32Dirty = true; return; }
+  var dirty = heatF32Dirty;
+  heatF32Dirty = false;
+  var ambChanged = !Object.is(AMBIENT, HEAT_SNAP_AMB);
+  var qBad = dirty || HEAT_AQ === null || ambChanged;
+  var iBad = dirty || HEAT_IQ2 === null;
+  var bBad = dirty || !heatBandMade || ambChanged;
+  var wBad = dirty;
+  var hi32 = HEAT_HI32 = heatView32(HEAT_HI, HEAT_HI32, NMAT);
+  var lo32 = HEAT_LO32 = heatView32(HEAT_LO, HEAT_LO32, NMAT);
+  var src32 = HEAT_SRC32 = heatView32(HEAT_SRC, HEAT_SRC32, NMAT);
+  var pow32 = HEAT_POW32 = heatView32(HEAT_POW, HEAT_POW32, NMAT);
+  var hl32 = HEAT_HL32 = heatView32(HEAT_HI_L, HEAT_HL32, NMAT);
+  var ll32 = HEAT_LL32 = heatView32(HEAT_LO_L, HEAT_LL32, NMAT);
+  var c32 = HEAT_C32 = heatView32(HEAT_C, HEAT_C32, NMAT);
+  var bk32 = HEAT_BK32 = heatView32(HEAT_BK, HEAT_BK32, NMAT);
+  var ic32 = HEAT_IC32 = heatView32(HEAT_IC, HEAT_IC32, NMAT);
+  var t032 = HEAT_T032 = heatView32(HEAT_T0, HEAT_T032, NMAT);
+  var llv32 = HEAT_LLV32 = heatView32(LAVA_LO, HEAT_LLV32, NMAT);
+  var hs32 = HEAT_HS32 = heatView32(HEAT_HS, HEAT_HS32, NMAT);
+  var hlat32 = HEAT_HLAT32 = heatView32(HEAT_HLAT, HEAT_HLAT32, NMAT);
+  var kp32 = HEAT_KP32 = heatView32(HEAT_KP, HEAT_KP32, NMAT * NMAT);
+  var shi = HEAT_SNAP_HI, slo = HEAT_SNAP_LO, ssrc = HEAT_SNAP_SRC, spow = HEAT_SNAP_POW, shl = HEAT_SNAP_HL, sll = HEAT_SNAP_LL;
+  var sc = HEAT_SNAP_C, sbk = HEAT_SNAP_BK, sic = HEAT_SNAP_IC, st0 = HEAT_SNAP_T0, sllv = HEAT_SNAP_LLV, shs = HEAT_SNAP_HS, shlat = HEAT_SNAP_HLAT;
+  var liq = LIQUID, sliq = HEAT_SNAP_LIQ, v;
+  for (v = 0; v < NMAT; v++) {
+    if (!qBad && (src32[v] !== ssrc[v] || hi32[v] !== shi[v] || lo32[v] !== slo[v] || bk32[v] !== sbk[v] || ic32[v] !== sic[v])) qBad = true;
+    if (!iBad && (src32[v] !== ssrc[v] || (liq[v] ? 1 : 0) !== sliq[v])) iBad = true;
+    if (!bBad && (hi32[v] !== shi[v] || lo32[v] !== slo[v])) bBad = true;
+    if (!wBad && (pow32[v] !== spow[v] || hl32[v] !== shl[v] || ll32[v] !== sll[v] || c32[v] !== sc[v] ||
+                  t032[v] !== st0[v] || llv32[v] !== sllv[v] || hs32[v] !== shs[v] || hlat32[v] !== shlat[v])) wBad = true;
+  }
+  if (!wBad) {
+    var skp = HEAT_SNAP_KP, nk = kp32.length;
+    for (v = 0; v < nk; v++) if (kp32[v] !== skp[v]) { wBad = true; break; }
+  }
+  if (qBad) heatQuietTables();
+  if (iBad) heatIdleTables();
+  if (bBad) heatRangeBand();
+  if (qBad || iBad || bBad || wBad) {
+    HEAT_TAB_GEN++;
+    HEAT_SNAP_AMB = AMBIENT;
+    shi.set(hi32); slo.set(lo32); ssrc.set(src32); spow.set(pow32);
+    shl.set(hl32); sll.set(ll32); sc.set(c32); sbk.set(bk32);
+    sic.set(ic32); st0.set(t032); sllv.set(llv32); shs.set(hs32); shlat.set(hlat32);
+    HEAT_SNAP_KP.set(kp32);
+    for (v = 0; v < NMAT; v++) sliq[v] = liq[v] ? 1 : 0;
+  }
 }
 /* 1 if no cell of the word at cell i (inside the room, nothing burning, no metal) would do anything in step 1, as the
    cells stand now; else 0 */
@@ -605,8 +752,66 @@ function heatIdleWord(m: Uint8Array, T: Float32Array, i: number, gw: number, LIQ
    is not a liquid, and is not at an edge of the room (so every test of
    x and y comes out the same way, and the outside is not touched)
    ------------------------------------------------------------------- */
-function heatAirWord(T: Float32Array, m: Uint8Array, i0, gw: number, KP: Float32Array, IC: Float32Array, rnd) {
-  var c, i, t, up, d, j, w, f, ic = IC[0];
+function heatAirWord(T: Float32Array, m: Uint8Array, M32: Uint32Array, i0, gw: number, KP: Float32Array, IC: Float32Array, rnd) {
+  var c, i, t, up, d, j, w, f, ic = IC[0], k00 = KP[0], up0 = i0 - gw, dn0 = i0 + gw;
+  var upAll = M32[up0 >> 2] === 0 && m[up0 - 1] === 0 && m[up0 + 4] === 0;
+  var dnAll = M32[dn0 >> 2] === 0;
+  if (upAll && dnAll) {
+    var t0 = T[i0], t1 = T[i0 + 1], t2 = T[i0 + 2], t3 = T[i0 + 3], t4 = T[i0 + 4];
+    var b0 = T[dn0], b1 = T[dn0 + 1], b2 = T[dn0 + 2], b3 = T[dn0 + 3];
+    var um1 = T[up0 - 1], u0 = T[up0], u1 = T[up0 + 1], u2 = T[up0 + 2], u3 = T[up0 + 3], u4 = T[up0 + 4];
+    /* fast open-sky no-convection path (identical to WASM airFast) */
+    var kic = k00 * ic;
+    if (kic >= 0 && kic <= 0.05 && Number.isFinite(k00) && Number.isFinite(ic) &&
+        Math.abs(t1 - t0) <= 0.45 && Math.abs(t2 - t1) <= 0.45 && Math.abs(t3 - t2) <= 0.45 && Math.abs(t4 - t3) <= 0.45 &&
+        b0 - t0 <= 0.45 && b1 - t1 <= 0.45 && b2 - t2 <= 0.45 && b3 - t3 <= 0.45 &&
+        t0 - um1 <= 0.45 && t0 - u0 <= 0.45 && t0 - u1 <= 0.45 &&
+        t1 - u0 <= 0.45 && t1 - u1 <= 0.45 && t1 - u2 <= 0.45 &&
+        t2 - u1 <= 0.45 && t2 - u2 <= 0.45 && t2 - u3 <= 0.45 &&
+        t3 - u2 <= 0.45 && t3 - u3 <= 0.45 && t3 - u4 <= 0.45) {
+      d = t1 - t0; if (d > 0.05 || d < -0.05) { f = k00 * d; t0 += f * ic; t1 = Math.fround(t1 - f * ic); }
+      d = b0 - t0; if (d > 0.05 || d < -0.05) { f = k00 * d; t0 += f * ic; T[dn0] = b0 - f * ic; }
+      T[i0] = t0;
+      d = t2 - t1; if (d > 0.05 || d < -0.05) { f = k00 * d; t1 += f * ic; t2 = Math.fround(t2 - f * ic); }
+      d = b1 - t1; if (d > 0.05 || d < -0.05) { f = k00 * d; t1 += f * ic; T[dn0 + 1] = b1 - f * ic; }
+      T[i0 + 1] = t1;
+      d = t3 - t2; if (d > 0.05 || d < -0.05) { f = k00 * d; t2 += f * ic; t3 = Math.fround(t3 - f * ic); }
+      d = b2 - t2; if (d > 0.05 || d < -0.05) { f = k00 * d; t2 += f * ic; T[dn0 + 2] = b2 - f * ic; }
+      T[i0 + 2] = t2;
+      d = t4 - t3; if (d > 0.05 || d < -0.05) { w = m[i0 + 4]; f = KP[w] * d; t3 += f * ic; T[i0 + 4] = t4 - f * IC[w]; }
+      d = b3 - t3; if (d > 0.05 || d < -0.05) { f = k00 * d; t3 += f * ic; T[dn0 + 3] = b3 - f * ic; }
+      T[i0 + 3] = t3;
+      return;
+    }
+    /* fast open-sky convecting path: only when RNG is known-pure (no arbitrary callback mutating T) */
+    if (typeof simRng === "function" && simRng() !== null) {
+      var r4 = m[i0 + 4], tu;
+      for (c = 0; c < 4; c++) {
+        i = i0 + c; t = c === 0 ? t0 : c === 1 ? t1 : c === 2 ? t2 : t3;
+        up = up0 + c;
+        if (t > T[up] + 0.5 || t > T[up - 1] + 0.5 || t > T[up + 1] + 0.5) {
+          if (rnd() < 0.3) up += rnd() < 0.5 ? -1 : 1;
+          tu = T[up];
+          if (t > tu + 0.5 && rnd() < 0.7) { T[up] = t; t = tu; }
+        }
+        var tb = c === 0 ? b0 : c === 1 ? b1 : c === 2 ? b2 : b3;
+        if (t < tb - 0.5 && rnd() < 0.7) { T[dn0 + c] = t; tb = Math.fround(t); t = c === 0 ? b0 : c === 1 ? b1 : c === 2 ? b2 : b3; }
+        var tn = c === 0 ? t1 : c === 1 ? t2 : c === 2 ? t3 : t4;
+        var rtAir = c < 3 || r4 === 0;
+        if (rtAir && (t > tn + 0.5 || t < tn - 0.5) && rnd() < 0.3) { d = tn; tn = Math.fround(t); t = d; T[i + 1] = tn; }
+        d = tn - t;
+        if (d > 0.05 || d < -0.05) {
+          if (rtAir) { f = k00 * d; t += f * ic; tn = Math.fround(tn - f * ic); T[i + 1] = tn; }
+          else { f = KP[r4] * d; t += f * ic; T[i0 + 4] = tn - f * IC[r4]; }
+        }
+        if (c === 0) t1 = tn; else if (c === 1) t2 = tn; else if (c === 2) t3 = tn;
+        d = tb - t;
+        if (d > 0.05 || d < -0.05) { f = k00 * d; t += f * ic; T[dn0 + c] = tb - f * ic; }
+        T[i] = jsF32(t);
+      }
+      return;
+    }
+  }
   for (c = 0; c < 4; c++) {
     i = i0 + c; t = T[i]; up = i - gw;
     if ((m[up] === 0 && t > T[up] + 0.5) || (m[up - 1] === 0 && t > T[up - 1] + 0.5) || (m[up + 1] === 0 && t > T[up + 1] + 0.5)) {
@@ -622,24 +827,57 @@ function heatAirWord(T: Float32Array, m: Uint8Array, i0, gw: number, KP: Float32
     if (d > 0.05 || d < -0.05) { w = m[j]; f = KP[w] * d; t += f * ic; T[j] -= f * IC[w]; }
     j = i + gw; d = T[j] - t;
     if (d > 0.05 || d < -0.05) { w = m[j]; f = KP[w] * d; t += f * ic; T[j] -= f * IC[w]; }
-    T[i] = t;
+    T[i] = jsF32(t);
+  }
+}
+function heatSolidWord(T: Float32Array, m: Uint8Array, i0: number, gw: number, wq: number, KP: Float32Array, IC: Float32Array) {
+  var dn0 = i0 + gw, v0 = wq & 255, d, f, w, icv, kr, ksame, t0, t1, t2, t3, t4, b;
+  if (wq === ((v0 * 0x01010101) >>> 0)) {
+    icv = IC[v0]; kr = v0 << 6; ksame = KP[kr | v0];
+    t0 = T[i0]; t1 = T[i0 + 1]; t2 = T[i0 + 2]; t3 = T[i0 + 3]; t4 = T[i0 + 4];
+    d = t1 - t0; if (d > 0.05 || d < -0.05) { f = ksame * d; t0 += f * icv; t1 = Math.fround(t1 - f * icv); }
+    b = T[dn0]; d = b - t0; if (d > 0.05 || d < -0.05) { w = m[dn0]; f = KP[kr | w] * d; t0 += f * icv; T[dn0] = b - f * IC[w]; }
+    T[i0] = jsF32(t0);
+    d = t2 - t1; if (d > 0.05 || d < -0.05) { f = ksame * d; t1 += f * icv; t2 = Math.fround(t2 - f * icv); }
+    b = T[dn0 + 1]; d = b - t1; if (d > 0.05 || d < -0.05) { w = m[dn0 + 1]; f = KP[kr | w] * d; t1 += f * icv; T[dn0 + 1] = b - f * IC[w]; }
+    T[i0 + 1] = jsF32(t1);
+    d = t3 - t2; if (d > 0.05 || d < -0.05) { f = ksame * d; t2 += f * icv; t3 = Math.fround(t3 - f * icv); }
+    b = T[dn0 + 2]; d = b - t2; if (d > 0.05 || d < -0.05) { w = m[dn0 + 2]; f = KP[kr | w] * d; t2 += f * icv; T[dn0 + 2] = b - f * IC[w]; }
+    T[i0 + 2] = jsF32(t2);
+    d = t4 - t3; if (d > 0.05 || d < -0.05) { w = m[i0 + 4]; f = KP[kr | w] * d; t3 += f * icv; T[i0 + 4] = t4 - f * IC[w]; }
+    b = T[dn0 + 3]; d = b - t3; if (d > 0.05 || d < -0.05) { w = m[dn0 + 3]; f = KP[kr | w] * d; t3 += f * icv; T[dn0 + 3] = b - f * IC[w]; }
+    T[i0 + 3] = jsF32(t3);
+    return;
+  }
+  for (var c = 0; c < 4; c++) {
+    var i = i0 + c, v = m[i], t = T[i], j = i + 1; icv = IC[v]; kr = v << 6;
+    d = T[j] - t; if (d > 0.05 || d < -0.05) { w = m[j]; f = KP[kr | w] * d; t += f * icv; T[j] -= f * IC[w]; }
+    j = dn0 + c; d = T[j] - t; if (d > 0.05 || d < -0.05) { w = m[j]; f = KP[kr | w] * d; t += f * icv; T[j] -= f * IC[w]; }
+    T[i] = jsF32(t);
   }
 }
 
 /* (the JS step: simwasm.ts heatStep plays it by WebAssembly where it can, the same world, and this where it cannot) */
+var HEAT_BUSY = false;
 function heatStepJs(g: Game) {
   var m = g.m, T = g.T, lat = g.lat, gw = g.gw, gh = g.gh, KP = HEAT_KP, IC = HEAT_IC, SRC = HEAT_SRC, POW = HEAT_POW, BK = HEAT_BK, C = HEAT_C;
-  var x, y, i, j, v, w, t, d, f, row, up, nf = 0, fast = g.fastList, E = MAT.EMPTY, METAL = MAT.METAL, hm = g.hm;
+  var x, y, i, j, v, w, t, d, f, row, up, nf = 0, fast = g.fastList, fastHi: Int32Array = null, E = MAT.EMPTY, METAL = MAT.METAL, hm = g.hm;
   /* (the hot loops below look these up once, not once a cell: the same dice, the same tables) */
   var rnd = Math.random, LIQ = LIQUID, FIRE = MAT.FIRE, LAVA = MAT.LAVA, CLEAN = SAND_CLEAN, gw1 = gw - 1, gh1 = gh - 1, n = m.length;
   /* (a fire in a closed chamber somebody is working the bellows of burns hotter: wonders.ts wDraught) */
   var DM = g.dmask || null;
 
+  heatSyncTables();
+  var nested = HEAT_BUSY;
+  if (!nested) HEAT_BUSY = true;
+  try {
+  if (!nested) heatViews(g);
+
   /* 0. anything that turned into something else since it was last counted gets its new temperature from its heat.
      (looked for four cells at a time: hardly anything has, most ticks) */
   i = 0;
-  if ((m.byteOffset & 3) === 0 && (hm.byteOffset & 3) === 0) {
-    var n4 = n >> 2, m4 = new Uint32Array(m.buffer, m.byteOffset, n4), hm4 = new Uint32Array(hm.buffer, hm.byteOffset, n4), k4;
+  if (!nested && heatM32 !== null && heatHm32 !== null) {
+    var n4 = n >> 2, m4 = heatM32, hm4 = heatHm32, k4;
     for (k4 = 0; k4 < n4; k4++) {
       if (m4[k4] === hm4[k4]) continue;
       for (i = k4 << 2; i < (k4 << 2) + 4; i++) if (m[i] !== hm[i]) heatRecount(g, i);
@@ -654,12 +892,10 @@ function heatStepJs(g: Game) {
      was; a row worked, not. cA, cB, cC: the rows over, at and under this one; 1 cold, 0 not, -1 not looked at yet.
      with the words: see COLD WORDS. Cc, Cn: the bits of this row and the row under it; Sp, Sc: the words of the row over
      this one, and of this one, that did nothing; Aw: the words that pass by on the bits, if the one before them did) */
-  if (HEAT_AQ === null) heatQuietTables();
-  heatViews(g);
-  var WS = heatW, skip = heatSkip, cA = 1, cB = -1, cC = -1;
-  if (HEAT_IQ2 === null) heatIdleTables();
-  var IQ2 = HEAT_IQ2, AIRW = HEAT_AIRW;
-  var M32 = heatM32, T32 = heatT32, T64 = heatT64, AQ2 = HEAT_AQ2, AB = HEAT_AMB32, A64 = HEAT_AMB64;
+  var pureRng = (typeof simPureRng === "function" ? simPureRng() : (typeof simRng === "function" && simRng() !== null)) && heatF32Tables();
+  var WS = !nested && pureRng && heatW, skip = nested ? new Uint8Array(gh) : heatSkip, cA = 1, cB = -1, cC = -1;
+  var IQ2 = HEAT_IQ2, SQ2 = HEAT_SQ2, AIRW = HEAT_AIRW;
+  var M32 = nested ? null : heatM32, T32 = nested ? null : heatT32, T64 = nested ? null : heatT64, AQ2 = HEAT_AQ2, AB = HEAT_AMB32, A64 = HEAT_AMB64;
   /* (and for step 2, kept a row at a time: CP, the words of the row passed by cold, and with nothing soaked up as its bits
      were read; DN, the words that did nothing, cold or idle (Ic)) */
   var nw = gw >> 2, NB = 0, PAD = 0, Cc = null, Cn = null, Sp = null, Sc = null, Aw = null, Ic = null, CP = null, DN = null;
@@ -690,7 +926,7 @@ function heatStepJs(g: Game) {
       }
       Sc[NB - 1] = PAD;
       prevS = 1;
-    } else {
+    } else if (!nested && pureRng) {
       if (cB < 0) cB = heatColdRow(m, row, row + gw);
       if (cB === 1) {
         if (cA < 0) cA = heatColdRow(m, row - gw, row);
@@ -700,6 +936,8 @@ function heatStepJs(g: Game) {
         }
       }
       skip[y] = 0; cA = -1; cB = -1; cC = -1;
+    } else {
+      skip[y] = 0;
     }
     for (x = 0; x < gw; x++) {
       i = row + x;
@@ -728,8 +966,10 @@ function heatStepJs(g: Game) {
         if (x > 0 && x + 4 < gw && y > 0 && y < gh1 && IQ2[wq & 0xffff] !== 0 && IQ2[wq >>> 16] !== 0 && heatIdleWord(m, T, i, gw, LIQ) === 1) {
           Ic[bw] |= 1 << ow; prevS = 1; x += 3; continue;
         }
-        /* nor idle, but air: see AIR WORDS */
-        if (wq === 0 && AIRW && x > 0 && x + 4 < gw && y > 0 && y < gh1) { heatAirWord(T, m, i, gw, KP, IC, rnd); x += 3; continue; }
+        /* nor idle, but air: see AIR WORDS (pure RNG only, so mode-0 callbacks mutating tables/m stay visible) */
+        if (pureRng && wq === 0 && AIRW && x > 0 && x + 4 < gw && y > 0 && y < gh1) { heatAirWord(T, m, M32, i, gw, KP, IC, rnd); x += 3; continue; }
+        /* nor air, but interior simple solid (pure RNG only, so mode-0 callbacks mutating HEAT_SRC/LIQUID mid-step stay visible) */
+        if (pureRng && x > 0 && x + 4 < gw && y > 0 && y < gh1 && (SQ2[wq & 0xffff] & SQ2[wq >>> 16]) !== 0) { heatSolidWord(T, m, i, gw, wq, KP, IC); x += 3; continue; }
       }
       v = m[i]; t = T[i];
       if (SRC[v]) {
@@ -763,7 +1003,7 @@ function heatStepJs(g: Game) {
       } else if (LIQ[v] && y > 0 && m[i - gw] === v && t > T[i - gw] + 1 && rnd() < (v === LAVA ? 0.01 : 0.25)) {
         /* and so does warm water, in water. lava churns too, but it is far too thick to hurry */
         up = i - gw; d = T[up]; T[up] = t; t = d;
-        d = lat[up]; lat[up] = lat[i]; lat[i] = d;
+        d = jsF32(lat[up]); lat[up] = jsF32(lat[i]); lat[i] = d;
       }
       if (x < gw1) {
         j = i + 1; d = T[j] - t;
@@ -771,7 +1011,11 @@ function heatStepJs(g: Game) {
           w = m[j]; f = KP[(v << 6) | w] * d;
           t += f * IC[v]; T[j] -= f * IC[w];
         }
-        if (v === METAL && m[j] === METAL) fast[nf++] = i;
+        if (v === METAL && m[j] === METAL) {
+          if (nf < n) fast[nf] = i;
+          else { if (fastHi === null) fastHi = new Int32Array(n); fastHi[nf - n] = i; }
+          nf++;
+        }
       }
       if (y < gh1) {
         j = i + gw; d = T[j] - t;
@@ -779,23 +1023,35 @@ function heatStepJs(g: Game) {
           w = m[j]; f = KP[(v << 6) | w] * d;
           t += f * IC[v]; T[j] -= f * IC[w];
         }
-        if (v === METAL && m[j] === METAL) fast[nf++] = -i - 1;
+        if (v === METAL && m[j] === METAL) {
+          if (nf < n) fast[nf] = -i - 1;
+          else { if (fastHi === null) fastHi = new Int32Array(n); fastHi[nf - n] = -i - 1; }
+          nf++;
+        }
       }
       /* the edges of the room touch the outside */
       if (x === 0 || x === gw1 || y === 0 || y === gh1) t += BK[v] * (AMBIENT - t) * IC[v];
-      T[i] = t;
+      T[i] = jsF32(t);
     }
     if (WS) {
       for (bb = 0, kw = y * NB; bb < NB; bb++, kw++) { CP[kw] = Sc[bb] & Cc[bb]; DN[kw] = Sc[bb] | Ic[bb]; }
       sw = Sp; Sp = Sc; Sc = sw; sw = Cc; Cc = Cn; Cn = sw;
     }
   }
-  /* metal gets a few more goes, between metal only, so a bar carries heat end to end */
+  /* metal gets a few more goes, between metal only, so a bar carries heat end to end.
+     dense-metal grids can exceed n edges; overflow edges stay in fastHi (matching WASM fast_hi)
+     so all metal edges are processed instead of silently truncated at n, while g.fastList stays length n */
   if (nf) {
-    var kk = KP[METAL * NMAT + METAL] * IC[METAL], p, q;
+    var kk = KP[METAL * NMAT + METAL] * IC[METAL], p, q, nf0 = nf < n ? nf : n;
     for (p = 0; p < HEAT_FAST; p++) {
-      for (q = 0; q < nf; q++) {
+      for (q = 0; q < nf0; q++) {
         i = fast[q];
+        if (i < 0) { i = -i - 1; j = i + gw; } else j = i + 1;
+        f = (T[j] - T[i]) * kk;
+        T[i] += f; T[j] -= f;
+      }
+      for (q = n; q < nf; q++) {
+        i = fastHi[q - n];
         if (i < 0) { i = -i - 1; j = i + gw; } else j = i + 1;
         f = (T[j] - T[i]) * kk;
         T[i] += f; T[j] -= f;
@@ -804,27 +1060,15 @@ function heatStepJs(g: Game) {
   }
 
   /* 2. anything out of its range changes, once it has soaked up (or given up) enough */
-  var HI = HEAT_HI, LO = HEAT_LO, HL = HEAT_HI_L, LL = HEAT_LO_L, aux = g.aux, e, lo, hi, L, q, paid, POWDER = MAT.GUNPOWDER, NUKE = MAT.NUKE;
-  /* (a row passed by in step 1, with the row under it passed by too, has had nothing written into it since: it is still
-     cold, and nothing in it changes. until something does change: a thing that changes can push steam, salt or a bang
-     into any cell, so from then on every row is looked at) */
-  var still = true, end;
-  /* (and the steady words in a row looked at are passed over a word at a time: heatSteadyScan. only where every row
-     starts on a word) */
-  if (!heatBandMade) heatRangeBand();
-  var BQ2 = heatM32 !== null ? HEAT_BQ2 : null, BH = HEAT_BAND_HI32, L32 = heatL32;   /* (T32 and M32: step 1's) */
-  /* STEADY WORDS. while still, a word of a row looked at is passed over without a look when step 1 passed it by cold (CP),
-     with nothing soaked up as its bits were read, and the three words under it did nothing (DN). nothing has been
-     written into it since: not by its own row (a cell writes only into itself, the one to its right and the rows either
-     side), not by the row under it (those three wrote nothing), nor by the metal (it has none), nor, while still, by
-     step 2 (a cell that does not change writes only into itself). so it is still cold, and each of its cells does
-     nothing here. a row step 1 passed by whole is all cold, and did nothing: its bits are all ones, and so are the bits
-     under the last row */
-  var S2 = WS && BQ2 !== null, K = S2 ? heatBits.k : null, r2, o2, sy, sn, cp, dn, dl, dr;
+  var HI = HEAT_HI, LO = HEAT_LO, HL = HEAT_HI_L, LL = HEAT_LO_L, aux = g.aux, e, lo, hi, L, q, paid, POWDER = MAT.GUNPOWDER, NUKE = MAT.NUKE, FWORK = MAT.FIREWORK, SWATER = MAT.SALTWATER;
+  var still = true, nextDirty = false, end;
+  var BQ2 = !nested && pureRng && heatM32 !== null && heatT32 !== null && heatL32 !== null ? HEAT_BQ2 : null, BH = HEAT_BAND_HI32, L32 = nested ? null : heatL32, ENP = pureRng && E === 0 && HI[0] >= 1e9 && LO[0] <= -1e9;   /* (T32 and M32: step 1's) */
+  var S2 = WS && BQ2 !== null, K = S2 ? heatBits.k : null, r2, o2, sy, sn, cp, dn, dl, dr, rowStill;
   for (y = 0, i = 0; y < gh; y++) {
     end = i + gw;
-    if (still && skip[y] === 1 && (y === gh1 || skip[y + 1] === 1)) { i = end; continue; }
-    if (S2 && still) {
+    rowStill = still && !nextDirty; nextDirty = false;
+    if (rowStill && skip[y] === 1 && (y === gh1 || skip[y + 1] === 1)) { i = end; continue; }
+    if (S2 && rowStill) {
       r2 = y * NB; o2 = r2 + NB; sy = skip[y] === 1; sn = y === gh1 || skip[y + 1] === 1;
       for (bb = 0; bb < NB; bb++) {
         cp = sy ? -1 : CP[r2 + bb];
@@ -837,7 +1081,7 @@ function heatStepJs(g: Game) {
     }
     for (; i < end; i++) {
       if ((i & 3) === 0 && BQ2 !== null) {
-        i = still && S2 ? heatSteadyScanK(T32, L32, M32, BQ2, BH, i, end, K, end - gw) : heatSteadyScan(T32, L32, M32, BQ2, BH, i, end);
+        i = rowStill && S2 ? heatSteadyScanK(T32, L32, M32, BQ2, BH, i, end, K, end - gw, ENP) : heatSteadyScan(T32, L32, M32, BQ2, BH, i, end, ENP);
         if (i >= end) break;
       }
       v = m[i]; t = T[i];
@@ -848,22 +1092,28 @@ function heatStepJs(g: Game) {
         if (L <= 0) {
           /* catches, sinters, fizzes off: all at once, and the new thing has the old one's heat. a bang
              counts its own */
-          still = false; q = heatQ(g, i); heatUp(g, i, v);
+          if (!pureRng || v === POWDER || v === FWORK || v === NUKE) { still = false; rowStill = false; }
+          else if (v === SWATER) { rowStill = false; nextDirty = true; }
+          q = heatQ(g, i); heatUp(g, i, v);
           if (m[i] !== v && v !== POWDER && v !== NUKE) heatSetQ(g, i, q);
           continue;
         }
         e = lat[i] + (t - hi) * C[v]; T[i] = hi;
         if (e >= heatLat(g, i, L)) {
           /* soaked up enough: changes. the books carry it all over, including any it soaked up past what it took */
-          still = false; lat[i] = e; q = heatQ(g, i);
+          if (!pureRng || v === POWDER || v === FWORK || v === NUKE) { still = false; rowStill = false; }
+          else if (v === SWATER) { rowStill = false; nextDirty = true; }
+          lat[i] = e; q = heatQ(g, i);
           paid = heatUp(g, i, v); heatSetQ(g, i, q - paid);
         } else lat[i] = e;
       } else if (t < lo) {
         L = v === LAVA ? HL[w || MAT.STONE] : LL[v];
-        if (L <= 0) { still = false; q = heatQ(g, i); heatDown(g, i, v); if (m[i] !== v) heatSetQ(g, i, q); continue; }
+        if (L <= 0) { if (!pureRng) { still = false; rowStill = false; } else if (v === SWATER) { rowStill = false; nextDirty = true; } q = heatQ(g, i); heatDown(g, i, v); if (m[i] !== v) heatSetQ(g, i, q); continue; }
         e = lat[i] - (lo - t) * C[v]; T[i] = lo;
         if (-e >= heatLat(g, i, L)) {
-          still = false; lat[i] = e; q = heatQ(g, i);
+          if (!pureRng) { still = false; rowStill = false; }
+          else if (v === SWATER) { rowStill = false; nextDirty = true; }
+          lat[i] = e; q = heatQ(g, i);
           paid = heatDown(g, i, v); heatSetQ(g, i, q - paid);
         } else lat[i] = e;
       } else if ((e = lat[i]) > 0) {
@@ -877,6 +1127,9 @@ function heatStepJs(g: Game) {
         lat[i] = e;
       }
     }
+  }
+  } finally {
+    if (!nested) HEAT_BUSY = false;
   }
 }
 

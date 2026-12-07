@@ -175,9 +175,26 @@ function stateHash(g, opts) {
         /* (by the bits: a Float64Array's as its words, low then high) */
         var w = new Uint32Array(v.buffer, v.byteOffset, v.length * (v instanceof Float64Array ? 2 : 1));
         mix(v instanceof Float64Array ? 18 : 17);
-        for (j = 0; j < w.length; j++) mix(w[j]);
+        var lh = h, wn = w.length;
+        for (j = 0; j < wn; j++) {
+          lh = Math.imul((lh ^ w[j]) ^ ((lh ^ w[j]) >>> 16), 0x85ebca6b);
+          lh = Math.imul(lh ^ (lh >>> 13), 0xc2b2ae35);
+          lh = lh ^ (lh >>> 16);
+        }
+        h = lh;
       }
-      else if (isTypedArray(v)) for (j = 0; j < v.length; j++) { mix(1); mix(v[j]); }
+      else if (isTypedArray(v)) {
+        var lh2 = h, vn = v.length;
+        for (j = 0; j < vn; j++) {
+          lh2 = Math.imul((lh2 ^ 1) ^ ((lh2 ^ 1) >>> 16), 0x85ebca6b);
+          lh2 = Math.imul(lh2 ^ (lh2 >>> 13), 0xc2b2ae35);
+          lh2 = lh2 ^ (lh2 >>> 16);
+          lh2 = Math.imul((lh2 ^ v[j]) ^ ((lh2 ^ v[j]) >>> 16), 0x85ebca6b);
+          lh2 = Math.imul(lh2 ^ (lh2 >>> 13), 0xc2b2ae35);
+          lh2 = lh2 ^ (lh2 >>> 16);
+        }
+        h = lh2;
+      }
       else for (j = 0; j < v.length; j++) val(v[j]);
       return;
     }

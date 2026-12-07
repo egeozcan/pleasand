@@ -27,24 +27,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # the sand and heat steps, as WebAssembly (wasm/): the toolchain is the one wasm/rust-toolchain.toml names
-      - name: Build the WebAssembly step
-        run: |
-          (cd wasm && rustup toolchain install)
-          wasm/build.sh
-      # the module must play the very world the JS does, or it does not go out
-      - name: Check the WebAssembly step against the JS
-        run: |
-          node test/run.js wasm
-          node test/run.js heat:
-          node test/run.js shortcuts
-      - name: Check the types
-        run: npm run typecheck
-      # the scripts, joined into one module (vite.config.mts), with the WebAssembly in it ("AGFzbQ": "\0asm", base64)
-      - name: Build the site
-        run: |
-          npm run build
-          grep -q AGFzbQ dist/assets/*.js
+      # bounds-checked + release WebAssembly builds, full test suite, harness selftest, typecheck, and site bundle
+      - name: Verify and build the site
+        run: sh scripts/verify.sh
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -597,20 +597,22 @@ module.exports = function (test, check, sim) {
       "    ['navStand1', function (x, y) { return navStand1(g, x, y); }, stand1], ['pFoot', function (x, y) { return pFoot(g, x, y); }, foot],\n" +
       "    ['pGround', function (x, y) { return pGround(g, x, y); }, ground], ['navHazard', function (x, y) { return navHazard(g, x, y); }, hazard],\n" +
       "    ['bLadderNear', function (x, y) { return bLadderNear(g, x, y); }, lnear]];\n" +
-      "  var bad = [], fills = 0, x, y, k, a, b, fa, fb, hot = NAV_HOTOK, sink0 = P_SINK;\n" +
+      "  function sweepLook(name, fast, slow) {\n" +
+      "    var x, y, a, b, fa, fb;\n" +
+      "    for (x = -2; x < g.gw + 2; x++) for (y = -2; y < g.gh + 2; y++) {\n" +
+      "      if (stale) g.tick++;\n" +
+      "      a = slow(x, y); fa = pGrFresh(g);\n" +
+      "      if (stale) g.tick++;\n" +
+      "      b = fast(x, y); fb = pGrFresh(g);\n" +
+      "      if (stale && fa) fills++;\n" +
+      "      if (((a !== b && JSON.stringify(a) !== JSON.stringify(b)) || fa !== fb) && bad.length < 8)\n" +
+      "        bad.push(name + ' ' + x + ',' + y + ': ' + JSON.stringify(b) + (fb ? ' filled' : '') + ' not ' + JSON.stringify(a) + (fa ? ' filled' : ''));\n" +
+      "    }\n" +
+      "  }\n" +
+      "  var bad = [], fills = 0, k, hot = NAV_HOTOK, sink0 = P_SINK;\n" +
       "  for (var h = 0; h < 4; h++) {\n" +
       "    NAV_HOTOK = (h & 1) === 1; P_SINK = h >= 2;\n" +
-      "    for (x = -2; x < g.gw + 2; x++) for (y = -2; y < g.gh + 2; y++) for (k = 0; k < looks.length; k++) {\n" +
-      "      /* (stale: a stale cache each time, and the slow look and the quick one fill it, or leave it, alike. the tick\n" +
-      "         moves on, the world does not) */\n" +
-      "      if (stale) g.tick++;\n" +
-      "      a = looks[k][2](x, y); fa = pGrFresh(g);\n" +
-      "      if (stale) g.tick++;\n" +
-      "      b = looks[k][1](x, y); fb = pGrFresh(g);\n" +
-      "      if (stale && fa) fills++;\n" +
-      "      if ((JSON.stringify(a) !== JSON.stringify(b) || fa !== fb) && bad.length < 8)\n" +
-      "        bad.push(looks[k][0] + ' ' + x + ',' + y + ': ' + JSON.stringify(b) + (fb ? ' filled' : '') + ' not ' + JSON.stringify(a) + (fa ? ' filled' : ''));\n" +
-      "    }\n" +
+      "    for (k = 0; k < looks.length; k++) sweepLook(looks[k][0], looks[k][1], looks[k][2]);\n" +
       "  }\n" +
       "  NAV_HOTOK = hot; P_SINK = sink0;\n" +
       "  return { bad: bad, fills: fills };\n" +
