@@ -106,6 +106,7 @@ function curPress(g: Game) {
   /* (and any but the left one is used up till it is let go: a brush picked meanwhile by its key does not erase with it) */
   if (g.btn === 2) { curDo(g, "cur:sel:none"); g.eaten = 1; return; }
   if (g.btn !== 0) { g.eaten = 1; return; }
+  g.camT = g.camX;   /* (a view gliding is caught where it is) */
   g.curGrab = { x: g.mx, y: g.my, cam: g.camX, moved: false, hist: [] };
   CAM_HELD = true;
 }
@@ -389,7 +390,7 @@ function curLight(g: Game, j: number) {
 /* COMPLETE: every cell of it not as planned made so, at once, as a builder would have laid it (bPlace), for nothing.
    the cells somebody is standing in are left to the builders; cells switched off, or let be, are left be */
 function curRaise(g: Game, s: Site) {
-  var k, e;
+  var k, e, put = 0;
   for (k = 0; k < s.plan.length; k++) {
     e = s.plan[k];
     if (e.letBe > g.tick) continue;
@@ -401,6 +402,7 @@ function curRaise(g: Game, s: Site) {
     if (g.m[e.i] === MAT.INERT || bInTheWay(g, e, false, null)) continue;
     if (B_SHOVE[g.m[e.i]] && !bShove(g, e.i)) continue;
     sandSet(g, e.i, e.v);   /* (concrete goes in set: it has had its time to go off) */
+    put++;
     g.aux[e.i] = e.a || 0;
     if (e.sh >= 0) g.sh[e.i] = e.sh;
     if (e.v === MAT.TURF) { g.sh[e.i] |= 4; turfMark(g, e.i); }
@@ -416,7 +418,7 @@ function curRaise(g: Game, s: Site) {
   if (!p) p = bNearestLiving(g, s);
   /* (one standing and only knocked about, its damage not yet seen to, is mended, not put up: its builders keep it) */
   var label = bLabel(s), was = s.repair || s.done;
-  if (s.wonder && !was) s.sky = 1;
+  if (s.wonder && !was && put) s.sky = 1;   /* (and only if the sky put something up: else it is still theirs) */
   if (p && !(s.done && !s.repair) && (bFinished(g, s) || (s.whole && hlStageDone(g, s)))) {
     s.curBy = "raise";
     try { bFinish(g, s, p); } finally { s.curBy = null; }
@@ -511,22 +513,23 @@ function curRaze(g: Game, s: Site, under?: boolean) {
 var CUR_SPILL = { wood: MAT.WOOD, stone: MAT.STONE, coal: MAT.COAL, glass: MAT.GLASS, iron: MAT.METAL, gold: MAT.GOLD, firebrick: MAT.STONE };
 function curSpill(g: Game, s: Site) {
   if (!s.stock) return;
-  var gw = g.gw, cx = Math.floor((s.x0 + s.x1 + 1) / 2), y0 = Math.max(0, s.y0 - 2), j, d;
+  /* (the open cells in and round it, nearest the middle of its top first: room for all of it, as a rule) */
+  var gw = g.gw, cx = (s.x0 + s.x1 + 1) / 2, ty = s.y0 - 2, open = [], x, y;
+  for (y = Math.max(0, s.y0 - 8); y <= s.y1; y++) for (x = Math.max(0, s.x0 - 12); x <= Math.min(gw - 1, s.x1 + 12); x++)
+    if (g.m[y * gw + x] === MAT.EMPTY) open.push(y * gw + x);
+  open.sort(function (a, b) { var ax = a % gw - cx, ay = ((a / gw) | 0) - ty, bx = b % gw - cx, by = ((b / gw) | 0) - ty; return ax * ax + ay * ay - bx * bx - by * by || a - b; });
+  var o = 0;
   for (var r in s.stock) {
     var v = CUR_SPILL[r], n = Math.floor(s.stock[r] || 0);
     if (v == null) continue;
-    for (var k = 0; k < n && g.np < PMAX - 300; k++) {
-      /* (the nearest open cell over the middle of it, up and along) */
-      for (j = -1, d = 0; d < 40 && j < 0; d++) {
-        var x = cx + (d & 1 ? -(d + 1) >> 1 : d >> 1), y = y0 - (d % 5);
-        if (x >= 0 && x < gw && y >= 0 && g.m[y * gw + x] === MAT.EMPTY) j = y * gw + x;
-      }
-      if (j < 0) break;
+    for (var k = 0; k < n && o < open.length; k++) {
+      var j = open[o++];
       sandPlace(g, j, v);
+      /* (kicked out, while the air has room for grains; else left where it is put, to fall as it falls) */
       var q = g.np;
-      if (sandFling(g, j, (Math.random() - 0.5) * 1.2, -0.4 - Math.random() * 0.6)) g.ph[q] = 1; else break;
+      if (g.np < PMAX - 300 && sandFling(g, j, (Math.random() - 0.5) * 1.2, -0.4 - Math.random() * 0.6)) g.ph[q] = 1;
     }
-    s.stock[r] = 0;
+    s.stock[r] = n - k;
   }
 }
 

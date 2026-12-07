@@ -1032,15 +1032,16 @@ Harness.prototype._doWheel = function (d, sel) {
    the buttons under it where they were (master's, below a list without wet concrete: _scLayout) */
 Harness.prototype._panelAct = function (btn) {
   var g = this.g, a, L = this._replaying ? this._scLayout : null;
-  /* (a press on a count's popup is used up: kept so, for a replay from a keyframe, which has no popup. game.ts) */
-  if (this._popIn(g.mx, g.my)) return "pop:eat";
   /* (a brush on MORE's flyout, over the field: by name, too) */
   if (g.mx >= this.PANEL) {
     var mk = this.game.moreAt(g, g.mx, g.my);
     if (mk >= 0) return "sel:" + this.pick[mk].name;
     /* (CURSOR's card, over the field: what the press does there, as an act; any but the left button's is used up, as
-       gameTap has it. cursor.ts, in a checkout that has it) */
+       gameTap has it, before anything else. cursor.ts, in a checkout that has it) */
     if (this._hasCur() && this.game.curIn(g, g.mx, g.my)) return btn ? "cur:eat" : this.game.curActAt(g, g.mx, g.my);
+    /* (a press on a count's popup is used up: kept so, for a replay from a keyframe, which has no popup. game.ts. as it is
+       recorded, not worked out again in a replay: one recorded before this was kept is replayed as it went then) */
+    if (!this._replaying && this._popIn(g.mx, g.my)) return "pop:eat";
     return null;
   }
   a = this.game.panelAt(g.mx, g.my, L || undefined);
