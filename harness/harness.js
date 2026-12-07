@@ -1017,7 +1017,13 @@ Harness.prototype._doWheel = function (d, sel) {
 Harness.prototype._panelAct = function () {
   var g = this.g, a, L = this._replaying ? this._scLayout : null;
   /* (a brush on MORE's flyout, over the field: by name, too) */
-  if (g.mx >= this.PANEL) { var mk = this.game.moreAt(g, g.mx, g.my); return mk >= 0 ? "sel:" + this.pick[mk].name : null; }
+  if (g.mx >= this.PANEL) {
+    var mk = this.game.moreAt(g, g.mx, g.my);
+    if (mk >= 0) return "sel:" + this.pick[mk].name;
+    /* (CURSOR's card, over the field: what the press does there, as an act: cursor.ts) */
+    if (this.game.curIn(g, g.mx, g.my)) return this.game.curActAt(g, g.mx, g.my);
+    return null;
+  }
   a = this.game.panelAt(g.mx, g.my, L || undefined);
   if (a.slice(0, 4) !== "row:") return a;
   var names = L && this._scPicks ? this._scPicks : this.pick.map(function (q) { return q.name; }), nm = names[+a.slice(4)];
@@ -1034,11 +1040,11 @@ Harness.prototype._press = function (btn, act) {
   this.game.gameTap(g, g.mx, g.my, act == null ? undefined : act);
   return act;
 };
-Harness.prototype._release = function () {
+Harness.prototype._release = function (act) {
   var g = this.g;
   /* (and as its pointer-up, a sample where the cursor is let go: a hand that stopped before it let go lets go still) */
   if (!this._replaying || !(this._scVersion < 3)) this.game.cursorSample(g);
-  g.down = 0; this.game.sandRelease(g); g.btn = 0; g.ptr = null;
+  g.down = 0; this.game.sandRelease(g, act == null ? undefined : act); g.btn = 0; g.ptr = null;
   return this;
 };
 Harness.prototype.down = function (btn) {
@@ -1047,13 +1053,18 @@ Harness.prototype.down = function (btn) {
   this._op("down", a); return this._doDown(btn, a.act);
 };
 Harness.prototype._doDown = function (btn, act) { this._press(btn, act); return this; };
-Harness.prototype.up = function () { this._op("up", {}); return this._doUp(); };
-Harness.prototype._doUp = function () { return this._release(); };
+/* (what CURSOR's press comes to, let go, kept with it as an act: a pick replays as that pick. cursor.ts) */
+Harness.prototype.up = function () {
+  var a = {}, act = this.g.curGrab ? this.game.curReleaseAct(this.g) : "";
+  if (act) a.act = act;
+  this._op("up", a); return this._doUp(a.act);
+};
+Harness.prototype._doUp = function (act) { return this._release(act); };
 
 /* a click: down, the real tap handler, one frame of painting, up */
 Harness.prototype.tap = function (x, y) {
   var a = { x: x, y: y }, s = this._screen(numArg(x, "x"), numArg(y, "y"));
-  if (s.mx < this.PANEL || this.game.moreIn(this.g, s.mx, s.my)) {   /* (the panel, or MORE's flyout over the field) */
+  if (s.mx < this.PANEL || this.game.moreIn(this.g, s.mx, s.my) || this.game.curIn(this.g, s.mx, s.my)) {   /* (the panel, MORE's flyout over the field, or CURSOR's card) */
     var g = this.g, mx = g.mx, my = g.my;
     g.mx = s.mx; g.my = s.my; a.act = this._panelAct(); g.mx = mx; g.my = my;
     if (a.act == null) delete a.act;
@@ -1072,7 +1083,7 @@ Harness.prototype._doTap = function (x, y, act) {
 Harness.prototype.drag = function (x0, y0, x1, y1, opts) {
   opts = opts || {};
   var a = { x0: x0, y0: y0, x1: x1, y1: y1, ticks: opts.ticks || 8, btn: opts.btn || 0 }, s = this._screen(numArg(x0, "x0"), numArg(y0, "y0"));
-  if (s.mx < this.PANEL || this.game.moreIn(this.g, s.mx, s.my)) {   /* (the panel, or MORE's flyout over the field) */
+  if (s.mx < this.PANEL || this.game.moreIn(this.g, s.mx, s.my) || this.game.curIn(this.g, s.mx, s.my)) {   /* (the panel, MORE's flyout over the field, or CURSOR's card) */
     var g = this.g, mx = g.mx, my = g.my;
     g.mx = s.mx; g.my = s.my; a.act = this._panelAct(); g.mx = mx; g.my = my;
     if (a.act == null) delete a.act;
@@ -1177,7 +1188,7 @@ Harness.prototype._apply = function (op) {
     case "cam": return this._doCam(a.x);
     case "tap": return this._doTap(a.x, a.y, a.act);
     case "down": return this._doDown(a.btn, a.act);
-    case "up": return this._doUp();
+    case "up": return this._doUp(a.act);
     case "flick": return this._doFlick(a.vx, a.vy);
     case "drag": return this._doDrag(a);
     default: throw new Error("unknown scenario op: " + op.op);

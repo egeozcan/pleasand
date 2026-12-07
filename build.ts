@@ -1224,7 +1224,7 @@ function bFinish(g: Game, s: Site, p: Peasant) {
   if (s.repair) {
     s.repair = false;
     /* (a clearing-out that was not news is not news when it is done either) */
-    if (!s.quiet) feed(g, bLabel(s).charAt(0).toUpperCase() + bLabel(s).slice(1) + (s.redo ? " is stone now. let it burn" : " is as good as new"), "#a8e08a", "fix" + s.id);
+    if (!s.quiet && !s.curBy) feed(g, bLabel(s).charAt(0).toUpperCase() + bLabel(s).slice(1) + (s.redo ? " is stone now. let it burn" : " is as good as new"), "#a8e08a", "fix" + s.id);   /* (put up by the sky: it says so itself. cursor.ts) */
     s.quiet = false;
     s.redo = false;
     achieve(g, "rebuilt");
@@ -1248,7 +1248,7 @@ function bFinish(g: Game, s: Site, p: Peasant) {
   else if (s.kind === "roofgarden") sRoofFinish(g, s, p);
   else if (s.kind === "deck") plFinish(g, s, p);   /* (platforms.ts) */
   else if (!iFinish(g, s, p)) {
-    feed(g, p.name + " built " + (s.kind === "stairs" ? "some stairs" : "a " + s.kind), "#a8e08a", "plan" + s.id);
+    if (!s.curBy) feed(g, p.name + " built " + (s.kind === "stairs" ? "some stairs" : "a " + s.kind), "#a8e08a", "plan" + s.id);
     achieve(g, s.kind);
   }
   if (p && p !== o) pSay(g, p, "built", true);
@@ -1359,7 +1359,7 @@ function bInspect(g: Game, s: Site, idx) {
     var o = bOwner(g, s);
     if (s.handWet && !iFlames(g, s).length) handSky(g, s);   /* (out, all round it, and gone at once: the sky put it out before it went. hand.ts) */
     var flew = s.handT != null && g.tick - s.handT < H_LONG && handRuined(g, s, o);   /* (it flew, and came down in pieces, or somewhere it could not be a house: hand.ts) */
-    feed(g, bLabel(s).charAt(0).toUpperCase() + bLabel(s).slice(1) + " is gone", "#ff9a8a", "fix" + s.id);
+    if (s.curBy !== "raze") feed(g, bLabel(s).charAt(0).toUpperCase() + bLabel(s).slice(1) + " is gone", "#ff9a8a", "fix" + s.id);   /* (knocked down by the sky: it said so. cursor.ts) */
     if (o && sDwelling(s)) { o.home = 0; pSay(g, o, "lostHome", true); }
     if (s.kind === "house") { achieve(g, "ruin"); if (!flew) wTale(g, "house", o, bLabel(s), s.cx, s.y1); }
     bRemove(g, idx);

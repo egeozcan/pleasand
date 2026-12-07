@@ -188,7 +188,7 @@ function gameInit(g: Game) {
   g.intro = 0; g.tipN = irnd(TIPS.length);   /* (the dice rolled where they always were: a village that never clicks it plays as it did) */
   gamePicture(g);
   gameSky(g);
-  g.sel = FUN_N; g.moreOpen = 0; g.moreLast = -1; g.size = 5; g.paused = 0; g.speed = SPEED_1; g.speedAcc = 0; g.lx = null; g.ax = null;
+  g.sel = FUN_N; g.moreOpen = 0; g.moreLast = -1; g.cur = null; g.curGone = null; g.curCard = null; g.curFollow = false; g.curGrab = null; g.size = 5; g.paused = 0; g.speed = SPEED_1; g.speedAcc = 0; g.lx = null; g.ax = null;
   camReset(g);
   sandLandscape(g);
   camHome(g, true);
@@ -540,14 +540,17 @@ function sandPaint(g: Game) {
   sandStroke(g, g.lx, g.ly, p.x, p.y, sandBrush(g), false);
   g.lx = p.x; g.ly = p.y;
 }
-function sandRelease(g: Game) {
+function sandRelease(g: Game, act?: string) {
   if (g.stripDrag) stripMove(g, true);   /* (where the hand let go is where the view is, even between updates) */
   /* (in a wide valley the view may have moved since the last update: the cell under the hand is worked out afresh, and
      the stroke is over, so a quick press elsewhere does not carry it on. one screen wide, as it always was) */
   if (camMax(g) > 0) { g.cx = (g.mx - PANEL) / CELL + (g.camI || 0); g.cy = (g.my - PLAY_Y) / CELL; g.lx = null; }
   g.stripDrag = null; g.eaten = 0;
+  /* (what CURSOR's press comes to, let go: a pick, as an act, journalled with it. cursor.ts) */
+  var cact = g.curGrab ? (act != null ? act : curReleaseAct(g)) : "";
   camJournal(g);
-  saveInput(g, "up", { x: saveR(g.cx), y: saveR(g.cy), pick: curPick(g).name, held: g.held ? g.held.name : undefined });
+  saveInput(g, "up", { x: saveR(g.cx), y: saveR(g.cy), pick: curPick(g).name, held: g.held ? g.held.name : undefined, act: cact || undefined });
+  if (g.curGrab) curRelease(g, cact);
   if (g.held) peasantThrow(g, g.held);
   if (g.heldDuck) duckThrow(g, g.heldDuck);
   if (g.hand && g.hand.held) {   /* (from where the hand is now, between updates or not, and flicked, it flies: hand.ts) */
@@ -699,6 +702,7 @@ function gameUpdate1(g: Game, dt: number) {
   var cv2 = cursorVel(g);
   g.svx = cv2[0];
   stripMove(g);
+  curDrag(g);   /* (a drag with CURSOR: the view under the hand. cursor.ts) */
   camStep(g);
   camWheelEnd(g, typeof performance !== "undefined" ? performance.now() : 0);
   g.cx = (g.mx - PANEL) / CELL + g.camI; g.cy = (g.my - PLAY_Y) / CELL;
@@ -706,6 +710,7 @@ function gameUpdate1(g: Game, dt: number) {
   g.pcx = g.cx; g.pcy = g.cy;
   sandPaint(g);
   toolHold(g);
+  curStep(g);   /* (what is selected, followed, and its card: cursor.ts) */
   ageBangs(g);
   if (g.helloT > 0 && --g.helloT === 0 && g.helloP && !g.helloP.dead) pSay(g, g.helloP, "hello", true);
   /* at 1/4 speed the world moves one frame in four; at 4x, four times a frame */
@@ -1135,6 +1140,7 @@ function gameDraw(g: Game, c) {
   drawPanel(g, c);
   drawStrip(g, c);
   drawOverlays(g, c);
+  drawCur(g, c);   /* (cursor.ts) */
   drawMore(g, c);
   if (tuiOn()) drawPalette(g, c);
 }
@@ -1253,6 +1259,7 @@ function drawCursor(g: Game, c) {
   if (!inPlay(g) && g.ax == null) return;
   if (tuiOn() && TUI.pan) return;   /* (PAN: the finger holds the view, not a brush) */
   var pk = curPick(g), cx = g.mx, cy = g.my;
+  if (pk.tool === "cursor") return;   /* (the screen's own arrow: cursor.ts draws what is under it) */
   c.save();
   c.lineWidth = 1;
   if (g.ax != null) {
@@ -1496,7 +1503,7 @@ function drawPanel(g: Game, c) {
   if (g.my < PLAY_Y) for (k = 0; k < g.hdrHit.length; k++) if (g.mx >= g.hdrHit[k].x0 && g.mx < g.hdrHit[k].x1) hot = g.hdrHit[k].key;
   var handle = camMax(g) > 0 && g.mx >= PANEL && g.my >= MAP_Y;
   if (typeof cv !== "undefined" && cv && cv.style) {
-    var want = g.stripDrag ? "grabbing" : (hot || mh >= 0 || feedTabAt(g, g.mx, g.my) ? "pointer" : (inMore ? "default" : (handle ? "grab" : "crosshair")));
+    var want = g.stripDrag || (g.curGrab && g.curGrab.moved) ? "grabbing" : (hot || mh >= 0 || feedTabAt(g, g.mx, g.my) || (curIn(g, g.mx, g.my) && curBtnAt(g, g.mx, g.my)) ? "pointer" : (inMore || curIn(g, g.mx, g.my) ? "default" : (handle ? "grab" : (curOn(g) && inPlay(g) ? (g.curHover ? "pointer" : "default") : "crosshair"))));
     if (cv.style.cursor !== want) cv.style.cursor = want;
   }
 
@@ -1504,11 +1511,12 @@ function drawPanel(g: Game, c) {
   var ms = moreSlot(g);
   var info = hov >= 0 ? PICK[hov] : (mh >= 0 ? PICK[mh] : (overMore && ms >= 0 ? PICK[ms] : curPick(g)));
   var hp = inPlay(g) && !TUI.open ? peasantAt(g, g.cx, g.cy, 2) : null, line, tb = tui && g.down ? tpAt(g.mx, g.my) : null, pk2 = tui ? palAt(g.mx, g.my) : -1;
-  var hd = inPlay(g) && !hp ? duckAt(g, g.cx, g.cy, 1) : null;
+  var hd = inPlay(g) && !hp ? duckAt(g, g.cx, g.cy, 1) : null, cl;
   if (tui && TUI.open) line = pk2 >= 0 && g.down ? PICK[pk2].name + "  " + PICK[pk2].desc : "BRUSHES  tap one to pick it. tap outside to close";
   else if (tb && tpHint(tb.id)) line = tpHint(tb.id);
   else if (tui && TUI.pan && !tpIn(g.mx, g.my)) line = "PAN  drag to look along the valley. DRAW to paint again";
   else if (tui && tpIn(g.mx, g.my)) line = info.name + "  " + info.desc;
+  else if ((cl = curBarLine(g))) line = cl;   /* (CURSOR, and its card: cursor.ts) */
   else if (hp) line = hp.name + "  " + pMood(g, hp);
   else if (hd) line = (hd.baby ? "DUCKLING" : hd.kind.name) + "  " + dMood(hd, g);
   else if (g.my < PLAY_Y && g.mx >= PANEL) line = iSummary(g);   /* over the header: what the village knows */
@@ -1967,7 +1975,11 @@ function drawThermalKey(c) {
 function gameTap(g: Game, x: number, y: number, act?) {
   camJournal(g);
   moreNote(g);
-  saveInput(g, "tap", { x: saveR(x), y: saveR(y), cell: x >= PANEL && y >= PLAY_Y ? [Math.round(g.cx), Math.round(g.cy)] : null, btn: g.btn, pick: curPick(g).name });
+  /* (a press on CURSOR's card is what it does there, an act, worked out now and journalled with it: cursor.ts) */
+  if (act == null && x >= PANEL && curIn(g, x, y)) act = g.btn === 0 ? curActAt(g, x, y) : "cur:eat";
+  var cact = act != null && act.slice(0, 4) === "cur:" ? act : undefined;
+  saveInput(g, "tap", { x: saveR(x), y: saveR(y), cell: x >= PANEL && y >= PLAY_Y ? [Math.round(g.cx), Math.round(g.cy)] : null, btn: g.btn, pick: curPick(g).name, act: cact });
+  if (cact) { g.eaten = 1; g.intro = Math.max(g.intro, 4.5); curDo(g, cact); return; }
   g.intro = Math.max(g.intro, 4.5);
   /* the big buttons, and the box of brushes over the field, where they are up (touch.ts) */
   if (tuiTap(g, x, y)) return;
@@ -2010,6 +2022,7 @@ function gameTap(g: Game, x: number, y: number, act?) {
   if (x >= PANEL) {
     if (!inPlay(g)) return;
     if (g.btn === 1 || g.keys.alt) { sandEyedrop(g); return; }
+    if (curOn(g)) { curPress(g); return; }   /* (CURSOR: a click picks, a drag looks along: cursor.ts) */
     /* (in a wide valley the stroke, painting or erasing, is anchored at the press itself: a hand that is out past the edge
        before the next update still has a stroke to carry the view along with) */
     if (camMax(g) > 0 && (g.btn === 0 || g.btn === 2) && painting(g)) {
@@ -2231,7 +2244,7 @@ function gameKey(g: Game, k: string) {
   else if (k === "`") g.debug = !g.debug;
   else if (k === "t") g.thermal = !g.thermal;
   else if (k === "b") g.hush = !g.hush;   /* speech bubbles off (and on again) */
-  else if (k === "escape") { moreClose(g); g.pop = null; TUI.open = false; }   /* (MORE's flyout, or a count's popup, shut) */
+  else if (k === "escape") { if (g.moreOpen || g.pop || TUI.open) { moreClose(g); g.pop = null; TUI.open = false; } else if (g.cur) curDo(g, "cur:close"); }   /* (one thing at a time: MORE's flyout, a count's popup, the box of brushes; then what CURSOR has selected) */   /* (MORE's flyout, or a count's popup, shut) */
 }
 
 /* -------------------------------------------------------------------

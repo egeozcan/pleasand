@@ -1,0 +1,213 @@
+/* =====================================================================
+   PLEASAND  --  test/cursor.js
+
+   CURSOR (cursor.ts, docs/cursor-plan.md): the tool at the top of the
+   list. a click picks somebody or something and a card says how they
+   are; a drag looks along the valley; the card's buttons strike, burn,
+   bless, put up and knock down. required by test/run.js
+   ===================================================================== */
+"use strict";
+var H = require("../harness");
+
+module.exports = function (test, check, sim) {
+  function sites(g, kind) { return g.sites.filter(function (s) { return s.kind === kind; }); }
+  function counts(g) { var c = {}; for (var j = 0; j < g.m.length; j++) c[g.m[j]] = (c[g.m[j]] || 0) + 1; return c; }
+  /* a calm peasant in the open, nothing on fire, nobody carried */
+  function calm(h) {
+    var g = h.g;
+    for (var k = 0; k < g.peasants.length; k++) { var p = g.peasants[k]; if (!p.dead && p.state === "walk" && !p.fire && !p.ride && !p.aboard) return p; }
+    return null;
+  }
+  /* a finished house of the first peasant's (seed 6), put up at once */
+  function housed(seed, done) {
+    var h = H.open({ seed: seed || 6 }), w = h.game, g = h.g, p = g.peasants[0];
+    p.logs = 20;
+    check(w.bPlanHouse(g, p), "(the test wants a house)");
+    var s = sites(g, "house").filter(function (q) { return !q.hut && q.owner === p.id; })[0];
+    if (done !== false) { sim.build(w, s); w.bFinish(g, s, p); }
+    g.peasants.forEach(function (o) { if (o.task && o.task.kind === "build") o.task = null; });
+    return { h: h, w: w, g: g, p: p, s: s, M: w.MAT };
+  }
+  function act(h, a) { h.game.curDo(h.g, a); h.step(1); }
+
+  test("cursor: CURSOR is at the top of the list, above PEASANT, and paints nothing", function () {
+    var h = H.open({ seed: 3 }), g = h.g, w = h.game;
+    check(w.PICK[0].name === "CURSOR" && w.PICK[1].name === "PEASANT", "CURSOR is not first, above PEASANT: " + w.PICK[0].name + ", " + w.PICK[1].name);
+    h.select("CURSOR");
+    check(w.curOn(g), "selecting CURSOR does not make it the brush");
+    var before = counts(g), n = g.peasants.length;
+    h.drag(100, 30, 140, 30, { ticks: 6 });
+    h.drag(100, 30, 140, 30, { ticks: 6, btn: 2 });
+    var after = counts(g);
+    /* (the valley goes on meanwhile: what matters is that nothing came out of the brush) */
+    check(g.peasants.length === n, "a drag with CURSOR made peasants");
+    check((after[w.MAT.SAND] || 0) <= (before[w.MAT.SAND] || 0) + 2 && !(after[w.MAT.EMPTY] > before[w.MAT.EMPTY] + 40), "a drag with CURSOR painted, or erased");
+  });
+
+  test("cursor: a click on a peasant selects them; on a house, the house; on nothing, nothing; the right button lets go", function () {
+    var C = housed(6), h = C.h, g = C.g, w = C.w, p = calm(h);
+    h.select("CURSOR");
+    h.tap(Math.floor(p.x), Math.floor(p.y) - 2);
+    check(g.cur && g.cur.k === "p" && g.cur.id === p.id, "a click on a peasant did not select them: " + JSON.stringify(g.cur));
+    h.step(1);
+    check(g.curCard && g.curCard.title === p.name, "the card does not name them: " + (g.curCard && g.curCard.title));
+    var s = C.s, x = (s.x0 + s.x1) >> 1, y = s.y1 - 1;
+    g.peasants.forEach(function (q) { if (Math.abs(q.x - x) < 4) q.x = 2; });
+    h.tap(x, y);
+    check(g.cur && g.cur.k === "s" && g.cur.id === s.id, "a click on a house did not select it: " + JSON.stringify(g.cur));
+    h.step(1);
+    check(g.curCard && /HOUSE/.test(g.curCard.title), "the card does not say it is a house: " + (g.curCard && g.curCard.title));
+    h.tap(x, 2);
+    check(!g.cur, "a click on the empty sky kept the selection");
+    h.tap(x, y);
+    h.mouse(x, 2); h.down(2); h.up();
+    check(!g.cur, "the right button did not let go of the selection");
+  });
+
+  test("cursor: a drag with CURSOR moves the view along the valley, and a fling glides on", function () {
+    var h = H.open({ seed: 2, gw: 816 }), g = h.g, w = h.game;
+    check(w.camMax(g) > 0, "(the test wants a valley wider than the screen)");
+    h.cam(200);
+    h.select("CURSOR");
+    var was = g.camX;
+    h.drag(250, 20, 200, 20, { ticks: 10 });
+    check(g.camX > was + 30, "dragging left did not move the view right: " + was + " -> " + g.camX);
+    check(!g.cur, "a drag selected something");
+    var c2 = g.camX;
+    h.step(60);
+    check(g.camX > c2 + 5, "a fast drag let go did not glide on: " + c2 + " -> " + g.camX);
+  });
+
+  test("cursor: SMITE: down they go, struck from above; those near panic and think less of the sky", function () {
+    var h = H.open({ seed: 4 }), g = h.g, w = h.game, p = calm(h);
+    var near = g.peasants.filter(function (q) { return q !== p && !q.dead && Math.abs(q.x - p.x) < 20 && Math.abs(q.y - p.y) < 20; });
+    near.forEach(function (q) { q.sleep = 0; q.feel = 0; });
+    h.select("CURSOR");
+    w.curDo(g, "cur:sel:p:" + p.id);
+    act(h, "cur:smite:p:" + p.id);
+    check(p.dead, "smitten, and not dead");
+    check(g.dead.some(function (d) { return d.name === p.name; }), "no grave for the smitten");
+    near.forEach(function (q) { check(q.dead || q.feel < 0, q.name + " saw it and thinks no less of the sky: " + q.feel); });
+    h.step(10);
+    check(!g.cur && g.curGone && /HERE LIES/.test(g.curGone.title), "the card did not turn into an epitaph: " + JSON.stringify(g.curGone));
+  });
+
+  test("cursor: FEED: fed, put out, warmed; the sky booked once for five, and thanked", function () {
+    var h = H.open({ seed: 4 }), g = h.g, w = h.game, p = calm(h);
+    p.hunger = 9999; p.cold = 50; p.panic = 30; p.feel = 0;
+    act(h, "cur:feed:p:" + p.id);
+    check(p.hunger < 100 && !p.cold && !p.panic, "fed, and still hungry, cold or in a panic: " + [p.hunger, p.cold, p.panic]);
+    check(p.feel > 0, "fed, and no fonder of the sky: " + p.feel);
+    var kind = g.hand.kind, feel = p.feel;
+    for (var k = 0; k < 4; k++) { p.hunger = 9999; act(h, "cur:feed:p:" + p.id); }
+    check(g.hand.kind === kind && p.feel === feel, "five feedings in a row booked as five kindnesses: " + [kind, g.hand.kind, feel, p.feel]);
+    check(p.owed > 0, "fed, and nothing owed the sky");
+    check(w.curWhyNot(g, { k: "p", id: p.id }, p, "feed"), "a peasant with nothing wrong could still be fed");
+  });
+
+  test("cursor: BURN a peasant sets them alight; not one in the water", function () {
+    var h = H.open({ seed: 4 }), g = h.g, w = h.game, p = calm(h);
+    act(h, "cur:burn:p:" + p.id);
+    check(p.fire || p.dead, "burned, and not on fire");
+    var q = g.peasants.filter(function (o) { return o !== p && !o.dead; })[0];
+    q.swimming = 1;
+    check(w.curWhyNot(g, { k: "p", id: q.id }, q, "burn") === "under water", "a swimmer could be burned");
+  });
+
+  test("cursor: COMPLETE a house going up: all at once, finished, and news that says so", function () {
+    var C = housed(6, false), h = C.h, g = C.g, w = C.w, s = C.s;
+    check(!s.done, "(the test wants a house not yet up)");
+    g.feed = [];
+    act(h, "cur:raise:s:" + s.id);
+    check(s.done, "COMPLETE did not finish the house");
+    check(w.curWhole(g, s), "COMPLETE left cells of it not as planned");
+    check(g.feed.some(function (f) { return /all at once/.test(f.text); }), "no news of a house going up all at once: " + JSON.stringify(g.feed.map(function (f) { return f.text; })));
+    check(!g.feed.some(function (f) { return /built a/.test(f.text); }), "the ordinary news of a house built came too");
+    check(w.curWhyNot(g, { k: "s", id: s.id }, s, "raise") === "already finished", "a finished house can still be completed");
+  });
+
+  test("cursor: DESTROY a house: down in grains, the site gone, the owner told", function () {
+    var C = housed(6), h = C.h, g = C.g, w = C.w, s = C.s, M = C.M, id = s.id;
+    var L = w.curStanding(g, s).length;
+    check(L > 20, "(the test wants a house standing)");
+    var np = g.np;
+    w.curDo(g, "cur:sel:s:" + id);
+    act(h, "cur:raze:s:" + id);
+    check(g.np > np + L / 2, "a house knocked down threw up no grains: " + np + " -> " + g.np);
+    check(!w.bSite(g, id), "a house knocked down is still a site");
+    check(g.feed.some(function (f) { return /knocked down/.test(f.text); }), "no news of the sky knocking it down");
+    h.step(300);
+    var planks = 0;
+    for (var j = 0; j < g.m.length; j++) if (g.m[j] === M.PLANK) planks++;
+    check(planks < L / 4, "the house's planks are still standing: " + planks);
+    h.step(10);
+    check(!g.cur, "the card did not shut on a house that is gone");
+  });
+
+  test("cursor: BURN a house lights it at its door and somewhere else", function () {
+    var C = housed(6), g = C.g, w = C.w, s = C.s, M = C.M;
+    w.curDo(g, "cur:burn:s:" + s.id);
+    var lit = 0;
+    s.plan.forEach(function (e) { if (g.m[e.i] === M.EMBER || g.m[e.i] === M.FIRE) lit++; });
+    check(lit === 2, "a house set on fire is alight at " + lit + " places, not two");
+  });
+
+  test("cursor: a press on the card does its button, and never reaches the field", function () {
+    var h = H.open({ seed: 4 }), g = h.g, w = h.game, p = calm(h);
+    h.select("CURSOR");
+    w.curDo(g, "cur:sel:p:" + p.id);
+    h.step(1);
+    var C = g.curCard;
+    check(C && C.btns.length >= 3, "a selected peasant's card has no buttons");
+    var b = C.btns.filter(function (q) { return /feed/.test(q.act) || /FEED|HEAL/.test(q.label || ""); })[0];
+    check(b, "no FEED on a peasant's card: " + C.btns.map(function (q) { return q.act; }));
+    p.hunger = 9999;
+    var mx = b.x + b.w / 2, my = b.y + b.h / 2, a = w.curActAt(g, mx, my);
+    check(a === "cur:eat" || /cur:feed/.test(a), "a press on FEED is " + a);
+    /* (anywhere else on the card: nothing, but not the field either) */
+    check(w.curActAt(g, C.x + 1, C.y + 1) === "cur:eat", "a press on the card's edge is not eaten");
+  });
+
+  test("cursor: DESTROY of a house with somebody in it wants a second press, while it waits", function () {
+    var C = housed(6), h = C.h, g = C.g, w = C.w, s = C.s, p = C.p;
+    p.x = (s.ix0 + s.ix1 + 1) / 2; p.y = s.F - 1; p.idle = 999;
+    check(w.bOccupied(g, s), "(the test wants somebody at home)");
+    h.select("CURSOR");
+    w.curDo(g, "cur:sel:s:" + s.id);
+    h.step(1);
+    var b = g.curCard.btns.filter(function (q) { return /raze|arm/.test(q.act); })[0];
+    check(b && /arm/.test(b.act), "DESTROY goes at the first press: " + (b && b.act));
+    w.curDo(g, b.act);
+    h.step(1);
+    b = g.curCard.btns.filter(function (q) { return /raze|arm/.test(q.act); })[0];
+    check(b && /cur:raze/.test(b.act), "armed, DESTROY does not knock it down: " + (b && b.act));
+    g.t += 3;
+    h.step(1);
+    b = g.curCard.btns.filter(function (q) { return /raze|arm/.test(q.act); })[0];
+    check(b && /arm/.test(b.act), "armed DESTROY did not go back to waiting");
+  });
+
+  test("cursor: a valley picked, struck and dragged with CURSOR replays to the same valley", function () {
+    var h = H.open({ seed: 4 }), g = h.g, p = calm(h);
+    h.select("CURSOR");
+    h.tap(Math.floor(p.x), Math.floor(p.y) - 2);
+    h.step(2);
+    var b = g.curCard && g.curCard.btns.filter(function (q) { return /smite/.test(q.act); })[0];
+    check(b, "no SMITE button");
+    h.tap((b.x + b.w / 2 - h.PANEL) / h.CELL - 0.5 + (g.camI || 0), (b.y + b.h / 2 - h.PLAY_Y) / h.CELL - 0.5);
+    h.step(30);
+    check(p.dead, "a press on SMITE did not strike them down");
+    h.drag(100, 30, 60, 30, { ticks: 6 });
+    h.step(60);
+    var sc = h.scenario(), r = H.open({ seed: sc.seed });
+    r.replay(sc);
+    check(r.hash() === sc.hash, "a CURSOR scenario replays to another valley");
+  });
+
+  test("cursor: an old save, from before CURSOR, loads with the brush it had", function () {
+    var w = H.open({ seed: 1 }).game;
+    var names = w.PICK.filter(function (q) { return !q.more; }).map(function (q) { return q.name; }).filter(function (n) { return n !== "CURSOR"; });
+    var k = names.indexOf("SAND");
+    check(w.PICK[w.saveSelOf({}, { sel: k, tales: 1 }, false)].name === "SAND", "an old save's brush, by its place in the old list, is not the same brush");
+  });
+};

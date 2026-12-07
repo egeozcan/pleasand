@@ -1530,10 +1530,12 @@ function wFinish(g: Game, s: Site, p: Peasant) {
   if (s.repair) return true;
   s.laid = false;
   if (!g.wDone) g.wDone = {};
-  var first = !g.wDone[d.id];
-  g.wDone[d.id] = g.wDone[d.id] || g.tick;
+  /* (one put up by the sky all at once is not the village's first: its achievement waits for one they build. cursor.ts) */
+  var first = !g.wDone[d.id] && !s.sky;
+  if (!s.sky) g.wDone[d.id] = g.wDone[d.id] || g.tick;
   if (d.finish) d.finish(g, s, p);
-  if (first) {
+  if (s.sky) { achieve(g, "skyown"); g.fx.fanfare++; }
+  else if (first) {
     wTale(g, "wonder", p, wLabel(s), s.cx, s.y1);
     achieve(g, d.id);
     mRing(g, 4);
