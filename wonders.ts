@@ -1597,6 +1597,7 @@ function wPlotIn(g: Game, o, S) {
       var t = g.sites[k];
       if (x0 + W - 1 + pad >= t.x0 && x0 - pad <= t.x1 && lo + 4 >= t.y0 && hi - sky <= t.y1) ok = false;
     }
+    if (ok && !o.hill && hlHold(g, x0 - pad, x0 + W - 1 + pad)) continue;   /* (the hill's window, held for it: hill.ts hlHold) */
     /* nothing wet, hot, a drain or anything that goes bang, from the sky wanted over it down to just under it */
     for (x = x0 - 2; x <= x0 + W + 1 && ok; x++) if (wHazardCol(g, S, x, hi - sky, lo + 2)) ok = false;
     /* open sky over it: air, or what a spade (or an axe) can clear (a bush, a tree: cleared first) */

@@ -208,7 +208,7 @@ module.exports = function (test, check, sim) {
     var g2 = w.g; delete g2.hill; g2.hillPoss = "ok"; g2.hillPossT = g2.tick + 30000; g2.feed.length = 0;
     g2.hillNoWin = {}; for (var x = 0; x < g2.gw; x += 4) g2.hillNoWin[x] = g2.tick + 1e6;
     g2.hillFind = { R: 0 };
-    for (var n = 0; n < 40 && g2.hillFind; n++) w.hlFindStep(g2);
+    for (var n = 0; n < 1000 && g2.hillFind; n++) w.hlFindStep(g2);   /* (near the heap, then the whole valley) */
     check(!g2.hillFind && !g2.hillRoom && g2.hillPoss !== "ok", "the search found nothing, and the walk check's answer stands: " + g2.hillPoss);
     check(feedHas(g2, /no room for the hill/), "no news that the hill has no room");
   });
@@ -704,6 +704,74 @@ module.exports = function (test, check, sim) {
     check(n > 6, "the search took " + n + " calls");
     var a = g.hillRoom;
     check(!!a === !!whole && (!a || (a.x0 === whole.x0 && a.R === whole.R && a.b === whole.b)), "found " + JSON.stringify(a && [a.x0, a.R]) + ", the whole search " + JSON.stringify(whole && [whole.x0, whole.R]));
+  });
+
+  test("the hill: with no window near the heap, one anywhere in the valley will do, plotted again as such, and held from other great works while it waits", function () {
+    var w = sim.load(3, { gw: GW }), g = w.g;
+    g.know.dig = g.know.mine = "TEST"; g.rubble = 100; g.rubbleX = 300; g.rubbleY = 100;
+    w.eval("HL_HEAPFAR = -2000; HL_HEAPFAR_R = 0");   /* (nothing is near enough the heap) */
+    try {
+      var R, near = null, whole = null;
+      for (R = 5; R >= 0 && !near; R--) near = w.hlPlotR(g, R);
+      check(!near, "a window found near the heap with none near enough");
+      for (R = 5; R >= 0 && !whole; R--) whole = w.hlPlotR(g, R, undefined, undefined, true);
+      if (!whole) { console.log("      (skipped: no window anywhere in the valley)"); return; }
+      g.hillFind = { R: 5 };
+      var n = 0;
+      while (g.hillFind && n < 2000) { w.hlFindStep(g); n++; }
+      var a = g.hillRoom;
+      check(a && a.wide && a.x0 === whole.x0 && a.R === whole.R, "found " + JSON.stringify(a && [a.x0, a.R, a.wide]) + ", the whole valley's best " + JSON.stringify([whole.x0, whole.R]));
+      if (!a) return;
+      var P = w.hlPlotR(g, a.R, a.x0, undefined, a.wide);
+      check(P && P.x0 === a.x0, "the window not found again when plotted alone, as the planner does");
+      /* another great work, plotted over it: kept off it while it is held, and not otherwise */
+      var o = { w: 10, sky: 12, rough: 20, pad: 0, lo: a.x0, hi: a.x0 + a.W, fit: function () { return { score: 0 }; } };
+      check(!w.wPlot(g, o), "another great work plotted on the hill's window");
+      g.hillRoom = null;
+      check(!!w.wPlot(g, o), "nothing else fits on the window's stretch even with it not held");
+    } finally { w.eval("HL_HEAPFAR = 250; HL_HEAPFAR_R = 90"); }
+  });
+
+  test("the hill: ground falling away behind the step is no reason not to build it, once nowhere else will do: stone steps go down from the back door, and the gate is walked through them both ways", function () {
+    var w = sim.load(1, { gw: GW }), g = w.g, M = w.MAT;
+    g.know.dig = g.know.mine = "TEST"; g.rubble = 100;
+    var P = w.hlPlotR(g, 0);
+    check(P, "no window for the hill");
+    if (!P) return;
+    g.rubbleX = P.x0; g.rubbleY = 100;
+    var Y1 = P.Y1, c, x, y;
+    /* a pit behind the step: the ground out of the back door ten rows down, for two columns */
+    for (c = 23; c <= 24; c++) {
+      x = w.hlX(P, c);
+      for (y = w.hlGround(g, x); y < Y1 + 10; y++) if (g.m[y * g.gw + x] !== M.EMPTY) w.heatVanish(g, y * g.gw + x);
+    }
+    check(w.hlGround(g, w.hlX(P, 23)) >= Y1 + 10, "no pit dug");
+    var G25 = w.hlGround(g, w.hlX(P, 25));
+    if (!(G25 <= Y1 + 5)) { console.log("      (skipped: the ground past the pit is low already)"); return; }
+    /* (near the heap, a window has a level back as ever; looked for over the whole valley, it may have steps) */
+    check(!w.hlPlotR(g, 0, P.x0), "a window near the heap taken with its back falling away");
+    var Q = w.hlPlotR(g, 0, P.x0, undefined, true);
+    check(Q && Q.x0 === P.x0 && Q.b === P.b && Q.wide, "the window refused for the ground falling away behind it");
+    if (!Q) return;
+    var E = w.hlStep1(g, Q), st = E.filter(function (e) { return e.part === "stair"; });
+    var tops = {};
+    st.forEach(function (e) { tops[e.x] = Math.min(tops[e.x] == null ? 1e9 : tops[e.x], e.y); });
+    check(tops[w.hlX(Q, 23)] === Y1 && tops[w.hlX(Q, 24)] === Y1 + 2 && tops[w.hlX(Q, 25)] == null,
+      "the steps down from the back door: " + JSON.stringify(tops));
+    check(st.every(function (e) { return e.v === M.STONE; }), "a step not of stone");
+    /* built: through the gate and down the steps, and back up them and in */
+    E.forEach(function (e) { if (e.v === M.EMPTY) { if (g.m[e.i] !== M.EMPTY) w.heatVanish(g, e.i); } else { w.sandSet(g, e.i, e.v); g.aux[e.i] = e.a; w.heatAccept(g, e.i); } });
+    var hx = w.hlX(Q, 10), ox = w.hlX(Q, 27), oy = w.hlGround(g, ox) - 1;
+    check(w.hlNav(g, hx, Y1 - 1, ox, oy), "nobody gets out of the hall down the back steps");
+    check(w.hlNav(g, ox, oy, hx, Y1 - 1), "nobody gets up the back steps into the hall");
+  });
+
+  test("the hill's back steps: none where the ground out of the back door is 3 rows down at most, and none that would run past the window", function () {
+    var w = sim.load(1, { gw: GW });
+    function G(v) { return function (c) { return v[c] != null ? v[c] : v.rest; }; }
+    check(JSON.stringify(w.hlStair(100, G({ rest: 103 }), 23, 26)) === "[]", "steps down a drop of 3");
+    check(JSON.stringify(w.hlStair(100, G({ 23: 110, 24: 110, rest: 104 }), 23, 26)) === "[[23,100],[24,102]]", "the steps: " + JSON.stringify(w.hlStair(100, G({ 23: 110, 24: 110, rest: 104 }), 23, 26)));
+    check(w.hlStair(100, G({ rest: 130 }), 23, 26) === null, "steps that run past the window's end");
   });
 
   test("the heap is stone to hand only while somebody has lately found they can get to it", function () {

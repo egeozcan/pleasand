@@ -84,6 +84,7 @@ var HL_SCRAPEW = 40;       /* columns a scrape spans at most */
 var HL_SCRAPEOFF = 4;      /* columns a scrape keeps off the hill and its sites */
 var HL_HEAPFAR = 250;     /* columns from the heap a window with no room for rises may be, at most */
 var HL_HEAPFAR_R = 90;    /* and further, a window for each rise it has room for: a big hill is worth a longer haul */
+var HL_STAIR = 2;         /* rows a back step goes down a column (hlStair) */
 
 P_SAY.idea_hill = ["all that stone. we could make a hill of it", "a hill! with a door in it", "pile it up. plant grass on it",
   "the heap wants to be a hill"];
@@ -122,55 +123,96 @@ function hlTop(P) { var s = 1; while (hlTierW(P, s + 1) >= HL_MINW && hlZ(P, s +
 /* the window's columns, left to right */
 function hlX0(P) { return Math.min(hlX(P, 0), hlX(P, P.W - 1)); }
 
+/* the back steps: where the ground out of a back door (at column m) falls away more than the 3 rows a peasant steps
+   down off the gate's floor, a flight of stone steps from it, level with the floor at m and HL_STAIR rows lower each
+   column after, until the ground is no more than 3 under the last. G(c): the ground in column c. the steps, [c, the
+   row of each one's top], left to right: [] if none are wanted, and null if they would run on past the window's end
+   (columns 0 .. W - 1). a valley grown up round its mines has little level ground left, and a hill whose back is
+   the slope of it would otherwise never be built */
+function hlStair(Y1: number, G: (c: number) => number, m: number, W: number) {
+  var S = [], top = Y1, c;
+  for (c = m; c < W; c++) {
+    if (G(c) <= top + 3) return S;
+    if (c > m) top += HL_STAIR;
+    S.push([c, top]);
+  }
+  return null;
+}
+/* the cells of the back steps out of mouth m, as the ground is now: stone from each step's top down to the ground */
+function hlStairCells(g: Game, P, m: number, E, ph: (y: number, G: number) => number) {
+  if (!P.wide) return;   /* (only a hill on a window found over the whole valley has them: hlFit) */
+  var S = hlStair(P.Y1, function (c) { return hlGround(g, hlX(P, c)); }, m, P.W) || [];
+  if (!S.length) return;
+  /* (run on past the window's end: as many as there is room for, which is better than none) */
+  S.forEach(function (q) {
+    var G = hlGround(g, hlX(P, q[0]));
+    for (var y = q[1]; y < G; y++) hlAdd(g, P, E, q[0], y, MAT.STONE, "stair", 0, ph(y, G));
+  });
+}
 /* hlFit: wPlot's fit for a window with room for R rises: ladder 1 on level ground, nothing above the gate's floor
    under the step, room behind for the rises, a mouth and a foot, no tree, not a window lately refused */
 /* how far from the heap a window for R rises may be */
 function hlFar(R: number) { return HL_HEAPFAR + HL_HEAPFAR_R * Math.max(0, R); }
-function hlFit(R: number) {
+/* (wide: anywhere in the valley, however far from the heap, looked for only once there is nowhere near it: hlFindStep.
+   a village grown up round its mine head has no level stretch near the heap, and a long haul is better than no hill) */
+function hlFit(R: number, wide?: boolean) {
   return function (g: Game, x0: number, gy: number[]) {
-    var W = hlW(R), b = (x0 + W / 2 < rMid(g)) ? -1 : 1, c, Y1 = 1e9, xx, yy;
-    if (g.rubbleX != null && Math.abs(x0 + W / 2 - g.rubbleX) > hlFar(R)) return null;   /* (too far to haul the heap to) */
-    function G(c: number) { return gy[b > 0 ? c : W - 1 - c]; }
-    for (c = 0; c < 13; c++) Y1 = Math.min(Y1, G(c));
-    for (c = 0; c < 3; c++) if (G(c) > Y1 + 3) return null;
-    var Zn = Y1 - 12;
-    if (Zn < HL_CAP) return null;
-    for (c = 3; c < 23; c++) if (G(c) < Y1) return null;          /* nothing above the gate's floor */
-    if (G(23) < Y1 || G(23) > Y1 + 3) return null;               /* out of the back: a step of 3 at most */
-    var eR = 3 + hlExt(R, 0);
-    for (c = 23; c <= eR; c++) if (G(c) < Y1 || G(c) > Y1 + 8) return null;   /* room behind, for the rises */
-    if (R && (G(eR + 1) < Y1 || G(eR + 1) > Y1 + 3)) return null;
-    for (c = Math.max(23, eR + 1); c < W; c++) if (G(c) < Y1 - 3) return null;
-    for (c = 0; c < W; c++) {
-      xx = b > 0 ? x0 + c : x0 + W - 1 - c;
-      for (yy = Zn - 20; yy < G(c); yy++) if (WOODY[g.m[yy * g.gw + xx]]) return null;
-    }
-    if (g.hillNoWin) for (var nk in g.hillNoWin) if (g.hillNoWin[nk] > g.tick && Math.abs(+nk - x0) < W) return null;
-    var fill = 0, u;
-    for (u = 0; u < 20; u++) fill += Math.max(0, G(3 + u) - (Y1 - 12));
-    return { score: -fill - (g.rubbleX == null ? 0 : Math.abs(x0 + W / 2 - g.rubbleX) * 0.5), b: b, Y1: Y1, R: R };
+    var W = hlW(R), b = (x0 + W / 2 < rMid(g)) ? -1 : 1;
+    if (!wide && g.rubbleX != null && Math.abs(x0 + W / 2 - g.rubbleX) > hlFar(R)) return null;   /* (too far to haul the heap to) */
+    /* (facing the middle of the valley; or, looked for over the whole valley (wide), the other way about if only that
+       fits: a slope falling away from the village is all a valley grown full may have left) */
+    return hlFitB(g, R, x0, gy, b, wide) || (wide ? hlFitB(g, R, x0, gy, -b, wide) : null);
   };
 }
-/* one window, looked for with room for R rises: {x0, W, b, Y1, gy, R, cl} or null. lo: only the window at x0 lo */
-function hlPlotR(g: Game, R: number, lo?: number, hi?: number) {
-  var W = hlW(R), o: any = { w: W, sky: 32, rough: 20, edge: true, pad: 2, fit: hlFit(R) };
+function hlFitB(g: Game, R: number, x0: number, gy: number[], b: number, wide?: boolean) {
+  var W = hlW(R), c, Y1 = 1e9, xx, yy;
+  function G(c: number) { return gy[b > 0 ? c : W - 1 - c]; }
+  for (c = 0; c < 13; c++) Y1 = Math.min(Y1, G(c));
+  for (c = 0; c < 3; c++) if (G(c) > Y1 + 3) return null;
+  var Zn = Y1 - 12;
+  if (Zn < HL_CAP) return null;
+  for (c = 3; c < 23; c++) if (G(c) < Y1) return null;          /* nothing above the gate's floor */
+  /* out of the back: a step of 3 at most, or, for a window looked for over the whole valley (wide), the back steps
+     down to the ground within the window (hlStair) */
+  if (G(23) < Y1 || (G(23) > Y1 + 3 && !(wide && hlStair(Y1, G, 23, W)))) return null;
+  var eR = 3 + hlExt(R, 0);
+  for (c = 23; c <= eR; c++) if (G(c) < Y1 || G(c) > Y1 + 8) return null;   /* room behind, for the rises */
+  if (R && (G(eR + 1) < Y1 || (G(eR + 1) > Y1 + 3 && !(wide && hlStair(Y1, G, eR + 1, W))))) return null;
+  for (c = Math.max(23, eR + 1); c < W; c++) if (G(c) < Y1 - 3) return null;
+  for (c = 0; c < W; c++) {
+    xx = b > 0 ? x0 + c : x0 + W - 1 - c;
+    for (yy = Zn - 20; yy < G(c); yy++) if (WOODY[g.m[yy * g.gw + xx]]) return null;
+  }
+  if (g.hillNoWin) for (var nk in g.hillNoWin) if (g.hillNoWin[nk] > g.tick && Math.abs(+nk - x0) < W) return null;
+  var fill = 0, u;
+  for (u = 0; u < 20; u++) fill += Math.max(0, G(3 + u) - (Y1 - 12));
+  return { score: -fill - (g.rubbleX == null ? 0 : Math.abs(x0 + W / 2 - g.rubbleX) * 0.5), b: b, Y1: Y1, R: R };
+}
+/* one window, looked for with room for R rises: {x0, W, b, Y1, gy, R, cl (, wide)} or null. lo: only the window at x0
+   lo. wide: however far from the heap (hlFit) */
+function hlPlotR(g: Game, R: number, lo?: number, hi?: number, wide?: boolean) {
+  var W = hlW(R), o: any = { w: W, sky: 32, rough: 20, edge: true, pad: 2, fit: hlFit(R, wide), hill: true };
   if (lo != null) { o.lo = lo; o.hi = hi != null ? hi : lo + W; }
   var r = wPlot(g, o);
-  return r ? { x0: r.x0, W: W, gy: r.gy.slice(), b: r.r.b, Y1: r.r.Y1, R: R, rise: 0, cl: r.clear.map(function (q) { return [q[0], q[1]]; }), score: r.score } : null;
+  var P: any = r ? { x0: r.x0, W: W, gy: r.gy.slice(), b: r.r.b, Y1: r.r.Y1, R: R, rise: 0, cl: r.clear.map(function (q) { return [q[0], q[1]]; }), score: r.score } : null;
+  if (P && wide) P.wide = true;
+  return P;
 }
 /* hlFind, spread over the build ticks (a wPlot a call, never the whole search in one tick): the widest window first,
    room for five rises, then four, down to none. the first found is g.hillRoom, until the next search, 3,000 ticks on */
 var HL_FINDW = 96;   /* window starts looked at a build tick */
 function hlFindStep(g: Game) {
   /* (a stretch of the valley a call, left to right: the best of them all, the first of a tie, is wPlot's best of it all) */
-  /* (only the stretch within hlFar of the heap: hlFit refuses anything further) */
-  var F = g.hillFind, W = hlW(F.R), near = g.rubbleX != null, far = hlFar(F.R);
+  /* (only the stretch within hlFar of the heap: hlFit refuses anything further. F.wide: the whole valley, looked over
+     once nothing near the heap would do, room for five rises down to none again) */
+  var F = g.hillFind, W = hlW(F.R), near = g.rubbleX != null && !F.wide, far = hlFar(F.R);
   var lo = near ? Math.max(0, Math.floor(g.rubbleX - far - W)) : 0, hi = near ? Math.min(g.gw, Math.ceil(g.rubbleX + far)) : g.gw;
-  var a = F.a == null ? lo : F.a, r = hlPlotR(g, F.R, a, a + HL_FINDW + W - 1);
+  var a = F.a == null ? lo : F.a, r = hlPlotR(g, F.R, a, a + HL_FINDW + W - 1, F.wide);
   if (r && (!F.best || r.score > F.best.score)) F.best = r;
   F.a = a + HL_FINDW;
   if (F.a < hi) return;
   r = F.best; delete F.a; F.best = null;
+  if (!r && F.R === 0 && !F.wide && g.rubbleX != null) { F.R = HL_RMAX; F.wide = true; return; }
   if (r || --F.R < 0) {
     if (r) delete r.score; g.hillRoom = r; g.hillRoomT = g.tick + 3000; delete g.hillFind;
     /* (nowhere at all: whatever the last walk check said is stale, and once the hill is thought of, the valley hears
@@ -184,9 +226,18 @@ function hlFindStep(g: Game) {
     }
     if (!r) {
       g.hillPoss = ""; g.hillPossT = 0;
-      if (g.know.hill && !(g.hillNoRoomT > g.tick)) { g.hillNoRoomT = g.tick + 60000; feed(g, "there is no room for the hill near the heap. not yet", "#c8d0dc", "hillroom"); }
+      if (g.know.hill && !(g.hillNoRoomT > g.tick)) { g.hillNoRoomT = g.tick + 60000; feed(g, "there is no room for the hill in the valley. not yet", "#c8d0dc", "hillroom"); }
     }
   }
+}
+/* hlHold: columns a .. b over the window found for the hill (g.hillRoom). no other great work is plotted on it
+   (wonders.ts wPlotIn) while the hill waits for its walk check, its idea, its planner and a window with room for rises
+   (HL_RWAIT): a valley grown full has few stretches the hill fits, and a pyramid planned on the one it found, while it
+   was being walked, left it nowhere */
+function hlHold(g: Game, a: number, b: number) {
+  var P = g.hillRoom;
+  if (!P || g.hill) return false;
+  return b >= P.x0 - 1 && a <= P.x0 + P.W;
 }
 /* is a search wanted: the hill not planned, rubble enough, and a heap to plan it by */
 function hlWantRoom(g: Game) {
@@ -234,6 +285,8 @@ function hlStep1(g: Game, P) {
       else hlAdd(g, P, E, c, y, MAT.STONE, y >= Y1 - 11 && y <= Y1 - 10 ? "gateroof" : "core", 0, ph);
     }
   }
+  /* the back steps out of the back door, where the ground falls away behind it (bottom first, with the core) */
+  hlStairCells(g, P, 23, E, function (y) { return 10 + 2 * (base - y); });
   var have = {};
   E.forEach(function (e) { have[e.i] = 1; });
   /* (what wPlot found to clear over the window: a bush, a drift of sand) */
@@ -309,6 +362,12 @@ function hlRiseCells(g: Game, P, s: number) {
         }
       }
     }
+  }
+  /* the back steps out of the new back door, where the ground falls away behind it: in with the level under it */
+  if (s > 2) {
+    var n0 = E.length;
+    hlStairCells(g, P, hlMouth({ rise: s - 2 }), E, function (y, G) { return 0.5 + 0.05 * Math.min(20, Math.max(0, G - 1 - y)); });
+    for (k = n0; k < E.length; k++) { E[k].rd = 13; E[k].lv = 0; }
   }
   /* its ladder goes up a row at a time with the storey, so whoever builds it climbs what they built */
   var xl = Math.min(hlX(P, lc), hlX(P, lc + 2));
@@ -709,6 +768,7 @@ function hlEntry(g: Game, e) {
 function hlBegin(g: Game, P, p: Peasant) {
   g.hill = { x0: P.x0, W: P.W, R: P.R, b: P.b, Y1: P.Y1, gy: P.gy, cl: P.cl, rise: 0, built: 0, top: 0, sand: 0, stone: 0,
              stageT: g.tick, inAt: g.rubbleIn || 0, union: {}, id: 0, stage: 0 };
+  if (P.wide) g.hill.wide = true;
   g.hill.top = hlTop(g.hill);
   delete g.hillRoom; delete g.hillFind;
   feed(g, p.name + " is building the hill", "#a8e08a", "hill");
@@ -996,7 +1056,7 @@ function hlStepIdea(g: Game) {
   if (hlGoneLately(g) || !g.hillRoom) return;
   g.hillPlanT = g.tick + 3000;
   /* (the window as it is now: looked at again, alone) */
-  var P = hlPlotR(g, g.hillRoom.R, g.hillRoom.x0);
+  var P = hlPlotR(g, g.hillRoom.R, g.hillRoom.x0, undefined, g.hillRoom.wide);
   if (!P) { g.hillRoom = null; g.hillRoomT = g.tick; return; }
   if (P.R < 1 && g.tick - g.hillKnowT < HL_RWAIT) return;   /* (no room for rises: wait a while for a better window) */
   /* (walked from where the planner stands, over the build ticks first: hlWalkStep. passed, they plan it) */
