@@ -470,6 +470,10 @@ function iPick(g: Game, p: Peasant) {
   if (K.dig && tPick(g, p, hungry)) return true;
   /* a charge of black powder in the pocket, and a gallery with rock ahead: before the pick gets them (leftovers.ts) */
   if (K.powder && !hungry && (p.powder || 0) >= 1 && Math.random() < 0.5 && lGoBlast(g, p)) return true;
+  /* (wood wanted, and the woods thin: a sapling first. the great works, the mine and the oil have everybody for ever, and
+     nobody gets as far as planting below; the graves, the platforms and the houses wait on wood that never grows, until
+     they are given up. one planter at a time, as ever: iGoPlant) */
+  if (g.wAny && K.forest && !hungry && !p.plantCD && Math.random() < 0.3 && bWoodWanted(g, p) && iGoPlant(g, p)) return true;
   /* a great work, if one is going up, or wanted, and whatever comes of the ones that are up (wonders.ts). before the
      mine, which would have everybody for ever */
   if (g.wAny && wPick(g, p, hungry)) return true;

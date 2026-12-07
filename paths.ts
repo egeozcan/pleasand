@@ -619,6 +619,23 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
      water, in a village with great works going on; one with none finds its way as it always did) */
   if (g.wAny && (p.swimming || p.wade) && nv.i < P.length &&Math.abs(p.x - P[nv.i].x - 0.5) + Math.abs(py - P[nv.i].y) > 4)
     for (k = Math.min(P.length - 1, nv.i + 60); k > nv.i; k--) if (Math.abs(p.x - P[k].x - 0.5) < 0.7 && Math.abs(py - P[k].y) < 3.5) { nv.i = k; break; }
+  /* (come down from a jump or a leap further on than the place it was for: a jump up onto a wall a cell or two thick, the
+     top of a pillar, carries them over it and down the far side. on from there, not back over it, and back, for ever: on
+     along the route, where it comes by here, or else a route from here. only just come down from one (landT): a route
+     taken up again after work that moved them about some other way is no jump overshot. in a village with great works
+     going on, as the swim above) */
+  if (g.wAny && nv.t < g.tick && (p.landT || -1e9) > g.tick - 60 && !p.jumping && !p.climb && !p.rope && !p.swimming && nv.i > 0 && nv.i < P.length && (P[nv.i].m === NAV_JUMP || P[nv.i].m === NAV_LEAP)) {
+    var jt = P[nv.i], jd = jt.x - P[nv.i - 1].x, past = p.x - jt.x - 0.5;
+    /* (and the second time running over the same one: once, going back for it is how it goes) */
+    var oj = p.overJ;
+    if (jd && (past > 0) === (jd > 0) && Math.abs(past) > 1.5 && Math.abs(past) <= 5 && py >= jt.y && py - jt.y <= 12 &&   /* (just come down off it, the far side) */
+        (!oj || oj.x !== jt.x || oj.y !== jt.y || g.tick - oj.t > 2000 ? !(p.overJ = { x: jt.x, y: jt.y, t: g.tick }) : (oj.t = g.tick, true))) {
+      /* (the nearest place on along it: a route that comes back by here later, out and back, is not cut short) */
+      var kn = Math.min(P.length - 1, nv.i + 16);
+      for (k = nv.i + 1; k <= kn; k++) if (Math.abs(p.x - P[k].x - 0.5) < 0.7 && Math.abs(py - P[k].y) < 1.5) break;
+      if (k <= kn) nv.i = k; else { nv.t = -1e9; return pathGo(g, p, key, tx, ty, goal); }   /* (a new route starts where they are: no jump to come down from) */
+    }
+  }
   while (nv.i < P.length) {
     var here: PathStep = P[nv.i], next = P[nv.i + 1];
     /* (the bottom of a way down through a bush, too: three rows under the top of it, as it can be, is not there yet. the

@@ -855,13 +855,29 @@ function tTidyCheer(g: Game) {
    ------------------------------------------------------------------- */
 /* is column x (its ground at row G) somebody's, for piles: by a site (whose ground goes up and down as it is built, and
    is its own business), where a mine's spoil has gone (tSpoiled), or the village's heap itself */
-function tGroundBusy(g: Game, x: number, G) {
+function tGroundBusy(g: Game, x: number, G, up?: number) {
+  /* (ash heaped up where something burned, a platform's timbers say, on its own site and the field under it: the ashes, not
+     the ground going up as it is built. a pile, to be carried off, like any other: left, it buries the field and shuts the
+     way under the platform. in a village with great works going on) */
+  var ash = up >= TD_LUMP && tAshAt(g, x, G);
   for (var k = 0; k < g.sites.length; k++) {
     var s = g.sites[k];
-    if (x >= s.x0 - 3 && x <= s.x1 + 3 && G >= s.y0 - 8 && G <= s.y1 + 4) return true;
+    if (x >= s.x0 - 3 && x <= s.x1 + 3 && G >= s.y0 - 8 && G <= s.y1 + 4 && !(ash && !tAshKeeps(s))) return true;
   }
   if (g.tSpoil && g.tSpoil[x >> 2]) return true;
   return !!g.tip && Math.abs(x - g.tip.x) <= 10;
+}
+/* is (x, y) ash that a pile of it could be shovelled off, wherever it lies (tGroundBusy): in a village with great works */
+function tAshAt(g: Game, x: number, y: number) { return !!g.wAny && pCell(g, x, y) === MAT.ASH; }
+/* a site whose ground is its own, ash and all: the heap, the rubble, a pond's banks, a mine and its galleries, a grave */
+function tAshKeeps(s: Site) { return s.kind === "heap" || s.kind === "rubble" || s.kind === "pond" || !!s.mine || s.kind === "tunnel" || s.kind === "grave"; }
+/* is there anything round (x, y) that keeps its ash (tAshKeeps), or a mine's spoil, or the village's heap */
+function tAshKept(g: Game, x: number, y: number) {
+  for (var k = 0; k < g.sites.length; k++) {
+    var s = g.sites[k];
+    if (tAshKeeps(s) && x >= s.x0 - 1 && x <= s.x1 + 1 && y >= s.y0 - 1 && y <= s.y1 + 1) return true;
+  }
+  return !!(g.tSpoil && g.tSpoil[x >> 2]) || (!!g.tip && Math.abs(x - g.tip.x) <= 10);
 }
 /* the spoil off a mine (or the ground cleared for a furnace) has gone on the ground at column x (mines.ts mSpoil): that
    ground, and a few columns either side that it slides down onto, is the spoil heap's from now on, not a pile */
@@ -886,9 +902,15 @@ function tGroundKeep(g: Game) {
     /* (water over it, or a tree, or it has gone down: that is the ground now. somebody's, or out of the village: not a
        pile, but not the ground as it was either, unless it has only come up a cell or two: a pile tipped half on the
        step of somebody's door is still a pile, the rest of it) */
+    /* (ash lying deep, wherever it lies: the ground is under it, whatever came of the ground as it was. it came down a cell
+       or two at a time while the fire burned, on a site, and each cell or two was taken as the ground going up) */
+    if (G >= 0 && B[x] >= 0 && tAshAt(g, x, G)) {
+      for (var ad = 1; G + ad < g.gh && pCell(g, x, G + ad) === MAT.ASH; ad++);
+      if (ad >= TD_LUMP && B[x] < G + ad) B[x] = G + ad;
+    }
     up = G >= 0 && B[x] >= 0 ? B[x] - G : 0;
     if (up <= 0) { B[x] = G; cur[x] = -2; }
-    else if (tGroundBusy(g, x, G) || !tVillage(g, x)) { if (up <= 2) B[x] = G; cur[x] = -2; }
+    else if (tGroundBusy(g, x, G, up) || !tVillage(g, x)) { if (up <= 2) B[x] = G; cur[x] = -2; }
   }
   /* (the ground either side of a pile: the nearest that has not come up, looking out from it) */
   function edge(x: number, dir: number) {
@@ -927,7 +949,10 @@ function tLumpWork(g: Game, x0: number, x1: number) {
    both the ground as it was in that column and the ground either side of the pile (it is dug down level, no lower) */
 function tLumpCell(g: Game, L, x: number, y: number) {
   if (!g.tGround || x < L.x0 || x > L.x1 || !TD_LITTER[pCell(g, x, y)] || bMarked(g, x, y) || !AIRY[pCell(g, x, y - 1)]) return false;
-  if (g.T[y * g.gw + x] >= 60 || !tStill(g, x, y) || bSiteAround(g, x, y, null, 1)) return false;
+  if (g.T[y * g.gw + x] >= 60 || !tStill(g, x, y)) return false;
+  /* (in a site, nobody's handful: but ash heaped there, where the site's ground is not its own, is: tGroundBusy) */
+  var s = bSiteAround(g, x, y, null, 1);
+  if (s && !(tAshAt(g, x, y) && !tAshKept(g, x, y))) return false;
   return y < Math.min(g.tGround[x], L.lev);
 }
 /* the next handful of pile L: off the top of it, the highest column first (a pile is dug down, not into from the side),
@@ -1174,7 +1199,9 @@ function tBlocked(g: Game, d) {
   /* (down past a lantern on its bracket by the door, which is nobody's drift) */
   for (y = d.top - 4; y <= d.bot && (AIRY[pCell(g, x, y)] || (bMarked(g, x, y) && !TD_LITTER[pCell(g, x, y)])); y++);
   if (y > d.bot || !TD_LITTER[pCell(g, x, y)]) return false;   /* (nothing heaped there over the floor, or it is not loose) */
-  return !pRoom(g, d.x, y - 1);
+  /* (and a step on into the house, under its ceiling: room in the doorway alone was room up past the eaves, beside
+     the house, for a drift of ash eight high against a door nobody could get in by. in a village with great works) */
+  return !pRoom(g, d.x, y - 1) || (!!g.wAny && !pRoom(g, d.x - d.side, y - 1));
 }
 /* litter on site s, at (x, y): on top of it, or drifted against its door */
 function tIsLitter(g: Game, s: Site, x: number, y: number) { return tLitterAt(g, x, y) === s || tDriftAt(g, s, x, y); }
@@ -1197,8 +1224,11 @@ function tFindLitter(g: Game, p: Peasant, R: number, only?) {
       }
     }
     /* (and a drift against a door comes first, when it shuts the house: every door of it, or the door of their own
-       house, which is the one they use. a hut with a dune against its back door and the front open is let be) */
-    if (s.kind === "house" && s.done && !(s.doorRest > g.tick) && (tShut(g, s) || (p.home === s.id && tShut(g, s, true)))) {
+       house, which is the one they use. a hut with a dune against its back door and the front open is let be. in a
+       village with great works going on, any door: the back door of one house faced the front of the next across an
+       alley, the fire's ash filled the alley ten deep, and that was the only way through the village, west, for
+       seventy thousand ticks. the dune at a back door is let be all the same: tDuneDoor) */
+    if (s.kind === "house" && s.done && !(s.doorRest > g.tick) && (tShut(g, s) || ((p.home === s.id || g.wAny) && tShut(g, s, true)))) {
       var ds = tDoors(g, s), q, dd, xx;
       for (q = 0; q < ds.length; q++) for (dd = 1; dd <= 3; dd++) {
         xx = ds[q].x + ds[q].side * dd;

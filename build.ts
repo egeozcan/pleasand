@@ -564,10 +564,21 @@ function bNearestSite(g: Game, p: Peasant, R: number, left?: boolean) {
     if (left && (!bStocked(s) || bBusy(g, s))) continue;
     if (s.wonder && wFull(g, s, p)) continue;   /* (a great work has a crew, and only so many in it: wonders.ts) */
     if (!bUseful(g, p, s)) continue;
-    d = Math.abs(s.cx - p.x) + Math.abs(s.cy - p.y) * 2 - (s.owner === p.id ? 100 : 0);
+    d = Math.abs(s.cx - p.x) + Math.abs(s.cy - p.y) * 2 - (s.owner === p.id ? 100 : 0) - (bHouseWaits(g, s) ? 250 : 0);
     if (d < bd) { bd = d; best = s; }
   }
   return best;
+}
+/* somebody's house, with nowhere else for them to sleep, or a cross for somebody dead, that nobody has brought anything
+   to in a good while: wood is brought to it before nearer work. in a village with great works going on: the foundry and
+   the duck palace took every log there was, the house and the crosses waited untouched twenty thousand ticks, and were
+   given up (buildStep) */
+function bHouseWaits(g: Game, s: Site) {
+  if (!g.wAny || s.repair || g.tick - s.last < 8000) return false;
+  if (s.kind === "grave") return true;
+  if (s.kind !== "house") return false;
+  var o = bOwner(g, s);
+  return !!o && !bHome(g, o);
 }
 /* off to work on s */
 function bJoin(g: Game, p: Peasant, s: Site) {
@@ -847,6 +858,17 @@ function bFail(g: Game, p: Peasant, s: Site, t: number, why: string) {
       /* (and a pond is not planned on the same spot again for a good long while: ideas.ts iPlanPond) */
       if (s.kind === "pond") { if (!g.pondNo) g.pondNo = {}; for (var x = s.x0 >> 2; x <= s.x1 >> 2; x++) g.pondNo[x] = g.tick + 30000; }
       bRemove(g, j);
+    }
+    return;
+  }
+  /* (nor a field being mended that nobody has got to, two dozen times running, nothing done on it in between: buried, as
+     the one under the burned deck was, ten rows of ash over its furrows and the deck over that. it is let go, and sown
+     again somewhere else, as a new one that never comes on is: buildStep) */
+  if (why === "walk" && g.wAny && s.kind === "farm" && s.repair && s.unreached > 24) {
+    var jf = g.sites.indexOf(s);
+    if (jf >= 0) {
+      feed(g, "nobody can get to " + bLabel(s) + ". another field, somewhere else", "#c8d0dc", "plan" + s.id);
+      bGiveBack(s, p); bRemove(g, jf); g.resow = 1; iFarmNo(g, s.x0, s.x1, 30000);
     }
     return;
   }
@@ -1527,7 +1549,8 @@ function bPlantSpot(g: Game, p: Peasant, R: number, loose: boolean) {
   for (d = 4; d <= R; d++) for (sd = -1; sd <= 1; sd += 2) {
     x = fx + d * sd;
     if (x < 8 || x > g.gw - 9) continue;
-    for (y = fy - 12; y <= fy + 12 && !SOLID[pCell(g, x, y + 1)]; y++);
+    var und = bUnder(g, loose);
+    for (y = fy - 12; y <= fy + 12 && (!SOLID[pCell(g, x, y + 1)] || (und && B_SCRUB[pCell(g, x, y + 1)])); y++);
     if (y > fy + 12 || !bPlantOk(g, x, y, loose)) continue;
     return { x: x, y: y };
   }
@@ -1536,13 +1559,13 @@ function bPlantSpot(g: Game, p: Peasant, R: number, loose: boolean) {
 /* loose: a forester (ideas.ts) is planting the woods back, and knows a tree wants less room than all that: a crown's
    width from the next tree, room overhead to grow into, and only houses kept well clear of */
 function bPlantOk(g: Game, x: number, y: number, loose) {
-  var c = pCell(g, x, y + 1), k, yy, W = loose ? 6 : 10, H = loose ? 20 : 30;
+  var c = pCell(g, x, y + 1), k, yy, W = loose ? 6 : 10, H = loose ? 20 : 30, und = bUnder(g, loose);
   if (c !== MAT.SAND && c !== MAT.ASH) return false;
   if (hlOn(g, x)) return false;   /* (not on the hill, nor the heap: hill.ts) */
-  if (pCell(g, x, y) !== MAT.EMPTY) return false;
+  if (pCell(g, x, y) !== MAT.EMPTY && !(und && B_SCRUB[pCell(g, x, y)])) return false;
   for (yy = y - H; yy <= y; yy++) for (k = -W; k <= W; k++) {
     c = pCell(g, x + k, yy);
-    if (Math.abs(k) <= 2 && !AIRY[c]) return false;
+    if (Math.abs(k) <= 2 && !AIRY[c] && !(und && B_SCRUB[c] && yy > y - B_SCRUB_H)) return false;
     if (c === MAT.WOOD || c === MAT.SAPLING || (LIQUID[c] && Math.abs(k) <= (loose ? 3 : W))) return false;
   }
   /* a tree is firewood waiting to happen: not next to anybody's house. (nor a foundry: it is hot, and its founder works
@@ -1551,6 +1574,13 @@ function bPlantOk(g: Game, x: number, y: number, loose) {
   if (bSiteAround(g, x, y, loose ? "house" : null, 10) || bSiteAround(g, x, y, "foundry", 26) || (loose && (bSiteAround(g, x, y, null, 3) || bSiteAround(g, x, y, "furnace", 10) || bSiteAround(g, x, y, "well", 10)))) return false;
   return true;
 }
+/* the bushes a forester cuts back to plant: bushes and flowers, in the sapling's way (two columns either side, as high
+   as a loose spot wants clear overhead). in a village with great works going on, whose valley had grown over with
+   bushes twenty high: a sapling wants room only in the open, and there was no open left, the woods were never planted
+   back, and everything that wanted wood waited on it until it was given up (the graves, the platforms, the houses) */
+var B_SCRUB = new Uint8Array(NMAT); B_SCRUB[MAT.PLANT] = B_SCRUB[MAT.FLOWER] = 1;
+var B_SCRUB_H = 21;
+function bUnder(g: Game, loose) { return !!loose && !!g.wAny; }
 function bTaskPlant(g: Game, p: Peasant, k: Task) {
   if (++k.t > 900) { p.task = null; return false; }
   var dx = k.x + 0.5 - p.x;
@@ -1567,6 +1597,11 @@ function bTaskPlant(g: Game, p: Peasant, k: Task) {
   if (k.act % 10 === 0) pChips(g, k.x + 0.5, k.y + 0.5, 1, [SAND_PAL[MAT.SAND][0]]);
   if (k.act === 50) {
     var j = k.y * g.gw + k.x;
+    /* (the bushes cut back first, where the sapling goes and over it) */
+    if (bUnder(g, k.loose)) for (var uy = k.y - B_SCRUB_H + 1; uy <= k.y; uy++) for (var ux = k.x - 2; ux <= k.x + 2; ux++) {
+      var uj = uy * g.gw + ux;
+      if (ux >= 0 && ux < g.gw && uy >= 0 && B_SCRUB[g.m[uj]]) { g.aux[uj] = 0; heatVacate(g, uj); }
+    }
     sandSet(g, j, MAT.SAPLING); g.aux[j] = 0; heatAccept(g, j);
     feed(g, p.name + " planted a tree", "#a8e08a", "plant");
     pSay(g, p, "plant", true);

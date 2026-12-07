@@ -36,7 +36,7 @@ interface Peasant {
   shoved?: number; lava?: number; fireTo?: any; ropeTries?: number; ropeTry?: number; roamT?: number; roamLo?: number; roamHi?: number; catchCD?: number; chuteCD?: number;
   chopCD?: number; eatCD?: number; sinkT?: number; buried?: number; swimT?: any; byFire?: boolean; airDir?: number;
   airX?: number; airStuck?: number; airNo?: number; jx?: number; wet?: number; pins?: number; born?: number;
-  wadeT?: any; handOut?: any; chat?: number; noField?: any; seed?: number; caveT?: number; caveCD?: number;
+  wadeT?: any; handOut?: any; chat?: number; noField?: any; noFood?: any; landT?: number; overJ?: any; seed?: number; caveT?: number; caveCD?: number;
 }
 /* what a villager is doing: kind says what, the rest is that job's own */
 interface Task {
@@ -1050,7 +1050,7 @@ function pJump(g: Game, p: Peasant) {
   } else {
     target = p.y + p.vy; cy = Math.floor(p.y);
     while (cy < Math.floor(target) && !pGround(g, fx, cy)) cy++;
-    if (pGround(g, fx, cy) && cy <= target) { p.y = cy; p.jumping = false; p.jx = 0; pLand(g, p); return; }
+    if (pGround(g, fx, cy) && cy <= target) { p.y = cy; p.jumping = false; p.jx = 0; p.landT = g.tick; pLand(g, p); return; }   /* (landT: pathGo, come down past where it was for) */
     p.y = target;
     /* came down in water: swim from here */
     if (LIQUID[pCell(g, fx, Math.floor(p.y) - 4)]) { p.jumping = false; p.jx = 0; p.vy = Math.min(p.vy, 0.3); return; }
@@ -2070,6 +2070,7 @@ function pFind(g: Game, p: Peasant, set, R: number, ok?, far?: number) {
    somebody got to it to sow it), rather than a bush up a cliff somewhere they cannot get to */
 /* is (x, y) in a field p has lately found it cannot get to (pFieldFood, pGiveUp) */
 function pNoField(g: Game, p: Peasant, x: number, y: number) {
+  if (p.noFood && p.noFood[x >> 3] > g.tick) return true;   /* (a bush they found they could not get to: pGiveUp) */
   if (!p.noField || !P_FOOD[pCell(g, x, y)]) return false;
   var f = bSiteAround(g, x, y, "farm", 1);
   return !!f && p.noField[f.id] > g.tick;
@@ -2383,7 +2384,7 @@ function pStuck(p: Peasant, k: Task, d: number) {
   return ++k.since > 320;
 }
 /* jobs a puddle on the way does not end (pWalk): the furnace's errands, walked a long way in a valley four screens wide */
-var P_WADE_ON = { kiln: 1, glassblow: 1, smelt: 1, forge: 1, store: 1, brine: 1 };
+var P_WADE_ON = { kiln: 1, glassblow: 1, smelt: 1, forge: 1, store: 1, brine: 1, plant: 1 };   /* (and a sapling for the woods, walked a long way to somewhere with room for it: a puddle on the way ended it, nearly every time) */
 /* a job walked in legs (for sand, then to the furnace; to a pile, then to the furnace, then to the site): each leg's
    closest yet starts afresh, or the next leg, never closer than the last one got, reads as stuck and is given up partway */
 function pLeg(k: Task, leg: string) { if (k.leg !== leg) { k.leg = leg; k.best = null; k.since = 0; k.detours = 0; } }
@@ -2402,6 +2403,10 @@ function pGiveUp(g: Game, p: Peasant, x: number) {
     /* (a field they could not get to is let be a while: there may be another they can. pFieldFood) */
     var f = bSiteAround(g, p.task.x, p.task.y, "farm", 1);
     if (f) { if (!p.noField) p.noField = {}; p.noField[f.id] = g.tick + 6000; }
+    /* (and a bush they could not get to, down a flooded shaft or up a cliff, as long: the avoiding below is over in a couple
+       of thousand ticks, and back they go, the hungriest first, a walk across the valley each time. in a village with great
+       works going on) */
+    else if (g.wAny) { if (!p.noFood) p.noFood = {}; p.noFood[p.task.x >> 3] = g.tick + 6000; }
   }
   p.avoidX = x; p.avoidT = g.tick + 2400; p.task = null; p.taskCD = 120;
 }

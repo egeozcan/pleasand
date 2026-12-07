@@ -3165,6 +3165,167 @@ test("the village's looks over the whole valley, a row at a time, find the groun
   });
 });
 
+/* a save from the browser (tick 826645): the baths' wall, a stone pillar a cell wide, jumped onto by every route east,
+   carried them over it and down the far side, and they turned back for it, and jumped back over, until the errand was
+   given up. the village starved with ripe wheat beyond it */
+test("a jump onto a pillar a cell wide that carries them over it: on along the route from where they come down, or a route from there, not back over it", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], x, y;
+  w.sandClear(g); g.peasants = [p]; g.ducks = []; g.wAny = true;
+  for (x = 1; x < g.gw - 1; x++) w.sandPlace(g, 150 * g.gw + x, M.STONE);
+  for (y = 142; y < 150; y++) w.sandPlace(g, y * g.gw + 100, M.STONE);   /* (the pillar: its top to stand on at 141) */
+  var goal = function (X, Y) { return X >= 118 && Y === 149; }, path = [], q;
+  for (q = 95; q <= 99; q++) path.push({ x: q, y: 149, m: w.NAV_WALK });
+  path.push({ x: 100, y: 141, m: w.NAV_JUMP }, { x: 101, y: 149, m: w.NAV_DROP });
+  for (q = 102; q <= 118; q++) path.push({ x: q, y: 149, m: w.NAV_WALK });
+  /* come down on the route, past the pillar: on from there */
+  Object.assign(p, { landT: g.tick - 5, overJ: { x: 100, y: 141, t: g.tick - 300 }, x: 104.5, y: 149, vx: 0, vy: 0, jumping: false, climb: null, rope: null, swimming: 0, fire: 0, dir: -1, task: null });
+  p.nav = { key: "east", path: path, i: 5, t: g.tick - 10, off: 0 };
+  w.pathGo(g, p, "east", 118, 149, goal);
+  check(p.nav.path === path && path[p.nav.i].x > 104 && p.dir === 1, "came down past the pillar, on the route, and went back for it: i " + p.nav.i + ", dir " + p.dir);
+  /* come down off it, somewhere the route does not go (the route went on over the top of something): a route from there */
+  var high = path.slice(0, 7).concat(path.slice(7).map(function (s) { return { x: s.x, y: 130, m: s.m }; }));
+  Object.assign(p, { x: 104.5, y: 149, dir: -1, landT: g.tick - 5, overJ: { x: 100, y: 141, t: g.tick - 300 } });
+  p.nav = { key: "east", path: high, i: 5, t: g.tick - 10, off: 0 };
+  w.pathGo(g, p, "east", 118, 149, goal);
+  check(p.nav.path !== high && p.nav.t === g.tick && p.dir === 1, "came down off the route past the pillar, and went back for it: dir " + p.dir + ", " + (p.nav.path === high ? "the old route" : "a new one"));
+  /* (and a jump that fell short, back where it started: the jump again, not a route from there) */
+  Object.assign(p, { x: 98.5, y: 149, dir: 1 });
+  p.nav = { key: "east", path: path, i: 5, t: g.tick - 10, off: 0 };
+  w.pathGo(g, p, "east", 118, 149, goal);
+  check(p.nav.path === path && p.nav.i === 5, "a jump that fell short is not the route given up: i " + p.nav.i);
+  /* (and the first time over it, going back for it is how it goes: only the second time running is it a loop) */
+  Object.assign(p, { x: 104.5, y: 149, dir: -1, landT: g.tick - 5, overJ: null });
+  p.nav = { key: "east", path: path, i: 5, t: g.tick - 10, off: 0 };
+  w.pathGo(g, p, "east", 118, 149, goal);
+  check(p.nav.path === path && p.nav.i === 5 && p.overJ && p.overJ.x === 100, "the first time over the pillar, the route was not let be: i " + p.nav.i);
+});
+
+/* the same save: a bush at the bottom of a flooded shaft, under a girder cap, that no way goes to. the hungriest, a walk
+   across the valley off, went back for it every time they had stopped avoiding it, a couple of thousand ticks on */
+test("a bush they could not get to is not gone back for, a good while, in a village with great works going on", function () {
+  var w = sim.load(1), g = w.g, p = g.peasants[0];
+  g.wAny = true;
+  p.task = { kind: "eat", x: 200, y: 140, t: 0, act: 0, n: 0, want: true };
+  w.pGiveUp(g, p, 200);
+  check(!p.task && w.pNoField(g, p, 200, 140) && w.pNoField(g, p, 203, 120), "a bush they gave up on is gone back for at once");
+  check(!w.pNoField(g, p, 230, 140), "everything round about is let be, not just that bush");
+  g.tick += 6001;
+  check(!w.pNoField(g, p, 200, 140), "a bush given up on is never looked at again");
+  /* (a plain village, as it always was: avoided a while, as pAvoid has it, and no more) */
+  var w2 = sim.load(1), g2 = w2.g, p2 = g2.peasants[0];
+  g2.wAny = false; p2.task = { kind: "eat", x: 200, y: 140, t: 0, act: 0, n: 0, want: true };
+  w2.pGiveUp(g2, p2, 200);
+  check(!p2.noFood && !w2.pNoField(g2, p2, 200, 140), "a plain village remembers bushes it gave up on");
+});
+
+/* the same save: a platform's timbers burned, and their ash heaped up on its footings and the field under it, a cell or two
+   at a time, each taken as the ground going up. it buried the field and shut the way under the platform's deck */
+test("ash heaped up deep where it lies on somebody's site is a pile, in a village with great works going on; sand there is the site's", function () {
+  var w = tidyVillage(3), g = w.g, M = w.MAT, h = sites(g, "house")[0];
+  sim.step(w, 600);
+  var x = Math.round(h.x1 + 2), G = w.mGround(g, x), y, q, Gq = {};
+  check(G > 10 && w.tGroundBusy(g, x, G) && w.tVillage(g, x), "(the test wants ground by the hut, the hut's)");
+  function heap(c) { for (q = x; q <= x + 2; q++) { Gq[q] = Gq[q] || w.mGround(g, q); for (y = Gq[q] - 1; y >= Gq[q] - 5; y--) w.sandPlace(g, y * g.gw + q, c); } }
+  heap(M.SAND);
+  check(w.tGroundBusy(g, x, G - 5, 5), "sand heaped by a hut is taken for a pile: the hut's ground goes up and down as it is built");
+  heap(M.ASH);
+  g.wAny = false;
+  check(w.tGroundBusy(g, x, G - 5, 5), "ash heaped by a hut in a plain village is taken for a pile");
+  g.wAny = true;
+  check(!w.tGroundBusy(g, x, G - 5, 5), "ash heaped by a hut, five deep, is taken for the hut's ground");
+  check(w.tGroundBusy(g, x, G - 2, 2), "a cell or two of ash by a hut is taken for a pile");
+  /* (the ground under it is the ground, whatever the village made of it as the ash came down a cell or two at a time) */
+  for (q = x; q <= x + 2; q++) g.tGround[q] = Gq[q] - 5;
+  w.tGroundKeep(g);
+  check(g.tGround[x] >= G && g.tLumps.some(function (L) { return L.x0 <= x && L.x1 >= x; }),
+    "the ash, five deep, is the ground as it was, not a pile: ground " + g.tGround[x] + ", the ash on " + G + ", piles " + JSON.stringify(g.tLumps));
+  /* (and a cell of it, on top, to be shovelled off, with nobody's plan in it) */
+  var L = g.tLumps.filter(function (L) { return L.x0 <= x && L.x1 >= x; })[0], top = w.mGround(g, x);
+  g.stamp[top * g.gw + x] = 0;
+  check(w.tLumpCell(g, L, x, top), "the top of the ash by the hut is not to be shovelled off");
+  /* (and the village's heap, or a mine's, keeps its ash) */
+  check(w.tAshKeeps({ kind: "heap" }) && w.tAshKeeps({ kind: "tunnel" }) && !w.tAshKeeps(h), "the heap's ash is taken for a pile, or the hut's is kept");
+});
+
+/* the same save: the woods never grew back. the valley had grown over with bushes twenty high, and a sapling wants the
+   open, so the forester found nowhere to plant: the graves, the platforms and the houses waited on wood until given up */
+test("a forester in a village with great works going on cuts back the bushes to plant a tree; a plain village's does not", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], x, y;
+  w.sandClear(g); g.peasants = [p]; g.ducks = []; g.sites = [];
+  for (x = 1; x < g.gw - 1; x++) { w.sandPlace(g, 150 * g.gw + x, M.STONE); w.sandPlace(g, 149 * g.gw + x, M.SAND); }
+  for (x = 60; x < 180; x++) for (y = 130; y < 149; y++) w.sandPlace(g, y * g.gw + x, M.PLANT);   /* (bushes, nineteen high) */
+  Object.assign(p, { x: 120.5, y: 148, vx: 0, vy: 0, task: null, climb: null, rope: null, swimming: 0 });   /* (in among them: they walk through bushes) */
+  g.wAny = false;
+  check(!w.bPlantSpot(g, p, 40, true), "a plain village's forester planted in among the bushes");
+  g.wAny = true;
+  var t = w.bPlantSpot(g, p, 40, true);
+  check(t && t.y === 148 && g.m[149 * g.gw + t.x] === M.SAND, "nowhere to plant in among the bushes: " + JSON.stringify(t));
+  /* (planted: the bushes over it, and two either side, cut back first) */
+  var k = { kind: "plant", x: t.x, y: t.y, t: 0, act: 49, loose: true };
+  Object.assign(p, { x: t.x - 1.5, y: t.y, task: k });
+  w.bTaskPlant(g, p, k);
+  check(g.m[t.y * g.gw + t.x] === M.SAPLING, "no sapling went in");
+  var left = 0;
+  for (x = t.x - 2; x <= t.x + 2; x++) for (y = t.y - 20; y < t.y; y++) if (g.m[y * g.gw + x] === M.PLANT) left++;
+  check(left === 0, left + " cells of bush left over the sapling");
+});
+
+/* the same save: a field under a burned deck, ten rows of ash over its furrows. it was being mended, and fields are never
+   given up for nobody getting to them: a builder walked to it, and back, and to it, for good */
+function field(w) {
+  var g = w.g, x = 300, y = w.mGround(g, x);
+  return w.bNew(g, "farm", g.peasants[0], [w.bE(g, x, y, w.MAT.SOIL, 0)], [x, y, x + 1, y], {});
+}
+test("a field being mended that nobody can get to, two dozen times running, is let go and sown somewhere else, in a village with great works going on", function () {
+  [false, true].forEach(function (wAny) {
+    var w = sim.load(1), g = w.g, p = g.peasants[0], s = field(w);
+    g.wAny = wAny; s.repair = true; s.unreached = 24; g.resow = 0;
+    p.task = { kind: "build", site: s.id, t: 0, act: 0, idle: 0, wait: 0 };
+    w.bFail(g, p, s, 600, "walk");
+    var gone = g.sites.indexOf(s) < 0;
+    check(gone === wAny && !!g.resow === wAny, (wAny ? "a buried field was kept, " : "a plain village gave up a field, ") + "unreached " + s.unreached);
+  });
+  /* (one somebody got to, in between, is no field nobody can get to) */
+  var w2 = sim.load(1), g2 = w2.g, s2 = field(w2);
+  g2.wAny = true; s2.repair = true; s2.unreached = 3;
+  w2.bFail(g2, g2.peasants[0], s2, 600, "walk");
+  check(g2.sites.indexOf(s2) >= 0, "a field was given up the fourth time nobody got to it");
+});
+
+/* the same save: the foundry and the duck palace took every log there was, nearer to everybody with any; a homeless
+   peasant's house and the crosses waited untouched until they were given up */
+test("a homeless peasant's house, or a cross, waiting a good while for wood, has it brought before nearer work, in a village with great works going on", function () {
+  var w = sim.load(1), g = w.g, p = g.peasants[0];
+  p.home = 0; g.wAny = true;
+  var s = { kind: "house", repair: false, last: g.tick - 9000, owner: p.id };
+  check(w.bHouseWaits(g, s), "a homeless peasant's house, untouched nine thousand ticks, is not brought wood first");
+  s.last = g.tick - 100;
+  check(!w.bHouseWaits(g, s), "a house just started is brought wood first");
+  s.last = g.tick - 9000;
+  check(w.bHouseWaits(g, { kind: "grave", repair: false, last: g.tick - 9000 }), "a cross waiting for wood is not brought it first");
+  check(!w.bHouseWaits(g, { kind: "deck", repair: false, last: g.tick - 9000 }), "anything at all waiting is brought wood first");
+  g.wAny = false;
+  check(!w.bHouseWaits(g, s), "a plain village brings wood to a waiting house first");
+});
+
+/* the same save: an alley between two houses, the back door of one facing the front of the next, filled ten deep with
+   the fire's ash. the house's other door was open, so only somebody living there dug at it: and the man who lived there
+   had starved. it was the only way through the village, west */
+test("a back door drifted shut, the front open, is dug out by anybody, in a village with great works going on", function () {
+  var w = tidyVillage(1), g = w.g, h = sites(g, "house")[0], p = g.peasants.filter(function (q) { return !q.dead; })[0], x, y;
+  var ds = w.tDoors(g, h), e = ds.filter(function (q) { return q.side > 0; })[0], o = ds.filter(function (q) { return q.side < 0; })[0];
+  [e, o].forEach(function (d) { for (y = d.top - 4; y < d.top; y++) w.sandSet(g, y * g.gw + d.x, w.MAT.PLANK); });   /* (plank lintels) */
+  for (x = o.x - 3; x <= o.x - 1; x++) for (y = o.top - 4; y <= o.bot; y++) if (!w.bMarked(g, x, y)) w.sandSet(g, y * g.gw + x, w.MAT.EMPTY);
+  for (x = e.x + 1; x <= e.x + 3; x++) for (y = e.top - 2; y <= e.bot; y++) if (w.AIRY[g.m[y * g.gw + x]]) w.sandPlace(g, y * g.gw + x, w.MAT.ASH);
+  check(w.tBlocked(g, e) && !w.tShut(g, h), "(the test wants the east door shut, the west open)");
+  p.home = 0;
+  g.wAny = false;
+  check(!w.tFindLitter(g, p, 300, h) || !w.tFindLitter(g, p, 300, h).drift, "a plain village dug out a back door with the front open");
+  g.wAny = true;
+  var t = w.tFindLitter(g, p, 300, h);
+  check(t && t.drift, "the back door, drifted shut, was not dug out by somebody who does not live there");
+});
+
 /* the great works: the framework (wonders.ts), the ones in stone (monuments.ts), and the ones for enjoying (pleasures.ts) */
 require("./wonders.js")(test, check, sim);
 require("./monuments.js")(test, check, sim);

@@ -373,6 +373,13 @@ function oPlanWell(g: Game, p: Peasant) {
   plan.push(bE(g, x0 + 1, T - 1, MAT.GIRDER, ph + 1), bE(g, x0 + 2, T - 1, MAT.GIRDER, ph + 1), bE(g, x0 + 3, T - 1, MAT.GIRDER, ph + 1));
   plan.push(bE(g, x0 + 2, T - 2, MAT.GIRDER, ph + 2));
   mClearSpot(g, plan, best.pump.x, best.pump.y, x0, x1);   /* (the place to stand at the pump, kept clear: mines.ts) */
+  /* (and most of the iron for it smelted and in hand first: a derrick is seven or so, and a village with great works going
+     on had two or three about it at a time, put up half a derrick, waited twenty thousand ticks on the rest, gave it up,
+     and started another) */
+  if (g.wAny) {
+    for (var ir = 0, q = 0; q < plan.length; q++) { var pr = bPrice(plan[q]); if (pr && pr.r === "iron") ir += pr.n; }
+    if (mIronToHand(g) < ir * 0.75) { p.planCD = 2400; return false; }
+  }
   var s = bNew(g, "well", p, plan, [x0 - 3, T - 5, x1 + 3, F + 3],
                { G: F, T: T, dx0: x0, dx1: x1, col: x0 + 2, spill: best.spill, pump: best.pump, oilY: best.oilY, oilX: best.oilX,
                  tank: 0, barrels: 0, dry: false, pumpT: 0, spots: [{ x: best.pump.x, y: best.pump.y, a: x0, b: x1, step: 1 }] });

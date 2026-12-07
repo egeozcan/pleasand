@@ -1419,8 +1419,8 @@ P_BODY.fling = pParse([".sse..", ".sss..", ".ccccs", ".cCc..", ".p.p..", "f...f.
    the organist, the ice palace's hands, an audience. so nobody is sent, time after time, where they cannot get */
 function wIdle(g: Game, p: Peasant, s?: Site) {
   return !p.dead && p.state === "walk" && !p.sleep && !p.fire && p.panic <= 0 && p.hunger < P_HUNGRY && p.cold < 60 &&
-         !p.climb && !p.rope && !p.swimming && (!p.task || I_FUN[p.task.kind]) &&
-         !(s && wNoGo(g, p, s.id));
+         !p.climb && !p.rope && !p.swimming && (!p.task || (I_FUN[p.task.kind] && p.task.kind !== "plant")) &&
+         !(s && wNoGo(g, p, s.id));   /* (a sapling on its way to the woods is not fun to be called off: the woods are what the wood comes from) */
 }
 /* a gathering at site s: up to cap of the idle within R of (x), each to a seat ({x, y}: where their feet go) if there
    are seats, else to stand about in front, until until. kind names it, for their mood. how many came */
