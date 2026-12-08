@@ -939,6 +939,26 @@ test("a crowd round a burning hut in a dry valley: whoever catches rolls in the 
   check((g.causes.fire || 0) <= 2, (g.causes.fire || 0) + " burned to death");
 });
 
+/* (a player's village, after a fire: half of it cut off from the fields and the bushes it had been eating from. looking for
+   the nearest food as the crow flies, across the gap they could not get over, every time, they gave each up in turn, and
+   starved with food on their own side) */
+test("really hungry, they go for the nearest food they can walk to, not the nearest across a wall they cannot get over", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, G = 170, x, y;
+  w.sandClear(g);
+  for (x = 0; x < g.gw; x++) for (y = G; y < g.gh; y++) w.sandPlace(g, y * g.gw + x, M.STONE);
+  for (x = 70; x <= 72; x++) for (y = 0; y < G; y++) w.sandPlace(g, y * g.gw + x, M.STONE);   /* (sky to floor: no way over it) */
+  for (x = 85; x <= 88; x++) for (y = G - 3; y < G; y++) w.sandPlace(g, y * g.gw + x, M.PLANT);   /* across it, 30 off */
+  for (x = 15; x <= 18; x++) for (y = G - 3; y < G; y++) w.sandPlace(g, y * g.gw + x, M.PLANT);   /* this side, 40 off */
+  g.arriveT = 1e9; g.helloT = 0; g.ideaT = 1e9;
+  var p = g.peasants[0]; g.peasants = [p]; g.ducks = [];
+  p.x = 55.5; p.y = G - 1; p.task = null; p.nav = null; p.eatCD = 0; p.hunger = 3 * w.P_HUNGRY; p.ropeCD = 0; p.panic = 0; p.sleep = 0;
+  check(w.pFoodTask(g, p) && p.task && p.task.kind === "eat", "no food found");
+  check(p.task.x < 70, "went for the food at " + p.task.x + ", over the wall");
+  var h0 = p.hunger;
+  for (var t = 0; t < 1500 && p.hunger >= h0 - 100; t++) sim.step(w, 1);
+  check(p.hunger < h0 - 100, p.name + " did not eat");
+});
+
 test("peasants slip on ice, and slide when they are thrown onto it", function () {
   var w = sim.load(1), g = w.g, x, y, k, j;
   for (x = 20; x < g.gw - 20; x++) for (y = 0; y < g.gh; y++) {

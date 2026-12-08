@@ -2240,6 +2240,21 @@ function pFieldFood(g: Game, p: Peasant) {
   for (k in ids) p.noField[k] = g.tick + 6000;
   return null;
 }
+/* the nearest food a really hungry p can walk to (as the eat task walks: pTask's pathNear(x, y, 3, 10, 2)), no further
+   than R columns off; null if there is none. somewhere with no way out of it to look from, or the search given up before
+   it had been everywhere they could get to: the nearest there is, as pFind has it */
+function pReachFood(g: Game, p: Peasant, R: number, edible) {
+  var h = navHere(g, p), fx = Math.floor(p.x), gw = g.gw, gh = g.gh, m = g.m, found = null;
+  if (!h) return pFind(g, p, P_FOOD, R, edible, 90);
+  var P = navFind(g, h.x, h.y, function (X: number, Y: number) {
+    if (Math.abs(X - fx) > R) return false;
+    for (var x = Math.max(0, X - 3); x <= Math.min(gw - 1, X + 3); x++)
+      for (var y = Math.max(0, Y - 10); y <= Math.min(gh - 1, Y + 2); y++)
+        if (P_FOOD[m[y * gw + x]] && edible(g, x, y)) { found = { x: x, y: y }; return true; }
+    return false;
+  }, null, null);
+  return P ? found : (NAV_ALL ? null : pFind(g, p, P_FOOD, R, edible, 90));
+}
 /* food is what grows up out of the ground: follow it down, through more of itself, to soil. a roof (it ends in wood)
    and a tree's crown (it ends in air) are not food. and leave a few of every patch, so it can grow back. (not wheat:
    wheat is grown to be eaten, all of it, and the field is sown again) */
@@ -2444,7 +2459,10 @@ function pFoodTask(g: Game, p: Peasant) {
   var t = null, edible = function (g2, x: number, y: number) { return !pAvoid(g2, p, x) && pEdible(g2, x, y) && !pNoField(g2, p, x, y); };
   if (p.hunger > P_HUNGRY && !p.eatCD) {
     var vh = p.hunger > P_HUNGRY * 2;
-    t = (vh && pFieldFood(g, p)) || pFind(g, p, P_FOOD, p.hunger > P_HUNGRY * 4 ? g.gw : (vh ? 220 : 60), edible, vh ? 90 : 40);
+    var R = p.hunger > P_HUNGRY * 4 ? g.gw : (vh ? 220 : 60);
+    /* (really hungry, and looking further than they can see: the nearest they can walk to, not the nearest across a gorge
+       they cannot get over, given up on and the next one across it tried, until they starve. pReachFood) */
+    t = (vh && pFieldFood(g, p)) || (vh ? pReachFood(g, p, R, edible) : pFind(g, p, P_FOOD, R, edible, 40));
     if (g.hill && hlGrainFor(g, p, t)) return true;   /* (nothing near: the granary in the hill. hill.ts) */
     if (!t) p.eatCD = vh ? 400 : 900;
   }

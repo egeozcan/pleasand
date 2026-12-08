@@ -661,6 +661,11 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
        top of it: a row over it will do, held up there by the bush beside it, as they can be: pTrySink goes from the top) */
     var vtol = (next && (next.m === NAV_UP || next.m === NAV_HOOK)) || here.m === NAV_DOWN ? 0.75 : next && next.m === NAV_DOWN ? 1.25 : 3.5;   /* (a hook, too: thrown from a row off, it does not catch) */
     if (!(Math.abs(p.x - here.x - 0.5) < 0.7 && Math.abs(py - here.y) < vtol)) break;
+    /* (the top of a step up, two or three rows over their feet: in that column, not at the foot of it in the one before.
+       counted from the foot, the place on from the top was made for from there, under it: back off the step, at it again,
+       and back, until they gave up whatever they were going for. a hungry village beyond a step up to its food starved.
+       in a village with great works going on) */
+    if (g.wAny && here.m === NAV_WALK && py - here.y >= 1.5 && Math.floor(p.x) !== here.x && nv.i > 0 && P[nv.i - 1].x !== here.x) break;
     nv.i++;
   }
   if (nv.i >= P.length) { if (!nv.part) return 0; nv.t = -1e9; return nv.part; }   /* (the end of as far as the search got: look again from here, next tick) */

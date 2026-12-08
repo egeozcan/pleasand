@@ -90,6 +90,34 @@ var DECK_ASH = [
 "%%%%%%%%%%%%%%%%%%%%%%%%%%%EHHHE%%%%%%%%%%%....",
 "%%%%%%%%%%%%%%%%%%%%%%%%%%%%EEE%%%%%%%%%%%%%...",
 "%%%%%%%%%%%%%%%%%%%%%%%%%%%%EEE%%%%%%%%%%%%%%.."];
+/* a player's village, after a fire: the foot of a hill, a step three rows up onto stone, and a broken brick wall hanging
+   over the top of the step. the route goes up the step and hooks the brick from there; counted at the top of the step from
+   the foot of it, they were sent back under it to throw from where the step's top is, turned again, and back, until the
+   errand was given up. the hungry starved on the near side of it, their food all beyond it (paths.ts pathGo) */
+var STEP_HOOK = [
+".........................................",
+".........................................",
+"..........................B..............",
+".......................BBBB..............",
+".......................BBB...............",
+"..................#....BBB............:::",
+"..................#.B..B.B........:::::::",
+".................BBBB..B.B....:::::::::::",
+".................BBB...B.B...::::::::::::",
+"..................BB..BBBBB.:::::::::::::",
+"...................B..BBBBB:::::::#######",
+"...................B..BB.:::::###########",
+"...................B..B.:::##############",
+"...................BB..::################",
+"...................BB.:##################",
+".....................####################",
+"....................#####################",
+"..................#######################",
+".................########################",
+"............:....########################",
+"............::...########################",
+"........:::.::::#########################",
+".......::::.:::##########################"];
 /* the course. each: name, build(A) -> { tx, ty } (and puts the peasant where it starts), want ("there" or "gaveup"),
    T (ticks it may take at most) */
 var COURSE = [
@@ -223,6 +251,13 @@ var COURSE = [
     g.know.storey = "TEST";   /* (a village with great works going on: wonders.ts wStep) */
     A.p.x = X0 + 44.5; A.p.y = Y0 + DECK_ASH.length - 3;
     return { tx: X0 + 10, ty: Y0 + 13 };
+  } },
+  { name: "up a step three rows high, and a hook thrown from the top of it, in a village with great works going on", want: "there", T: 3000, build: function (A) {
+    var g = A.g, M = A.M, X0 = 100, Y0 = A.G - STEP_HOOK.length, V = { "#": M.STONE, B: M.BRICK, ":": M.SAND };
+    STEP_HOOK.forEach(function (r, i) { for (var c = 0; c < r.length; c++) if (V[r[c]] != null) A.w.sandPlace(g, (Y0 + i) * g.gw + X0 + c, V[r[c]]); });
+    g.know.storey = "TEST";   /* (a village with great works going on: wonders.ts wStep) */
+    A.p.x = X0 + 1.5; A.p.y = A.G - 1;
+    return { tx: X0 + 38, ty: Y0 + 4 };
   } },
   { name: "trapped in a pit too deep to climb and too wide to call a shaft", want: "there", T: 9000, build: function (A) {
     var M = A.M, G = A.G;
