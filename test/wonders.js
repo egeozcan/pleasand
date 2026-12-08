@@ -570,8 +570,9 @@ module.exports = function (test, check, sim) {
   test("wonders: a plain village's blasts with the rings full roll what master rolls (the ring is drawn on the side dice only once there are great works)", function () {
     /* (recorded from a worktree of 27b07de, master before the great works: six blasts at a time with eight rings
        still going. re-recorded on the pathing branch, as the villagers find their way otherwise; master's: 8e3cf84c
-       17558158 f3fd0f06) */
-    var want = { 1: "e00c037c", 3: "17558158", 7: "fdf51b09" };
+       17558158 f3fd0f06. re-recorded again when somebody on fire with no water to be had drops and rolls, and nobody
+       works at a site while it burns: seed 1's blasts light somebody, and seed 7's a site with builders at it) */
+    var want = { 1: "cdee4c51", 3: "17558158", 7: "e7c60ed1" };
     for (var s in want) {
       var w = sim.load(+s), g = w.g;
       sim.step(w, 300);

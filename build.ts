@@ -934,6 +934,9 @@ function bTaskBuild(g: Game, p: Peasant, k: Task) {
   if (p.cold > 150 && !p.climb) { p.task = null; p.taskDone = true; return false; }
   /* (and hungry, on the hill: off to eat, unless up a ladder. hill.ts) */
   if (s.hill && p.hunger > 1.5 * P_HUNGRY && !p.climb) { p.task = null; p.taskDone = true; return false; }
+  /* (the site on fire: nobody stands about at it with a hammer, in the heat of it. off, until it is out: the brigade has
+     it, if there is one. ideas.ts iUrgent) */
+  if (!p.climb && iBlazeOf(g, s.id)) { bFail(g, p, s, 600, "fire"); return false; }
   k.t++;
   var e = bNext(g, s, p);
   if ((s.hill || s.wonder) && e) k.ei = e.i;   /* (the cell they are making for: hill.ts hlFail, wonders.ts wLost) */

@@ -1197,8 +1197,8 @@ module.exports = function (test, check, sim) {
     check(seen * 30 >= 20000 && !W.report().length, "watched " + seen * 30 + " ticks; stalled: " + JSON.stringify(W.report()));
     /* (and it was the playtest it says it was: each of the four came out as it should) */
     var news = h.events({ kind: "feed" }).map(function (e) { return e.text; });
-    ["Fern's house has moved. Fern was not asked", "the sky put out the fire at Hamish's hut", "the village is fixing Gertrude's house",
-     "Gertrude's house is as good as new", "Fern's house is gone"].forEach(function (t) { check(news.indexOf(t) >= 0, "the playtest never said \"" + t + "\""); });
+    ["Fern's house has moved. Fern was not asked", "the sky put out the fire at Hamish's hut", "the village is fixing Wolfgang's house",
+     "Wolfgang's house is as good as new", "Fern's house is gone"].forEach(function (t) { check(news.indexOf(t) >= 0, "the playtest never said \"" + t + "\""); });
     check(!h.g.hand.held && !h.g.hand.fly && h.g.peasants.every(function (p) { return !p.ride; }), "a lump, or a rider, still about at the end");
   });
 

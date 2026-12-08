@@ -32,7 +32,8 @@ plants and gas catch on their own when hot enough, and salt water boils down
 to salt. Coal catches late and burns a long while; iron ore runs, and what
 runs out of it sets as iron. Also a small village of
 peasants who walk about, chat, climb things, jump ledges and gaps, carry ninja ropes and parachutes (which mostly open), swim, catch fire, run for
-the pond, go to space if thrown hard enough, and have opinions about all of
+the pond (or, with no water they can get to, get clear of the heat and stop, drop and roll, which mostly puts it out,
+while everybody else gives them a wide berth), go to space if thrown hard enough, and have opinions about all of
 it. On ice they take a while to get going and a good deal longer to stop:
 turn round in a hurry, or run, and down they go, sliding along on their
 back until the ice runs out, or a wall comes, or somebody else's legs do

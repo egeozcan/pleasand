@@ -904,6 +904,41 @@ test("the bell wakes the whole valley for a fire, buckets or no buckets", functi
   check(!far.sleep, far.name + " slept through it");
 });
 
+/* (a village with not a drop of water in it: every pond, puddle and bucket's worth taken out) */
+function dryUp(w) { var g = w.g; for (var i = 0; i < g.m.length; i++) if (w.WET[g.m[i]]) w.sandPlace(g, i, w.MAT.EMPTY); }
+test("on fire, with no water to be had, they stop, drop and roll, and it goes out", function () {
+  var w = sim.load(1), g = w.g;
+  know(g, ["farm", "dig", "bucket"]);
+  dryUp(w);
+  var at = clearSpot(w, 60), p = w.peasantSpawn(g, at.x + 0.5, at.gy - 1, true), rolled = 0;
+  sim.step(w, 30);
+  check(!p.dead && p.state === "walk", "(the test wants " + p.name + " on their feet)");
+  p.task = null; w.pIgnite(g, p);
+  for (var t = 0; t < 400 && p.fire && !p.dead; t++) { sim.step(w, 1); rolled = Math.max(rolled, p.roll || 0); }
+  check(rolled > 0, p.name + " never rolled");
+  check(!p.dead && !p.fire, p.name + " is " + (p.dead ? "dead" : "still burning") + " after " + t + " ticks");
+});
+test("a crowd round a burning hut in a dry valley: whoever catches rolls in the dirt, and the rest keep clear of them", function () {
+  /* (seed 2: ten more about the hut, and not a drop of water in the valley. running about on fire, the way they used to,
+     the flames went from one to the next, and seventeen died) */
+  var w = sim.load(2), g = w.g;
+  know(g, ["farm", "dig", "mine", "masonry", "bucket", "lamp"]);
+  dryUp(w);
+  var hut = sites(g, "house")[0];
+  for (var n = 0; n < 10; n++) { var x = hut.cx + (n - 5) * 3; w.peasantSpawn(g, x, w.mGround(g, Math.floor(x)), true); }
+  sim.step(w, 60);
+  var lit = 0, rolled = {}, cell = hut.plan.filter(function (e) { return e.v === w.MAT.WOOD; })[0];
+  w.pIgniteCell(g, cell.i);
+  for (var t = 0; t < 4000; t++) {
+    sim.step(w, 1);
+    g.peasants.forEach(function (p) { if (p.roll) rolled[p.id] = 1; });
+    if (g.peasants.some(function (p) { return p.fire && !p.dead; })) lit++;
+  }
+  check(lit > 0, "(the test wants somebody to catch)");
+  check(Object.keys(rolled).length > 0, "nobody rolled");
+  check((g.causes.fire || 0) <= 2, (g.causes.fire || 0) + " burned to death");
+});
+
 test("peasants slip on ice, and slide when they are thrown onto it", function () {
   var w = sim.load(1), g = w.g, x, y, k, j;
   for (x = 20; x < g.gw - 20; x++) for (y = 0; y < g.gh; y++) {

@@ -36,6 +36,7 @@ interface Peasant {
   shoved?: number; lava?: number; fireTo?: any; ropeTries?: number; ropeTry?: number; roamT?: number; roamLo?: number; roamHi?: number; catchCD?: number; chuteCD?: number;
   chopCD?: number; eatCD?: number; sinkT?: number; buried?: number; swimT?: any; byFire?: boolean; airDir?: number;
   airX?: number; airStuck?: number; airNo?: number; jx?: number; wet?: number; pins?: number; born?: number;
+  roll?: number;
   wadeT?: any; handOut?: any; chat?: number; noField?: any; noFood?: any; landT?: number; overJ?: any; seed?: number; caveT?: number; caveCD?: number;
 }
 /* what a villager is doing: kind says what, the rest is that job's own */
@@ -102,6 +103,8 @@ var P_SAY: Record<string, string[]> = {
   fire: ["AAAAAA", "HOT HOT HOT", "FIRE! FIRE!", "NOT AGAIN", "STOP, DROP AND... ?", "IT BURNS", "WHO DID THIS",
          "I REGRET NOTHING", "WATER! WATER!", "AAAAAAAAA", "I'M TOO YOUNG"],
   phew: ["phew", "tssss", "that was close", "i'm ok!", "smells like bacon", "never again", "i'm damp now"],
+  roll: ["STOP, DROP AND ROLL!", "ROLL! ROLL!", "IN THE DIRT!", "NO WATER! ROLL!", "SMOTHER IT!"],
+  rolled: ["phew", "that was close", "i'm ok!", "smells like bacon", "never again", "dusty, but alive", "it worked!"],
   swim: ["just keep swimming", "the water's lovely", "doggy paddle!", "splish splash", "come on in!", "i'm a fish",
          "backstroke!", "where's the shore", "i can swim!", "bit chilly"],
   glub: ["glub", "glub glub", "HELP", "blub", "need... air", "mmmf", "which way is up"],
@@ -297,6 +300,8 @@ var P_LEAF = new Uint8Array(NMAT); P_LEAF[MAT.PLANT] = P_LEAF[MAT.FLOWER] = P_LE
 var P_SOFT = new Uint8Array(NMAT); P_SOFT[MAT.PLANT] = P_SOFT[MAT.FLOWER] = P_SOFT[MAT.WOOD] = P_SOFT[MAT.SAPLING] = 1;
 P_SOFT[MAT.CROP] = P_SOFT[MAT.WHEAT] = 1;   /* (a field of wheat is walked through, like a bush) */
 var P_SINK = false;
+/* how many were on fire, as of the last tick: nobody looks about for somebody burning to keep clear of when nobody is */
+var P_BURNERS = 0;
 /* a deck of planks holds nobody up for as long as they are sinking through it: a burning peasant on a bridge dives for
    the water under it (pTryDive) */
 var P_THIN = new Uint8Array(NMAT); P_THIN[MAT.PLANK] = 1;
@@ -700,8 +705,9 @@ function peasantsStep(g: Game) {
         q = L[j];
         if (q.dead || q.state === "space") continue;
         if (Math.abs(p.x - q.x) < 3 && Math.abs(p.y - q.y) < 7) {
-          if (p.fire && !q.fire && Math.random() < 0.25) pIgnite(g, q);
-          else if (q.fire && !p.fire && Math.random() < 0.25) pIgnite(g, p);
+          /* (somebody rolling in the dirt has the flames smothered under them: brushing past is not much of a risk) */
+          if (p.fire && !q.fire && Math.random() < (p.roll ? 0.02 : 0.25)) pIgnite(g, q);
+          else if (q.fire && !p.fire && Math.random() < (q.roll ? 0.02 : 0.25)) pIgnite(g, p);
           else if (!p.fire && !q.fire && p.dir !== q.dir && p.state === "walk" && Math.random() < 0.05) pSay(g, p, "greet", false, q);
         }
       }
@@ -730,6 +736,7 @@ function peasantsStep(g: Game) {
       }
     }
   }
+  P_BURNERS = burning;
   if (burning >= 3) achieve(g, "roast");
   buildStep(g);
   ideasStep(g);
@@ -825,7 +832,7 @@ function pStep(g: Game, p: Peasant) {
   if (p.fire) {
     p.fire++;
     if (p.fire % 55 === 0) pSay(g, p, "fire", true);
-    if (Math.random() < 0.3) {
+    if (!p.roll && Math.random() < 0.3) {   /* (rolling in the dirt: smothered. pRoll) */
       var ex = fx + irnd(3) - 1, ey = fy - 9;
       if (ex >= 0 && ex < gw && ey >= 0) { j = ey * gw + ex; if (m[j] === MAT.EMPTY) sandSet(g, j, MAT.FIRE); }
     }
@@ -1808,6 +1815,63 @@ function pFireGo(g: Game, p: Peasant) {
      for all of them, the nearest towards t) */
   return pathGo(g, p, "wet" + t.k, t.x, t.y, function (x, y) { return Math.abs(x - t.cx) <= t.r && (WET[pCell(g, x, y + 1)] || WET[pCell(g, x, y)] || WET[pCell(g, x, y - 4)]); });
 }
+/* somebody on fire just ahead, on their feet or rolling about: not that way. (with a full bucket they go at them: ideas.ts
+   iTaskBucket) */
+function pBurnerAhead(g: Game, p: Peasant) {
+  var L = g.peasants;
+  for (var k = 0; k < L.length; k++) {
+    var q = L[k];
+    if (q === p || !q.fire || q.dead || q.state !== "walk") continue;
+    var d = (q.x - p.x) * p.dir;
+    if (d > -1 && d < 8 && Math.abs(q.y - p.y) < 8) return true;
+  }
+  return false;
+}
+/* could a burning peasant at (fx, fy) stop, drop and roll here: on their feet, on the ground (a floor, the grass: rolling
+   smothers it, and sheds no flames to catch anything. not on gunpowder, or fireworks), with nothing alight or hot about
+   it */
+function pRollOk(g: Game, p: Peasant, fx: number, fy: number) {
+  if (p.state !== "walk" || p.climb || p.rope || p.chute || p.jumping || p.falling || p.swimming || p.wade) return false;
+  if (!pGround(g, fx, fy)) return false;
+  for (var dx = -2; dx <= 2; dx++) {
+    var c = pCell(g, fx + dx, fy + 1);
+    if (P_ROLL_NO[c]) return false;
+    for (var dy = -3; dy <= 0; dy++) {
+      var x = fx + dx, y = fy + dy;
+      if (x < 0 || x >= g.gw || y < 0 || y >= g.gh) continue;
+      var j = y * g.gw + x;
+      if (HOT[g.m[j]] || g.T[j] > 150) return false;
+    }
+  }
+  return true;
+}
+/* which way from (fx, fy) it is cooler, along the ground: 1 or -1, or 0 when there is nothing in it */
+function pCooler(g: Game, fx: number, fy: number) {
+  var T = g.T, gw = g.gw, s = [0, 0];
+  for (var k = 0; k < 2; k++) for (var dx = 1; dx <= 14; dx++) {
+    var x = fx + (k ? dx : -dx);
+    if (x < 0 || x >= gw) { s[k] += 1e4; continue; }   /* (the edge of the valley: no way out that side) */
+    for (var y = fy - 8; y <= fy; y += 2) if (y >= 0 && y < g.gh) s[k] += Math.max(0, T[y * gw + x] - AMBIENT);
+  }
+  return Math.abs(s[0] - s[1]) < 20 ? 0 : (s[0] < s[1] ? -1 : 1);
+}
+var P_ROLL_NO = new Uint8Array(NMAT);
+[MAT.GUNPOWDER, MAT.FIREWORK, MAT.NUKE].forEach(function (v) { P_ROLL_NO[v] = 1; });
+/* rolling on the ground, on fire: where they lie, back and forth, until it is smothered (or somebody with a bucket gets
+   there first, or it is no good here any more: up and running again). true while they are at it */
+function pRoll(g: Game, p: Peasant) {
+  var fx = Math.floor(p.x), fy = Math.floor(p.y);
+  if (!p.fire || !pRollOk(g, p, fx, fy)) { p.roll = 0; return false; }
+  p.roll++; p.idle = 0; p.task = null;
+  if (p.roll > 20 && Math.random() < 1 / 40) {
+    p.fire = 0; p.roll = 0; p.fireTo = null; p.panic = Math.max(p.panic, 30);
+    pSay(g, p, "rolled", true);
+    sparks(g, p.x, p.y - 3, 6, 0.3, [hex32("#8a8070")], 16, 0.4, PK_GLINT);   /* a puff of dust and smoke */
+    return true;
+  }
+  if ((p.roll % 50) === 0) pSay(g, p, "roll", true);
+  return true;
+}
 function pDuckUnder(g: Game, x: number, y: number) {
   for (var d = 1; d <= 2; d++) if (pRoom(g, x, y + d) && pGround(g, x, y + d) && !navHazard(g, x, y + d)) return d;   /* (not onto a drain, or into a fire) */
   return 0;
@@ -1864,6 +1928,8 @@ function pWalk(g: Game, p: Peasant, wading: number) {
   if (p.sleep > 0 && bSleeping(g, p)) return;
   /* down on the ice: sliding along on their back until they stop, then up again */
   if (p.slip > 0) { pSlide(g, p); return; }
+  /* on fire, with no water to be had: down on the ground, rolling, until it is out (pRoll) */
+  if (p.roll && pRoll(g, p)) return;
   var fx = Math.floor(p.x), fy = Math.floor(p.y), scared = p.fire || p.panic > 0;
   if (p.ivx && (wading || !pOnIce(g, fx, fy))) p.ivx = 0;   /* (off the ice: grip again) */
   if (p.panic > 0) p.panic--;
@@ -1892,7 +1958,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
         a0 = pCell(g, ax, fy); a1 = pCell(g, ax, fy - 3); a2 = pCell(g, ax, fy + 1); a3 = pCell(g, ax, fy - 7);
       }
       if (HOT[a0] || HOT[a1] || HOT[a2] || HOT[a3] || a2 === MAT.ACID || a0 === MAT.ACID || (!brave && (pHotAt(g, ax, fy + 1) || pHotAt(g, ax, fy - 3))) ||
-          (!p.fire && !SOLID[a2] && pNasty(g, ax, fy))) {
+          (!p.fire && !SOLID[a2] && pNasty(g, ax, fy)) || (P_BURNERS && !p.pail && pBurnerAhead(g, p))) {
         /* a fire they lit themselves is not frightening. just hot */
         p.dir = -p.dir; p.task = null;
         if (!p.calmT) { p.panic = Math.max(p.panic, 50); p.bored = 0; if (Math.random() < 0.3) pSay(g, p, "nope"); }
@@ -1923,8 +1989,13 @@ function pWalk(g: Game, p: Peasant, wading: number) {
       /* (somebody with a bucket: only if there is no way to the water, or they are a step or two off. one across a wall
          from them is no help, and the water is) */
       if (help && (!p.fireTo || (Math.abs(help.x - p.x) <= 8 && pCanMeet(g, p, help)))) { p.fireTo = null; p.dir = help.x < p.x ? -1 : 1; }
+      /* (no way to any water, and nobody coming with a bucket: stop, drop and roll, if there is bare ground here to roll on
+         and nothing burning about it. running about only carries the fire to whoever is in the way) */
+      else if (!p.fireTo && pRollOk(g, p, fx, fy)) { p.roll = 1; if (p.sayT <= 0 || Math.random() < 0.5) pSay(g, p, "roll", true); return; }
       else if (!p.fireTo && W.length) p.dir = W[0].x < fx ? -1 : 1;   /* (no way to any that they can see: straight at the nearest) */
-      else if (!p.fireTo && Math.random() < 0.3) p.dir = -p.dir;
+      /* (nowhere cool enough to roll here, either: away from the heat, to where there is. with nothing to choose between
+         the ways, running about) */
+      else if (!p.fireTo) { var flip = Math.random() < 0.3, cool = pCooler(g, fx, fy); p.dir = cool || (flip ? -p.dir : p.dir); }
     } else if (p.fireTo) {
       pFireGo(g, p);   /* (on along the way to the water, between looks) */
     }
@@ -3132,6 +3203,7 @@ function peasantsDraw(g: Game) {
     else if (p.sleep > 0) { body = P_BODY.sleep; rot = flip ? 3 : 1; oy = Math.floor(p.y) - 2; }
     else if (p.stun > 0) { body = P_BODY.stand; rot = flip ? 3 : 1; oy = Math.floor(p.y) - 2; }
     else if (p.slip > 0) { body = fast ? P_BODY.panicA : P_BODY.panicB; rot = p.ivx < 0 ? 1 : 3; oy = Math.floor(p.y) - 2; }   /* flat on their back, legs going */
+    else if (p.roll > 0) { body = P_BODY.stand; rot = (p.roll >> 3) & 1 ? 1 : 3; oy = Math.floor(p.y) - 2; }   /* rolling over and over in the dirt */
     else if (p.rope) body = P_BODY.panicA;   /* arms up, holding on */
     else if (p.climb && !p.climb.lift) body = ((p.y * 2) | 0) & 2 ? P_BODY.panicA : P_BODY.panicB;   /* hand over hand (in a lift: standing) */
     else if (p.chute) body = p.chute.fail ? (fast ? P_BODY.panicA : P_BODY.panicB) : P_BODY.stand;

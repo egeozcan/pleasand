@@ -1633,7 +1633,7 @@ function pMood(g: Game, p: Peasant) {
     return "is sitting on a lump of the valley, " + (hv > 0 ? "enjoying the view" : hv < 0 ? "holding on" : "being carried");
   }
   if (p.state === "fly") return "is airborne";
-  if (p.fire) return "is on fire";
+  if (p.fire) return p.roll ? "is on fire. rolling in the dirt to put it out" : "is on fire";
   if (p.acid > 0) return "is dissolving, a bit";
   if (p.breath < P_BREATH - 20) return "is drowning. slowly. " + Math.ceil(p.breath / 60) + "s of air left";
   if (p.zap > 0) return "is being electrocuted";
