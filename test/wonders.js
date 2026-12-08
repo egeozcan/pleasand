@@ -336,9 +336,9 @@ module.exports = function (test, check, sim) {
     var w = sim.load(1), g = w.g, k, cl = -1;
     for (k = 0; k < w.PICK.length; k++) if (w.PICK[k].name === "CLONER") cl = k;
     var doc = JSON.parse(JSON.stringify(w.saveDocument(g, { source: "test" })));
-    /* (a save from master: no list of picks, no tales, CLONER one place earlier in the list) */
+    /* (a save from master: no list of picks, no tales, CLONER two places earlier in the list: no CURSOR, no WET CONCRETE) */
     delete doc.ui.picks; doc.ui.sel = "CLONER";
-    var st = w.saveDecode(doc.state); delete st.tales; st.sel = cl - 1;
+    var st = w.saveDecode(doc.state); delete st.tales; st.sel = cl - 2;
     doc.keyframes = [{ why: "test", tick: g.tick, t: 0, updates: null, rng: null, state: w.saveEncode(st, []) }];
     w.saveLoad(g, doc, { keyframe: 0 });
     check(w.curPick(g).name === "CLONER", "its keyframe loaded with " + w.curPick(g).name + " picked");
@@ -359,7 +359,7 @@ module.exports = function (test, check, sim) {
     var h = H.open({ seed: 1 }), w = h.game, g = h.g, k, cl = -1;
     for (k = 0; k < w.PICK.length; k++) if (w.PICK[k].name === "CLONER") cl = k;
     var doc = JSON.parse(JSON.stringify(h.save()));
-    var st = w.saveDecode(doc.state); delete st.tales; st.sel = cl - 1;   /* (a save from master: no tales, no list of picks) */
+    var st = w.saveDecode(doc.state); delete st.tales; st.sel = cl - 2;   /* (a save from master: no tales, no list of picks; neither CURSOR nor WET CONCRETE ahead of CLONER) */
     delete doc.ui.picks; doc.ui.sel = "CLONER";
     doc.keyframes = [{ why: "test", tick: g.tick, t: 0, updates: 0, rng: null, state: w.saveEncode(st, []) }];
     h.load(doc);
@@ -423,8 +423,8 @@ module.exports = function (test, check, sim) {
   test("wonders: a scenario from before wet concrete, picking by place in the list, replays the brush it picked: and new ones pick by name", function () {
     var h = H.open({ seed: 1 }), k, cl = -1;
     for (k = 0; k < h.pick.length; k++) if (h.pick[k].name === "CLONER") cl = k;
-    /* (master's list: wet concrete not in it, CLONER one place earlier) */
-    var sc = { version: 1, seed: 1, ticks: 2, ops: [{ at: 0, op: "select", args: { sel: cl - 1 } }, { at: 1, op: "tap", args: { x: 100, y: 60 } }] };
+    /* (master's list: neither CURSOR nor wet concrete in it, CLONER two places earlier) */
+    var sc = { version: 1, seed: 1, ticks: 2, ops: [{ at: 0, op: "select", args: { sel: cl - 2 } }, { at: 1, op: "tap", args: { x: 100, y: 60 } }] };
     h.replay(sc);
     check(h.pick[h.g.sel].name === "CLONER", "the old scenario picked " + h.pick[h.g.sel].name);
     var h2 = H.open({ seed: 1 });
@@ -455,7 +455,7 @@ module.exports = function (test, check, sim) {
     var h = H.open({ seed: 1 }), w = h.game, k, cl = -1;
     for (k = 0; k < h.pick.length; k++) if (h.pick[k].name === "CLONER") cl = k;
     function at(sx, sy) { return { x: (sx - h.PANEL) / h.CELL - 0.5, y: (sy - h.PLAY_Y) / h.CELL - 0.5 }; }   /* (a point on the screen, as the harness's cells) */
-    var c = at(10, w.rowY(cl - 1) + 3);   /* (CLONER's row, as the rows were then: one higher) */
+    var c = at(10, w.rowY(cl - 2, { fun: 7 }) + 3);   /* (CLONER's row, as the rows were then: two higher, with neither CURSOR nor wet concrete over it) */
     var sc = { version: 1, seed: 1, ticks: 2, ops: [{ at: 0, op: "tap", args: { x: c.x, y: c.y } }] };
     h.replay(sc);
     check(h.pick[h.g.sel].name === "CLONER", "the old scenario's click on CLONER picked " + h.pick[h.g.sel].name);

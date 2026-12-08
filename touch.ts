@@ -160,7 +160,7 @@ function tpTap(g: Game, x: number, y: number) {
     if (TUI.sure === id && now - TUI.sureT < 2.5) { TUI.sure = null; panelDo(g, id); }
     else { TUI.sure = id; TUI.sureT = now; }
   }
-  else if (id === "home") { if (!camHome(g, false)) g.camNote = g.t + 2; }
+  else if (id === "home") { g.curFollow = false; if (!camHome(g, false)) g.camNote = g.t + 2; }
   else if (id === "step") { if (g.paused) { sandStep(g); partStep(g); turfStep(g); peasantsStep(g); ducksStep(g); } else g.paused = 1; }
   else if (id === "sound") { MUTED = !MUTED; }
   else if (id === "full" || id === "save" || id === "load") TUI.deferred = id;
@@ -313,6 +313,7 @@ function tuiTap(g: Game, x: number, y: number) {
   /* PAN: a finger on the field takes hold of the view, and nothing else (the press is used up: no tool, no paint) */
   if (TUI.pan && x >= PANEL && x < VW && y >= PLAY_Y && y < PLAY_B) {
     g.eaten = 1;
+    g.curFollow = false; g.camT = g.camX;   /* (the view taken by hand, caught where it is, lets go of CURSOR's FOLLOW: cursor.ts) */
     TUI.drag = { x: x, cam: g.camX };
     CAM_HELD = true;
     return true;

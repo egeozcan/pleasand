@@ -375,10 +375,11 @@ module.exports = function (test, check, sim) {
     var h = H.open({ seed: 5 }), g = h.g;
     h.select("TURF"); h.key("arrowdown");
     check(h.pick[g.sel].name === "HAND", "down from TURF is " + h.pick[g.sel].name);
-    h.select("PEASANT"); h.key("arrowup");
-    check(h.pick[g.sel].name === "HAND", "up from PEASANT is " + h.pick[g.sel].name);
-    /* (recorded with the list before HAND, by place, from before the arrows kept their brush's name. and before TURF) */
-    var picks = h.pick.map(function (q) { return q.name; }).filter(function (n) { return n !== "HAND" && n !== "TURF"; });
+    h.select("CURSOR"); h.key("arrowup");
+    check(h.pick[g.sel].name === "HAND", "up from CURSOR, the top of the list, is " + h.pick[g.sel].name);
+    /* (recorded with the list before HAND, by place, from before the arrows kept their brush's name. and before TURF, and
+       CURSOR) */
+    var picks = h.pick.map(function (q) { return q.name; }).filter(function (n) { return n !== "HAND" && n !== "TURF" && n !== "CURSOR"; });
     check(picks.length === 42, "(the list before HAND has 42: " + picks.length + ")");
     var sc = { version: 2, seed: 5, gw: 272, ticks: 2, picks: picks, ops: [{ at: 0, op: "select", args: { sel: "TRESTLE" } }, { at: 1, op: "key", args: { k: "arrowdown" } }] };
     var r = H.open({ seed: 5 }); r.replay(sc);

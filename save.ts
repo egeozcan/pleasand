@@ -528,6 +528,11 @@ function saveApplyState(g: Game, state, keepPointer: boolean) {
   if (!g.ph) g.ph = new Uint8Array(PMAX);
   /* (and a lump that was in the hand is let go where it was, still: nobody is holding it now. hand.ts) */
   if (g.hand && g.hand.held) handLetGo(g, [0, 0]);
+  /* (and nothing is selected with CURSOR, loaded in the browser (keepPointer: its own pointer, and its own screen): that
+     is the screen's, not the village's. cursor.ts. the harness, going on from a keyframe as the browser went on, keeps
+     what was selected and followed: FOLLOW moves the view) */
+  g.curGrab = null; g.curArm = null;
+  if (keepPointer) { g.cur = null; g.curGone = null; g.curCard = null; g.curFollow = false; }
   return g;
 }
 
@@ -537,7 +542,7 @@ function saveApplyState(g: Game, state, keepPointer: boolean) {
    works in it (g.tales), without if it is from before them). null if there is no knowing */
 function saveSelOf(doc, st, own: boolean) {
   if (typeof PICK === "undefined") return null;
-  var names = (doc.ui && doc.ui.picks) || PICK.filter(function (q) { return !q.more; }).map(function (q) { return q.name; }).filter(function (n) { return "tales" in st || n !== "WET CONCRETE"; });
+  var names = (doc.ui && doc.ui.picks) || PICK.filter(function (q) { return !q.more; }).map(function (q) { return q.name; }).filter(function (n) { return ("tales" in st || n !== "WET CONCRETE") && n !== "CURSOR"; });   /* (a save without its list is from before CURSOR, too) */
   var sel = own && doc.ui && doc.ui.sel ? doc.ui.sel : names[st.sel];
   for (var k = 0; k < PICK.length; k++) if (PICK[k].name === sel) return k;
   return null;

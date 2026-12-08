@@ -44,7 +44,7 @@
 /* (what this file keeps in g) */
 interface Game {
   dmask?: Uint8Array; ironSpare?: number; tales?: any; lastKing?: any; thinkerDied?: any; wNo?: any; wQuarryFar?: any;
-  wQuarryNo?: number; wSalvNo?: number; wSandNo?: any; draught?: any; kiln?: any; wDone?: Record<string, any>; swims?: number; wRngS?: any;
+  wQuarryNo?: number; wSalvNo?: number; wSandNo?: any; draught?: any; kiln?: any; wDone?: Record<string, any>; wSky?: Record<string, any>; swims?: number; wRngS?: any;
   kingDied?: any; lastSwim?: number; salvage?: any; wPlanT?: number; wChar?: number; kilnN?: any; wLump?: number;
   wSalv?: number; wIronTest?: any; wQuarryOk?: boolean;
 }
@@ -160,7 +160,7 @@ function wClearWorld(g: Game) {
 }
 function wReset(g: Game) {
   for (var k = 0; k < W_GKEYS.length; k++) delete g[W_GKEYS[k]];
-  g.tales = []; g.kiln = []; g.wDone = {}; g.wAny = false; g.swims = 0;
+  g.tales = []; g.kiln = []; g.wDone = {}; g.wSky = {}; g.wAny = false; g.swims = 0;
 }
 /* DESTINATIONS: a great work (or the salvage, the moon rock's spot) somebody could not get to, or gave up on, is let be
    by them a while, and the next one tried (peasants.ts pGiveUp; the tasks' own timeouts). id: a site's, or a task's kind */
@@ -432,7 +432,7 @@ function wPick(g: Game, p: Peasant, hungry: boolean) {
     var O = W_DEFS.slice().sort(function (a, b) { return wRank(a) - wRank(b); });
     for (k = 0; k < O.length; k++) {
       d = O[k];
-      if (!d.plan || !g.know[d.id] || (g.wDone && g.wDone[d.id] && !d.again) || iCount(g, d.id) || (!d.exempt && !wRoomFor(g))) continue;
+      if (!d.plan || !g.know[d.id] || (g.wDone && g.wDone[d.id] && !d.again && !(g.wSky && g.wSky[d.id])) || iCount(g, d.id) || (!d.exempt && !wRoomFor(g))) continue;
       if (g.wNo && g.wNo[d.id] > g.tick) continue;
       if (d.wait && d.wait(g)) continue;   /* (not for want of room: the ice palace, waiting for a freeze. pleasures.ts) */
       /* (nor before there is a furnace, for anything that wants what only a furnace makes: it would take the ground the
@@ -1531,10 +1531,16 @@ function wFinish(g: Game, s: Site, p: Peasant) {
   if (s.repair) return true;
   s.laid = false;
   if (!g.wDone) g.wDone = {};
-  var first = !g.wDone[d.id];
+  /* (one put up by the sky all at once stands as well as any, for what comes after it (the foundry for the rocket), but it
+     is not the village's first: its achievement waits for one they build. g.wSky: the ones only the sky has put up.
+     cursor.ts) */
+  var sky = g.wSky || (g.wSky = {}), first = !s.sky && (!g.wDone[d.id] || !!sky[d.id]);
+  if (s.sky && !g.wDone[d.id]) sky[d.id] = 1;
+  if (!s.sky) delete sky[d.id];
   g.wDone[d.id] = g.wDone[d.id] || g.tick;
   if (d.finish) d.finish(g, s, p);
-  if (first) {
+  if (s.sky) { achieve(g, "skyown"); g.fx.fanfare++; }
+  else if (first) {
     wTale(g, "wonder", p, wLabel(s), s.cx, s.y1);
     achieve(g, d.id);
     mRing(g, 4);

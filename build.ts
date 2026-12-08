@@ -192,6 +192,8 @@ function bGiveBack(s: Site, p: Peasant) {
 }
 function bRemove(g: Game, idx) {
   var s = g.sites[idx];
+  /* (knocked down by the sky, its ruin waiting on a fire to go out meanwhile: what came to it since, back. cursor.ts) */
+  if (s.curBy === "raze" && s.stock) { var gb = bNearestLiving(g, s); if (gb) bGiveBack(s, gb); }
   if (s.ceded) hlUncede(g, s);   /* (the hill's cells under a field on its tread, given back: hill.ts) */
   g.sites.splice(idx, 1);
   if (s.kind === "storey" && !s.done) sUnplan(g, s);   /* (a flat given up: the roof it was to replace is the house's again. storeys.ts) */
@@ -1224,7 +1226,7 @@ function bFinish(g: Game, s: Site, p: Peasant) {
   if (s.repair) {
     s.repair = false;
     /* (a clearing-out that was not news is not news when it is done either) */
-    if (!s.quiet) feed(g, bLabel(s).charAt(0).toUpperCase() + bLabel(s).slice(1) + (s.redo ? " is stone now. let it burn" : " is as good as new"), "#a8e08a", "fix" + s.id);
+    if (!s.quiet && !s.curBy) feed(g, bLabel(s).charAt(0).toUpperCase() + bLabel(s).slice(1) + (s.redo ? " is stone now. let it burn" : " is as good as new"), "#a8e08a", "fix" + s.id);   /* (put up by the sky: it says so itself. cursor.ts) */
     s.quiet = false;
     s.redo = false;
     achieve(g, "rebuilt");
@@ -1248,7 +1250,7 @@ function bFinish(g: Game, s: Site, p: Peasant) {
   else if (s.kind === "roofgarden") sRoofFinish(g, s, p);
   else if (s.kind === "deck") plFinish(g, s, p);   /* (platforms.ts) */
   else if (!iFinish(g, s, p)) {
-    feed(g, p.name + " built " + (s.kind === "stairs" ? "some stairs" : "a " + s.kind), "#a8e08a", "plan" + s.id);
+    if (!s.curBy) feed(g, p.name + " built " + (s.kind === "stairs" ? "some stairs" : "a " + s.kind), "#a8e08a", "plan" + s.id);
     achieve(g, s.kind);
   }
   if (p && p !== o) pSay(g, p, "built", true);
@@ -1359,13 +1361,14 @@ function bInspect(g: Game, s: Site, idx) {
     var o = bOwner(g, s);
     if (s.handWet && !iFlames(g, s).length) handSky(g, s);   /* (out, all round it, and gone at once: the sky put it out before it went. hand.ts) */
     var flew = s.handT != null && g.tick - s.handT < H_LONG && handRuined(g, s, o);   /* (it flew, and came down in pieces, or somewhere it could not be a house: hand.ts) */
-    feed(g, bLabel(s).charAt(0).toUpperCase() + bLabel(s).slice(1) + " is gone", "#ff9a8a", "fix" + s.id);
+    if (s.curBy !== "raze") feed(g, bLabel(s).charAt(0).toUpperCase() + bLabel(s).slice(1) + " is gone", "#ff9a8a", "fix" + s.id);   /* (knocked down by the sky: it said so. cursor.ts) */
     if (o && sDwelling(s)) { o.home = 0; pSay(g, o, "lostHome", true); }
     if (s.kind === "house") { achieve(g, "ruin"); if (!flew) wTale(g, "house", o, bLabel(s), s.cx, s.y1); }
     bRemove(g, idx);
     return;
   }
   if (s.handX) delete s.handX;   /* (a flat stands on it, or a house on it: mended, then. hand.ts) */
+  if (s.curBy === "raze") s.curBy = null;   /* (and the sky's knocking down, too: cursor.ts) */
   if (silt > 4) {
     s.done = false; s.repair = true; s.last = g.tick; s.helped = {};
     /* (the same site cleared out again so soon is not news) */

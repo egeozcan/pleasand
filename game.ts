@@ -26,9 +26,10 @@ interface Game {
 
 var UI_FONT = '"Menlo", "Consolas", "DejaVu Sans Mono", "Courier New", monospace';
 /* (the field's size is in world.ts: VIEW_GW columns on screen, GH rows, a valley g.gw wide) */
-var ROW0 = PLAY_Y + 2, ROWH = 10, FUN_N = 7, FUN_GAP = 4;
-/* (the picker runs down to 350, and MORE's row under it to 360) */
-var SIZE_Y = 361, BTN_Y = 373, BTN2_Y = 385, BTN3_Y = 397;
+var ROW0 = PLAY_Y + 2, ROWH = 10, FUN_N = 8, FUN_GAP = 4;
+/* (the picker runs down to 360, and MORE's row under it to 370. the four rows of buttons under that are 10 apart, and
+   end at the bottom of the game: before CURSOR went in at the top of the list they were 12 apart, from 361) */
+var SIZE_Y = 370, BTN_Y = 380, BTN2_Y = 390, BTN3_Y = 400, BTN_H = 10;
 /* how fast time goes: sand ticks per frame, slowest first. SPEED_1 is normal */
 var SKY_MOON = null;   /* the moon in the sky: where it is, and how big (gameInit; the flag on it is heavens.ts) */
 var SPEEDS = [0.25, 0.5, 1, 2, 4], SPEED_NAMES = ["1/4", "1/2", "1x", "2x", "4x"], SPEED_1 = 2;
@@ -125,6 +126,9 @@ function iconCanvas(rows: string[], cols) {
   return cv;
 }
 var ICONS = {
+  /* an arrow, the pointer of any screen: the one tool that looks, and touches nothing it is not asked to (cursor.ts) */
+  cursor: iconCanvas(["w.......", "ww......", "wkw.....", "wkkw....", "wkkkw...", "wkkww...", "ww.kw...", "....w..."],
+                     { w: "#f4f4f4", k: "#5a6a8a" }),
   peasant: iconCanvas(["..hhh...", ".hhhhh..", ".hhhhhH.", "..sse...", "..sss...", ".scccs..", "..cCc...", "..p.p..."],
                       { h: "#a8322a", H: "#5a1a1a", s: "#f1c7a0", e: "#101010", c: "#3a7ac8", C: "#2a1a10", p: "#4a3a2a" }),
   duck: iconCanvas(["........", "....hh..", "....heBB", "t..bbb..", "tbbbbbb.", ".bbWWbb.", "..bbbb..", "...f.f.."],
@@ -184,7 +188,7 @@ function gameInit(g: Game) {
   g.intro = 0; g.tipN = irnd(TIPS.length);   /* (the dice rolled where they always were: a village that never clicks it plays as it did) */
   gamePicture(g);
   gameSky(g);
-  g.sel = FUN_N; g.moreOpen = 0; g.moreLast = -1; g.size = 5; g.paused = 0; g.speed = SPEED_1; g.speedAcc = 0; g.lx = null; g.ax = null;
+  g.sel = FUN_N; g.moreOpen = 0; g.moreLast = -1; g.cur = null; g.curGone = null; g.curCard = null; g.curFollow = false; g.curGrab = null; g.size = 5; g.paused = 0; g.speed = SPEED_1; g.speedAcc = 0; g.lx = null; g.ax = null;
   camReset(g);
   sandLandscape(g);
   camHome(g, true);
@@ -299,6 +303,9 @@ function gameNew(g: Game) {
   if (camMax(g) > 0 || g.gw !== (g.bootW || gameBootW())) { g.lx = null; g.ax = null; if (g.down) g.eaten = 1; }
   if (g.gw !== (g.bootW || gameBootW())) gameResize(g, g.bootW || gameBootW());
   g.moreOpen = 0;
+  /* (and CURSOR: nothing of the old valley selected, nor the view held) */
+  if (g.curGrab) { g.curGrab = null; CAM_HELD = false; }
+  g.cur = null; g.curGone = null; g.curCard = null; g.curFollow = false; g.curArm = null;
   sandLandscape(g);
   camHome(g, true);
   g.camJ = g.camI;
@@ -351,6 +358,7 @@ function camJournal(g: Game) {
 }
 /* a pan by d cells, straight away (a swipe, a drag): the picture stays under your fingers */
 function camPan(g: Game, d) {
+  g.curFollow = false;   /* (the view taken by hand: cursor.ts) */
   g.camX = g.camT = clamp(g.camX + d, 0, camMax(g));   /* (from where the view is, not where a glide was going) */
   /* (camI, what is drawn and what a click lands on, follows at the next update: the two never disagree) */
 }
@@ -381,6 +389,7 @@ function camStep(g: Game) {
   /* the arrow keys: held, faster the longer they are held (with Shift, they page instead: gameKey) */
   var dir = (g.keys.arrowright ? 1 : 0) - (g.keys.arrowleft ? 1 : 0);
   if (dir && !g.keys.shift) {
+    g.curFollow = false;   /* (the view taken by hand: cursor.ts) */
     g.arrowT = Math.min(30, (g.arrowT || 0) + 1);
     g.camT = clamp(g.camX + dir * lerp(CAM_KEYPAN[0], CAM_KEYPAN[1], g.arrowT / 30), 0, M);   /* (from where the view is) */
     g.camX = g.camT;
@@ -420,6 +429,7 @@ function camLoaded(g: Game) {
 /* a step of a page or a notch: on from where a glide the same way is going, or from where the view is if it was going
    the other way (End, then Shift-Left, goes left) */
 function camNudge(g: Game, d: number) {
+  g.curFollow = false;   /* (the view taken by hand lets go of FOLLOW, whether or not it can go any further: cursor.ts) */
   var base = (g.camT - g.camX) * d > 0 ? g.camT : g.camX;
   g.camT = clamp(base + d, 0, camMax(g));
 }
@@ -519,7 +529,7 @@ function sandBrush(g: Game) { return g.btn === 2 ? MAT.EMPTY : curPick(g).m; }  
 /* (the cell under the cursor is one in view: past the edge of it, while a stroke is carried along, the edge's) */
 function sandCell(g: Game) { var c = g.camI || 0; return { x: clamp(g.cx, c, Math.min(g.gw, c + SCR_GW) - 1), y: clamp(g.cy, 0, g.gh - 1) }; }
 function inPlay(g: Game) { return g.mx >= PANEL && g.mx < VW && g.my >= PLAY_Y && g.my < PLAY_B && !moreIn(g, g.mx, g.my); }   /* (MORE's flyout is not the field) */
-function painting(g: Game) { var p = curPick(g); return g.btn === 2 || (!p.tool && p.m !== MAT.NUKE); }
+function painting(g: Game) { var p = curPick(g); if (p.tool === "cursor") return false; return g.btn === 2 || (!p.tool && p.m !== MAT.NUKE); }   /* (CURSOR paints nothing, with any button: cursor.ts) */
 
 function sandPaint(g: Game) {
   if (!g.down || g.btn === 1 || g.keys.alt || g.ax != null || !painting(g) || g.stripDrag || g.eaten) { g.lx = null; return; }
@@ -536,14 +546,18 @@ function sandPaint(g: Game) {
   sandStroke(g, g.lx, g.ly, p.x, p.y, sandBrush(g), false);
   g.lx = p.x; g.ly = p.y;
 }
-function sandRelease(g: Game) {
+function sandRelease(g: Game, act?: string) {
   if (g.stripDrag) stripMove(g, true);   /* (where the hand let go is where the view is, even between updates) */
   /* (in a wide valley the view may have moved since the last update: the cell under the hand is worked out afresh, and
      the stroke is over, so a quick press elsewhere does not carry it on. one screen wide, as it always was) */
   if (camMax(g) > 0) { g.cx = (g.mx - PANEL) / CELL + (g.camI || 0); g.cy = (g.my - PLAY_Y) / CELL; g.lx = null; }
   g.stripDrag = null; g.eaten = 0;
+  /* (what CURSOR's press comes to, let go: a pick, as an act, journalled with it. cursor.ts) */
+  var cact = act != null ? act : g.curGrab ? curReleaseAct(g) : "";   /* ("": nothing, as a second finger has it) */
   camJournal(g);
-  saveInput(g, "up", { x: saveR(g.cx), y: saveR(g.cy), pick: curPick(g).name, held: g.held ? g.held.name : undefined });
+  saveInput(g, "up", { x: saveR(g.cx), y: saveR(g.cy), pick: curPick(g).name, held: g.held ? g.held.name : undefined, act: cact || undefined });
+  if (g.curGrab) curRelease(g, cact);
+  else if (cact) curDo(g, cact);   /* (a replay from a keyframe taken while it was held: the press is gone, its pick is not) */
   if (g.held) peasantThrow(g, g.held);
   if (g.heldDuck) duckThrow(g, g.heldDuck);
   if (g.hand && g.hand.held) {   /* (from where the hand is now, between updates or not, and flicked, it flies: hand.ts) */
@@ -571,8 +585,8 @@ function toolHold(g: Game) {
 }
 /* middle-click (or alt-click) picks up whatever is under the cursor */
 function sandEyedrop(g: Game) {
-  if (peasantAt(g, g.cx, g.cy)) { g.sel = 0; return; }
-  if (duckAt(g, g.cx, g.cy)) { g.sel = 1; return; }
+  if (peasantAt(g, g.cx, g.cy)) { g.sel = pickIdx("PEASANT"); return; }
+  if (duckAt(g, g.cx, g.cy)) { g.sel = pickIdx("DUCK"); return; }
   var p = sandCell(g), v = g.m[Math.round(p.y) * g.gw + Math.round(p.x)];
   if (v === MAT.STEAM) v = MAT.WATER;
   else if (v === MAT.SMOKE) v = MAT.FIRE;
@@ -581,10 +595,14 @@ function sandEyedrop(g: Game) {
   for (var k = 0; k < PICK.length; k++) if (!PICK[k].tool && PICK[k].m === v) { g.sel = k; moreNote(g); return; }
 }
 
-function rowY(k) { return ROW0 + k * ROWH + (k >= FUN_N ? FUN_GAP : 0); }
-function rowAt(x: number, y: number, n?: number) {
+/* a brush's place in the list, by its name (-1: none such). nothing counts on a brush's place: the list changes */
+function pickIdx(name: string) { for (var k = 0; k < PICK.length; k++) if (PICK[k].name === name) return k; return -1; }
+/* the k'th row's top. L: a layout of the panel (panelAt), for a recording made with another: L.fun, where the gap under
+   the toys was */
+function rowY(k: number, L?) { return ROW0 + k * ROWH + (k >= (L && L.fun != null ? L.fun : FUN_N) ? FUN_GAP : 0); }
+function rowAt(x: number, y: number, n?: number, L?) {
   if (x >= PANEL || y < ROW0 || tuiOn()) return -1;   /* (with the big buttons up, there is no list: touch.ts) */
-  for (var k = 0; k < (n == null ? PICK_N : n); k++) if (y >= rowY(k) && y < rowY(k) + ROWH) return k;
+  for (var k = 0; k < (n == null ? PICK_N : n); k++) if (y >= rowY(k, L) && y < rowY(k, L) + ROWH) return k;
   return -1;
 }
 
@@ -636,17 +654,19 @@ function moreStep(g: Game, d: number) {
 /* the side panel, as a click on it means: "row:<k>" (the k'th brush in the list), "size-", "size+", "pause", "clear",
    "slower", "faster", "new", "thermal", "hush", "more" (MORE's row), or "tip". L is a layout of the panel (how many rows, and where the
    buttons are), for a recording made with another (harness.js); with none, the panel as it is */
-var PANEL_LAYOUT = { n: null, more: true, SIZE_Y: SIZE_Y, BTN_Y: BTN_Y, BTN2_Y: BTN2_Y, BTN3_Y: BTN3_Y };
+/* (L.BH: how tall a row of buttons is, 12 before CURSOR; L.fun: rowY's; L.moreY: where MORE's row is. a layout without
+   them is one from before CURSOR, whose own numbers they are) */
+var PANEL_LAYOUT = { n: null, more: true, SIZE_Y: SIZE_Y, BTN_Y: BTN_Y, BTN2_Y: BTN2_Y, BTN3_Y: BTN3_Y, BH: BTN_H, fun: FUN_N, moreY: null };
 function panelAt(x: number, y: number, L?) {
   L = L || PANEL_LAYOUT;
-  var row = rowAt(x, y, L.n);
+  var row = rowAt(x, y, L.n, L), bh = L.BH || 12, my = L.moreY != null ? L.moreY : MORE_Y;
   if (row >= 0) return "row:" + row;
-  if ((L.n == null || L.more) && x < PANEL && y >= MORE_Y && y < MORE_Y + ROWH) return "more";   /* (a panel from before MORE has no such row) */
-  if (y >= L.SIZE_Y && y < L.SIZE_Y + 12) return x >= 44 && x < 58 ? "size-" : (x >= 76 && x < 90 ? "size+" : "");
-  if (y >= L.BTN_Y && y < L.BTN_Y + 12) return x < 48 ? "pause" : "clear";
-  if (y >= L.BTN2_Y && y < L.BTN2_Y + 12) return x < 14 ? "slower" : (x >= 36 && x < 48 ? "faster" : (x >= 48 ? "new" : ""));
-  if (y >= L.BTN3_Y && y < L.BTN3_Y + 12) return x < 48 ? "thermal" : "hush";
-  if (y >= Math.max(400, L.BTN3_Y + 12)) return "";   /* (under the buttons: nothing) */
+  if ((L.n == null || L.more) && x < PANEL && y >= my && y < my + ROWH) return "more";   /* (a panel from before MORE has no such row) */
+  if (y >= L.SIZE_Y && y < L.SIZE_Y + bh) return x >= 44 && x < 58 ? "size-" : (x >= 76 && x < 90 ? "size+" : "");
+  if (y >= L.BTN_Y && y < L.BTN_Y + bh) return x < 48 ? "pause" : "clear";
+  if (y >= L.BTN2_Y && y < L.BTN2_Y + bh) return x < 14 ? "slower" : (x >= 36 && x < 48 ? "faster" : (x >= 48 ? "new" : ""));
+  if (y >= L.BTN3_Y && y < L.BTN3_Y + bh) return x < 48 ? "thermal" : "hush";
+  if (y >= (L.BH ? L.BTN3_Y + bh : Math.max(400, L.BTN3_Y + 12))) return "";   /* (under the buttons: nothing) */
   return "tip";
 }
 /* and what it does. "sel:<NAME>": that brush, by name */
@@ -689,6 +709,7 @@ function gameUpdate1(g: Game, dt: number) {
   var cv2 = cursorVel(g);
   g.svx = cv2[0];
   stripMove(g);
+  curDrag(g);   /* (a drag with CURSOR: the view under the hand. cursor.ts) */
   camStep(g);
   camWheelEnd(g, typeof performance !== "undefined" ? performance.now() : 0);
   g.cx = (g.mx - PANEL) / CELL + g.camI; g.cy = (g.my - PLAY_Y) / CELL;
@@ -696,6 +717,7 @@ function gameUpdate1(g: Game, dt: number) {
   g.pcx = g.cx; g.pcy = g.cy;
   sandPaint(g);
   toolHold(g);
+  curStep(g);   /* (what is selected, followed, and its card: cursor.ts) */
   ageBangs(g);
   if (g.helloT > 0 && --g.helloT === 0 && g.helloP && !g.helloP.dead) pSay(g, g.helloP, "hello", true);
   /* at 1/4 speed the world moves one frame in four; at 4x, four times a frame */
@@ -1125,6 +1147,7 @@ function gameDraw(g: Game, c) {
   drawPanel(g, c);
   drawStrip(g, c);
   drawOverlays(g, c);
+  drawCur(g, c);   /* (cursor.ts) */
   drawMore(g, c);
   if (tuiOn()) drawPalette(g, c);
 }
@@ -1243,6 +1266,7 @@ function drawCursor(g: Game, c) {
   if (!inPlay(g) && g.ax == null) return;
   if (tuiOn() && TUI.pan) return;   /* (PAN: the finger holds the view, not a brush) */
   var pk = curPick(g), cx = g.mx, cy = g.my;
+  if (pk.tool === "cursor") return;   /* (the screen's own arrow: cursor.ts draws what is under it) */
   c.save();
   c.lineWidth = 1;
   if (g.ax != null) {
@@ -1350,10 +1374,11 @@ function drawCursor(g: Game, c) {
 /* -------------------------------------------------------------------
    6. THE PICKER, THE HEADER, THE NEWS
    ------------------------------------------------------------------- */
-function button(c, x: number, y: number, w: number, label: string, on, hot: boolean) {
-  rct(c, x, y, w, 12, on ? "#6a3d12" : (hot ? "#26385a" : "#1d2a42"));
-  box(c, x, y, w, 12, on ? "#c87a2a" : "#3a4e72");
-  txt(c, label, x + w / 2, y + 9, 7, "#ffffff", "center", true);
+function button(c, x: number, y: number, w: number, label: string, on, hot: boolean, h?: number) {
+  h = h || 12;
+  rct(c, x, y, w, h, on ? "#6a3d12" : (hot ? "#26385a" : "#1d2a42"));
+  box(c, x, y, w, h, on ? "#c87a2a" : "#3a4e72");
+  txt(c, label, x + w / 2, y + Math.round(h * 0.75), 7, "#ffffff", "center", true);
 }
 /* a brush's little square, at (x, y): its icon, or a swatch of its colours (stained glass: its three, side by side) */
 function drawSwatch(c, pk, x: number, y: number) {
@@ -1485,7 +1510,7 @@ function drawPanel(g: Game, c) {
   if (g.my < PLAY_Y) for (k = 0; k < g.hdrHit.length; k++) if (g.mx >= g.hdrHit[k].x0 && g.mx < g.hdrHit[k].x1) hot = g.hdrHit[k].key;
   var handle = camMax(g) > 0 && g.mx >= PANEL && g.my >= MAP_Y;
   if (typeof cv !== "undefined" && cv && cv.style) {
-    var want = g.stripDrag ? "grabbing" : (hot || mh >= 0 || feedTabAt(g, g.mx, g.my) ? "pointer" : (inMore ? "default" : (handle ? "grab" : "crosshair")));
+    var want = g.stripDrag || (g.curGrab && g.curGrab.moved) ? "grabbing" : (hot || mh >= 0 || feedTabAt(g, g.mx, g.my) || (curIn(g, g.mx, g.my) && curBtnAt(g, g.mx, g.my)) ? "pointer" : (inMore || curIn(g, g.mx, g.my) ? "default" : (handle ? "grab" : (curOn(g) && inPlay(g) ? (g.curHover ? "pointer" : "default") : "crosshair"))));
     if (cv.style.cursor !== want) cv.style.cursor = want;
   }
 
@@ -1493,11 +1518,12 @@ function drawPanel(g: Game, c) {
   var ms = moreSlot(g);
   var info = hov >= 0 ? PICK[hov] : (mh >= 0 ? PICK[mh] : (overMore && ms >= 0 ? PICK[ms] : curPick(g)));
   var hp = inPlay(g) && !TUI.open ? peasantAt(g, g.cx, g.cy, 2) : null, line, tb = tui && g.down ? tpAt(g.mx, g.my) : null, pk2 = tui ? palAt(g.mx, g.my) : -1;
-  var hd = inPlay(g) && !hp ? duckAt(g, g.cx, g.cy, 1) : null;
+  var hd = inPlay(g) && !hp ? duckAt(g, g.cx, g.cy, 1) : null, cl;
   if (tui && TUI.open) line = pk2 >= 0 && g.down ? PICK[pk2].name + "  " + PICK[pk2].desc : "BRUSHES  tap one to pick it. tap outside to close";
   else if (tb && tpHint(tb.id)) line = tpHint(tb.id);
   else if (tui && TUI.pan && !tpIn(g.mx, g.my)) line = "PAN  drag to look along the valley. DRAW to paint again";
   else if (tui && tpIn(g.mx, g.my)) line = info.name + "  " + info.desc;
+  else if ((cl = curBarLine(g))) line = cl;   /* (CURSOR, and its card: cursor.ts) */
   else if (hp) line = hp.name + "  " + pMood(g, hp);
   else if (hd) line = (hd.baby ? "DUCKLING" : hd.kind.name) + "  " + dMood(hd, g);
   else if (g.my < PLAY_Y && g.mx >= PANEL) line = iSummary(g);   /* over the header: what the village knows */
@@ -1526,21 +1552,21 @@ function drawPanelPicker(g: Game, c, hov: number, overMore: boolean) {
   }
   drawMoreRow(g, c, overMore);
   /* size, and the buttons */
-  var bh = g.my >= SIZE_Y && g.mx < PANEL;
-  txt(c, "SIZE", 5, SIZE_Y + 9, 7, "#9aa6b8", "left", true);
-  button(c, 44, SIZE_Y, 14, "-", false, bh && g.my < SIZE_Y + 12 && g.mx >= 44 && g.mx < 58);
-  txt(c, String(g.size), 67, SIZE_Y + 9, 8, "#ffd94a", "center", true);
-  button(c, 76, SIZE_Y, 14, "+", false, bh && g.my < SIZE_Y + 12 && g.mx >= 76);
-  var r1 = g.my >= BTN_Y && g.my < BTN_Y + 12 && g.mx < PANEL, r2 = g.my >= BTN2_Y && g.my < BTN2_Y + 12 && g.mx < PANEL;
-  button(c, 4, BTN_Y, 42, g.paused ? "PLAY" : "PAUSE", g.paused, r1 && g.mx < 48);
-  button(c, 48, BTN_Y, 42, "CLEAR", false, r1 && g.mx >= 48);
-  button(c, 4, BTN2_Y, 10, "-", false, r2 && g.mx < 14);
-  txt(c, SPEED_NAMES[g.speed], 25, BTN2_Y + 9, 8, g.speed === SPEED_1 ? "#9aa6b8" : "#ffd94a", "center", true);
-  button(c, 36, BTN2_Y, 10, "+", false, r2 && g.mx >= 36 && g.mx < 48);
-  button(c, 48, BTN2_Y, 42, "NEW", false, r2 && g.mx >= 48);
-  var r3 = g.my >= BTN3_Y && g.my < BTN3_Y + 12 && g.mx < PANEL;
-  button(c, 4, BTN3_Y, 42, "THERMAL", g.thermal, r3 && g.mx < 48);
-  button(c, 48, BTN3_Y, 42, "BUBBLES", !g.hush, r3 && g.mx >= 48);
+  var bh = g.my >= SIZE_Y && g.mx < PANEL, H = BTN_H;
+  txt(c, "SIZE", 5, SIZE_Y + H - 2, 7, "#9aa6b8", "left", true);
+  button(c, 44, SIZE_Y, 14, "-", false, bh && g.my < SIZE_Y + H && g.mx >= 44 && g.mx < 58, H - 1);
+  txt(c, String(g.size), 67, SIZE_Y + H - 2, 8, "#ffd94a", "center", true);
+  button(c, 76, SIZE_Y, 14, "+", false, bh && g.my < SIZE_Y + H && g.mx >= 76, H - 1);
+  var r1 = g.my >= BTN_Y && g.my < BTN_Y + H && g.mx < PANEL, r2 = g.my >= BTN2_Y && g.my < BTN2_Y + H && g.mx < PANEL;
+  button(c, 4, BTN_Y, 42, g.paused ? "PLAY" : "PAUSE", g.paused, r1 && g.mx < 48, H - 1);
+  button(c, 48, BTN_Y, 42, "CLEAR", false, r1 && g.mx >= 48, H - 1);
+  button(c, 4, BTN2_Y, 10, "-", false, r2 && g.mx < 14, H - 1);
+  txt(c, SPEED_NAMES[g.speed], 25, BTN2_Y + H - 2, 8, g.speed === SPEED_1 ? "#9aa6b8" : "#ffd94a", "center", true);
+  button(c, 36, BTN2_Y, 10, "+", false, r2 && g.mx >= 36 && g.mx < 48, H - 1);
+  button(c, 48, BTN2_Y, 42, "NEW", false, r2 && g.mx >= 48, H - 1);
+  var r3 = g.my >= BTN3_Y && g.my < BTN3_Y + H && g.mx < PANEL;
+  button(c, 4, BTN3_Y, 42, "THERMAL", g.thermal, r3 && g.mx < 48, H - 1);
+  button(c, 48, BTN3_Y, 42, "BUBBLES", !g.hush, r3 && g.mx >= 48, H - 1);
 }
 /* the header: the name, the counts (segs: [key, label]), SAVE, LOAD and the sound. makes g.hdrHit, where each is */
 function drawHeader(g: Game, c, segs) {
@@ -1956,7 +1982,18 @@ function drawThermalKey(c) {
 function gameTap(g: Game, x: number, y: number, act?) {
   camJournal(g);
   moreNote(g);
-  saveInput(g, "tap", { x: saveR(x), y: saveR(y), cell: x >= PANEL && y >= PLAY_Y ? [Math.round(g.cx), Math.round(g.cy)] : null, btn: g.btn, pick: curPick(g).name });
+  /* (a press on CURSOR's card is what it does there, an act, worked out now and journalled with it: cursor.ts) */
+  if (act == null && x >= PANEL && curIn(g, x, y)) act = g.btn === 0 && !g.keys.alt ? curActAt(g, x, y) : "cur:eat";   /* (Alt: the eyedropper's, used up) */
+  var cact = act != null && act.slice(0, 4) === "cur:" ? act : undefined;
+  saveInput(g, "tap", { x: saveR(x), y: saveR(y), cell: x >= PANEL && y >= PLAY_Y ? [Math.round(g.cx), Math.round(g.cy)] : null, btn: g.btn, pick: curPick(g).name, act: cact });
+  if (cact) { moreClose(g); g.eaten = 1; g.intro = Math.max(g.intro, 4.5); curDo(g, cact); return; }
+  /* (a press on a count's popup, or on MORE's flyout, journalled so: a replay from a keyframe, which has neither open, uses
+     it up as well, and picks what was picked) */
+  if (act === "pop:eat") { g.pop = null; g.eaten = 1; return; }
+  if (act != null && act.slice(0, 5) === "feed:") { moreClose(g); g.pop = null; g.curFollow = false; camGo(g, +act.slice(5)); g.eaten = 1; return; }   /* (a news line's arrow: where it pointed) */
+  /* (only with it shut: open, where it is says, as it always did. a replay of an old layout's flyout goes by that) */
+  if (act === "more:eat" && !g.moreOpen) { g.eaten = 1; return; }
+  if (act != null && x >= PANEL && !g.moreOpen && act.slice(0, 4) === "sel:") { g.eaten = 1; if (g.btn === 0) { panelDo(g, act); moreClose(g); } moreNote(g); return; }
   g.intro = Math.max(g.intro, 4.5);
   /* the big buttons, and the box of brushes over the field, where they are up (touch.ts) */
   if (tuiTap(g, x, y)) return;
@@ -1974,7 +2011,7 @@ function gameTap(g: Game, x: number, y: number, act?) {
   /* MORE's flyout: a press on it is used up (a brush on it picked, and the flyout shut); one anywhere but on it, or on
      MORE's row (which shuts it itself), shuts it, and goes on to do what it does */
   if (g.moreOpen) {
-    if (moreIn(g, x, y)) {
+    if (act !== "" && moreIn(g, x, y)) {   /* ("": a press journalled as the field's, the flyout open or not by then) */
       g.eaten = 1;
       /* (only the left button picks, and shuts it: a right or middle press on it is used up, and it stays open) */
       if (g.btn === 0) {
@@ -1995,10 +2032,11 @@ function gameTap(g: Game, x: number, y: number, act?) {
   /* the strip under the field, and the bar under that: the handle you look along the valley by */
   if (x >= PANEL && y >= MAP_Y) { if (g.btn === 0) stripPress(g, x); return; }
   /* a news line's arrow: there */
-  if (x >= PANEL && g.btn === 0 && feedTabAt(g, x, y)) { var ft = feedTabAt(g, x, y); camGo(g, feedX(g, ft)); g.eaten = 1; return; }   /* (and the press is used up: nothing paints till it is let go) */
+  if (x >= PANEL && g.btn === 0 && feedTabAt(g, x, y)) { var ft = feedTabAt(g, x, y); g.curFollow = false; camGo(g, feedX(g, ft)); g.eaten = 1; return; }   /* (and the press is used up: nothing paints till it is let go) */
   if (x >= PANEL) {
     if (!inPlay(g)) return;
     if (g.btn === 1 || g.keys.alt) { sandEyedrop(g); return; }
+    if (curOn(g)) { curPress(g); return; }   /* (CURSOR: a click picks, a drag looks along: cursor.ts) */
     /* (in a wide valley the stroke, painting or erasing, is anchored at the press itself: a hand that is out past the edge
        before the next update still has a stroke to carry the view along with) */
     if (camMax(g) > 0 && (g.btn === 0 || g.btn === 2) && painting(g)) {
@@ -2166,6 +2204,7 @@ function stripCol(g: Game, x: number) { return (x - PANEL) * g.gw / STRIP_W; }
 function stripBox(g: Game) { return { x0: PANEL + g.camX * STRIP_W / g.gw, w: SCR_GW * STRIP_W / g.gw }; }
 function stripPress(g: Game, x: number) {
   if (camMax(g) <= 0) return;
+  g.curFollow = false;
   var b = stripBox(g), off;
   if (x >= b.x0 && x < b.x0 + b.w) off = x - b.x0;   /* (the box, taken hold of where you took it) */
   else { camGo(g, stripCol(g, x), true); off = x - stripBox(g).x0; }   /* (somewhere else: there, at once. held where the box is now, ends and all) */
@@ -2214,13 +2253,13 @@ function gameKey(g: Game, k: string) {
   /* looking along the valley: Shift and an arrow is a screen at a time (held, they glide: camStep), Home and End the
      ends of it, G the village */
   else if ((k === "arrowleft" || k === "arrowright") && g.keys.shift) { camJournal(g); camNudge(g, (k === "arrowleft" ? -1 : 1) * (SCR_GW - 32)); }
-  else if (k === "home") g.camT = 0;
-  else if (k === "end") g.camT = camMax(g);
-  else if (k === "g") { if (!camHome(g, false)) g.camNote = g.t + 2; }
+  else if (k === "home") { g.camT = 0; g.curFollow = false; }
+  else if (k === "end") { g.camT = camMax(g); g.curFollow = false; }
+  else if (k === "g") { g.curFollow = false; if (!camHome(g, false)) g.camNote = g.t + 2; }
   else if (k === "`") g.debug = !g.debug;
   else if (k === "t") g.thermal = !g.thermal;
   else if (k === "b") g.hush = !g.hush;   /* speech bubbles off (and on again) */
-  else if (k === "escape") { moreClose(g); g.pop = null; TUI.open = false; }   /* (MORE's flyout, or a count's popup, shut) */
+  else if (k === "escape") { if (g.moreOpen || g.pop || TUI.open) { moreClose(g); g.pop = null; TUI.open = false; } else if (g.cur) curDo(g, "cur:close"); }   /* (one thing at a time: MORE's flyout, a count's popup, the box of brushes; then what CURSOR has selected) */   /* (MORE's flyout, or a count's popup, shut) */
 }
 
 /* -------------------------------------------------------------------
@@ -2365,7 +2404,8 @@ function initInput() {
     e.preventDefault();
     /* (the first finger's press is over: whatever it was doing ends, as if it had let go) */
     g.ptr = null; TUI.deferred = null; TUI.drag = null;
-    if (g.down) { g.down = 0; sandRelease(g); g.btn = 0; }
+    /* (CURSOR's first finger was no click: a second came down. nothing picked: cursor.ts) */
+    if (g.down) { g.down = 0; sandRelease(g, g.curGrab ? "" : undefined); g.btn = 0; }
     try { cv.setPointerCapture(e.pointerId); } catch (err) {}
     PAN = { x: touchMid(), n: nTouch }; CAM_HELD = true;
   }
@@ -2413,7 +2453,8 @@ function initInput() {
   }
   cv.addEventListener("pointerdown", down);
   window.addEventListener("pointerup", up);
-  window.addEventListener("pointercancel", up);
+  /* (a press the page took away is no click: CURSOR's picks nobody. cursor.ts) */
+  window.addEventListener("pointercancel", function (e) { if (g.curGrab && e.pointerId === g.ptr) g.curGrab.moved = true; up(e); });
   window.addEventListener("pointermove", function (e) {
     if (touches[e.pointerId]) { touches[e.pointerId].x = e.clientX; touches[e.pointerId].y = e.clientY; }
     if (PAN) {
@@ -2446,6 +2487,7 @@ function cursorSample(g: Game) {
      carried along at the edge meanwhile) */
   s.push([t, (g.mx - PANEL) / CELL, (g.my - PLAY_Y) / CELL]);
   while (s.length > 12 || (s.length > 2 && t - s[0][0] > 150)) s.shift();
+  if (g.curGrab) curMoved(g, g.curGrab);   /* (out and back between updates: a drag, still. cursor.ts) */
 }
 /* cursor speed in cells per tick, measured over the last ~80ms */
 function cursorVel(g: Game) {

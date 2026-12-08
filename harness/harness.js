@@ -976,16 +976,32 @@ Harness.prototype._stepSel = function (d) {
 };
 Harness.prototype.key = function (k) {
   var a = { k: k }, kk = String(k).toLowerCase();
-  this._doKey(k);
+  /* (Escape shuts one thing: a popup, MORE's flyout or the box of brushes (none of which a save keeps), else what CURSOR
+     has selected. which, kept with it, so that a replay from a keyframe shuts the same) */
+  if (kk === "escape") a.esc = this._escWhat();
+  this._doKey(k, undefined, a.esc);
   if (kk === "arrowup" || kk === "arrowdown") a.sel = this.pick[this.g.sel].name;
   this._op("key", a);
   return this;
 };
-Harness.prototype._doKey = function (k, sel) {
+Harness.prototype._escWhat = function () {
+  var g = this.g, tui = false;
+  try { tui = !!this._eval("TUI").open; } catch (e) {}
+  return g.moreOpen || g.pop || tui ? "ui" : g.cur ? "cur" : "";
+};
+Harness.prototype._doKey = function (k, sel, esc) {
   var g = this.g, kk = String(k).toLowerCase();
+  if (kk === "escape" && esc != null && this._hasCur()) {
+    this.game.moreNote(g);
+    if (esc === "ui") { this.game.moreClose(g); g.pop = null; try { this._eval("TUI").open = false; } catch (e) {} }
+    else if (esc === "cur") this.game.curDo(g, "cur:close");
+    return this;
+  }
   this.game.moreNote(g);   /* (as gameKey does first: what was picked since the last tick is remembered) */
   var was = g.sel, wasMore = g.moreLast;   /* (and what MORE's row remembered) */
   this.game.gameKey(g, kk);
+  /* (Q, recorded before CURSOR was in the list: then it picked nothing) */
+  if (this._replaying && this._scPicks && g.sel !== was && this.pick[g.sel].name === "CURSOR" && this._scPicks.indexOf("CURSOR") < 0) { g.sel = was; g.moreLast = wasMore; }
   if (kk !== "arrowup" && kk !== "arrowdown") return this;
   if (sel != null) { g.moreLast = wasMore; this._doSelect(sel); }   /* (and MORE's row remembers what it did then, not where the list's step came to now) */
   else if (this._replaying && this._scPicks) { g.sel = was; g.moreLast = wasMore; if (!this._stepSel(kk === "arrowup" ? -1 : 1)) this.game.gameKey(g, kk); }
@@ -1014,19 +1030,42 @@ Harness.prototype._doWheel = function (d, sel) {
    recorded with the click, so that it replays as that whatever the panel is by then. a click recorded without it (from
    before that was kept) is read against the panel as it was when it was recorded: the list it was recorded with, and
    the buttons under it where they were (master's, below a list without wet concrete: _scLayout) */
-Harness.prototype._panelAct = function () {
+Harness.prototype._panelAct = function (btn) {
   var g = this.g, a, L = this._replaying ? this._scLayout : null;
   /* (a brush on MORE's flyout, over the field: by name, too) */
-  if (g.mx >= this.PANEL) { var mk = this.game.moreAt(g, g.mx, g.my); return mk >= 0 ? "sel:" + this.pick[mk].name : null; }
+  if (g.mx >= this.PANEL) {
+    var mk = this.game.moreAt(g, g.mx, g.my);
+    if (mk >= 0) return "sel:" + this.pick[mk].name;
+    /* (anywhere else on the flyout: used up, kept so for a replay from a keyframe, which has it shut. as recorded only) */
+    if (!this._replaying && this._hasCur() && this.game.moreIn(g, g.mx, g.my)) return "more:eat";
+    /* (CURSOR's card, over the field: what the press does there, as an act; any but the left button's is used up, as
+       gameTap has it, before anything else. cursor.ts, in a checkout that has it) */
+    if (this._hasCur() && this.game.curIn(g, g.mx, g.my)) return btn || (g.keys && g.keys.alt) ? "cur:eat" : this.game.curActAt(g, g.mx, g.my);
+    /* (a press on a count's popup is used up: kept so, for a replay from a keyframe, which has no popup. game.ts. as it is
+       recorded, not worked out again in a replay: one recorded before this was kept is replayed as it went then) */
+    if (!this._replaying && this._popIn(g.mx, g.my)) return "pop:eat";
+    /* (a news line's arrow, drawn, so not there in a replay without a screen: where it pointed, kept) */
+    if (!this._replaying && this._hasCur() && !btn) { var ft = this.game.feedTabAt(g, g.mx, g.my); if (ft) return "feed:" + this.game.feedX(g, ft); }
+    return null;
+  }
   a = this.game.panelAt(g.mx, g.my, L || undefined);
   if (a.slice(0, 4) !== "row:") return a;
   var names = L && this._scPicks ? this._scPicks : this.pick.map(function (q) { return q.name; }), nm = names[+a.slice(4)];
   return nm == null ? "" : "sel:" + nm;
 };
 /* one pointer at a time, as the shell's pointer handler leaves it */
+/* (a checkout from before CURSOR, opened with root: none of it to ask) */
+Harness.prototype._popIn = function (x, y) {
+  var g = this.g, r = g.popRect;
+  return !!(this._hasCur() && g.pop && r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+};
+Harness.prototype._hasCur = function () {
+  if (this._curOk == null) { try { this._curOk = typeof this.game.curIn === "function"; } catch (e) { this._curOk = false; } }
+  return this._curOk;
+};
 Harness.prototype._press = function (btn, act) {
   var g = this.g;
-  if (act == null) act = this._panelAct();
+  if (act == null) act = this._panelAct(btn);
   g.down = 1; g.btn = btn == null ? 0 : btn; g.ptr = 1;
   /* (as the shell's pointer-down: what the cursor did before the press is not a throw. a scenario from before version 3
      was recorded with the harness's own press, which kept it) */
@@ -1034,30 +1073,40 @@ Harness.prototype._press = function (btn, act) {
   this.game.gameTap(g, g.mx, g.my, act == null ? undefined : act);
   return act;
 };
-Harness.prototype._release = function () {
+Harness.prototype._release = function (act) {
   var g = this.g;
   /* (and as its pointer-up, a sample where the cursor is let go: a hand that stopped before it let go lets go still) */
   if (!this._replaying || !(this._scVersion < 3)) this.game.cursorSample(g);
-  g.down = 0; this.game.sandRelease(g); g.btn = 0; g.ptr = null;
+  g.down = 0; this.game.sandRelease(g, act == null ? undefined : act); g.btn = 0; g.ptr = null;
   return this;
 };
+/* (a press on the field, in a checkout with CURSOR: kept as "" (the field's), so that a replay never finds CURSOR's card,
+   or a popup, under it where it was not) */
+Harness.prototype._fieldAct = function (mx) { return mx >= this.PANEL && this._hasCur() ? "" : undefined; };
 Harness.prototype.down = function (btn) {
-  var a = { btn: btn }, act = this._panelAct();
+  var a = { btn: btn }, act = this._panelAct(btn);
+  if (act == null) act = this._fieldAct(this.g.mx);
   if (act != null) a.act = act;
   this._op("down", a); return this._doDown(btn, a.act);
 };
 Harness.prototype._doDown = function (btn, act) { this._press(btn, act); return this; };
-Harness.prototype.up = function () { this._op("up", {}); return this._doUp(); };
-Harness.prototype._doUp = function () { return this._release(); };
+/* (what CURSOR's press comes to, let go, kept with it as an act: a pick replays as that pick. cursor.ts) */
+Harness.prototype.up = function () {
+  var a = {}, act = this.g.curGrab && this._hasCur() ? this.game.curReleaseAct(this.g) : "";
+  if (act) a.act = act;
+  this._op("up", a); return this._doUp(a.act);
+};
+Harness.prototype._doUp = function (act) { return this._release(act); };
 
 /* a click: down, the real tap handler, one frame of painting, up */
 Harness.prototype.tap = function (x, y) {
   var a = { x: x, y: y }, s = this._screen(numArg(x, "x"), numArg(y, "y"));
-  if (s.mx < this.PANEL || this.game.moreIn(this.g, s.mx, s.my)) {   /* (the panel, or MORE's flyout over the field) */
+  if (s.mx < this.PANEL || this.game.moreIn(this.g, s.mx, s.my) || (this._hasCur() && (this.game.curIn(this.g, s.mx, s.my) || this.game.feedTabAt(this.g, s.mx, s.my))) || this._popIn(s.mx, s.my)) {   /* (the panel, MORE's flyout over the field, or CURSOR's card) */
     var g = this.g, mx = g.mx, my = g.my;
     g.mx = s.mx; g.my = s.my; a.act = this._panelAct(); g.mx = mx; g.my = my;
     if (a.act == null) delete a.act;
   }
+  if (a.act == null && this._fieldAct(s.mx) != null) a.act = "";
   this._op("tap", a); return this._doTap(x, y, a.act);
 };
 Harness.prototype._doTap = function (x, y, act) {
@@ -1072,11 +1121,12 @@ Harness.prototype._doTap = function (x, y, act) {
 Harness.prototype.drag = function (x0, y0, x1, y1, opts) {
   opts = opts || {};
   var a = { x0: x0, y0: y0, x1: x1, y1: y1, ticks: opts.ticks || 8, btn: opts.btn || 0 }, s = this._screen(numArg(x0, "x0"), numArg(y0, "y0"));
-  if (s.mx < this.PANEL || this.game.moreIn(this.g, s.mx, s.my)) {   /* (the panel, or MORE's flyout over the field) */
+  if (s.mx < this.PANEL || this.game.moreIn(this.g, s.mx, s.my) || (this._hasCur() && (this.game.curIn(this.g, s.mx, s.my) || this.game.feedTabAt(this.g, s.mx, s.my))) || this._popIn(s.mx, s.my)) {   /* (the panel, MORE's flyout over the field, or CURSOR's card) */
     var g = this.g, mx = g.mx, my = g.my;
-    g.mx = s.mx; g.my = s.my; a.act = this._panelAct(); g.mx = mx; g.my = my;
+    g.mx = s.mx; g.my = s.my; a.act = this._panelAct(a.btn); g.mx = mx; g.my = my;
     if (a.act == null) delete a.act;
   }
+  if (a.act == null && this._fieldAct(s.mx) != null) a.act = "";
   this._op("drag", a); return this._doDrag(a);
 };
 Harness.prototype._doDrag = function (a) {
@@ -1171,13 +1221,13 @@ Harness.prototype._apply = function (op) {
     case "give": return this._doGive(a);
     case "set": return this._doSet(a.path, a.value);
     case "select": return this._doSelect(a.sel);
-    case "key": return this._doKey(a.k, a.sel);
+    case "key": return this._doKey(a.k, a.sel, a.esc);
     case "wheel": return this._doWheel(a.d, a.sel);
     case "mouse": return this._doMouse(a.x, a.y);
     case "cam": return this._doCam(a.x);
     case "tap": return this._doTap(a.x, a.y, a.act);
     case "down": return this._doDown(a.btn, a.act);
-    case "up": return this._doUp();
+    case "up": return this._doUp(a.act);
     case "flick": return this._doFlick(a.vx, a.vy);
     case "drag": return this._doDrag(a);
     default: throw new Error("unknown scenario op: " + op.op);
@@ -1195,13 +1245,19 @@ Harness.prototype.replay = function (sc, opts) {
   this._replaying = true;
   var wasPicks = this._scPicks, wasLayout = this._scLayout, wasVersion = this._scVersion;
   this._scVersion = sc.version || 1;
-  this._scPicks = sc.picks || this.pick.filter(function (q) { return !q.more; }).map(function (q) { return q.name; }).filter(function (n) { return n !== "WET CONCRETE"; });
+  this._scPicks = sc.picks || this.pick.filter(function (q) { return !q.more; }).map(function (q) { return q.name; }).filter(function (n) { return n !== "WET CONCRETE" && n !== "CURSOR"; });
   /* (a list recorded with MORE's brushes in it: the panel's rows are the ones before them, and MORE's row is under) */
   var more = this.pick.filter(function (q) { return q.more; }).map(function (q) { return q.name; });
   var rows = sc.picks ? sc.picks.filter(function (n) { return more.indexOf(n) < 0; }).length : 0;
-  this._scLayout = sc.picks && rows < sc.picks.length ? { n: rows, more: true, SIZE_Y: this.game.SIZE_Y, BTN_Y: this.game.BTN_Y, BTN2_Y: this.game.BTN2_Y, BTN3_Y: this.game.BTN3_Y }
-                  : sc.picks ? { n: rows, SIZE_Y: 351, BTN_Y: 363, BTN2_Y: 375, BTN3_Y: 387 }   /* (the panel before MORE) */
-                            : { n: this._scPicks.length, SIZE_Y: 341, BTN_Y: 354, BTN2_Y: 367, BTN3_Y: 380 };   /* (master's panel) */
+  /* (and one recorded before CURSOR went in at the top of the list: the gap under the toys a row higher, MORE's row and
+     its flyout 10 higher, and the buttons 12 apart, from 361) */
+  var preCur = this._hasCur() && (!sc.picks || sc.picks.indexOf("CURSOR") < 0), rowh0 = this._eval("ROWH");
+  this._scLayout = sc.picks && rows < sc.picks.length ? (preCur ? { n: rows, more: true, SIZE_Y: 361, BTN_Y: 373, BTN2_Y: 385, BTN3_Y: 397, fun: 7, moreY: this._eval("MORE_Y") - rowh0 }
+                                                                : { n: rows, more: true, SIZE_Y: this.game.SIZE_Y, BTN_Y: this.game.BTN_Y, BTN2_Y: this.game.BTN2_Y, BTN3_Y: this.game.BTN3_Y, BH: this._hasCur() ? this._eval("BTN_H") : undefined })
+                  : sc.picks ? { n: rows, SIZE_Y: 351, BTN_Y: 363, BTN2_Y: 375, BTN3_Y: 387, fun: 7 }   /* (the panel before MORE) */
+                            : { n: this._scPicks.length, SIZE_Y: 341, BTN_Y: 354, BTN2_Y: 367, BTN3_Y: 380, fun: 7 };   /* (master's panel) */
+  var moreAt0 = [this._eval("MORE_Y"), this._eval("MORE_TOP")];
+  if (preCur && sc.picks && rows < sc.picks.length) this._eval("(function (d) { MORE_Y -= d; MORE_TOP -= d; })")(rowh0);
   /* (a list recorded with fewer of MORE's brushes than there are now: MORE's flyout as tall as it was then, so that a
      click just over it lands on the field as it did. the brushes are appended, so the rows it had are where they were,
      and only its top is lower) */
@@ -1241,8 +1297,9 @@ Harness.prototype.replay = function (sc, opts) {
     if (target > this.ticks) this._runTo(target);
   } finally {
     this.recording = was; this._replaying = wasReplay; this._scPicks = wasPicks; this._scLayout = wasLayout; this._scVersion = wasVersion;
+    this._eval("(function (y, t) { MORE_Y = y; MORE_TOP = t; })")(moreAt0[0], moreAt0[1]);
     if (flyout) {
-      this._eval("(function (t, h) { MORE_TOP = t; MORE_H = h; })")(flyout[0], flyout[1]);
+      this._eval("(function (h) { MORE_H = h; })")(flyout[1]);   /* (MORE_TOP: put back with MORE_Y, above) */
       var MR2 = this._eval("MORE_ROWS"); MR2.length = 0; flyout[2].forEach(function (r) { MR2.push(r); });
     }
   }

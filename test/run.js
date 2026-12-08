@@ -3548,6 +3548,7 @@ require("./valley.js")(test, check, sim);
 require("./picker.js")(test, check, sim);
 /* and the hand, under MORE: a lump of the valley lifted, carried and put down (hand.ts) */
 require("./hand.js")(test, check, sim);
+require("./cursor.js")(test, check, sim);
 /* the heat step's walk by words, against its walk by cells (heat.ts) */
 require("./heat.js")(test, check, sim);
 /* the WebAssembly step against the JS, a village at a time (wasm.js) */
