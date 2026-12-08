@@ -373,7 +373,10 @@ module.exports = function (test, check, sim) {
     for (k = 0; k < 20000 && !s.done; k += 50) sim.step(w, 50);
     check(s.done, "the ladder was not put back over the heap: " + rungs() + " rungs missing, column " + (function () { var o = []; for (var yy = s.P; yy <= s.fy + 1; yy++) o.push(yy + ":" + g.m[yy * g.gw + s.lad]); return o.join(" "); })());
     /* the heap cleared away */
-    heap.forEach(function (i) { if (g.m[i] === w.MAT.PACKSNOW) w.sandSet(g, i, w.MAT.EMPTY); });
+    /* (as air at the air's own warmth: sandSet keeps a cell's heat, and the stone this heap was laid down as, before it
+       was made snow under it, would come out as air at hundreds of degrees beside the ladder, enough to scald whoever
+       drops past it on the way to bed) */
+    heap.forEach(function (i) { if (g.m[i] === w.MAT.PACKSNOW) { w.sandSet(g, i, w.MAT.EMPTY); g.T[i] = w.AMBIENT; } });
     for (k = 0; k < 20000 && (rungs() > 0 || !s.done); k += 50) sim.step(w, 50);
     check(rungs() === 0 && s.done, rungs() + " rungs never put back after the heap went");
     g.peasants.forEach(function (o) { if (o.task && o.task.kind === "build") o.task = null; });

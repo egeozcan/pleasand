@@ -474,6 +474,8 @@ function iPick(g: Game, p: Peasant) {
      nobody gets as far as planting below; the graves, the platforms and the houses wait on wood that never grows, until
      they are given up. one planter at a time, as ever: iGoPlant) */
   if (g.wAny && K.forest && !hungry && !p.plantCD && Math.random() < 0.3 && bWoodWanted(g, p) && iGoPlant(g, p)) return true;
+  /* (the sites short of wood: a woodcutter or two, before the great works and the mine. pGoCut) */
+  if (g.wAny && !hungry && pGoCut(g, p)) return true;
   /* a great work, if one is going up, or wanted, and whatever comes of the ones that are up (wonders.ts). before the
      mine, which would have everybody for ever */
   if (g.wAny && wPick(g, p, hungry)) return true;
@@ -485,6 +487,8 @@ function iPick(g: Game, p: Peasant) {
   if (K.bucket && !hungry && Math.random() < 0.15 && iGoWater(g, p)) return true;
   /* the woods running thin: plant some more (no wood, just a sapling, and patience) */
   if (K.forest && !hungry && !p.plantCD && Math.random() < 0.3 && iGoPlant(g, p)) return true;
+  /* (what is left hanging of the trees chopped before: cleared, by whoever has nothing much to do. tidy.ts) */
+  if (g.wAny && !hungry && (p.bored > 400 || (g.tick + p.id) % 20 === 0) && tGoBrush(g, p, 80)) return true;   /* (no dice: tGoBrush) */
   /* another statue, for the next greatest mind (living or not), and the odd visit to one */
   if (K.statue && !p.planCD && bOpenCount(g) < B_OPEN && ((p.stone || 0) >= 6 || (p.gold || 0) >= 1) && Math.random() < 0.3 && iPlanStatue(g, p)) return true;
   if (K.statue && p.bored > 500 && Math.random() < 0.08 && iGoAdmire(g, p)) return true;

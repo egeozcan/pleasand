@@ -3510,6 +3510,96 @@ test("a forester in a village with great works going on cuts back the bushes to 
   check(left === 0, left + " cells of bush left over the sapling");
 });
 
+/* flat ground for the wood tests: sand on stone, nobody but the first peasant, no sites */
+function woodFlat(seed) {
+  var w = sim.load(seed || 1), g = w.g, M = w.MAT, x;
+  w.sandClear(g); g.ducks = []; g.sites = [];
+  for (x = 1; x < g.gw - 1; x++) { w.sandPlace(g, 150 * g.gw + x, M.STONE); w.sandPlace(g, 149 * g.gw + x, M.SAND); }
+  return { w: w, g: g, M: M };
+}
+/* a trunk h high standing on the sand at column x, with a leaf on top: its top row */
+function woodTrunk(F, x, h) {
+  for (var y = 148; y > 148 - h; y--) F.w.sandPlace(F.g, y * F.g.gw + x, F.M.WOOD);
+  F.w.sandPlace(F.g, (148 - h) * F.g.gw + x, F.M.PLANT);
+  return 149 - h;
+}
+test("a tree grown in a village with great works going on comes up two trunks thick where there is room beside it, through its own leaves; a stump stays as it is", function () {
+  var F = woodFlat(), w = F.w, g = F.g, M = F.M, y;
+  function col(x, y0) { var n = 0; for (var yy = y0; yy <= 148; yy++) if (g.m[yy * g.gw + x] === M.WOOD) n++; return n; }
+  /* (room either side: the right first. a leaf of its crown in the way is grown through) */
+  var t1 = woodTrunk(F, 100, 6);
+  w.sandPlace(g, (t1 + 1) * g.gw + 101, M.PLANT);
+  w.bThicken(g, 100, t1);
+  check(col(101, t1) === 6 && col(99, t1) === 0, "a six high trunk thickened to " + col(101, t1) + " on the right, " + col(99, t1) + " on the left");
+  /* (a stone against it on the right: the left, then) */
+  var t2 = woodTrunk(F, 140, 6);
+  w.sandPlace(g, (t2 + 3) * g.gw + 141, M.STONE);
+  w.bThicken(g, 140, t2);
+  check(col(139, t2) === 6 && g.m[(t2 + 3) * g.gw + 141] === M.STONE, "a trunk with a stone on its right thickened to " + col(139, t2) + " on its left");
+  /* (three high: a stump, not a tree) */
+  var t3 = woodTrunk(F, 180, 3);
+  w.bThicken(g, 180, t3);
+  check(col(179, t3) === 0 && col(181, t3) === 0, "a stump three high was thickened");
+});
+test("short of wood for its sites, with nobody holding any, a village with great works going on sends one to cut it, however far off it grows; none when there is wood enough, and never more than one in six", function () {
+  var F = woodFlat(), w = F.w, g = F.g, M = F.M, p = g.peasants[0];
+  g.wAny = true;
+  g.peasants.forEach(function (q, k) { Object.assign(q, { x: 30.5 + k, y: 148, vx: 0, vy: 0, task: null, climb: null, rope: null, logs: 0, boards: 0, chopCD: 0, hunger: 0 }); });
+  woodTrunk(F, 240, 8);   /* (over 200 columns off: further than anybody looks for a log on the way) */
+  /* (enough wood in somebody's pocket: no need) */
+  var s = w.bNew(g, "house", p, [w.bE(g, 60, 140, M.PLANK, 0), w.bE(g, 61, 140, M.PLANK, 0), w.bE(g, 62, 140, M.PLANK, 0)], [58, 136, 64, 148], {});
+  g.peasants[1].logs = 6;
+  check(w.pWoodShort(g) <= 0 && !w.pGoCut(g, p), "sent to cut wood with " + g.peasants[1].logs + " logs in a pocket and " + w.bNeed(g, s, "wood") + " wanted");
+  g.peasants[1].logs = 0; g.tick += 400;   /* (the shortage is looked at again every 200 ticks) */
+  check(w.pWoodShort(g) > 0, "no shortage seen, with nobody holding wood and the site wanting " + w.bNeed(g, s, "wood"));
+  check(w.pGoCut(g, p) && p.task && p.task.kind === "chop" && p.task.want && p.task.x === 240, "nobody sent to the tree 200 columns off: " + JSON.stringify(p.task));
+  /* (eight of them: one at a time) */
+  var q = g.peasants[2];
+  check(!w.pGoCut(g, q), "a second sent to cut with only " + g.peasants.length + " in the village");
+});
+test("brush: what is left hanging of a felled tree, held up by nothing, is cleared away, its wood pocketed; a rooted bush, a standing trunk and a sapling's young trunk are let be", function () {
+  var F = woodFlat(), w = F.w, g = F.g, M = F.M, p = g.peasants[0], x, y, k;
+  g.wAny = true; g.peasants = [p];
+  /* (a crown left in the air over a stone shelf's end, and its two logs: held up by nothing) */
+  for (x = 70; x <= 74; x++) w.sandPlace(g, 140 * g.gw + x, M.STONE);
+  var hang = [];
+  for (x = 76; x <= 80; x++) for (y = 136; y <= 138; y++) { w.sandPlace(g, y * g.gw + x, M.PLANT); hang.push(y * g.gw + x); }
+  w.sandPlace(g, 139 * g.gw + 78, M.WOOD); w.sandPlace(g, 140 * g.gw + 78, M.WOOD); hang.push(139 * g.gw + 78, 140 * g.gw + 78);
+  /* (a bush on the ground, a tree, and a sapling two high) */
+  var keep = [];
+  for (x = 90; x <= 92; x++) for (y = 146; y <= 148; y++) { w.sandPlace(g, y * g.gw + x, M.PLANT); keep.push(y * g.gw + x); }
+  woodTrunk(F, 100, 6); for (y = 143; y <= 148; y++) keep.push(y * g.gw + 100);
+  w.sandPlace(g, 148 * g.gw + 110, M.WOOD); w.sandPlace(g, 147 * g.gw + 110, M.WOOD); w.sandPlace(g, 146 * g.gw + 110, M.SAPLING); keep.push(148 * g.gw + 110, 147 * g.gw + 110);
+  var H = w.tHanging(g);
+  check(hang.every(function (i) { return H[i] === 1; }), "the crown in the air not taken for brush");
+  check(keep.every(function (i) { return H[i] === 0; }), "a bush, a tree or a sapling taken for brush");
+  Object.assign(p, { x: 84.5, y: 148, vx: 0, vy: 0, task: null, climb: null, rope: null, logs: 0, hunger: 0, brushT: 0 });
+  check(w.tGoBrush(g, p, 80) && p.task && p.task.kind === "brush", "nobody went to clear the brush: " + JSON.stringify(p.task));
+  for (k = 0; k < 3000 && p.task && p.task.kind === "brush"; k++) { p.hunger = 0; sim.step(w, 1); }
+  var left = hang.filter(function (i) { return g.m[i] !== M.EMPTY; }).length;
+  check(left === 0, left + " cells of the hanging crown left, " + p.name + " at " + p.x.toFixed(1) + "," + p.y.toFixed(1) + " " + JSON.stringify(p.task));
+  check(p.logs >= 2, "the logs of it not pocketed: " + p.logs);
+  var gone = keep.filter(function (i) { return g.m[i] !== M.PLANT && g.m[i] !== M.WOOD; }).length;
+  check(gone === 0, gone + " cells of the bush, the tree or the sapling cleared");
+});
+test("scalded where they stand with nothing to do, in a village with great works going on: off the cooler way; and a drop into air no hotter than where they are is no reason to stay", function () {
+  var F = woodFlat(), w = F.w, g = F.g, M = F.M, p = g.peasants[0], x, y;
+  g.peasants = [p];
+  /* (hot air over them, and hotter to the west) */
+  for (x = 85; x <= 101; x++) for (y = 136; y <= 148; y++) g.T[y * g.gw + x] = x <= 99 ? 140 : 95;
+  Object.assign(p, { x: 100.5, y: 148, vx: 0, vy: 0, dir: -1, state: "walk", task: null, climb: null, rope: null, panic: 0, fire: 0, hunger: 0 });
+  g.wAny = false; w.pHeat(g, p, 100, 148);
+  check(p.dir === -1, "a plain village's scalded villager turned about");
+  g.wAny = true; p.panic = 0; w.pHeat(g, p, 100, 148);
+  check(p.panic > 0 && p.dir === 1, "scalded, and not off the cooler way: dir " + p.dir + ", panic " + p.panic);
+  /* (where they land as hot as where they stand: no worse) */
+  check(w.pLandBad(g, p, 99, 147), "landing in air hotter than where they are is not bad");
+  for (y = 136; y <= 149; y++) g.T[y * g.gw + 99] = 95;
+  check(!w.pLandBad(g, p, 99, 147), "landing in air no hotter than where they stand is bad");
+  g.wAny = false;
+  check(w.pLandBad(g, p, 99, 147), "a plain village lands in hot air");
+});
+
 /* the same save: a field under a burned deck, ten rows of ash over its furrows. it was being mended, and fields are never
    given up for nobody getting to them: a builder walked to it, and back, and to it, for good */
 function field(w) {

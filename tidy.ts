@@ -62,7 +62,7 @@
 interface Game {
   tidyNo?: any; bailNo?: any; bailT?: number; tidyT?: number; bailed?: number; tidied?: number; filled?: number;
   tipped?: number; tip?: any; tidyNewsT?: number; cleanNewsT?: number; levelNewsT?: number; driftNewsT?: number;
-  weedNewsT?: number; tGround?: Int16Array; tLumps?: any; tSpoil?: any; tPiled?: any; tPileFail?: any; tUnder?: any;
+  weedNewsT?: number; brushNewsT?: number; tGround?: Int16Array; tLumps?: any; tSpoil?: any; tPiled?: any; tPileFail?: any; tUnder?: any;
 }
 /* (what this file keeps on a villager) */
 interface Peasant {
@@ -140,6 +140,8 @@ P_SAY.tidyPile = ["who tipped this here", "a heap of sand. in the street", "this
   "sand doesn't just fall out of the sky. does it", "this goes on the heap"];
 P_SAY.tidyWeed = ["a door, not a hedge", "*snip snip*", "out of my doorway, bush", "you can grow somewhere else",
   "tidy step, tidy mind", "who planted THIS here"];
+P_SAY.tidyBrush = ["timber's down, now the twigs", "who leaves a tree hanging", "*rustle rustle*", "come down out of there",
+  "it was a tree. now it's a mess", "tidy woods, tidy mind"];
 P_SAY.tidyClean = ["spotless", "you could eat off that roof", "now THAT is a roof", "not a grain left"];
 P_SAY.tidyLevel = ["flat as a floor", "you'd never know there was a hole", "LEVEL", "the ground's grateful"];
 P_ACHIEVE.heap = ["THE HEAP", "a pile of sand, in one place, on purpose. civilisation"];
@@ -252,6 +254,7 @@ function tBailStuck(g: Game, k: Task, tgt, fx: number) {
    is ideas.ts's bucket job, with a puddle to fill it from) */
 function tTask(g: Game, p: Peasant, k: Task) {
   if (k.kind === "tidy") return tTaskTidy(g, p, k);
+  if (k.kind === "brush") return tTaskBrush(g, p, k);
   return undefined;
 }
 function tMood(g: Game, p: Peasant) {
@@ -1127,6 +1130,152 @@ function tWeeded(g: Game, p: Peasant, k: Task, s: Site) {
     if (s && g.tick > (g.weedNewsT || 0)) { g.weedNewsT = g.tick + TD_WEED; feed(g, p.name + " cut back the bush in the doorway of " + bLabel(s) + ". a door, not a hedge", "#a8d88a", "weed" + s.id); }
     p.bored = Math.max(0, p.bored - 200);
     tTidyCheer(g);
+  }
+  return iDone(p, k.n > 0);
+}
+
+/* -------------------------------------------------------------------
+   BRUSH: in a village with great works going on, what is left of a tree
+   once its trunk is chopped out from under it (a crown caught up in the
+   bushes beside it, a branch, a twig or two) hangs in the air where the
+   tree stood, for ever: leaves and wood with nothing under them, over
+   the ground where a house or a deck would go. the one who felled it
+   clears it away after, and whoever has nothing better to do clears what
+   is left of the ones felled before, a few armfuls at a time. the wood in
+   it goes in a pocket, the leaves go nowhere. (a fresh valley has none of
+   it: it is all left over from chopping, and from fires, and from digging)
+   ------------------------------------------------------------------- */
+var TD_BRUSH_GAP = 300;      /* ticks between the village looking over its brush again */
+var TD_BRUSHERS = 2;         /* clearing it at a time, besides whoever has just felled a tree */
+var TD_BRUSH_LOAD = 6;       /* cells cleared a tug */
+var TD_BRUSH_MAX = 1500;     /* a clump of more than this is not brush: it is a hanging garden, and somebody's business */
+function tBrushPart(c: number) { return c === MAT.PLANT || c === MAT.FLOWER || c === MAT.WOOD; }
+/* does cell j (of a clump) hold the clump up: a bush rooted in the ground, a trunk standing on it (four high at least:
+   a log or two lying about, a stump, is not a tree), a tree still growing (a sapling's trunk, however short), or
+   something somebody built */
+function tHolds(g: Game, j: number) {
+  var m = g.m, gw = g.gw, x = j % gw, y = (j / gw) | 0, c = y < g.gh - 1 ? m[j + gw] : MAT.STONE;
+  if (m[j] === MAT.WOOD && (pBuilt(g, x, y) || bMarked(g, x, y) || pGrowing(g, x, y))) return true;
+  /* (on anything that is not more of it, water too: a bush grown out over a pond is the pond's) */
+  if (!((SOLID[c] || LIQUID[c]) && !tBrushPart(c))) return false;
+  if (m[j] !== MAT.WOOD) return true;
+  return y >= 3 && m[j - gw] === MAT.WOOD && m[j - 2 * gw] === MAT.WOOD && m[j - 3 * gw] === MAT.WOOD;
+}
+var TD_HANG_G = null, TD_HANG_M = null, TD_HANG_B = -1, TD_HANG: Uint8Array = null, TD_HANG_N = 0, TD_SEEN: Uint8Array = null, TD_Q: Int32Array = null;
+/* every clump of leaves and wood that nothing holds up (tHolds): those cells marked 1, the rest 0. looked over again
+   in every TD_BRUSH_GAP ticks (by the clock's own: pWoodShort) */
+function tHanging(g: Game) {
+  var m = g.m, n = m.length, b = Math.floor(g.tick / TD_BRUSH_GAP);
+  if (TD_HANG_G === g && TD_HANG_M === m && TD_HANG_B === b && TD_HANG && TD_HANG.length === n) return TD_HANG;
+  if (!TD_HANG || TD_HANG.length !== n) { TD_HANG = new Uint8Array(n); TD_SEEN = new Uint8Array(n); TD_Q = new Int32Array(n); }
+  TD_HANG.fill(0); TD_SEEN.fill(0); TD_HANG_N = 0;
+  for (var i = 0; i < n; i++) {
+    if (TD_SEEN[i] || !tBrushPart(m[i])) continue;
+    var len = tClump(g, i, TD_SEEN, TD_Q);
+    if (len > 0) { for (var k = 0; k < len; k++) TD_HANG[TD_Q[k]] = 1; TD_HANG_N += len; }
+  }
+  TD_HANG_G = g; TD_HANG_M = m; TD_HANG_B = b;
+  return TD_HANG;
+}
+/* the clump of leaves and wood that cell i is in, into Q, every cell of it marked in seen: how many cells, if nothing
+   holds it up and it is brush; else 0 (a bush, a tree, somebody's, or too big) */
+function tClump(g: Game, i: number, seen: Uint8Array, Q: Int32Array) {
+  var m = g.m, gw = g.gw, gh = g.gh, head = 0, tail = 1, held = false, j, x, y, c;
+  seen[i] = 1; Q[0] = i;
+  while (head < tail) {
+    j = Q[head++]; x = j % gw; y = (j / gw) | 0;
+    if (!held && tHolds(g, j)) held = true;
+    if (y > 0 && !seen[j - gw] && tBrushPart(m[j - gw])) { seen[j - gw] = 1; Q[tail++] = j - gw; }
+    if (y < gh - 1 && !seen[j + gw] && tBrushPart(m[j + gw])) { seen[j + gw] = 1; Q[tail++] = j + gw; }
+    if (x > 0 && !seen[j - 1] && tBrushPart(m[j - 1])) { seen[j - 1] = 1; Q[tail++] = j - 1; }
+    if (x < gw - 1 && !seen[j + 1] && tBrushPart(m[j + 1])) { seen[j + 1] = 1; Q[tail++] = j + 1; }
+  }
+  return held || tail > TD_BRUSH_MAX ? 0 : tail;
+}
+function tBrushers(g: Game) {
+  var n = 0;
+  for (var k = 0; k < g.peasants.length; k++) { var t = g.peasants[k].task; if (t && t.kind === "brush" && !t.felled) n++; }
+  return n;
+}
+/* off to clear the nearest brush they can get to within R columns. felled: they have just felled a tree, and see to
+   what is left of it (and of any other about) whoever else is at it */
+function tGoBrush(g: Game, p: Peasant, R: number, felled?: boolean) {
+  if (!g.wAny || (!felled && (p.brushT > g.tick || tBrushers(g) >= TD_BRUSHERS))) return false;
+  var H = tHanging(g), gw = g.gw;
+  if (!TD_HANG_N) { p.brushT = g.tick + TD_BRUSH_GAP; return false; }
+  var t = pReachFind(g, p, null, R, function (g2, x: number, y: number) { return H[y * gw + x] === 1 && tBrushPart(g2.m[y * gw + x]) && !pAvoid(g2, p, x) && !tNo(g2, x); }, 3, 2, 0);
+  if (!t) { p.brushT = g.tick + 1200; return false; }
+  p.task = { kind: "brush", x: t.x, y: t.y, t: 0, act: 0, n: 0, wood: 0, felled: !!felled };
+  return true;
+}
+/* the next cell of brush within their reach of (x, y), still there, or null */
+function tBrushNear(g: Game, x: number, y: number) {
+  var H = tHanging(g), gw = g.gw, best = null, bd = 1e9;
+  for (var yy = y - 6; yy <= y + 6; yy++) for (var xx = x - 6; xx <= x + 6; xx++) {
+    if (xx < 0 || xx >= gw || yy < 0 || yy >= g.gh) continue;
+    var j = yy * gw + xx;
+    if (H[j] && tBrushPart(g.m[j])) { var d = Math.abs(xx - x) + Math.abs(yy - y); if (d < bd) { bd = d; best = { x: xx, y: yy }; } }
+  }
+  return best;
+}
+/* a tug at a time: the cells of the clump nearest their hands come away, until it is gone */
+function tTaskBrush(g: Game, p: Peasant, k: Task) {
+  if (++k.t > 2400) return tBrushed(g, p, k);
+  var gw = g.gw, m = g.m;
+  if (!tBrushPart(pCell(g, k.x, k.y))) {
+    var t = tBrushNear(g, k.x, k.y);
+    if (!t) { if (k.n > 0 && tGoBrush(g, p, 40, k.felled)) { p.task.n = k.n; p.task.wood = k.wood; return false; } return tBrushed(g, p, k); }
+    k.x = t.x; k.y = t.y;
+  }
+  var go = lGo(g, p, k, "brush" + k.x + "," + k.y, k.x, k.y, 3, 10, 2);
+  if (go < 0) { tNoGo(g, k.x); return tBrushed(g, p, k); }
+  if (go === 0) return false;
+  p.dir = k.x + 0.5 < p.x ? -1 : 1;
+  k.act++;
+  p.pose = (k.act % 12) < 6 ? "chopA" : "chopB";
+  if (k.act % 12 !== 6) return true;
+  /* (looked at again as it is now: grown back down onto something since, it is a bush, and let be) */
+  var len = tClumpSmall(g, k.y * gw + k.x), Q = TD_TQ;
+  if (!len) { tNoGo(g, k.x); return tBrushed(g, p, k); }
+  /* (the cells nearest their hands first) */
+  var hx = p.x, hy = p.y - 4, cells = [];
+  for (var q = 0; q < len; q++) cells.push(Q[q]);
+  cells.sort(function (a, b) { return (Math.abs(a % gw + 0.5 - hx) + Math.abs(((a / gw) | 0) - hy)) - (Math.abs(b % gw + 0.5 - hx) + Math.abs(((b / gw) | 0) - hy)) || a - b; });
+  for (q = 0; q < cells.length && q < TD_BRUSH_LOAD; q++) {
+    var j = cells[q];
+    if (m[j] === MAT.WOOD && (p.logs || 0) < P_LOGS) { p.logs = (p.logs || 0) + 1; k.wood++; }
+    g.aux[j] = 0; heatVacate(g, j);
+    pChips(g, (j % gw) + 0.5, ((j / gw) | 0) + 0.5, 1, [SAND_PAL[MAT.PLANT][0], SAND_PAL[MAT.PLANT][160], SAND_PAL[MAT.WOOD][120]]);
+  }
+  g.fx.thud++;
+  if (++k.n === 1 && p.sayT <= 0 && Math.random() < 0.6) pSay(g, p, "tidyBrush");
+  return true;
+}
+/* tClump for one tug, as the clump is now: into TD_TQ, with a cap of its own (TD_TSEEN: marked with this tug's TD_TGEN) */
+var TD_TSEEN: Uint32Array = null, TD_TGEN = 0, TD_TQ = new Int32Array(TD_BRUSH_MAX + 4);
+function tClumpSmall(g: Game, i: number) {
+  if (!tBrushPart(g.m[i])) return 0;
+  var m = g.m, gw = g.gw, gh = g.gh, head = 0, tail = 1, held = false, j, x, y, c, Q = TD_TQ, cap = Q.length - 4;
+  if (!TD_TSEEN || TD_TSEEN.length !== m.length) { TD_TSEEN = new Uint32Array(m.length); TD_TGEN = 0; }
+  if (++TD_TGEN >= 0x7fffffff) { TD_TSEEN.fill(0); TD_TGEN = 1; }
+  var seen = TD_TSEEN, gen = TD_TGEN;
+  seen[i] = gen; Q[0] = i;
+  while (head < tail && tail < cap) {
+    j = Q[head++]; x = j % gw; y = (j / gw) | 0;
+    if (tHolds(g, j)) { held = true; break; }
+    if (y > 0 && seen[j - gw] !== gen && tBrushPart(m[j - gw])) { seen[j - gw] = gen; Q[tail++] = j - gw; }
+    if (y < gh - 1 && seen[j + gw] !== gen && tBrushPart(m[j + gw])) { seen[j + gw] = gen; Q[tail++] = j + gw; }
+    if (x > 0 && seen[j - 1] !== gen && tBrushPart(m[j - 1])) { seen[j - 1] = gen; Q[tail++] = j - 1; }
+    if (x < gw - 1 && seen[j + 1] !== gen && tBrushPart(m[j + 1])) { seen[j + 1] = gen; Q[tail++] = j + 1; }
+  }
+  return held || tail >= cap ? 0 : tail;
+}
+/* all cleared that they could get at: the news now and then, and on with the day */
+function tBrushed(g: Game, p: Peasant, k: Task) {
+  if (k.n >= 4) {
+    g.tidied = (g.tidied || 0) + 1;
+    if (g.tick > (g.brushNewsT || 0)) { g.brushNewsT = g.tick + 6000; feed(g, p.name + " cleared away what was left hanging of the trees" + (k.wood ? ". " + k.wood + " logs out of it" : ""), "#a8d88a", "brush"); }
+    p.bored = Math.max(0, p.bored - 200);
   }
   return iDone(p, k.n > 0);
 }

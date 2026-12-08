@@ -1269,19 +1269,22 @@ module.exports = function (test, check, sim) {
       /* (where anybody could stand, about it, on its roof too: all that can be got to on foot from the open ground either
          side, heat or no heat. and not by a villager's own campfire, which is their doing) */
       if (!hungry && i % 50 === 0) {
-        seen.fill(0); camp.fill(0); stN = 0;
+        seen.fill(0); stN = 0;
         setHot(true);
         navFind(g, f.x1 + 40, 149, markSeen, f.cx, 149, 60000);
         navFind(g, f.x0 - 40, 149, markSeen, f.cx, 149, 60000);
         setHot(false);
         for (x = f.x0 - 12; x <= f.x1 + 12; x++) for (y = f.R0 - 30; y <= f.R0 + 2; y++) if (seen[y * gw + x]) { stX[stN] = x; stY[stN] = y; stN++; }
+      }
+      gameUpdate(g, 1 / 60);
+      if (!hungry) {
+        /* (the campfires looked for every tick, not with the ground every 50: one lit between looks has its first flames up
+           over somebody's head before the next) */
+        camp.fill(0);
         for (x = f.x0 - 16; x <= f.x1 + 16; x++) if (x < f.x0 || x > f.x1) for (y = f.R0 - 30; y <= f.R0 + 2; y++) {
           var cm = g.m[y * gw + x];
           if (cm === M.EMBER || cm === M.COAL) for (var d2 = -4; d2 <= 4; d2++) { var cx = x + d2; if (cx >= 0 && cx < gw) camp[cx] = 1; }
         }
-      }
-      gameUpdate(g, 1 / 60);
-      if (!hungry) {
         var gm = g.m, gT = g.T;
         for (var k = 0; k < stN; k++) {
           var sx = stX[k];

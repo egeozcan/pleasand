@@ -1699,8 +1699,29 @@ function saplingGrow(g: Game, i: number, x: number, y: number, skipRnd?: boolean
     j = Y * gw + X;
     if (m[j] === MAT.EMPTY) sandSet(g, j, MAT.PLANT);
   }
-  if (r >= 2) { heatBecome(g, i, MAT.WOOD); achieve(g, "tree"); }
+  if (r >= 2) { heatBecome(g, i, MAT.WOOD); achieve(g, "tree"); if (g.wAny) bThicken(g, x, y); }
   else { g.aux[i] = a + 1; heatAccept(g, i); }
+}
+/* a tree grown, in a village with great works going on: its trunk fills out, a second column of wood down the side of
+   it, to the ground. (the great works, the decks, the houses over and over: a valley's worth of one-cell trunks was
+   chopped bare, and everything that wanted wood waited on saplings, a log a cell. a grown tree is twice the timber) */
+function bThicken(g: Game, x: number, y: number) {
+  var gw = g.gw, m = g.m, s, yy, j, ok, c;
+  for (s = 1; s >= -1; s -= 2) {
+    if (x + s < 0 || x + s >= gw) continue;
+    /* (the trunk, top to bottom, and the side of it clear to grow into all the way down: air, or the crown's own leaves) */
+    for (yy = y, ok = true; yy < g.gh - 1 && m[yy * gw + x] === MAT.WOOD; yy++) {
+      c = m[yy * gw + x + s];
+      if (c !== MAT.EMPTY && c !== MAT.PLANT && c !== MAT.FLOWER) { ok = false; break; }
+    }
+    if (!ok || yy - y < 4 || !SOLID[m[yy * gw + x + s]] || LEAFY[m[yy * gw + x + s]]) continue;   /* (and something to stand on at the foot) */
+    for (yy = y; yy < g.gh - 1 && m[yy * gw + x] === MAT.WOOD; yy++) {
+      j = yy * gw + x + s;
+      if (m[j] === MAT.EMPTY) { sandSet(g, j, MAT.WOOD); heatAccept(g, j); }
+      else heatBecome(g, j, MAT.WOOD);
+    }
+    return;
+  }
 }
 
 /* -------------------------------------------------------------------

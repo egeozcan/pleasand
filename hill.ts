@@ -178,6 +178,10 @@ function hlFitB(g: Game, R: number, x0: number, gy: number[], b: number, wide?: 
   var eR = 3 + hlExt(R, 0);
   for (c = 23; c <= eR; c++) if (G(c) < Y1 || G(c) > Y1 + 8) return null;   /* room behind, for the rises */
   if (R && (G(eR + 1) < Y1 || (G(eR + 1) > Y1 + 3 && !(wide && hlStair(Y1, G, eR + 1, W))))) return null;
+  /* (and the mouth of every rise before the last, as hlRiseOk1 asks for it when that rise comes: within the room behind,
+     a dip down to 8 is room enough, but not at a mouth. a window with one there took its step and its crown, and then
+     never rose) */
+  for (var K = 1; K < R; K++) { c = 4 + hlExt(K, 0); if (G(c) > Y1 + 3 && !(wide && hlStair(Y1, G, c, W))) return null; }
   for (c = Math.max(23, eR + 1); c < W; c++) if (G(c) < Y1 - 3) return null;
   for (c = 0; c < W; c++) {
     xx = b > 0 ? x0 + c : x0 + W - 1 - c;
@@ -440,7 +444,9 @@ function hlRiseOk1(g: Game, P) {
       if (G > P.Y1 + 8) return no("deep@" + u);
       for (y = hlZ(P, 1); y < P.Y1; y++) if (g.m[y * g.gw + xc] !== MAT.EMPTY) return no("full0@" + u);
     }
-    else if (u === e0 + 1) { if (G < P.Y1 || G > P.Y1 + 3) return no("mouth"); }
+    /* (deeper than 3, on a window found over the whole valley: the back steps down out of it, as hlFit took it on, and the
+       rise's own cells put them in. hlStairCells) */
+    else if (u === e0 + 1) { if (G < P.Y1 || (G > P.Y1 + 3 && !(P.wide && hlStair(P.Y1, function (cc: number) { return hlGx(g, P, cc); }, c, P.W)))) return no("mouth"); }
     else if (G < P.Y1 - 3) return no("foot");
   }
   return true;

@@ -36,7 +36,7 @@ interface Peasant {
   shoved?: number; lava?: number; fireTo?: any; ropeTries?: number; ropeTry?: number; roamT?: number; roamLo?: number; roamHi?: number; catchCD?: number; chuteCD?: number;
   chopCD?: number; eatCD?: number; sinkT?: number; buried?: number; swimT?: any; byFire?: boolean; airDir?: number;
   airX?: number; airStuck?: number; airNo?: number; jx?: number; wet?: number; pins?: number; born?: number;
-  roll?: number;
+  roll?: number; brushT?: number;
   wadeT?: any; handOut?: any; chat?: number; noField?: any; noFood?: any; landT?: number; overJ?: any; seed?: number; caveT?: number; caveCD?: number;
 }
 /* what a villager is doing: kind says what, the rest is that job's own */
@@ -947,6 +947,8 @@ function pHeat(g: Game, p: Peasant, fx: number, fy: number) {
   else if (!p.fire && !(p.task && p.task.brave) && (hi > P_SCALD || (feet > P_SCALD && SOLID[g.m[(fy + 1) * gw + fx]]))) {   /* (used to it, at work at a furnace: heavens.ts) */
     p.panic = Math.max(p.panic, 30); p.idle = 0;
     if (p.sayT <= 0 && Math.random() < 0.05) pSay(g, p, "scald", true);
+    /* (nothing to do but get out of it: the cooler way. pNoHotter. in a village with great works going on) */
+    if (g.wAny && !p.task && p.state === "walk") { var cool = pCooler(g, fx, fy); if (cool) p.dir = cool; }
     /* hot ground: a little hop, as you would */
     if (feet > P_SCALD && p.state === "walk" && !p.jumping && !p.swimming && !p.rope && Math.random() < 0.08) pLeap(p, 0.7, 0);
   } else if (!p.fire && hi > P_SWEAT) {
@@ -1115,7 +1117,21 @@ function pTryJump(g: Game, p: Peasant, fx: number, fy: number) {
    they are burning already and the heat is no matter. only where the feet go: what is over their heads they jump into
    and fall out of again */
 function pLandBad(g: Game, p: Peasant | null, x: number, y: number) {
-  return navBad(pCell(g, x, y)) || navBad(pCell(g, x, y + 1)) || navDrainAt(g, x, y) || (!(p && p.fire) && pHotAt(g, x, y + 1));
+  return navBad(pCell(g, x, y)) || navBad(pCell(g, x, y + 1)) || navDrainAt(g, x, y) || (!(p && p.fire) && pHotAt(g, x, y + 1) && !pNoHotter(g, p, x, y + 1));
+}
+/* (in a village with great works going on: somewhere no hotter than where they are already. caught in the hot air
+   under an overhang after a fire, every way off the roof they stood on came down in it too, and they stood there in it,
+   and starved, while it took its time cooling. out through it, then, the way they run from heat: pHeat) */
+function pNoHotter(g: Game, p: Peasant | null, x: number, y: number) {
+  return !!p && !!g.wAny && x >= 0 && y >= 0 && x < g.gw && y < g.gh && g.T[y * g.gw + x] <= pHotHere(g, p);
+}
+/* the heat where p is: the hotter of under their feet and their middle (where navHazard looks) */
+function pHotHere(g: Game, p: Peasant) {
+  var fx = Math.floor(p.x), fy = Math.floor(p.y), gw = g.gw, a = -1e9;
+  if (fx < 0 || fx >= gw) return a;
+  if (fy + 1 >= 0 && fy + 1 < g.gh) a = Math.max(a, g.T[(fy + 1) * gw + fx]);
+  if (fy - 3 >= 0 && fy - 3 < g.gh) a = Math.max(a, g.T[(fy - 3) * gw + fx]);
+  return a;
 }
 /* stepping off into column x with feet at row y: anywhere on the way down, or where they come down, that pLandBad says
    would hurt. they come down where their footing says (pGround: a shelf beside will do, a ladder will not), or into
@@ -2240,20 +2256,59 @@ function pFieldFood(g: Game, p: Peasant) {
   for (k in ids) p.noField[k] = g.tick + 6000;
   return null;
 }
+/* -------------------------------------------------------------------
+   WOODCUTTERS: in a village with great works going on, the great works, the mine and the oil have everybody, and a
+   peasant gets round to chopping only when there is nothing else. the decks, the bridges and the houses wanted wood
+   that nobody went for, and stood half built. while the sites are short of it, somebody goes for it first
+   ------------------------------------------------------------------- */
+var P_CUTTERS = 2;   /* woodcutters at a time, at most */
+var P_CUTTER_OF = 6; /* and one for every this many in the village: a handful of them have their hands full already */
+var P_SHORT_G = null, P_SHORT_M = null, P_SHORT_B = -1, P_SHORT = 0;
+/* how many boards the sites still want, over what is on their piles and in everybody's pockets (looked at once in every
+   two hundred ticks: it is a walk over every plan. by the clock's own two hundreds, the first look in each, so a village
+   played twice comes out the same however it is looked at) */
+function pWoodShort(g: Game) {
+  var b = Math.floor(g.tick / 200);
+  if (P_SHORT_G === g && P_SHORT_M === g.m && P_SHORT_B === b) return P_SHORT;
+  var n = 0, k, s;
+  for (k = 0; k < g.sites.length; k++) { s = g.sites[k]; if ((!s.done || s.repair) && !s.free) n += Math.max(0, bNeed(g, s, "wood")); }
+  for (k = 0; k < g.peasants.length; k++) if (!g.peasants[k].dead) n -= bWood(g.peasants[k]) * B_BOARDS;
+  P_SHORT_G = g; P_SHORT_M = g.m; P_SHORT_B = b; P_SHORT = n;
+  return n;
+}
+function pCutters(g: Game) {
+  var n = 0;
+  for (var k = 0; k < g.peasants.length; k++) { var t = g.peasants[k].task; if (t && t.kind === "chop" && t.want) n++; }
+  return n;
+}
+/* off to chop, for the sites: the nearest wood near, else the nearest they can get to, however far */
+function pGoCut(g: Game, p: Peasant) {
+  if ((p.logs || 0) >= P_LOGS || p.chopCD || pCutters(g) >= Math.min(P_CUTTERS, Math.floor(bAlive(g) / P_CUTTER_OF)) || pWoodShort(g) <= 0) return false;
+  var choppable = function (g2, x: number, y: number) { return !pAvoid(g2, p, x) && pChoppable(g2, x, y); };
+  var t = pFind(g, p, P_WOOD, 140, choppable, 60), far = !t;
+  if (far) t = pReachFind(g, p, P_WOOD, g.gw, choppable, 5, 1, 60);
+  if (!t) { p.chopCD = 600; return false; }
+  p.task = { kind: "chop", x: t.x, y: t.y, t: 0, act: 0, n: 0, want: true };
+  if (far && g.know.forest && !p.plantCD) { p.wantPlant = true; p.plantCD = 1200; }   /* (a long walk for it: a sapling nearer home, after) */
+  return true;
+}
 /* the nearest food a really hungry p can walk to (as the eat task walks: pTask's pathNear(x, y, 3, 10, 2)), no further
    than R columns off; null if there is none. somewhere with no way out of it to look from, or the search given up before
    it had been everywhere they could get to: the nearest there is, as pFind has it */
-function pReachFood(g: Game, p: Peasant, R: number, edible) {
+function pReachFood(g: Game, p: Peasant, R: number, edible) { return pReachFind(g, p, P_FOOD, R, edible, 3, 2, 90); }
+/* the nearest cell of set (and ok; or, set null, just ok) p can walk to within reach of (rx across, ten up, dn down: pTask's pathNear), no
+   further than R columns off. null if there is none; pFind's answer (with far) when there is no telling */
+function pReachFind(g: Game, p: Peasant, set, R: number, ok, rx: number, dn: number, far: number) {
   var h = navHere(g, p), fx = Math.floor(p.x), gw = g.gw, gh = g.gh, m = g.m, found = null;
-  if (!h) return pFind(g, p, P_FOOD, R, edible, 90);
+  if (!h) return set ? pFind(g, p, set, R, ok, far) : null;
   var P = navFind(g, h.x, h.y, function (X: number, Y: number) {
     if (Math.abs(X - fx) > R) return false;
-    for (var x = Math.max(0, X - 3); x <= Math.min(gw - 1, X + 3); x++)
-      for (var y = Math.max(0, Y - 10); y <= Math.min(gh - 1, Y + 2); y++)
-        if (P_FOOD[m[y * gw + x]] && edible(g, x, y)) { found = { x: x, y: y }; return true; }
+    for (var x = Math.max(0, X - rx); x <= Math.min(gw - 1, X + rx); x++)
+      for (var y = Math.max(0, Y - 10); y <= Math.min(gh - 1, Y + dn); y++)
+        if ((!set || set[m[y * gw + x]]) && ok(g, x, y)) { found = { x: x, y: y }; return true; }
     return false;
   }, null, null);
-  return P ? found : (NAV_ALL ? null : pFind(g, p, P_FOOD, R, edible, 90));
+  return P ? found : (NAV_ALL || !set ? null : pFind(g, p, set, R, ok, far));
 }
 /* food is what grows up out of the ground: follow it down, through more of itself, to soil. a roof (it ends in wood)
    and a tree's crown (it ends in air) are not food. and leave a few of every patch, so it can grow back. (not wheat:
@@ -2370,6 +2425,15 @@ function pFellPiece(g: Game, p: Peasant, x0: number, y0: number, start: number, 
   for (head = 0; head < tail; head++) {
     i = Q[head]; y = (i / gw) | 0;
     var h = (y0 - y) / span;
+    /* (the crown, in a village with great works going on: shaken off in the fall, a shower of leaves and a scatter of
+       seed, not a bush the size of the crown wherever it comes down. one came down on the bellows of a foundry, and the
+       founder stood on top of it, four rows over them, and never got the bell cast. the wood comes down as wood) */
+    if (g.wAny && m[i] !== MAT.WOOD) {
+      var lx = i % gw;
+      if ((lx * 7 + y * 3) % 8 === 0) { heatBecome(g, i, MAT.SEED); sandFling(g, i, p.dir * (0.2 + h * 1.2) + (Math.random() - 0.5) * 0.2, -0.2 * h); }
+      else { heatVacate(g, i); if ((lx + y) % 3 === 0) pChips(g, lx + 0.5, y + 0.5, 1, [SAND_PAL[MAT.PLANT][0], SAND_PAL[MAT.PLANT][160]]); }
+      continue;
+    }
     sandFling(g, i, p.dir * (0.2 + h * 1.2) + (Math.random() - 0.5) * 0.2, -0.2 * h);
   }
   g.fx.thud++; g.shake = Math.min(6, g.shake + 2);
@@ -2500,7 +2564,16 @@ function pPickTask(g: Game, p: Peasant) {
   var want = bWoodWanted(g, p);
   if ((p.logs || 0) < P_LOGS && !p.chopCD && (p.bored > P_BORED_CHOP || (want && Math.random() < 0.3) || Math.random() < 0.05)) {
     t = pFind(g, p, P_WOOD, want ? 140 : (p.bored > P_BORED_CHOP ? 40 : 3), choppable, want ? 60 : 0);
-    if (t) { p.task = { kind: "chop", x: t.x, y: t.y, t: 0, act: 0, n: 0, want: want }; return; }
+    /* (wood wanted and none near, in a village with great works going on: the nearest they can get to, however far. the
+       woods about the village were chopped bare, the trees left were a walk off, and nothing got built. pReachFind) */
+    var far = !t && want && g.wAny;
+    if (far) t = pReachFind(g, p, P_WOOD, g.gw, choppable, 5, 1, 60);
+    if (t) {
+      p.task = { kind: "chop", x: t.x, y: t.y, t: 0, act: 0, n: 0, want: want };
+      /* (a long walk for it: a sapling put in nearer home, after. a forester's village) */
+      if (far && g.know.forest && !p.plantCD) { p.wantPlant = true; p.plantCD = 1200; }
+      return;
+    }
     /* wood wanted, and not a tree left standing: somebody had better plant some */
     if (want) iTreeless(g, p);   /* (and somebody had better think about that: ideas.ts) */
     if (want && !p.plantCD) { p.wantPlant = true; p.plantCD = 2400; }
@@ -2614,6 +2687,7 @@ function pTask(g: Game, p: Peasant) {
       else {
         p.task = null; p.taskDone = true; p.chopCD = k.want ? 300 : P_CHOP_CD;
         if (Math.random() < 0.6) p.wantPlant = true;   /* one down: perhaps plant one */
+        if (g.wAny) tGoBrush(g, p, 30, true);   /* (and what is left hanging of it cleared away: tidy.ts) */
       }
     }
   } else if (k.kind === "eat") {

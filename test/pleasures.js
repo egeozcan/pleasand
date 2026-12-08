@@ -910,7 +910,9 @@ module.exports = function (test, check, sim) {
     /* the next freeze: again */
     I.freeze(); sim.step(w, 30); I.freeze();
     for (k = 0; k < 4000 && w.pSnowAbout(g) < w.P_ISNOW; k++) { var x = 100 + (k % 140), G = w.mGround(g, x); if (G > 10) { var j = (G - 1) * g.gw + x; if (g.m[j] === M.EMPTY) { w.sandPlace(g, j, M.SNOW); g.T[j] = -10; w.heatAccept(g, j); } } }
-    g.sites.filter(function (t) { return t.kind === "pyramid" || t.kind === "quarry"; }).forEach(function (t) { w.bRemove(g, g.sites.indexOf(t)); });
+    /* (and whatever the village put up in the thirty thousand ticks of the thaw: a house and a field west of the frozen
+       ground, with the wood the brush clearing brought in, and the air at the houses is then the air out there) */
+    g.sites.filter(function (t) { return t.kind === "pyramid" || t.kind === "quarry" || t.id > s.id; }).forEach(function (t) { w.bRemove(g, g.sites.indexOf(t)); });
     for (k = 0; k < 200 && !sites(g, "icepalace").length; k++) { g.wPlanT = 0; g.wNo = {}; p.task = null; p.planCD = 0; p.hunger = 0; p.cold = 0; w.wPick(g, p, false); }
     check(sites(g, "icepalace").length === 1, "it was not planned again at the next freeze (" + w.pAirAtHouses(g).toFixed(1) + "°, " + w.pSnowAbout(g) + " snow, plan says " + w.pPlanIce(g, p) + ")");
     check(iceBuild(I, 6000) > 0, "it was not built again");
