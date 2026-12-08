@@ -159,7 +159,8 @@ NEEDS    6 boards · 4 stone                   ← bNeed per resource still owed
 ON SITE  2 boards                             ← s.stock
 WORKING  Aldric, Berta                         ← peasants whose task.site is this id
 NOTE     waiting for the water to run off      ← bWhy / s.note, when there is one
-[ FINISH ] [ BURN ] [ DESTROY ]   ← COMPLETE, SET ON FIRE, DESTROY in full in the bar
+[ FINISH ] [RESTOCK] [PRIORITY]  ← COMPLETE, RESTOCK, PRIORITY in full in the bar
+[ BURN ] [ DESTROY ]             ← SET ON FIRE, DESTROY
 ```
 For a field the progress line is the crop (sown / growing / ripe %); for a mine, its depth and what it has found; for
 a well, its tank; for a great work, its stage name and the next stage. A **cross** says who lies there and how
@@ -305,6 +306,17 @@ there is none (the same initialiser `handLift` uses).
   witness or two say something from a new `razed` say set ("it just fell DOWN", "I was IN that", "…my bed"). Booked as
   `razed`. Cannot be undone, so on **a great work, or a house somebody is inside**, it asks once: "DESTROY? again"
   on the button for 2 s; only the confirming press is journalled. Anything else comes down on one press.
+- **RESTOCK** — everything it still wants goes on its pile (`curStockWants`): for one going up or being mended, `bNeed`
+  of every resource its unbuilt cells are priced in, wet concrete as lumps gone off (a cell's worth each); for a built
+  **furnace**, ore and coal up to a pocketful (12) each; for a built **lighthouse** under a barrel, a barrel of oil.
+  The builders do the rest, off the pile. News ("the sky left 40 boards, 12 stone at Aldric's house"), a witness's
+  word, booked as `stocked` (kind +1, the owner +1). Dimmed when it wants nothing ("it wants nothing brought" / "built,
+  and wants for nothing").
+- **PRIORITY** — a toggle, `s.prio` (saved with the site, cleared by `bFinish`). Carriers rank it 400 cells nearer
+  than it is (`bNearestSite`, `B_PRIO`), so it wins over anything nearby and reaches well past the usual 170; and the
+  empty-handed, whenever they look for something to do, go and build off its pile while it has fewer than six at it
+  (`bPrioSite`, `B_PRIO_CREW`; a great work's crew cap still holds). Lit on the card while on. Not for a finished site,
+  a field or a mine (`s.free`). RESTOCK then PRIORITY is "this one, now".
 
 ## 6. Code shape
 

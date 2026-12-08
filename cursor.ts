@@ -28,7 +28,7 @@ interface Game {
   curArm?: any; curAll?: boolean; curCorner?: number; curCornerT?: number; curHover?: any;
 }
 interface Peasant { deedT?: any; handLook?: number; }
-interface Site { sky?: number; curBy?: string; of?: any; }
+interface Site { sky?: number; curBy?: string; of?: any; prio?: boolean; }
 
 var CUR_SEE = 40;      /* how far off somebody sees what the sky does, and has an opinion about it */
 var CUR_CLICK = 3;     /* moved less than this (game pixels) between press and release: a click, not a drag */
@@ -38,7 +38,7 @@ var CUR_ARM = 2;       /* seconds a DESTROY waits for its second press */
 
 /* the sky's deeds, in the hand's own ledger (hand.ts H_DEEDS: [their feel, the village's kind, its cruel]). the feel is
    booked here, on whoever it concerns (curBook): handDeed books the village's */
-(function (D: any) { D.smote = [0, 0, 3]; D.burned = [0, 0, 2]; D.blessed = [0, 2, 0]; D.razed = [0, 0, 2]; D.raised = [0, 1, 0]; })(H_DEEDS);
+(function (D: any) { D.smote = [0, 0, 3]; D.burned = [0, 0, 2]; D.blessed = [0, 2, 0]; D.razed = [0, 0, 2]; D.raised = [0, 1, 0]; D.stocked = [0, 1, 0]; })(H_DEEDS);
 
 (P_DEATH as any).smite = ["{n} was struck down from above", "{n} angered the sky", "{n} was smitten. nobody knows what for",
                  "{n} looked up at the wrong moment", "{n} was singled out"];
@@ -50,6 +50,7 @@ P_SAY.curSmote = ["THE SKY!", "what did they DO", "don't look up. don't look up"
 P_SAY.curBless = ["I feel wonderful", "was that you?", "THANK YOU, SKY", "full. warm. lovely", "I could do anything"];
 P_SAY.curMiracle = ["it just… went up", "I only blinked", "SKY?", "who built that", "that wasn't there before"];
 P_SAY.curRazed = ["it just fell DOWN", "I was IN that", "…my bed", "the SKY did that", "why the house"];
+P_SAY.curStocked = ["where did all THAT come from", "the sky delivers", "who left this here?", "well. it's here now", "back to work, then"];
 P_ACHIEVE.skyown = ["THE SKY'S OWN", "a great work, put up all at once. the village was not consulted"];
 
 /* -------------------------------------------------------------------
@@ -209,6 +210,8 @@ function curDo(g: Game, act: string) {
   } else {
     if (curWhyNot(g, c, t, what)) return;
     if (what === "raise") curRaise(g, t);
+    else if (what === "stock") curRestock(g, t);
+    else if (what === "prio") curPrio(g, t);
     else if (what === "burn") curBurnS(g, t);
     else if (what === "raze") curRaze(g, t);
   }
@@ -255,6 +258,17 @@ function curWhyNot(g: Game, c, t, what: string) {
   if (what === "raise" && s.curBy === "raze") return "it is coming down";
   if (what === "raise") return s.done && !s.repair && curWhole(g, s) ? "already finished" : (!bNearestLiving(g, s) ? "nobody left to finish it for" : null);
   if (what === "burn") return curBurnable(g, s).length ? null : "nothing here burns";
+  if (what === "stock") {
+    if (s.curBy === "raze") return "it is coming down";
+    for (var r in curStockWants(g, s)) return null;
+    return s.done && !s.repair ? "built, and wants for nothing" : "it wants nothing brought";
+  }
+  if (what === "prio") {
+    if (s.prio) return null;   /* (on: it can always be let off) */
+    if (s.done && !s.repair) return "built. nothing to see to";
+    if (s.free) return s.mine ? "a mine is the miners' business" : "a field wants hands, not haste";
+    return null;
+  }
   if (what === "raze") {
     if (s.mine || s.kind === "tunnel") return "a hole in the ground: nothing to knock down";
     if (s.melts) return "it is melting. give it time";
@@ -450,6 +464,54 @@ function curRaise(g: Game, s: Site) {
   if (p) fav.push(p);
   if (o && o !== p) fav.push(o);
   curBook(g, "raised", fav, 2);
+}
+/* RESTOCK: what it wants brought, by what it is kept as on its pile: { r: how much }. going up or being mended, all it
+   still wants for every cell not yet in (bNeed), wet concrete as lumps gone off, a cell's worth each (wonders.ts). built:
+   a furnace's ore and coal, a pocketful of each; a lighthouse's oil, a barrel */
+var CUR_FURNACE = 12;
+function curStockWants(g: Game, s: Site) {
+  var out = {}, k, r, n, st = s.stock || {};
+  if (s.done && !s.repair) {
+    if (s.kind === "furnace") {
+      if ((n = CUR_FURNACE - (st.ore || 0)) >= 1) out["ore"] = Math.floor(n);
+      if ((n = CUR_FURNACE - (st.coal || 0)) >= 1) out["coal"] = Math.floor(n);
+    }
+    if (s.kind === "lighthouse" && (s.fuel || 0) < H_BARREL) out["fuel"] = H_BARREL;
+    return out;
+  }
+  var seen = {};
+  for (k = 0; k < s.plan.length; k++) { var pr = bPrice(s.plan[k]); if (pr && !seen[pr.r] && !bOk(g, s.plan[k])) seen[pr.r] = 1; }
+  for (r in seen) {
+    n = bNeed(g, s, r);
+    if (n <= 1e-6) continue;
+    if (r === "mortar") out["lump"] = Math.ceil(n - 1e-6);
+    else out[r] = Math.ceil(n * 10 - 1e-6) / 10;   /* (in tenths: a girder is a fifth of a bar) */
+  }
+  return out;
+}
+function curRestock(g: Game, s: Site) {
+  var W = curStockWants(g, s), st = s.stock || (s.stock = {}), got = [], r;
+  for (r in W) {
+    if (r === "fuel") { s.fuel = (s.fuel || 0) + W[r]; got.push("a barrel of oil"); continue; }
+    st[r] = (st[r] || 0) + W[r];
+    got.push(r === "lump" ? curAmount("concrete", W[r]) : curAmount(r, W[r]));
+  }
+  if (!got.length) return;
+  s.last = g.tick;   /* (something brought: buildStep's give-up counts from now) */
+  var cx = (s.x0 + s.x1 + 1) / 2, cy = (s.y0 + s.y1) / 2;
+  sparks(g, cx, s.y1 - 2, 16, 0.8, [hex32("#ffd94a"), hex32("#fff0a0"), hex32("#c8a070")], 25, 0.3, PK_GLINT);
+  g.fx.pop++;
+  feed(g, "the sky left " + got.join(", ") + " at " + bLabel(s), "#ffe08a", "stock" + s.id, s);
+  var W2 = curWitnesses(g, cx, cy), said = 0;
+  for (var k = 0; k < W2.length && said < 1; k++) if (Math.random() < 0.5) { pSay(g, W2[k], "curStocked", true); said++; }
+  var o = bOwner(g, s);
+  curBook(g, "stocked", o ? [o] : [], 1);
+}
+/* PRIORITY: seen to first. whoever has what it wants in their pockets brings it there before anywhere nearer, and
+   whoever has nothing goes and builds with what is on its pile (build.ts bNearestSite, bPrioSite). again: let be */
+function curPrio(g: Game, s: Site) {
+  s.prio = !s.prio;
+  feed(g, s.prio ? "the sky wants " + bLabel(s) + " seen to first" : bLabel(s) + " takes its turn again", s.prio ? "#ffb070" : "#c8d0dc", "prio" + s.id, s);
 }
 /* the built cells of it: planned as something, and that something is there */
 function curStanding(g: Game, s: Site) {
@@ -652,7 +714,7 @@ function curLayout(g: Game, t) {
       if (A.what === "raze" && !armed && curAsks(g, t)) act = "cur:arm:" + c.k + ":" + c.id;
       if (A.what === "follow") act = "cur:follow";
       C.btns.push({ act: act, label: armed ? "AGAIN?" : A.label, x: C.x + CUR_PAD + col * (bw + CUR_BGAP), y: y0 + row * (CUR_BH + CUR_BGAP), w: bw, h: CUR_BH,
-                    dim: why, full: A.full + (why ? "  (" + why + ")" : ""), on: A.what === "follow" && g.curFollow, bad: A.bad, armed: armed });
+                    dim: why, full: A.full + (why ? "  (" + why + ")" : ""), on: (A.what === "follow" && g.curFollow) || (A.what === "prio" && !!t.prio), bad: A.bad, armed: armed });
     }
   }
   g.curCard = C;
@@ -666,6 +728,8 @@ function curAsks(g: Game, s: Site): boolean {
 }
 function curActs(g: Game, c, t) {
   if (c.k === "s") return [{ what: "raise", label: "FINISH", full: "COMPLETE  put the rest of it up, all at once" },
+                           { what: "stock", label: "RESTOCK", full: "RESTOCK  everything it still wants, on its pile" },
+                           { what: "prio", label: "PRIORITY", full: t.prio ? "PRIORITY  seen to first. click to let it take its turn" : "PRIORITY  the village sees to it first" },
                            { what: "burn", label: "BURN", full: "SET ON FIRE", bad: 1 },
                            { what: "raze", label: "DESTROY", full: "DESTROY  knock it down", bad: 1 }];
   return [{ what: "feed", label: "FEED", full: c.k === "p" ? "FEED & HEAL  fed, warmed, put out, mended" : "FEED  a handful of seeds" },
@@ -746,13 +810,14 @@ function curLines(g: Game, c, t, n: number) {
     var s = t;
     text(curStatus(g, s), s.done && !s.repair ? "#a8e08a" : "#ffd94a");
     if (s.sky) text("raised by the sky", "#ffe08a");
+    if (s.prio && !(s.done && !s.repair)) text("seen to first, by the sky's wish", "#ffb070");
     if (!s.done || s.repair) L.push({ l: "UP", v: bShare(g, s), t: Math.round(bShare(g, s) * 100) + "%", bad: false });
     var need = [], stock = [];
     for (k = 0; k < B_KINDS.length; k++) {
       var r = B_KINDS[k], nn = s.done && !s.repair ? 0 : bNeed(g, s, r);
       if (nn > 0.05) need.push(curAmount(r, nn));
-      if (s.stock && s.stock[r] > 0.05) stock.push(curAmount(r, s.stock[r]));
     }
+    for (var sr in s.stock || {}) if (s.stock[sr] > 0.05) stock.push(curAmount(sr === "lump" ? "concrete" : sr, s.stock[sr]));
     if (need.length) lab("NEEDS", need.join(", "));
     if (stock.length) lab("ON SITE", stock.join(", "));
     var work = [];

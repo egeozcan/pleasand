@@ -126,6 +126,56 @@ module.exports = function (test, check, sim) {
     check(w.curWhyNot(g, { k: "s", id: s.id }, s, "raise") === "already finished", "a finished house can still be completed");
   });
 
+  test("cursor: RESTOCK a house going up: all it wants on its pile, and built from it without anybody fetching", function () {
+    var C = housed(6, false), h = C.h, g = C.g, w = C.w, s = C.s, c = { k: "s", id: s.id };
+    var need = w.bNeed(g, s, "wood");
+    check(need > 1 && !w.curWhyNot(g, c, s, "stock"), "(the test wants a house wanting wood)");
+    g.feed = [];
+    act(h, "cur:stock:s:" + s.id);
+    check(w.bNeed(g, s, "wood") <= 1e-6 && s.stock.wood >= need - 1e-6, "RESTOCK left it wanting wood: " + w.bNeed(g, s, "wood"));
+    check(g.feed.some(function (f) { return /the sky left/.test(f.text); }), "no news of what the sky left");
+    check(w.curWhyNot(g, c, s, "stock") === "it wants nothing brought", "a house with all it wants could be restocked again");
+    /* (and nobody carrying a thing: they build it off the pile) */
+    g.peasants.forEach(function (o) { o.logs = 0; o.boards = 0; o.stone = 0; });
+    h.step(6000);
+    check(s.done || w.bShare(g, s) > 0.5, "a house with all it wants on its pile did not get built: " + Math.round(w.bShare(g, s) * 100) + "%");
+  });
+
+  test("cursor: RESTOCK a built furnace: ore and coal on its pile; a finished house wants for nothing", function () {
+    var C = housed(6), g = C.g, w = C.w, s = C.s;
+    check(w.curWhyNot(g, { k: "s", id: s.id }, s, "stock") === "built, and wants for nothing", "a finished house could be restocked");
+    var f = { kind: "furnace", done: true, stock: { ore: 3 }, plan: [], id: 9999 };
+    var W = w.curStockWants(g, f);
+    check(W.ore === 9 && W.coal === 12, "a furnace does not want its ore and coal: " + JSON.stringify(W));
+  });
+
+  test("cursor: PRIORITY pulls hands to a site: the empty-handed build off its pile, carriers bring there first", function () {
+    var C = housed(6, false), h = C.h, g = C.g, w = C.w, s = C.s, c = { k: "s", id: s.id };
+    check(!w.curWhyNot(g, c, s, "prio"), "a house going up cannot be put first");
+    act(h, "cur:prio:s:" + s.id);
+    check(s.prio === true, "PRIORITY did not mark it");
+    w.curDo(g, "cur:sel:s:" + s.id); h.select("CURSOR"); h.step(1);
+    var b = g.curCard.btns.filter(function (x) { return x.act === "cur:prio:s:" + s.id; })[0];
+    check(b && b.on, "the PRIORITY button does not show it on");
+    /* an empty-handed peasant, with the pile paying for the next cell: off to it */
+    act(h, "cur:stock:s:" + s.id);
+    var q = g.peasants.filter(function (o) { return !o.dead && o.id !== C.p.id; })[0] || C.p;
+    q.logs = 0; q.boards = 0; q.task = null;
+    check(w.bPrioSite(g, q) === s, "an empty-handed peasant is not sent to the site put first");
+    /* a carrier, with another site nearer to them: the one put first all the same */
+    var far = s.cx + 300 < g.gw ? s.cx + 300 : s.cx - 300;
+    q.x = far; q.logs = 5;
+    var near = { kind: "house", cx: far + 5, cy: s.cy, plan: s.plan, stock: {}, helped: {}, id: 9998 };
+    g.sites.push(near);
+    var got = w.bNearestSite(g, q, 170);
+    g.sites.pop();
+    check(got === s, "a carrier went to the nearer site, not the one put first: " + (got && got.id));
+    act(h, "cur:prio:s:" + s.id);
+    check(!s.prio, "a second PRIORITY did not let it off");
+    sim.build(w, s); w.bFinish(g, s, C.p); s.prio = true; w.bFinish(g, s, C.p);
+    check(!s.prio && w.curWhyNot(g, c, s, "prio") === "built. nothing to see to", "a finished house is still put first");
+  });
+
   test("cursor: DESTROY a house: down in grains, the site gone, the owner told", function () {
     var C = housed(6), h = C.h, g = C.g, w = C.w, s = C.s, M = C.M, id = s.id;
     var L = w.curStanding(g, s).length;

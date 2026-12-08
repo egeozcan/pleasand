@@ -567,7 +567,23 @@ function bNearestSite(g: Game, p: Peasant, R: number, left?: boolean) {
     if (left && (!bStocked(s) || bBusy(g, s))) continue;
     if (s.wonder && wFull(g, s, p)) continue;   /* (a great work has a crew, and only so many in it: wonders.ts) */
     if (!bUseful(g, p, s)) continue;
-    d = Math.abs(s.cx - p.x) + Math.abs(s.cy - p.y) * 2 - (s.owner === p.id ? 100 : 0) - (bHouseWaits(g, s) ? 250 : 0);
+    d = Math.abs(s.cx - p.x) + Math.abs(s.cy - p.y) * 2 - (s.owner === p.id ? 100 : 0) - (bHouseWaits(g, s) ? 250 : 0) - (s.prio ? B_PRIO : 0);
+    if (d < bd) { bd = d; best = s; }
+  }
+  return best;
+}
+/* a site the sky wants seen to first (cursor.ts PRIORITY), for one with nothing in their pockets: the nearest they would
+   be any use on (what is on its pile pays for the next cell), while it has fewer than B_PRIO_CREW at it */
+var B_PRIO = 400, B_PRIO_CREW = 6;
+function bPrioSite(g: Game, p: Peasant) {
+  var best = null, bd = 1e9, k, s, d, n, j;
+  for (k = 0; k < g.sites.length; k++) {
+    s = g.sites[k];
+    if (!s.prio || s.done || s.free || (p.failSite === s.id && p.failT > g.tick)) continue;
+    if (s.wonder && wFull(g, s, p)) continue;
+    for (n = 0, j = 0; j < g.peasants.length; j++) { var t = g.peasants[j].task; if (!g.peasants[j].dead && t && t.kind === "build" && t.site === s.id) n++; }
+    if (n >= B_PRIO_CREW || !bUseful(g, p, s)) continue;
+    d = Math.abs(s.cx - p.x) + Math.abs(s.cy - p.y) * 2;
     if (d < bd) { bd = d; best = s; }
   }
   return best;
@@ -1214,7 +1230,7 @@ function bTossLands(g: Game, x: number, y: number, out: number) {
 function bFinish(g: Game, s: Site, p: Peasant) {
   if (s.hill) { hlDone(g, s, p); return; }   /* (a stage of the hill, a scrape, the hill mended: hill.ts) */
   if (s.wonder && !wReady(g, s)) return;   /* (wet concrete in it, still going off: wonders.ts) */
-  s.done = true; s.last = g.tick; s.nothing = 0;
+  s.done = true; s.last = g.tick; s.nothing = 0; s.prio = false;   /* (seen to first, and seen to: cursor.ts PRIORITY) */
   /* (the ground cleared for it only had to be cleared the once: a bush grown back there since is no damage) */
   if (!s.mine && s.kind !== "pond") for (var q = 0; q < s.plan.length; q++) { var eq = s.plan[q]; if (eq.v === MAT.EMPTY && !eq.clear && !eq.drain) eq.once = true; }
   var o = bOwner(g, s);
@@ -1427,7 +1443,7 @@ function bPick(g: Game, p: Peasant) {
   }
   /* something going up that they could help with: with what they carry, or (now and then, empty-handed) a site left
      with what it needs on its pile and nobody building it */
-  var s = bCarries(p) ? bNearestSite(g, p, 170) : (Math.random() < 0.2 ? bNearestSite(g, p, 170, true) : null);
+  var s = bCarries(p) ? bNearestSite(g, p, 170) : (bPrioSite(g, p) || (Math.random() < 0.2 ? bNearestSite(g, p, 170, true) : null));
   if (s) { bJoin(g, p, s); return true; }
   if (bWood(p) > 0.3) {
     var tried = false;
