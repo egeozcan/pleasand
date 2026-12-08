@@ -1137,6 +1137,7 @@ function pTryLeap(g: Game, p: Peasant, fx: number, fy: number) {
   if (p.fire || p.cold > 400) return false;   /* (as pTryGap: and a route that says leap does not change that) */
   var dir = p.dir, d, dy, x, k;
   for (k = 0; k <= 8; k++) if (pBody(g, fx, fy - 9 - k)) return false;    /* no room to jump */
+  if (!pLeapOver(g, fx + dir, fy) || !pLeapOver(g, fx + 2 * dir, fy)) return false;
   for (d = 3; d <= P_GAP; d++) {
     x = fx + dir * d;
     if (x < 1 || x > g.gw - 2) return false;
@@ -1151,8 +1152,18 @@ function pTryLeap(g: Game, p: Peasant, fx: number, fy: number) {
         return true;
       }
     }
+    if (!pLeapOver(g, x, fy)) return false;   /* (no landing here, and on over it: see pLeapOver) */
   }
   return false;
+}
+/* a column a leap from feet at row y goes over on its way across: nothing hard where the body goes by. the landing and
+   their own column were all that was looked at, and a lamp's bracket over a door, at head height to somebody stood on
+   the sand heaped against it, stopped the leap every time, and they leapt again, for ever, in the doorway. in a village
+   with great works going on: a plain village leaps as it always has */
+function pLeapOver(g: Game, x: number, y: number) {
+  if (!g.wAny) return true;
+  for (var k = 4; k <= 11; k++) if (pBody(g, x, y - k)) return false;
+  return true;
 }
 /* -------------------------------------------------------------------
    THE NINJA ROPE. a hook on a line: thrown at a ledge to climb it, at

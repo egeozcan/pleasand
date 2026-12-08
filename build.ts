@@ -964,7 +964,10 @@ function bTaskBuild(g: Game, p: Peasant, k: Task) {
     /* (steering the climb, but only on a ladder that is by the work, and that goes on that way: a ladder somewhere else
        is the way there, and goes where the way goes) */
     if (p.climb) {
-      if (Math.abs(dx) > B_REACH_X + 2 || p.climb.stuck > 60) return false;
+      if (Math.abs(dx) > B_REACH_X + 2 || p.climb.stuck > 60) { if (g.wAny) p.climb.side = 0; return false; }
+      /* (the work off to one side of the ladder: off it on that side, on the way up. bClimbOffTop. in a village with
+         great works going on) */
+      if (g.wAny) p.climb.side = Math.abs(dx) > 1.5 ? (dx < 0 ? -1 : 1) : 0;
       /* level with it, but too far across to reach from the ladder: off the ladder, onto whatever is beside it. no way
          off here: on the way they were going, to wherever the ladder lets them off (and the way round from there) */
       var sd = dx < 0 ? -1 : 1, lx = p.climb.x;
@@ -1775,8 +1778,16 @@ function bLadderDown(g: Game, p: Peasant, nfx: number, fy: number) {
 }
 /* off the top of a ladder, either side, the way they face first */
 function bClimbOffTop(g: Game, p: Peasant, cx: number, fy: number) {
+  /* (a builder steering for work off one side of it, with more ladder over their heads: off on that side or not yet. a
+     landing on the other side, partway up, is no way to it: off there, back across the top of the shaft towards the
+     work, down the shaft, up again, off there again, for ever (the king, going for an upper gallery on the far side of
+     the shaft from the one they were digging). at the top of it, or riding on past the work (bTaskBuild), either side.
+     in a village with great works going on: a plain village gets off as it always has) */
+  var c = p.climb, only = g.wAny && c && c.side && !c.ride && p.task && p.task.kind === "build" &&
+    (pCell(g, cx, fy) === MAT.LADDER || pCell(g, cx, fy - 1) === MAT.LADDER) && !pBody(g, cx, fy - 9) ? c.side : 0;
   for (var s = 0; s < 2; s++) {
     var sd = s ? -p.dir : p.dir;
+    if (only && sd !== only) continue;
     if (bStepOff(g, cx, fy, sd)) { p.x = cx + 2 * sd + 0.5; p.dir = sd; p.climb = null; return true; }
   }
   return false;

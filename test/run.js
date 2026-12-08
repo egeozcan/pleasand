@@ -268,6 +268,65 @@ test("a ladder that gets them nowhere (its next piece over their heads) is let b
   p.climb = null;
 });
 
+test("great works: a builder going up a shaft for work off one side is not let off at a landing on the other side partway up, to walk back over the shaft and fall down it", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, G = 170, x = 150, L = G - 12, xx, y;
+  w.sandClear(g);
+  g.wAny = true;
+  for (xx = 0; xx < g.gw; xx++) for (y = G; y < g.gh; y++) w.sandPlace(g, y * g.gw + xx, M.STONE);
+  g.arriveT = 1e9; g.helloT = 0; g.ideaT = 1e9; g.peasants = g.peasants.slice(0, 1); g.ducks = [];
+  /* a shaft up from the floor, a landing on the left at L, and the gallery on the right a row higher, its floor at L */
+  for (y = G - 30; y < G; y++) for (xx = x - 1; xx <= x + 1; xx++) { w.sandPlace(g, y * g.gw + xx, M.LADDER); g.aux[y * g.gw + xx] = xx - x + 1; }
+  for (y = L + 1; y < G; y++) for (xx = x - 12; xx <= x - 2; xx++) w.sandPlace(g, y * g.gw + xx, M.STONE);
+  for (y = L; y < G; y++) for (xx = x + 2; xx <= x + 12; xx++) w.sandPlace(g, y * g.gw + xx, M.STONE);
+  check(w.bStepOff(g, x, L, -1) && !w.bStepOff(g, x, L, 1) && w.bStepOff(g, x, L - 1, 1), "(the test wants a landing on the left at L, and the right one row up)");
+  var p = g.peasants[0];
+  function on(side) { p.x = x + 0.5; p.y = L + 0.5; p.dir = -1; p.task = { kind: "build" }; p.climb = { x: x, dir: -1, t: 0, y0: G - 1, stuck: 0, side: side }; }
+  on(1);
+  check(!w.bClimbOffTop(g, p, x, L) && p.climb, "off at the landing on the far side from the work, partway up: " + p.x);
+  check(w.bClimbOffTop(g, p, x, L - 1) && Math.floor(p.x) === x + 2, "not off on the work's side a row up: " + p.x);
+  /* (riding on past the work, or no work to one side: off at the first landing, as before) */
+  on(1); p.climb.ride = true;
+  check(w.bClimbOffTop(g, p, x, L) && Math.floor(p.x) === x - 2, "riding on, and not off at the landing");
+  on(0);
+  check(w.bClimbOffTop(g, p, x, L) && Math.floor(p.x) === x - 2, "no work to one side, and not off at the landing");
+  /* (at the top of it, nowhere further up: off either side) */
+  on(1); w.sandPlace(g, (L - 9) * g.gw + x, M.STONE);
+  check(w.bClimbOffTop(g, p, x, L) && Math.floor(p.x) === x - 2, "at the top of the ladder, and not off it");
+  /* (a plain village gets off as it always has) */
+  w.sandPlace(g, (L - 9) * g.gw + x, M.LADDER); g.aux[(L - 9) * g.gw + x] = 1;
+  on(1); g.wAny = false;
+  check(w.bClimbOffTop(g, p, x, L) && Math.floor(p.x) === x - 2, "a plain village kept on the ladder");
+});
+
+test("great works: a leap is not tried, or routed, under something hard hanging over the gap (a lamp's bracket over a door): it stops them every time", function () {
+  var w = sim.load(1), g = w.g, M = w.MAT, G = 170, x = 150, xx, y;
+  w.sandClear(g);
+  g.wAny = true;
+  for (xx = 0; xx < g.gw; xx++) for (y = G; y < g.gh; y++) w.sandPlace(g, y * g.gw + xx, M.STONE);
+  g.arriveT = 1e9; g.helloT = 0; g.ideaT = 1e9; g.peasants = g.peasants.slice(0, 1); g.ducks = [];
+  /* a pit three wide and deep, the far side level with this one, and a plank over it, eight up from their feet. they
+     leap from its lip, x (a foot on the edge of it holds them up there) */
+  for (y = G; y < G + 12; y++) for (xx = x + 1; xx <= x + 3; xx++) w.sandPlace(g, y * g.gw + xx, M.EMPTY);
+  x++;
+  var plank = (G - 9) * g.gw + x + 1;
+  w.sandPlace(g, plank, M.PLANK);
+  var p = g.peasants[0];
+  function leaps() {
+    var out = [];
+    w.navEdges(g, x, G - 1, function (ex, ey, c, m) { if (m === w.NAV_LEAP) out.push(ex + "," + ey); });
+    return out;
+  }
+  function tries() { p.x = x + 0.5; p.y = G - 1; p.dir = 1; p.jumping = false; p.vy = 0; p.fire = 0; p.cold = 0; return w.pTryLeap(g, p, x, G - 1); }
+  check(!tries(), "leapt at the gap with the plank over it");
+  check(!leaps().length, "a route leaps under the plank: " + leaps());
+  w.sandPlace(g, plank, M.EMPTY);
+  check(tries(), "(the test wants a leap over the gap with nothing over it)");
+  check(leaps().length, "(the test wants a route over the gap with nothing over it)");
+  /* (a plain village leaps as it always has) */
+  w.sandPlace(g, plank, M.PLANK); g.wAny = false;
+  check(tries(), "a plain village no longer leaps it");
+});
+
 test("water washing through a broken bridge does not announce repairs that never happened", function () {
   var w = sim.load(1), g = w.g, p = g.peasants[0], x = 30, y = 30, plan = [];
   for (var d = 0; d < 5; d++) plan.push(w.bE(g, x + d, y, w.MAT.PLANK, 2));
@@ -672,7 +731,7 @@ var NAV_EDGES_WAS = "(function (g, x, y, add) {\n" +
 "      }\n" +
 "      if (d > 30 && d <= NAV_ABSEIL_MAX && ny === y) navAbseil(g, x, y, s, d, add);\n" +
 "      var hit = false;\n" +
-"      if (d > 6 && !NAV_NOLEAP && navCanLeap(g, x, y)) {\n" +
+"      if (d > 6 && !NAV_NOLEAP && navCanLeap(g, x, y) && pLeapOver(g, x + s, y) && pLeapOver(g, x + 2 * s, y)) {\n" +
 "        for (j = 3; j <= P_GAP; j++) {\n" +
 "          var lx = x + s * j;\n" +
 "          if (lx < 1 || lx > g.gw - 2 || pBody(g, lx, y - 9) || pBody(g, lx, y - 12)) break;\n" +
@@ -680,7 +739,7 @@ var NAV_EDGES_WAS = "(function (g, x, y, add) {\n" +
 "            if (navStand(g, lx, y + dy)) add(lx, y + dy, 3 + j, NAV_LEAP);\n" +
 "            hit = true; break;\n" +
 "          }\n" +
-"          if (hit) break;\n" +
+"          if (hit || !pLeapOver(g, lx, y)) break;\n" +
 "        }\n" +
 "      }\n" +
 "      if (d > 6 && ny === y && !hit) navSwingAdd(g, x, y, s, add);\n" +

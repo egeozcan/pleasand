@@ -231,7 +231,7 @@ function navSidesQ(g: Game, x: number, y: number, add) {
       hit = false;
       if (d > 6 && !NAV_NOLEAP) {
         for (k = 0, jj = (y - 9) * gw + x; k <= 8 && !P_BODYM[m[jj]]; k++, jj -= gw);
-        if (k > 8) for (j = 3; j <= P_GAP; j++) {
+        if (k > 8 && pLeapOver(g, x + s, y) && pLeapOver(g, x + 2 * s, y)) for (j = 3; j <= P_GAP; j++) {
           lx = x + s * j; hit = false;
           if (lx < 1 || lx > gw - 2 || P_BODYM[m[(y - 9) * gw + lx]] || P_BODYM[m[(y - 12) * gw + lx]]) break;
           for (dy = -3; dy <= 3; dy++) {
@@ -241,7 +241,7 @@ function navSidesQ(g: Game, x: number, y: number, add) {
               hit = true; break;
             }
           }
-          if (hit) break;
+          if (hit || !pLeapOver(g, lx, y)) break;
         }
       }
       /* or, with nothing to leap to, swing over */
@@ -303,7 +303,7 @@ function navSides(g: Game, x: number, y: number, add) {
       if (d > 30 && d <= NAV_ABSEIL_MAX && ny === y) navAbseil(g, x, y, s, d, add);
       /* or leap it, if it is a real gap and there is a far side close enough (pTryLeap) */
       var hit = false;
-      if (d > 6 && !NAV_NOLEAP && navCanLeap(g, x, y)) {
+      if (d > 6 && !NAV_NOLEAP && navCanLeap(g, x, y) && pLeapOver(g, x + s, y) && pLeapOver(g, x + 2 * s, y)) {
         /* the landing pTryLeap would aim for is the first one it finds: the leap is only a route if that one is safe */
         for (j = 3; j <= P_GAP; j++) {
           var lx = x + s * j;
@@ -312,7 +312,7 @@ function navSides(g: Game, x: number, y: number, add) {
             if (navStand(g, lx, y + dy)) add(lx, y + dy, 3 + j, NAV_LEAP);
             hit = true; break;
           }
-          if (hit) break;
+          if (hit || !pLeapOver(g, lx, y)) break;
         }
       }
       /* or, with nothing to leap to, swing over (pTrySwing) */
