@@ -96,7 +96,7 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
   def(MAT.SOIL, 1.2, 0.08); def(MAT.CROP, 2.5, 0.06); def(MAT.WHEAT, 2.0, 0.05);
   def(MAT.LAMP, 1.5, 0.1);     /* a little glass and a little oil */
   def(MAT.COAL, 1.3, 0.06); def(MAT.ORE, 1.8, 0.16); def(MAT.GOLD, 1.0, 0.4);
-  def(MAT.BRICK, 2.0, 0.1); def(MAT.GIRDER, 1.5, 0.36);
+  def(MAT.BRICK, 2.0, 0.1); def(MAT.GIRDER, 1.5, 0.36); def(MAT.VALVE, 1.5, 0.36);
   /* (leftovers.ts) snow packed hard, cold as the snow it was packed from; and rock salt, which is salt, in the rock */
   def(MAT.PACKSNOW, 1.0, 0.02, -10);   /* (packed hard, it keeps its cold a good while) */ def(MAT.ROCKSALT, 1.6, 0.14);
   /* (wonders.ts) wet concrete is mostly water and stone; set, it carries heat as stone does. stained glass is glass. a
@@ -134,7 +134,7 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
   hi(MAT.CROP, 220, 0); hi(MAT.WHEAT, 200, 0); hi(MAT.LAMP, 250, 0); hi(MAT.SOIL, 800, 0);   /* (a field of ripe wheat goes up like a field of ripe wheat) */
   /* coal catches late and burns long. iron ore runs, and what runs out of it sets as iron: a furnace is only a way of
      getting it hot enough. dressed stone is stone, and a girder is iron */
-  hi(MAT.COAL, 400, 0); hi(MAT.ORE, 1250, 500); hi(MAT.BRICK, 1150, 4500); hi(MAT.GIRDER, 1500, 500);
+  hi(MAT.COAL, 400, 0); hi(MAT.ORE, 1250, 500); hi(MAT.BRICK, 1150, 4500); hi(MAT.GIRDER, 1500, 500); hi(MAT.VALVE, 1500, 500);
   /* wet concrete baked dry goes off at once; frozen, it is ruined, and crumbles to sand. set concrete runs past 1500, a
      firebrick only past 2000, and moon rock as stone does. stained glass melts as glass does, and sets plain */
   hi(MAT.MORTAR, 300, 0); lo(MAT.MORTAR, 0, 0);
@@ -315,7 +315,7 @@ function heatUp(g: Game, i: number, v: number) {
     case MAT.BRICK: case MAT.CONCRETE: case MAT.FIREBRICK: case MAT.MOONROCK: m[i] = MAT.LAVA; g.aux[i] = 0; return 0;
     case MAT.STAINED: m[i] = MAT.LAVA; g.aux[i] = MAT.GLASS; return 0;
     case MAT.MORTAR: m[i] = MAT.CONCRETE; g.aux[i] = 0; g.vy[i] = 0; return 0;
-    case MAT.ORE: case MAT.GIRDER: m[i] = MAT.LAVA; g.aux[i] = MAT.METAL; return 0;
+    case MAT.ORE: case MAT.GIRDER: case MAT.VALVE: m[i] = MAT.LAVA; g.aux[i] = MAT.METAL; return 0;
     case MAT.COAL: m[i] = MAT.EMBER; g.aux[i] = 1; return 0;
     case MAT.SAND: case MAT.SOIL: m[i] = MAT.GLASS; g.aux[i] = 0; g.score++; return 0;
     case MAT.WOOD: case MAT.PLANK: case MAT.DOOR: case MAT.LADDER: case MAT.STAIRS: case MAT.TRESTLE: m[i] = MAT.EMBER; g.aux[i] = 0; return 0;

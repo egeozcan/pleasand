@@ -653,6 +653,7 @@ function sandStep(g: Game) {
   g.pressN = 0;
   if (g.gw > VIEW_GW && T % 300 === 0) vRangeSet(g);   /* (the village's range, now and then: world.ts) */
   simRun(S, g, false);
+  prStep(g);   /* (steam shut in: pressure.ts, in JS whichever step played the tick) */
   heatStep(g);
 }
 function heatStep(g: Game) {

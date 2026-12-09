@@ -228,7 +228,7 @@ function ducksScare(g: Game, x: number, y: number, r: number) {
     if ((d.x - x) * (d.x - x) + (d.y - y) * (d.y - y) < r * r) { d.dir = d.x < x ? -1 : 1; dTakeOff(g, d, true); }
   }
 }
-function ducksBlast(g: Game, cx: number, cy: number, R: number, P: number) {
+function ducksBlast(g: Game, cx: number, cy: number, R: number, P: number, cold?: boolean) {
   var big = R >= 12, reach = R * 2.4;
   for (var k = 0; k < g.ducks.length; k++) {
     var d = g.ducks[k];
@@ -239,7 +239,7 @@ function ducksBlast(g: Game, cx: number, cy: number, R: number, P: number) {
       var f = P * (1 - dd / reach) * 1.3 + 0.3;
       d.state = "thrown"; d.flyT = 0;
       d.vx = clamp(d.vx + dx / dd * f, -4.5, 4.5); d.vy = clamp(d.vy + dy / dd * f - f * 0.7, -4.5, 4.5);
-      if (dd < R * 1.3 && Math.random() < 0.4) d.fire = 1;
+      if (!cold && dd < R * 1.3 && Math.random() < 0.4) d.fire = 1;
       dFeathers(g, d, 4); dSay(g, d, "quack", true);
     } else if (dd < (big ? 400 : R * 10)) ducksScare(g, d.x, d.y, 1);
   }

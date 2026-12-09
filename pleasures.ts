@@ -803,6 +803,7 @@ P_SAY.planOrgan = ["pipes. lots of pipes", "a kettle, and a lot of chimneys", "i
 P_SAY.organFire = ["get it boiling", "more coal, she's not singing yet", "*clunk*", "nearly there"];
 P_SAY.organist = ["and... the next bit", "*pulls a lever*", "this is the good part", "from the top", "nobody clap yet"];
 P_SAY.breathe = ["let it breathe", "she's building up. open one", "too much steam in her", "*pssssh*"];
+P_SAY.organValve = ["that's her valve. somebody's been at the fire", "she's calling", "*pssssheeee*"];
 P_SAY.bitLoud = ["it's a bit loud", "IT'S A BIT LOUD", "lovely. what?", "is that the one about the duck", "*sways*", "my ears"];
 P_SAY.organBail = ["*slosh*", "back in you go", "the rain's come back", "every drop counts"];
 
@@ -834,7 +835,8 @@ wDef({
     var w = P_OTANK - wBathNeed(g, s), t = pOrganT(g, s);
     if (s.state === "playing") return "playing " + W_TUNES[s.tune].name + ": note " + (s.ni + 1) + " of " + W_TUNES[s.tune].n.length;
     return "the tank: " + w + " of " + P_OTANK + ", at " + Math.round(t) + "°" + (s.state === "firing" ? ". being fired for a concert" : "") +
-           (s.concerts ? ". " + s.concerts + " concert" + (s.concerts > 1 ? "s" : "") + " so far" : "");
+           (s.concerts ? ". " + s.concerts + " concert" + (s.concerts > 1 ? "s" : "") + " so far" : "") +
+           (s.valveI != null && g.m[s.valveI] === MAT.VALVE ? ". a safety valve, fitted the day she blew" : "");
   },
   mood: function (g, p, k) {
     if (k.kind === "organ") { var s = bSite(g, k.site); return !s ? "" : s.state === "playing" ? "is playing the steam organ" : (k.coal === false ? "is fetching coal for the steam organ" : "is firing the steam organ"); }
@@ -1038,7 +1040,39 @@ var P_OQ = [];
 function pOrganSounds(g: Game) { if (!g.quiet) for (var k = 0; k < P_OQ.length; k++) SFX.organ(P_OQ[k][0], P_OQ[k][1]); P_OQ.length = 0; }
 /* every W_STRIDE ticks: a concert now and then of its own accord, an organist for it, the audience, and a boiler
    shut up tight with steam in it let breathe */
+/* the tank rattling: one of its walls in pressure.ts's list (a torch in the firebox, or the HEAT brush on it) */
+function pOHot(g: Game, s: Site) {
+  var H = g.prHot;
+  if (!H) return false;
+  for (var k = 0; k < H.length; k++) if (H[k].x >= s.x0 + 1 && H[k].x <= s.x0 + 11 && H[k].y >= pOLid(s.G) && H[k].y <= s.G - 2) return true;
+  return false;
+}
+/* a fire in the firebox nobody can rake out: a torch, or lava (the cheat. raking puts out only embers) */
+function pOTorch(g: Game, s: Site) {
+  for (var u = 0; u < 3; u++) { var c = g.m[pOBox(g, s, u)]; if (c === MAT.TORCH || c === MAT.LAVA) return true; }
+  return false;
+}
+/* she blew: a burst of steam in the tank's walls since the last look. the first time, the plan's iron where she went is
+   a safety valve when it is mended (bInspect finds the hole, and the builders lay what the plan says, at a girder's
+   price). no dice */
+function pOBlown(g: Game, s: Site) {
+  var B = g.booms;
+  if (!B) return;
+  for (var k = 0; k < B.length; k++) {
+    var b = B[k];
+    if (!b.steam || b.t <= (s.boomT || 0) || b.x < s.x0 + 1 || b.x > s.x0 + 11 || b.y < pOLid(s.G) || b.y > s.G - 2) continue;
+    s.boomT = b.t;
+    if (s.blown) continue;
+    var j = b.y * g.gw + b.x;
+    for (var q = 0; q < s.plan.length; q++) if (s.plan[q].i === j) { s.plan[q].v = MAT.VALVE; s.valveI = j; }
+    s.blown = g.tick;
+    feed(g, "the steam organ blew " + (b.x === s.x0 + 1 || b.x === s.x0 + 11 ? "out the side of its tank" : "a hole in its tank") +
+         ". they are mending it with a safety valve", "#ff9a8a", "blown" + s.id);
+    wTale(g, "burst", null, "the steam organ", b.x, b.y);
+  }
+}
 function pOrganStep(g: Game, s: Site) {
+  if (s.done || s.repair) pOBlown(g, s);
   if (!s.done || s.repair) return;
   g.wTick = true;
   var o = pOrganist(g, s), k, q;
@@ -1047,7 +1081,17 @@ function pOrganStep(g: Game, s: Site) {
   /* the organist: firing, playing, raking out, bailing the gutter, or letting it breathe */
   var steam = pOrganSteam(g, s), lit = pOFire(g, s), wet = pOGutter(g, s).length;
   if (pOAllShut(g, s) && steam >= 3) s.shutT = s.shutT || g.tick; else s.shutT = 0;
-  var want = s.state !== "idle" || lit || wet || (s.shutT && g.tick - s.shutT >= 600);
+  var hot = pOHot(g, s) || pOTorch(g, s);
+  var want = s.state !== "idle" || lit || wet || hot || (s.breatheT && steam < 1) || (s.shutT && g.tick - s.shutT >= 600);
+  /* (her valve singing: somebody about has something to say about it) */
+  if (s.valveI != null && g.m[s.valveI] === MAT.VALVE && prVenting(g, s.valveI)) {
+    for (k = 0; k < g.peasants.length; k++) {
+      q = g.peasants[k];
+      if (q.dead || q.sayT > 0 || Math.abs(q.x - s.cx) > 40) continue;
+      if (Math.random() < 0.2) pSay(g, q, "organValve");
+      break;
+    }
+  }
   if (!o && want && !g.blaze.length) {
     var best = null, bd = 1e9;
     for (k = 0; k < g.peasants.length; k++) {
@@ -1121,6 +1165,11 @@ function pTaskOrgan(g: Game, p: Peasant, k: Task) {
     p.pose = (k.act % 40) < 20 ? "hammerA" : "stand";
     pOrganConduct(g, s, p, t);
   } else p.pose = (k.act % 60) < 30 ? "stand" : ((k.act % 16) < 8 ? "chopA" : "chopB");
+  /* the tank rattling, or steam in it over a fire nobody can rake out, every valve shut: one opened at once, to let it
+     breathe (and it stays open while there is steam: below). not at the next stroke of the work: now */
+  if (pOAllShut(g, s) && (pOHot(g, s) || (pOTorch(g, s) && pOrganSteam(g, s) >= 1))) {
+    pOOpen(g, s, 0); s.breathe = (s.breathe || 0) + 1; s.breatheT = g.tick; s.shutT = 0; pSay(g, p, "breathe", true); return true;
+  }
   if (k.act % 30) return true;
   var j, u;
   if (s.state === "firing" || s.state === "playing") {
@@ -1150,7 +1199,7 @@ function pTaskOrgan(g: Game, p: Peasant, k: Task) {
   var W = pOGutter(g, s), D = [];
   for (j = s.L + P_OTH - 1; j >= s.L && !D.length; j--) for (u = s.px0; u < s.px0 + P_OBW; u++) if (g.m[j * g.gw + u] === MAT.EMPTY) { D.push(j * g.gw + u); break; }
   if (W.length && D.length) { pLift(g, W[0], D[0]); s.caught++; if (p.sayT <= 0 && Math.random() < 0.2) pSay(g, p, "organBail"); return true; }
-  if (s.breatheT) return true;
+  if (s.breatheT || pOTorch(g, s)) return true;   /* (and while there is a torch in it, she stays by it) */
   p.bored = 0;
   return iDone(p, true);
 }

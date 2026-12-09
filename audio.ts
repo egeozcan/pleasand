@@ -68,6 +68,13 @@ var SFX = {
   splash: function () { hiss(0.35, 0.12, 1600, 300); tone(500, 0.12, "sine", 0.05, 160); },
   whee: function () { tone(300, 0.5, "triangle", 0.05, 1400); },
   pop: function () { tone(380, 0.09, "sine", 0.09, 900); },
+  /* a lid chattering on steam shut in (pressure.ts) */
+  rattle: function () { for (var k = 0; k < 3; k++) tone(700 + Math.random() * 300, 0.025, "square", 0.025, null, k * 0.045); },
+  /* a safety valve singing, at its pot's own note (pressure.ts): a big pot hoots and a small one shrieks */
+  valve: function (hz, loud) {
+    tone(hz, 0.32, "sine", 0.012 + 0.02 * loud, hz * 1.01);
+    hiss(0.3, 0.008 + 0.012 * loud, Math.min(9000, hz * 4), Math.min(9000, hz * 3), 0, "highpass");
+  },
   thud: function () { tone(120, 0.12, "sine", 0.16, 45); hiss(0.08, 0.06, 500); },
   splat: function () { tone(200, 0.18, "square", 0.06, 40); hiss(0.22, 0.14, 900, 120); },
   whistle: function () { tone(500 + Math.random() * 200, 0.7, "sine", 0.025, 1800); hiss(0.6, 0.02, 4000, 7000, 0, "highpass"); },

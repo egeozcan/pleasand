@@ -445,9 +445,80 @@ module.exports = function (test, check, sim) {
     s.nextT = 1e9;
     delete g.know.mine; g.sites.filter(function (t) { return t.mine; }).forEach(function (t) { w.bRemove(g, g.sites.indexOf(t)); });   /* (nobody off down a mine: the organist is who is about) */
     function heat() { for (var x = s.px0; x < s.px0 + s.bw; x++) for (var y = s.L; y < s.L + s.bh; y++) { var j = y * g.gw + x; if (g.m[j] === M.WATER) w.heatAdd(g, j, 30); } }
-    for (var t = 0; t < 4000 && !s.breathe; t += 30) { if (t < 1500) heat(); sim.step(w, 30); }
+    /* (a few cells of steam kept in it, under the tank's rattle line: heated harder than that, steam shut in pushes, and
+       the tank goes before anybody comes. pressure.ts, and test/pressure.js) */
+    var maxP = 0;
+    for (var t = 0; t < 4000 && !s.breathe; t += 30) {
+      if (w.pOrganSteam(g, s) < 5) heat();
+      for (var u = 0; u < 30; u++) { sim.step(w, 1); var L = w.eval("PR_LAST"); if (L && L.P > maxP) maxP = L.P; }
+    }
     check(s.breathe >= 1, "nobody let it breathe (steam " + w.pOrganSteam(g, s) + ", shut since " + s.shutT + ")");
+    check(!g.prHot && maxP < 6.75 && !(g.booms || []).some(function (b) { return b.steam; }), "the tank rattled (P " + maxP.toFixed(1) + ")");
   });
+  /* (a torch in the firebox: the cheat. pressure.ts) */
+  function torch(O, on) { for (var u = 0; u < 3; u++) { var j = O.w.pOBox(O.g, O.s, u); if (on) O.w.sandPlace(O.g, j, O.M.TORCH); else if (O.g.m[j] === O.M.TORCH) O.w.sandPlace(O.g, j, O.M.EMPTY); } }
+  function quiet(O) {
+    var w = O.w, g = O.g;
+    O.s.nextT = 1e9;
+    delete g.know.mine; g.sites.filter(function (t) { return t.mine; }).forEach(function (t) { w.bRemove(g, g.sites.indexOf(t)); });
+  }
+  test("organ: a concert never rattles the tank, and coals left in its firebox never boil it", function () {
+    var O = organ(3), w = O.w, g = O.g, s = O.s, hot = 0, i;
+    check(w.pOrganPlay(g, "test"), "(the test wants a concert)");
+    for (i = 0; i < 15000; i++) { sim.step(w, 1); if (w.pOHot(g, s)) hot++; }
+    check(s.concerts >= 1 && hot === 0 && !s.blown, s.concerts + " concerts, the tank rattling " + hot + " ticks" + (s.blown ? ", and it blew" : ""));
+    var C = organ(0), wc = C.w, gc = C.g, sc = C.s, hc = 0;
+    quiet(C);
+    for (var u = 0; u < 3; u++) { wc.sandPlace(gc, wc.pOBox(gc, sc, u), C.M.EMBER); gc.aux[wc.pOBox(gc, sc, u)] = 1; }
+    for (i = 0; i < 6000; i++) { sim.step(wc, 1); if (wc.pOHot(gc, sc)) hc++; }
+    check(hc === 0 && !sc.blown, "three coals left in it rattled the tank " + hc + " ticks" + (sc.blown ? ", and it blew" : ""));
+  });
+  test("organ: a torch in the firebox, the organist at the stand: she opens a valve, and it sounds till the torch is gone", function () {
+    var O = organ(1), w = O.w, g = O.g, s = O.s, o = g.peasants.filter(function (q) { return !q.dead; })[0], i, opened = -1, shut = 0, sounded = 0;
+    quiet(O);
+    o.x = s.x0 - 0.5; o.y = s.G - 1; o.task = { kind: "organ", site: s.id, t: 0, act: 0, brave: true }; s.organist = o.id;
+    torch(O, true);
+    /* (a few seconds of it, and the torch taken out while there is water yet: boiled dry over a torch, the iron goes on
+       getting hotter, and lights the ladder up its side) */
+    for (i = 0; i < 3000 && !(opened >= 0 && i > opened + 50); i++) {
+      sim.step(w, 1);
+      var open = g.m[w.pOValve(g, s, 0)] !== O.M.METAL;
+      if (opened < 0 && open) opened = i;
+      if (opened >= 0 && w.pOrganSteam(g, s) > 0) { if (open) sounded++; else shut++; }
+    }
+    check(opened > 0 && s.breathe >= 1 && !s.blown && !(g.booms || []).some(function (b) { return b.steam; }) && !g.prHot,
+          "the valve " + (opened > 0 ? "opened at " + opened : "never opened") + (s.blown ? ", and the tank blew" : ""));
+    check(sounded > 40 && shut === 0, "it sounded " + sounded + " ticks with steam in it, and was shut " + shut);
+    /* the torch out: the steam gone, the organist shuts it */
+    torch(O, false);
+    for (i = 0; i < 1200 && s.breatheT; i++) sim.step(w, 1);
+    check(!s.breatheT && g.m[w.pOValve(g, s, 0)] === O.M.METAL, "the torch gone, the valve is " + (s.breatheT ? "still open" : "shut") + " (steam " + w.pOrganSteam(g, s) + ", " + (s.repair ? "under repair, " : "") + "the organist " + (o.task ? o.task.kind : "gone") + ")");
+  });
+  test("organ: a torch, nobody about: the tank blows, the repair lays a SAFETY VALVE where it went, and the next time it whistles and stands", function () {
+    var O = organ(4), w = O.w, g = O.g, s = O.s, M = O.M, i, keep = g.peasants;
+    quiet(O);
+    g.peasants = [];   /* (nobody about: the village kept to one side, the while) */
+    torch(O, true);
+    for (i = 0; i < 3000 && !s.blown; i++) sim.step(w, 1);
+    check(s.blown && s.valveI != null, "it never blew (" + i + " ticks)");
+    torch(O, false);
+    var v = s.valveI, x = v % g.gw, y = (v / g.gw) | 0;
+    check(g.tales && g.tales.some(function (t) { return t.kind === "burst"; }), "no tale of it");
+    /* the village back: the builders */
+    g.peasants = keep; g.peasants.forEach(function (q) { q.iron = 12; });
+    for (i = 0; i < 12000 && !(s.done && g.m[v] === M.VALVE); i++) sim.step(w, 1);
+    check(s.done && g.m[v] === M.VALVE, "the valve was not laid at " + x + "," + y + " (" + w.MAT_NAME[g.m[v]] + ", " + (s.done ? "done" : "under repair") + ")");
+    check(w.wOf("organ").readout(g, s).indexOf("safety valve") >= 0, "the readout does not say so: " + w.wOf("organ").readout(g, s));
+    /* again: the water put back, the torch put back in */
+    for (var xx = s.px0; xx < s.px0 + s.bw; xx++) for (var yy = s.L; yy < s.L + s.bh; yy++) { var j = yy * g.gw + xx; if (g.m[j] === M.EMPTY || g.m[j] === M.STEAM) w.sandPlace(g, j, M.WATER); }
+    g.peasants = [];
+    var t0 = g.tick, b0 = s.boomT;
+    torch(O, true);
+    for (i = 0; i < 3000; i++) sim.step(w, 1);
+    check(s.boomT === b0 && !(g.booms || []).some(function (b) { return b.steam && b.t > t0; }), "it blew again");
+    check(w.eval("PR_VENTS").indexOf(v) >= 0 || g.prPitch, "her valve never sang");
+  });
+
   test("organ: a route's looks off the grid (pRoom, pHookGeom, navUp, navSink) see its grates, and give the cell-by-cell answers with or without them", function () {
     var O = organ(2), w = O.w, g = O.g, s = O.s;
     /* (the slow looks, word for word, cell by cell through pBody: what the quick ones must give, everywhere) */

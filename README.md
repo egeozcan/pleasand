@@ -30,7 +30,23 @@ snows, if you chill it hard), stone runs as lava past 1150 and lava sets again
 below 950, sand sinters into glass, glass and metal melt and set, wood, oil,
 plants and gas catch on their own when hot enough, and salt water boils down
 to salt. Coal catches late and burns a long while; iron ore runs, and what
-runs out of it sets as iron. Also a small village of
+runs out of it sets as iron.
+
+Water boiled is steam, a cell for a cell, but a cell of steam wants a great deal more room than that, and shut in, it
+pushes. A pot with a lid on it over a fire rattles; then the lid strains (hover over it: it says how much); then it
+goes, the middle of it thrown, still hot, and the cloud that comes out knocks over whoever is in it without setting
+anybody alight. What it throws comes back down: off a ceiling to the floor, and to the bottom of a pond. Glass goes
+first. Iron rattles soonest and goes last. Concrete takes anything you can boil, and so does rock more than four cells
+thick. Steam shut in over water pushes the water out of whatever way it has, so a chamber with a pipe up out of its
+bottom is a fountain, as long as it is kept hot, and while there is steam over it, water will not level back in. Run
+the pipe flat through the heat and it fills with bubbles that cannot get out, and chokes. Hot air does not push: it
+gets out through the chinks, as it does from a house. Anybody near a rattling pot backs away from it. A fountain that
+starts up again after a rest gets an ooh, one that keeps on playing gets people standing about watching it, and a duck
+sitting on its mouth goes up with it. A SAFETY VALVE (MORE, under BUILDING) holds the steam in until it cannot, and then
+lets it out, whistling, at the pot's own note: a big pot hoots and a small one shrieks. With nothing but iron beyond it,
+it is only iron.
+
+Also a small village of
 peasants who walk about, chat, climb things, jump ledges and gaps, carry ninja ropes and parachutes (which mostly open), swim, catch fire, run for
 the pond (or, with no water they can get to, get clear of the heat and stop, drop and roll, which mostly puts it out,
 while everybody else gives them a wide berth), go to space if thrown hard enough, and have opinions about all of
@@ -432,7 +448,12 @@ great work wants iron, new tools wait. What they build:
   gutter at the organ's foot the organist bails back into the tank, and the
   rest is rain on whatever is next to it. The audience sways. Somebody always
   says it is a bit loud. Shut every valve on a tank full of steam for long
-  enough, and the organist opens one, to let it breathe
+  enough, and the organist opens one, to let it breathe. The tank is a
+  boiler, and the coals go out before it boils dry. A torch in the firebox
+  is another matter: if the organist is by, she lets it breathe and it sounds
+  one long note for as long as there is water in it. If she is not, it blows
+  out its side into its own gutter, and when it is mended, it is mended with
+  a safety valve, and after that it whistles at you
 - **The duck palace**: comes of the scarecrow, forty raids on the wheat, and a
   valley with ducks in it, in whoever has shooed the most of them. If you
   can't beat them, house them: a plank deck at the edge of the biggest fresh
@@ -823,6 +844,12 @@ see `harness/README.md`) say whether the two still agree.
 - Move the scarecrow to the duck pond
 - Put out a fire with a pond, then look about for what they leave out
 - Lift a burning house and drop it in the lake
+- Shut some water in iron with a torch under it. Hover over the lid. Then do it again with a SAFETY VALVE in the lid, and
+  again with a faucet inside
+- Three valved pots over embers, small, middling and big
+- Put a torch in the steam organ's firebox
+- Five pots in a row over one torch: glass, stone, brick, iron, concrete. Bet on the order
+- A firebrick chamber full of water, a pipe out of its bottom corner up to a basin, a torch under it. Wait
 
 ## Files
 
@@ -830,6 +857,7 @@ see `harness/README.md`) say whether the two still agree.
 - `audio.ts`: the sound department, all synthesised: bangs, babble, screams
 - `world.ts`: the grid, the materials and their rules, particles, explosions, lightning, turf, the starting village
 - `heat.ts`: temperature: conduction, convection, melting, boiling, freezing and burning points, and how hot things look
+- `pressure.ts`: steam shut in, and what it does about it: pots that rattle, strain and burst, safety valves that sing, and water pushed up a pipe
 - `peasants.ts`: the villagers, what they say, how they die, and how they are drawn
 - `paths.ts`: how the villagers find their way: A* over everywhere a peasant could stand, using the moves a peasant really makes (steps, drops, leaps, jumps, ladders, ropes, swims)
 - `build.ts`: what the villagers build (houses, doors, beds, stairs, ladders, bridges, saplings), and living in it

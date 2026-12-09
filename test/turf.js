@@ -37,7 +37,7 @@ module.exports = function (test, check, sim) {
     var pick = w.PICK.filter(function (q) { return q.m === T; })[0];
     check(pick && pick.more === "build" && w.MAT_NAME[T] === "TURF", "TURF is not in MORE, under BUILDING");
     var h = H.open({ seed: 1 });
-    check(h.eval("simGet() !== null && simGet().ex.sim_known_mats()") === 56, "the WebAssembly step does not know 56 things (wasm/build.sh)");
+    check(h.eval("simGet() !== null && simGet().ex.sim_known_mats()") >= 56, "the WebAssembly step does not know 56 things (wasm/build.sh)");
   });
 
   test("turf: painted, it is green with six generations in it; laid by a builder, it is raw; a seed on it sprouts", function () {

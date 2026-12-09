@@ -89,7 +89,9 @@ var MAT = { EMPTY: 0, SAND: 1, WATER: 2, OIL: 3, WOOD: 4, FIRE: 5, LAVA: 6, STON
                walk through, as they do a lift's girders */
             TRESTLE: 54,
             /* and what a hill is grassed over with: sand held together by roots (turfStep, below) */
-            TURF: 55 };
+            TURF: 55,
+            /* and what lets steam out of a pot before the pot goes (pressure.ts): a safety valve */
+            VALVE: 56 };
 /* how many kinds of thing there may ever be: the size of every per-thing table */
 var NMAT = 64;
 
@@ -143,6 +145,7 @@ var PICK = [
   { m: MAT.STAINED,    name: "STAINED GLASS", key: "", more: "build", desc: "ruby, green and amber, a pane to a grain. glows with a light behind it. melts at 1400." },
   { m: MAT.TRESTLE,    name: "TRESTLE",   key: "", more: "build", desc: "timber legs, cross-braced. peasants walk through it. sand and water do not. it burns." },
   { m: MAT.TURF,       name: "TURF",      key: "", more: "build", desc: "sand held together by roots. does not move. fire takes it back to sand, and so does salt. wet sand by it greens over. seeds take on it." },
+  { m: MAT.VALVE,      name: "SAFETY VALVE", key: "", more: "build", desc: "iron that holds steam in until it cannot, then lets it out, whistling. a big pot hoots, a small one shrieks." },
   /* (and a tool, last of all, so that every brush above keeps its place: hand.ts) */
   { tool: "hand",      name: "HAND",      key: "Y", more: "hand", desc: "lifts what is under it, ground, people and all. let go to set it down. flick it, and it flies." }
 ];
@@ -169,6 +172,7 @@ var SAND_POUR = [0, 0.3, 0.35, 0.35, 0, 0.35, 0.35, 0, 0, 0, 0, 0.3, 0.35, 0.3, 
                  0.3, 0, 0, 0, 0];
 /* (and past the literals, by index: 53 and 54 stay holes, as they were. turf is as heavy as stone, and stays put) */
 SAND_DENS[MAT.TURF] = 9; SAND_FREE[MAT.TURF] = 0; SAND_POUR[MAT.TURF] = 0;
+SAND_DENS[MAT.VALVE] = 9; SAND_FREE[MAT.VALVE] = 0; SAND_POUR[MAT.VALVE] = 0;
 
 /* colours. several shades per thing; each grain is dealt one and keeps it */
 var SAND_SHADES = [
@@ -238,7 +242,9 @@ var SAND_SHADES = [
   /* trestle: sawn timber, a little darker than a board, in a lattice (game.ts) */
   ["#9a6a3c", "#8e6036", "#a67444", "#855a32"],
   /* turf: green, and (shade & 4: a raw sod, newly laid, that has not taken yet) brown */
-  ["#5d9a3c", "#68a845", "#548c36", "#72b04e", "#7e7c46", "#88854c", "#747040", "#918b54"]
+  ["#5d9a3c", "#68a845", "#548c36", "#72b04e", "#7e7c46", "#88854c", "#747040", "#918b54"],
+  /* a safety valve: brass, on iron */
+  ["#b8903a", "#a8822f", "#c89c44", "#7e7a72"]
 ];
 
 /* every (thing, shade) pair is worked out once, up here, not sixty times a second */
@@ -266,7 +272,7 @@ var SOLID = new Uint8Array(NMAT), LIQUID = new Uint8Array(NMAT), HOT = new Uint8
  MAT.GLASS, MAT.SALT, MAT.CLONER, MAT.TORCH, MAT.SEED, MAT.FLOWER, MAT.FIREWORK, MAT.NUKE, MAT.METAL, MAT.SNOW, MAT.INERT,
  MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.SAPLING, MAT.SOIL, MAT.CROP, MAT.WHEAT, MAT.LAMP,
  MAT.COAL, MAT.ORE, MAT.GOLD, MAT.BRICK, MAT.GIRDER, MAT.PACKSNOW, MAT.ROCKSALT,
- MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE, MAT.TURF].forEach(function (v) { SOLID[v] = 1; });
+ MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE, MAT.TURF, MAT.VALVE].forEach(function (v) { SOLID[v] = 1; });
 /* rock: what a pick is for (mines.ts). it all stays where it is, whatever is dug out from under it */
 var ROCK = new Uint8Array(NMAT);
 [MAT.STONE, MAT.COAL, MAT.ORE, MAT.GOLD, MAT.ROCKSALT].forEach(function (v) { ROCK[v] = 1; });
@@ -283,7 +289,7 @@ var STILL = new Uint8Array(NMAT);
 [MAT.EMPTY, MAT.STONE, MAT.WOOD, MAT.GLASS, MAT.FLOWER, MAT.METAL, MAT.INERT,
  MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.WHEAT, MAT.LAMP,
  MAT.COAL, MAT.ORE, MAT.GOLD, MAT.BRICK, MAT.GIRDER, MAT.PACKSNOW, MAT.ROCKSALT,
- MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE, MAT.TURF].forEach(function (v) { STILL[v] = 1; });
+ MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE, MAT.TURF, MAT.VALVE].forEach(function (v) { STILL[v] = 1; });
 /* (wet concrete is a liquid, but not a fluid: nothing sinks into it, it sinks into nothing but water. sand sits on it) */
 [MAT.WATER, MAT.OIL, MAT.ACID, MAT.LAVA, MAT.SALTWATER, MAT.MORTAR].forEach(function (v) { LIQUID[v] = 1; });
 /* water, as far as fire, plants, peasants and lightning are concerned */
@@ -542,11 +548,20 @@ function partStep(g: Game) {
         /* (it never got out of whatever it started in, a bush, say: the nearest free cell, then. its heat goes with it,
            not into the leaves, which would take a bucket of warm water's worth of heat very badly) */
         if (j >= 0 && !AIRY[m[j]]) j = partRoom(g, ix, iy);
+        /* a piece of a burst pot (the only debris with a life this long: pressure.ts prBurst) does not stick where it hits.
+           with air under it, it drops and falls on: thrown at a ceiling, it comes back down, and thrown at a cliff, it slides
+           down it. (a grain is not a piece: it lands as grains do) */
+        var piece = j >= 0 && g.pl[q] > 240 && !SAND_FREE[g.pm[q]];
+        if (piece && j + gw < m.length && AIRY[m[j + gw]]) {
+          g.ppx[q] = (j % gw) + 0.5; g.ppy[q] = ((j / gw) | 0) + 0.5; g.pvx[q] = 0; g.pvy[q] = 0.3; q++; continue;
+        }
         if (j >= 0 && AIRY[m[j]]) {
           /* it lands: the cell becomes it, with its heat and the heat of whatever air it pushed out */
           var qa = heatQ(g, j);
           m[j] = g.pm[q]; g.aux[j] = 0; g.sh[j] = g.ps[q]; g.vy[j] = clamp((vy * 3) | 0, 0, SAND_VMAX);
           heatSetQ(g, j, qa + g.pt[q]);
+          /* (and a piece that comes down on water goes to the bottom of it, the water rising past it. timber floats) */
+          if (piece && !WOODY[m[j]]) for (s = 0; s < 12 && j + gw < m.length && LIQUID[m[j + gw]]; s++) { sandSwap(g, j, j + gw); j += gw; }
         } else if (!(g.ph[q] && partHand(g, q, x, y)) && !partDrop(g, q, x, y)) { g.pvx[q] = g.pvy[q] = 0; q++; continue; }
       } else if (k === PK_SPARK) {
         sandIgnite(g, hit);
@@ -588,7 +603,7 @@ function sandBoom(g: Game, i: number, R?: number, P?: number) {
     }
     if (t === MAT.COAL && !big) { if (r < 0.3) m[j] = MAT.EMBER; continue; }   /* a seam of coal catches; it does not shatter */
     if (t === MAT.STONE || t === MAT.FAUCET || t === MAT.DRAIN || t === MAT.CLONER || t === MAT.TORCH || t === MAT.LAVA ||
-        t === MAT.METAL || ROCK[t] || t === MAT.BRICK || t === MAT.GIRDER || t === MAT.CONCRETE || t === MAT.FIREBRICK || t === MAT.MOONROCK) {
+        t === MAT.METAL || ROCK[t] || t === MAT.BRICK || t === MAT.GIRDER || t === MAT.VALVE || t === MAT.CONCRETE || t === MAT.FIREBRICK || t === MAT.MOONROCK) {
       /* only a big one digs a crater, and the middle of it is molten. (concrete stands it: a third as much of it goes) */
       if (big && (inner || r < 0.35 * (1 - d2 / R2)) && !(t === MAT.CONCRETE && Math.random() >= 1 / 3)) {
         if (inner && r < 0.12 && (t === MAT.STONE || t === MAT.METAL)) { m[j] = MAT.LAVA; g.aux[j] = t === MAT.METAL ? t : 0; g.lat[j] = 0; g.T[j] = Math.max(g.T[j], 1500); }
@@ -751,7 +766,7 @@ function sandLightning(g: Game, cx: number) {
   ducksZapNear(g, hit.x, hit.y, 5);
 }
 var CONDUCTS = new Uint8Array(NMAT);
-[MAT.WATER, MAT.SALTWATER, MAT.ACID, MAT.METAL, MAT.GIRDER, MAT.GOLD].forEach(function (v) { CONDUCTS[v] = 1; });
+[MAT.WATER, MAT.SALTWATER, MAT.ACID, MAT.METAL, MAT.GIRDER, MAT.VALVE, MAT.GOLD].forEach(function (v) { CONDUCTS[v] = 1; });
 /* flood out through connected water (and metal), mark it, light it up for a moment */
 function sandConduct(g: Game, start: number) {
   var gw = g.gw, gh = g.gh, m = g.m, mark = g.zmark, list = g.zlist, n = 0, head = 0, j, x, y, k, nb, t;
@@ -1010,7 +1025,7 @@ function sandPressure(g: Game, i: number) {
       if (mark[nbi] !== gen) {
         mark[nbi] = gen; t = m[nbi];
         if (t === v) { if (!vy[nbi]) stack[sp++] = nbi; }
-        else if (t === MAT.EMPTY && jy - 1 > y && (nbi + gw >= n || !AIRY[m[nbi + gw]])) {
+        else if (t === MAT.EMPTY && jy - 1 > y && (nbi + gw >= n || !AIRY[m[nbi + gw]]) && !prHeld(g, nbi)) {
           sandSwap(g, i, nbi); g.vy[nbi] = 0; return true;
         }
       }
@@ -1021,7 +1036,7 @@ function sandPressure(g: Game, i: number) {
       if (mark[nbi] !== gen) {
         mark[nbi] = gen; t = m[nbi];
         if (t === v) { if (!vy[nbi]) stack[sp++] = nbi; }
-        else if (t === MAT.EMPTY && jy > y && (nbi + gw >= n || !AIRY[m[nbi + gw]])) {
+        else if (t === MAT.EMPTY && jy > y && (nbi + gw >= n || !AIRY[m[nbi + gw]]) && !prHeld(g, nbi)) {
           sandSwap(g, i, nbi); g.vy[nbi] = 0; return true;
         }
       }
@@ -1032,7 +1047,7 @@ function sandPressure(g: Game, i: number) {
       if (mark[nbi] !== gen) {
         mark[nbi] = gen; t = m[nbi];
         if (t === v) { if (!vy[nbi]) stack[sp++] = nbi; }
-        else if (t === MAT.EMPTY && jy > y && (nbi + gw >= n || !AIRY[m[nbi + gw]])) {
+        else if (t === MAT.EMPTY && jy > y && (nbi + gw >= n || !AIRY[m[nbi + gw]]) && !prHeld(g, nbi)) {
           sandSwap(g, i, nbi); g.vy[nbi] = 0; return true;
         }
       }
@@ -1042,7 +1057,7 @@ function sandPressure(g: Game, i: number) {
       if (mark[nbi] !== gen) {
         mark[nbi] = gen; t = m[nbi];
         if (t === v) { if (!vy[nbi]) stack[sp++] = nbi; }
-        else if (t === MAT.EMPTY && jy + 1 > y && (nbi + gw >= n || !AIRY[m[nbi + gw]])) {
+        else if (t === MAT.EMPTY && jy + 1 > y && (nbi + gw >= n || !AIRY[m[nbi + gw]]) && !prHeld(g, nbi)) {
           sandSwap(g, i, nbi); g.vy[nbi] = 0; return true;
         }
       }
@@ -1186,7 +1201,7 @@ function sandLiquid(g: Game, i: number, x: number, y: number) {
       if (j < 0) continue;
       t = m[j]; p = 0;
       if (t === MAT.STONE || t === MAT.BRICK || t === MAT.ORE || t === MAT.COAL || t === MAT.CONCRETE || t === MAT.FIREBRICK || t === MAT.MOONROCK) p = 0.006;
-      else if (t === MAT.METAL || t === MAT.GIRDER) p = 0.003;   /* (and gold not at all: that is what gold is for) */
+      else if (t === MAT.METAL || t === MAT.GIRDER || t === MAT.VALVE) p = 0.003;   /* (and gold not at all: that is what gold is for) */
       else if (t === MAT.SAND || t === MAT.SOIL || WOODY[t] || LEAFY[t] || t === MAT.ICE ||
                t === MAT.GUNPOWDER || t === MAT.ASH || t === MAT.SNOW || t === MAT.PACKSNOW || t === MAT.MORTAR) p = 0.04;
       if (p && Math.random() < p) {
@@ -1484,6 +1499,8 @@ function sandStepJs(g: Game) {
     i = g.pressList[k]; v = m[i];
     if (LIQUID[v] && v !== MAT.LAVA && i >= gw && m[i - gw] === MAT.EMPTY) sandPressure(g, i);
   }
+  /* steam shut in pushes (pressure.ts) */
+  prStep(g);
   /* and then the heat moves, and whatever got too hot or too cold changes */
   heatStep(g);
 }

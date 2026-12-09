@@ -84,7 +84,8 @@ var TIPS = [
   "tip: COOL a field and the wheat stops growing. a village that makes glass knows what to do about that",
   "tip: coal, salt and ash, ground fine, go bang. the peasants will work that out. eventually",
   "tip: MORE, under ERASE: coal, ore, gold, building stone, turf. paint some near a mine",
-  "tip: press Y, and pick up the pond"
+  "tip: press Y, and pick up the pond",
+  "tip: shut some water in iron and put a torch under it. then put a SAFETY VALVE in the lid, and try again"
 ];
 /* and, in a valley wider than the screen, one of these in place of every fourth of those. (a list of their own: g.tipN
    counts round TIPS, and g.tipW round the two together. g.tip is the village's heap, tidy.ts's: the title card's count
@@ -497,13 +498,13 @@ MAT_NAME[MAT.PACKSNOW] = "PACKED SNOW"; MAT_NAME[MAT.ROCKSALT] = "ROCK SALT";
 MAT_NAME[MAT.PLANK] = "PLANKS"; MAT_NAME[MAT.DOOR] = "DOOR"; MAT_NAME[MAT.LADDER] = "LADDER"; MAT_NAME[MAT.STAIRS] = "STAIRS";
 MAT_NAME[MAT.BED] = "BED"; MAT_NAME[MAT.SAPLING] = "SAPLING";
 MAT_NAME[MAT.SOIL] = "TILLED EARTH"; MAT_NAME[MAT.CROP] = "YOUNG WHEAT"; MAT_NAME[MAT.WHEAT] = "RIPE WHEAT"; MAT_NAME[MAT.LAMP] = "LANTERN";
-MAT_NAME[MAT.COAL] = "COAL"; MAT_NAME[MAT.ORE] = "IRON ORE"; MAT_NAME[MAT.GOLD] = "GOLD"; MAT_NAME[MAT.BRICK] = "STONEWORK"; MAT_NAME[MAT.GIRDER] = "IRON GIRDER";
+MAT_NAME[MAT.COAL] = "COAL"; MAT_NAME[MAT.ORE] = "IRON ORE"; MAT_NAME[MAT.GOLD] = "GOLD"; MAT_NAME[MAT.BRICK] = "STONEWORK"; MAT_NAME[MAT.GIRDER] = "IRON GIRDER"; MAT_NAME[MAT.VALVE] = "SAFETY VALVE";
 MAT_NAME[MAT.LINEN] = "WASHING";   /* (on a line, between the flats: storeys.ts. theirs, not the picker's) */
 MAT_NAME[MAT.CONCRETE] = "CONCRETE"; MAT_NAME[MAT.STAINED] = "STAINED GLASS"; MAT_NAME[MAT.FIREBRICK] = "FIREBRICK"; MAT_NAME[MAT.MOONROCK] = "MOON ROCK";
 /* a cell partway through melting, boiling or setting says so */
 var MAT_UP = [], MAT_DOWN = [];
 MAT_UP[MAT.WATER] = MAT_UP[MAT.SALTWATER] = "boiling"; MAT_UP[MAT.ICE] = MAT_UP[MAT.SNOW] = MAT_UP[MAT.PACKSNOW] = "melting";
-MAT_UP[MAT.STONE] = MAT_UP[MAT.GLASS] = MAT_UP[MAT.METAL] = MAT_UP[MAT.ORE] = MAT_UP[MAT.BRICK] = MAT_UP[MAT.GIRDER] = "melting";
+MAT_UP[MAT.STONE] = MAT_UP[MAT.GLASS] = MAT_UP[MAT.METAL] = MAT_UP[MAT.ORE] = MAT_UP[MAT.BRICK] = MAT_UP[MAT.GIRDER] = MAT_UP[MAT.VALVE] = "melting";
 MAT_UP[MAT.CONCRETE] = MAT_UP[MAT.STAINED] = MAT_UP[MAT.FIREBRICK] = MAT_UP[MAT.MOONROCK] = "melting"; MAT_UP[MAT.SAND] = MAT_UP[MAT.SOIL] = "fusing"; MAT_UP[MAT.ACID] = "boiling";
 MAT_DOWN[MAT.WATER] = MAT_DOWN[MAT.SALTWATER] = "freezing"; MAT_DOWN[MAT.STEAM] = "condensing"; MAT_DOWN[MAT.LAVA] = "setting";
 function cellReadout(g: Game, j: number) {
@@ -518,6 +519,10 @@ function cellReadout(g: Game, j: number) {
   s = name + "  " + heatLabel(g.T[j]);
   /* (wet concrete going off: wonders.ts) */
   if (v === MAT.MORTAR) s += "  " + (g.aux[j] & 128 ? "in its form, " : "") + "setting " + Math.min(99, Math.round((g.aux[j] & 127) / W_SET * 100)) + "%";
+  /* (a wall with steam shut in behind it: pressure.ts) */
+  var hotW = prHotAt(g, j);
+  if (hotW) s += hotW.strain > 0 ? "  straining " + Math.min(99, Math.round(hotW.strain / PR_HOLD * 100)) + "%" : "  rattling";
+  else if (v === MAT.VALVE && prVenting(g, j)) s += "  venting";
   if (e > 0 && MAT_UP[v]) s += "  " + MAT_UP[v] + " " + Math.min(99, Math.round(e / HEAT_HI_L[v] * 100)) + "%";
   else if (e < 0 && MAT_DOWN[v]) {
     var L = v === MAT.LAVA ? HEAT_HI_L[g.aux[j] || MAT.STONE] : HEAT_LO_L[v];
@@ -763,6 +768,8 @@ function sandSounds0(g: Game) {
     if (ok("whistle", 0.25)) SFX.whistle();
     if (ok("zap", 0.2)) SFX.zap();
     if (ok("pop", 0.06)) SFX.pop();
+    if (ok("rattle", 0.18)) SFX.rattle();
+    if (ok("valve", 0.3)) SFX.valve(g.prPitch || 880, g.prLoud || 0.5);
     if (ok("splat", 0.1)) SFX.splat();
     else if (ok("thud", 0.12)) SFX.thud();
     if (ok("ghost", 0.5)) SFX.ghost();
@@ -1121,6 +1128,7 @@ function gameDraw(g: Game, c) {
   if (R) c.clearRect(PANEL, PLAY_Y, PW, PH);
   else rct(c, 0, 0, VW, VH, "#05070c");
   var hot = drawWorld(g);
+  prDraw(g);   /* (a rattling wall, shivering: pressure.ts) */
   /* (only the part in view goes up to the canvas, and only that part is stretched onto the screen) */
   var C = drawCols(g), cw = C[1] - C[0];
   if (!R) g.vctx.putImageData(g.img, 0, 0, C[0], 0, cw, GH);

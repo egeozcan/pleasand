@@ -63,7 +63,7 @@ var P_BITES = 5, P_CHOPS = 3, P_CHOP_CD = 2400;
 /* things a buried peasant cannot dig up through */
 var P_HARD = new Uint8Array(NMAT);
 [MAT.STONE, MAT.GLASS, MAT.ICE, MAT.CLONER, MAT.FAUCET, MAT.DRAIN, MAT.TORCH, MAT.METAL, MAT.INERT, MAT.PLANK, MAT.STAIRS,
- MAT.COAL, MAT.ORE, MAT.GOLD, MAT.BRICK, MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK].forEach(function (v) { P_HARD[v] = 1; });
+ MAT.COAL, MAT.ORE, MAT.GOLD, MAT.BRICK, MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.VALVE].forEach(function (v) { P_HARD[v] = 1; });
 /* things a peasant walks straight through, though nothing else can: doors (they open them) and ladders (they climb them) */
 var P_PASS = new Uint8Array(NMAT); P_PASS[MAT.DOOR] = P_PASS[MAT.LADDER] = 1;
 P_PASS[MAT.LAMP] = 1;   /* (and lanterns, hung over doorways: they duck) */
@@ -652,7 +652,8 @@ function peasantsZapMarked(g: Game) {
   if (n >= 3) achieve(g, "shock");
 }
 /* an explosion: close ones are thrown, very close ones to a big one are gone, far ones panic */
-function peasantsBlast(g: Game, cx: number, cy: number, R: number, P: number) {
+/* (cold: a burst of steam, not a bang. it throws, it does not set anybody alight. pressure.ts) */
+function peasantsBlast(g: Game, cx: number, cy: number, R: number, P: number, cold?: boolean) {
   var L = g.peasants, reach = R * 2.4, big = R >= 12;
   for (var k = 0; k < L.length; k++) {
     var p = L[k];
@@ -665,7 +666,7 @@ function peasantsBlast(g: Game, cx: number, cy: number, R: number, P: number) {
       p.vx = clamp(p.vx + dx / d * f, -4.5, 4.5);
       p.vy = clamp(p.vy + dy / d * f - f * 0.7, -4.5, 4.5);
       if (p.state !== "fly") { p.state = "fly"; p.flyT = 0; p.immune = 3; p.fallY = p.y; p.rope = null; p.chute = null; p.bored = 0; }
-      if (d < R * 1.3 && Math.random() < (big ? 0.8 : 0.35)) pIgnite(g, p);
+      if (!cold && d < R * 1.3 && Math.random() < (big ? 0.8 : 0.35)) pIgnite(g, p);
       else if (p.sayT <= 0 || Math.random() < 0.3) pSay(g, p, "thrown", true);
     } else if (d < (big ? 400 : R * 10)) {
       p.panic = Math.max(p.panic, big ? 240 : 90); p.idle = 0;
@@ -680,8 +681,9 @@ function peasantsReact(g: Game, kind: string, x: number, y: number) {
     var p = L[k];
     if (p.dead || p.state !== "walk" || p.fire) continue;
     var dx = p.x - x, dy = p.y - y, d2 = dx * dx + dy * dy;
-    if (kind === "firework" && d2 < 160 * 160) p.bored = 0;   /* that was something */
-    if (kind === "firework" && d2 < 160 * 160 && Math.random() < 0.35) { pSay(g, p, "ooh"); if (!p.jumping && !p.rope && pGround(g, Math.floor(p.x), Math.floor(p.y)) && Math.random() < 0.5) pLeap(p, 0.9, 0); }
+    var show = kind === "firework" || kind === "geyser";   /* (a fountain going up out of the ground: pressure.ts) */
+    if (show && d2 < 160 * 160) p.bored = 0;   /* that was something */
+    if (show && d2 < 160 * 160 && Math.random() < 0.35) { pSay(g, p, "ooh"); if (!p.jumping && !p.rope && pGround(g, Math.floor(p.x), Math.floor(p.y)) && Math.random() < 0.5) pLeap(p, 0.9, 0); }
     else if (kind === "flower" && d2 < 40 * 40 && Math.random() < 0.6) pSay(g, p, "flower");
   }
 }

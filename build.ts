@@ -78,6 +78,7 @@ var B_RES = [], B_AMT = new Float32Array(NMAT);
 for (var bv = 0; bv < NMAT; bv++) if (B_COST[bv]) { B_RES[bv] = "wood"; B_AMT[bv] = B_COST[bv]; }
 B_RES[MAT.BRICK] = "stone"; B_AMT[MAT.BRICK] = 0.5;
 B_RES[MAT.GIRDER] = "iron"; B_AMT[MAT.GIRDER] = 0.2;
+B_RES[MAT.VALVE] = "iron"; B_AMT[MAT.VALVE] = 0.2;
 B_RES[MAT.GOLD] = "gold"; B_AMT[MAT.GOLD] = 0.2;
 B_RES[MAT.GLASS] = "glass"; B_AMT[MAT.GLASS] = 1;   /* (a pane of glass a cell: leftovers.ts) */
 /* (and the great works, wonders.ts: a pail of wet concrete pours five cells, a stained pane is a cell, and so is a

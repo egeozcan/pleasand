@@ -3759,6 +3759,7 @@ require("./heat.js")(test, check, sim);
 require("./wasm.js")(test, check, sim);
 /* liquids and gases sorting themselves out by weight (world.ts) */
 require("./fluids.js")(test, check, sim);
+require("./pressure.js")(test, check, sim);
 /* escaping caves with an axe (peasants.ts) */
 require("./tunnel.js")(test, check, sim);
 /* the obstacle course: finding the way, and making one (paths.ts) */

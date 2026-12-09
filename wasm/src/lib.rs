@@ -102,9 +102,10 @@ const LAMP: u8 = 40;
 const GOLD: u8 = 43;
 const LINEN: u8 = 53;
 const TURF: u8 = 55;
+const VALVE: u8 = 56;
 
 /* how many kinds of thing this port knows the rules of */
-const KNOWN_MATS: i32 = 56;
+const KNOWN_MATS: i32 = 57;
 const ABI: i32 = 6;
 const FIRE_CAP: usize = 4096;
 static mut FIRE_BUF: [i32; FIRE_CAP] = [0; FIRE_CAP];
@@ -776,7 +777,7 @@ fn heat_up(g: &G, i: i32, v: u8) -> f64 {
             g.vy.s(i, 0);
             0.0
         }
-        ORE | GIRDER => {
+        ORE | GIRDER | VALVE => {
             m.s(i, LAVA);
             g.aux.s(i, METAL);
             0.0
@@ -3200,6 +3201,31 @@ fn press_candidate(g: &G, i: i32) {
     }
 }
 
+/* steam over the empty cell j, up its column or either column beside it, through air, sixteen cells at most: water does
+   not level in under it (pressure.ts prHeld, the same) */
+unsafe fn pr_held(m_sl: &[u8], airy: &[u8; 256], gw: usize, j: usize) -> bool {
+    let x = j % gw;
+    for dx in 0..3usize {
+        if (dx == 0 && x == 0) || (dx == 2 && x + 1 >= gw) {
+            continue;
+        }
+        let mut c = j + dx - 1;
+        let mut s = 0;
+        while s < 16 {
+            let t = sl_g(m_sl, c);
+            if t == STEAM {
+                return true;
+            }
+            if sl_g(airy, t as usize) == 0 || c < gw {
+                break;
+            }
+            c -= gw;
+            s += 1;
+        }
+    }
+    false
+}
+
 fn pressure(g: &G, i: i32, y: i32) -> bool {
     let gw = g.gw as usize;
     let gh = g.gh as usize;
@@ -3258,6 +3284,7 @@ fn pressure(g: &G, i: i32, y: i32) -> bool {
                         } else if t == EMPTY
                             && jy - 1 > yu_i
                             && (nbi + gw >= n || sl_g(airy, sl_g(m_sl, nbi + gw) as usize) == 0)
+                            && !pr_held(m_sl, airy, gw, nbi)
                         {
                             hit_nbi = nbi as i32;
                             break;
@@ -3280,6 +3307,7 @@ fn pressure(g: &G, i: i32, y: i32) -> bool {
                         } else if t == EMPTY
                             && jy > yu_i
                             && (nbi + gw >= n || sl_g(airy, sl_g(m_sl, nbi + gw) as usize) == 0)
+                            && !pr_held(m_sl, airy, gw, nbi)
                         {
                             hit_nbi = nbi as i32;
                             break;
@@ -3302,6 +3330,7 @@ fn pressure(g: &G, i: i32, y: i32) -> bool {
                         } else if t == EMPTY
                             && jy > yu_i
                             && (nbi + gw >= n || sl_g(airy, sl_g(m_sl, nbi + gw) as usize) == 0)
+                            && !pr_held(m_sl, airy, gw, nbi)
                         {
                             hit_nbi = nbi as i32;
                             break;
@@ -3323,6 +3352,7 @@ fn pressure(g: &G, i: i32, y: i32) -> bool {
                         } else if t == EMPTY
                             && jy + 1 > yu_i
                             && (nbi + gw >= n || sl_g(airy, sl_g(m_sl, nbi + gw) as usize) == 0)
+                            && !pr_held(m_sl, airy, gw, nbi)
                         {
                             hit_nbi = nbi as i32;
                             break;
@@ -3540,7 +3570,7 @@ fn liquid(g: &G, i: i32, x: i32, y: i32) {
             let mut p = 0.0;
             if t == STONE || t == BRICK || t == ORE || t == COAL || t == CONCRETE || t == FIREBRICK || t == MOONROCK {
                 p = 0.006;
-            } else if t == METAL || t == GIRDER {
+            } else if t == METAL || t == GIRDER || t == VALVE {
                 p = 0.003;
             } else if t == SAND
                 || t == SOIL

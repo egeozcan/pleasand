@@ -361,6 +361,7 @@ function wTold(t) {
     case "flew": return (t.also || n + "'s house") + " flew";
     case "rode": return n + " rode on the hand";
     case "saved": return "the hand put out the fire at " + (t.also || n + "'s house");
+    case "burst": return (t.also || "the steam organ") + " blew its side out";   /* (pressure.ts, pleasures.ts pOBlown) */
   }
   return n + " did something";
 }

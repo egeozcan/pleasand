@@ -21,11 +21,14 @@ PLEASAND soak · rich · 12000 ticks · seeds 1,2,3,4,5,6
      6  ok                1.25ms/t  8 alive, 12/17 sites, 19 ideas, 0 dead
 all 6 seeds clean in 75s of cpu
 
+# chaos recorded again with steam pressure (pressure.ts, ideas/steam-pressure.md): painted lava meets painted water, and
+# steam over it holds water from levelling in under it (seed 4, twice). plain, rich and leftovers are unchanged by it,
+# state hash for state hash, against the tree before it (99f297a)
 PLEASAND soak · chaos · 12000 ticks · seeds 1,2,3,4,5,6
-     1  ok                1.60ms/t  8 alive, 8/10 sites, 11 ideas, 0 dead
-     2  ok                1.53ms/t  8 alive, 11/15 sites, 11 ideas, 0 dead
-     3  ok                1.82ms/t  8 alive, 10/15 sites, 11 ideas, 0 dead
-     4  ok                1.59ms/t  8 alive, 10/15 sites, 10 ideas, 0 dead
-     5  ok                1.49ms/t  8 alive, 12/14 sites, 10 ideas, 0 dead
-     6  ok                1.65ms/t  8 alive, 8/11 sites, 10 ideas, 0 dead
-all 6 seeds clean in 116s of cpu
+     1  ok                0.53ms/t  8 alive, 6/11 sites, 11 ideas, 0 dead
+     2  ok                0.45ms/t  8 alive, 12/14 sites, 11 ideas, 0 dead
+     3  ok                0.50ms/t  8 alive, 12/15 sites, 11 ideas, 0 dead
+     4  ok                0.48ms/t  8 alive, 7/10 sites, 10 ideas, 0 dead
+     5  ok                0.46ms/t  8 alive, 11/15 sites, 11 ideas, 0 dead
+     6  ok                0.47ms/t  8 alive, 10/15 sites, 10 ideas, 0 dead
+all 6 seeds clean in 35s of cpu

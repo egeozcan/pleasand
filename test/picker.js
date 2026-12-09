@@ -23,7 +23,7 @@ module.exports = function (test, check) {
     };
     return h;
   }
-  var NEW = ["COAL", "IRON ORE", "GOLD", "ROCK SALT", "STONEWORK", "CONCRETE", "FIREBRICK", "STAINED GLASS", "TRESTLE", "TURF", "HAND"];
+  var NEW = ["COAL", "IRON ORE", "GOLD", "ROCK SALT", "STONEWORK", "CONCRETE", "FIREBRICK", "STAINED GLASS", "TRESTLE", "TURF", "SAFETY VALVE", "HAND"];
 
   test("picker: the rock and the building stone are in the picker, after ERASE, each with a colour, a name and a description", function () {
     var h = open(), w = h.game, P = h.pick, e = h.idx("ERASE");
@@ -128,7 +128,9 @@ module.exports = function (test, check) {
     h.select("TRESTLE"); h.key("arrowdown");
     check(h.pick[g.sel].name === "TURF", "down from TRESTLE is " + h.pick[g.sel].name);
     h.key("arrowdown");
-    check(h.pick[g.sel].name === "HAND", "down from TURF is " + h.pick[g.sel].name);
+    check(h.pick[g.sel].name === "SAFETY VALVE", "down from TURF is " + h.pick[g.sel].name);
+    h.key("arrowdown");
+    check(h.pick[g.sel].name === "HAND", "down from SAFETY VALVE is " + h.pick[g.sel].name);
     h.key("arrowdown");
     check(h.pick[g.sel].name === "CURSOR", "down from HAND (round to the top of the list) is " + h.pick[g.sel].name);
   });
