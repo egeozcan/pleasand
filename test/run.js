@@ -3757,6 +3757,8 @@ require("./cursor.js")(test, check, sim);
 require("./heat.js")(test, check, sim);
 /* the WebAssembly step against the JS, a village at a time (wasm.js) */
 require("./wasm.js")(test, check, sim);
+/* liquids and gases sorting themselves out by weight (world.ts) */
+require("./fluids.js")(test, check, sim);
 /* escaping caves with an axe (peasants.ts) */
 require("./tunnel.js")(test, check, sim);
 /* the obstacle course: finding the way, and making one (paths.ts) */

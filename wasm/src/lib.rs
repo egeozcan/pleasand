@@ -2950,6 +2950,9 @@ fn steam(g: &G, i: i32, x: i32, y: i32) {
         swap(g, i, j);
         return;
     }
+    if gas_up(g, i, y) {
+        return;
+    }
     let mut dd = if rnd() < 0.5 { -1 } else { 1 };
     for _t in 0..2 {
         let nx = x + dd;
@@ -2973,6 +2976,51 @@ fn steam(g: &G, i: i32, x: i32, y: i32) {
         }
         dd = -dd;
     }
+    gas_aside(g, i, x, y, dd);
+}
+
+/* (world.ts sandGassy, sandGasUp, sandGasAside) */
+#[inline(always)]
+fn gassy(t: u8) -> bool {
+    t == STEAM || t == SMOKE || t == GAS
+}
+fn gas_up(g: &G, i: i32, y: i32) -> bool {
+    if y == 0 {
+        return false;
+    }
+    let j = i - g.gw;
+    let t = g.m.g(j);
+    unsafe {
+        if gassy(t) && DENS[t as usize] > DENS[g.m.g(i) as usize] && g.stamp.g(j) != g.tick && rnd() < 0.5 {
+            swap(g, i, j);
+            return true;
+        }
+    }
+    false
+}
+fn gas_aside(g: &G, i: i32, x: i32, y: i32, mut dd: i32) -> bool {
+    let m = g.m;
+    let gw = g.gw;
+    let v = m.g(i);
+    for _k in 0..2 {
+        let nx = x + dd;
+        if nx >= 0 && nx < gw {
+            let j = i + dd;
+            let t = m.g(j);
+            unsafe {
+                if gassy(t)
+                    && DENS[t as usize] > DENS[v as usize]
+                    && g.stamp.g(j) != g.tick
+                    && !(y + 1 < g.gh && gassy(m.g(j + gw)) && DENS[m.g(j + gw) as usize] < DENS[t as usize])
+                {
+                    swap(g, i, j);
+                    return true;
+                }
+            }
+        }
+        dd = -dd;
+    }
+    false
 }
 
 fn smoke(g: &G, i: i32, x: i32, y: i32) {
@@ -2997,6 +3045,9 @@ fn smoke(g: &G, i: i32, x: i32, y: i32) {
     if y == 0 || rnd() < 0.3 {
         return;
     }
+    if gas_up(g, i, y) {
+        return;
+    }
     let mut dd = if rnd() < 0.5 { -1 } else { 1 };
     let j = nb(g, x, y, 0);
     if j >= 0 && rnd() < 0.6 && g.m.g(j) == EMPTY {
@@ -3014,6 +3065,7 @@ fn smoke(g: &G, i: i32, x: i32, y: i32) {
         }
         dd = -dd;
     }
+    gas_aside(g, i, x, y, dd);
 }
 
 fn gas(g: &G, i: i32, x: i32, y: i32) {
@@ -3028,6 +3080,9 @@ fn gas(g: &G, i: i32, x: i32, y: i32) {
         return;
     }
     if rnd() < 0.4 {
+        return;
+    }
+    if gas_up(g, i, y) {
         return;
     }
     let r = rnd();
@@ -3057,8 +3112,11 @@ fn flows(g: &G, v: u8, j: i32) -> bool {
     if t == EMPTY {
         return true;
     }
-    if tb(unsafe { &LIQ }, t) || !can(g, v, j) {
+    if !can(g, v, j) {
         return false;
+    }
+    if tb(unsafe { &LIQ }, t) {
+        return !(j >= gw && unsafe { FREE[m.g(j - gw) as usize] == 1 && DENS[m.g(j - gw) as usize] > DENS[t as usize] });
     }
     !((j >= gw && tb(unsafe { &LIQ }, m.g(j - gw)))
         || (x > 0 && x < gw - 1 && tb(unsafe { &LIQ }, m.g(j - 1)) && tb(unsafe { &LIQ }, m.g(j + 1))))
@@ -3082,6 +3140,9 @@ fn spread(g: &G, i: i32, x: i32, y: i32, range: i32) -> bool {
                 break;
             }
             best = j;
+            if tb(unsafe { &LIQ }, g.m.g(j)) {
+                break;
+            }
             if y + 1 < g.gh && flows(g, v, j + gw) {
                 break;
             }

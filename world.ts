@@ -297,14 +297,14 @@ var FLUID = new Uint8Array(NMAT);
 /* the same rules, worked out once for every pair, so a thing at rest can see it is at rest without asking (indexed
    (v << 6) | t, v the thing and t its neighbour: NMAT is 64). CANT: v cannot go into t, whatever has had its turn or is
    held (sandCan). NOFLOAT: t over v does not float up past it (sandFloat), before any die. NOFLOW: a liquid v does not
-   flow into t (sandFlows) */
+   flow into t (sandFlows), whatever is round it */
 var SAND_CANT = new Uint8Array(NMAT * NMAT), SAND_NOFLOAT = new Uint8Array(NMAT * NMAT), SAND_NOFLOW = new Uint8Array(NMAT * NMAT);
 (function () {
   for (var v = 0; v < NMAT; v++) for (var t = 0; t < NMAT; t++) {
     var k = (v << 6) | t;
     SAND_CANT[k] = t !== MAT.EMPTY && !(SAND_FREE[t] === 1 && SAND_DENS[t] < SAND_DENS[v] && (FLUID[t] || FLUID[v])) ? 1 : 0;
     SAND_NOFLOAT[k] = !(SAND_FREE[t] === 1 && SAND_DENS[t] > SAND_DENS[v] && (FLUID[t] || FLUID[v])) ? 1 : 0;
-    SAND_NOFLOW[k] = t !== MAT.EMPTY && (LIQUID[t] || SAND_CANT[k]) ? 1 : 0;
+    SAND_NOFLOW[k] = t !== MAT.EMPTY && SAND_CANT[k] ? 1 : 0;
   }
 })();
 
@@ -836,6 +836,7 @@ function sandSteam(g: Game, i: number, x: number, y: number) {
   if (sandBubble(g, i, x, y)) return;
   j = sandNb(g, x, y, 0);
   if (j >= 0 && sandEmpty(g, j)) { sandSwap(g, i, j); return; }
+  if (sandGasUp(g, i, y)) return;
   dd = Math.random() < 0.5 ? -1 : 1;
   for (t = 0; t < 2; t++, dd = -dd) {
     nx = x + dd;
@@ -849,6 +850,33 @@ function sandSteam(g: Game, i: number, x: number, y: number) {
     j = y * g.gw + nx;
     if (sandEmpty(g, j)) { sandSwap(g, i, j); return; }
   }
+  sandGasAside(g, i, x, y, dd);
+}
+
+/* gases sort themselves out as liquids do: the lightest on top. steam goes up through firedamp and smoke, firedamp up
+   through smoke. (only steam, smoke and firedamp: a flame is not pushed about) */
+function sandGassy(t: number) { return t === MAT.STEAM || t === MAT.SMOKE || t === MAT.GAS; }
+/* a gas under a heavier one floats up past it, half the time, as a liquid does */
+function sandGasUp(g: Game, i: number, y: number) {
+  var j = i - g.gw, t;
+  if (y === 0) return false;
+  t = g.m[j];
+  if (sandGassy(t) && SAND_DENS[t] > SAND_DENS[g.m[i]] && g.stamp[j] !== g.tick && Math.random() < 0.5) { sandSwap(g, i, j); return true; }
+  return false;
+}
+/* and one that cannot go up shoves a heavier one beside it out of the way, so that a column of steam pushed up into a
+   pocket of firedamp spreads out under the roof instead of hanging there. not one that something lighter is already
+   coming up through: that is on its way down past it */
+function sandGasAside(g: Game, i: number, x: number, y: number, dd: number) {
+  var m = g.m, gw = g.gw, v = m[i], k, nx, j, t;
+  for (k = 0; k < 2; k++, dd = -dd) {
+    nx = x + dd;
+    if (nx < 0 || nx >= gw) continue;
+    j = i + dd; t = m[j];
+    if (sandGassy(t) && SAND_DENS[t] > SAND_DENS[v] && g.stamp[j] !== g.tick &&
+        !(y + 1 < g.gh && sandGassy(m[j + gw]) && SAND_DENS[m[j + gw]] < SAND_DENS[t])) { sandSwap(g, i, j); return true; }
+  }
+  return false;
 }
 
 /* smoke: rises like steam, wobbles, and just goes away. it never rains. smoke with a
@@ -864,6 +892,7 @@ function sandSmoke(g: Game, i: number, x: number, y: number) {
   if (Math.random() < 0.03 || (y === 0 && Math.random() < 0.3)) { g.m[i] = MAT.EMPTY; return; }
   if (sandBubble(g, i, x, y)) return;
   if (y === 0 || Math.random() < 0.3) return;
+  if (sandGasUp(g, i, y)) return;
   dd = Math.random() < 0.5 ? -1 : 1;
   j = sandNb(g, x, y, 0);
   if (j >= 0 && Math.random() < 0.6 && sandEmpty(g, j)) { sandSwap(g, i, j); return; }
@@ -873,6 +902,7 @@ function sandSmoke(g: Game, i: number, x: number, y: number) {
     j = (Math.random() < 0.6 ? y - 1 : y) * g.gw + nx;
     if (sandEmpty(g, j)) { sandSwap(g, i, j); return; }
   }
+  sandGasAside(g, i, x, y, dd);
 }
 
 /* gas: a lazy random walk with a slight lean upward, so it pools under ceilings.
@@ -882,6 +912,7 @@ function sandGas(g: Game, i: number, x: number, y: number) {
   if (sandHotNb(g, x, y) >= 0) { m[i] = MAT.FIRE; g.sh[i] = SAND_CLEAN; g.fx.whoosh++; return; }
   if (sandBubble(g, i, x, y)) return;
   if (Math.random() < 0.4) return;
+  if (sandGasUp(g, i, y)) return;
   r = Math.random();
   if (r < 0.35) ny--; else if (r < 0.45) ny++; else nx += r < 0.725 ? -1 : 1;
   if (nx < 0 || ny < 0 || nx >= g.gw || ny >= g.gh) return;
@@ -889,14 +920,17 @@ function sandGas(g: Game, i: number, x: number, y: number) {
   if (m[j] === MAT.EMPTY) sandSwap(g, i, j);
 }
 
-/* where a liquid may go: empty air, or a lighter gas it can push past. never another
-   liquid: that would starve the lighter one of its turn to rise. and never a bubble: a gas in the liquid (liquid over
-   it, or liquid both sides of it, as steam coming off the top of a pond has) is on its way up. shoved sideways every
-   tick by the liquid round it, it would never get there */
+/* where a liquid may go: empty air, a lighter gas it can push past, or a lighter liquid. water under oil spreads out
+   along the bottom as it would along the ground, and the oil it pushes aside floats up through it, so a pond poured
+   into a tank of oil lies flat under it instead of standing in it in spikes. not a lighter liquid with something
+   heavier over it, though: that one is on its way up, and shoved sideways it would never get there. nor a bubble: a
+   gas in the liquid (liquid over it, or liquid both sides of it, as steam coming off the top of a pond has) is on its
+   way up too */
 function sandFlows(g: Game, v: number, j: number) {
   var t = g.m[j], m = g.m, gw = g.gw, x = j % gw;
   if (t === MAT.EMPTY) return true;
-  if (LIQUID[t] || !sandCan(g, v, j)) return false;
+  if (!sandCan(g, v, j)) return false;
+  if (LIQUID[t]) return !(j >= gw && SAND_FREE[m[j - gw]] === 1 && SAND_DENS[m[j - gw]] > SAND_DENS[t]);
   return !((j >= gw && LIQUID[m[j - gw]]) || (x > 0 && x < gw - 1 && LIQUID[m[j - 1]] && LIQUID[m[j + 1]]));
 }
 
@@ -914,6 +948,8 @@ function sandSpread(g: Game, i: number, x: number, y: number, range: number) {
       j = y * gw + nx;
       if (!sandFlows(g, v, j)) break;
       best = j;
+      /* (a lighter liquid is pushed aside one cell at a time: it is thick going, as wading is) */
+      if (LIQUID[g.m[j]]) break;
       if (y + 1 < g.gh && sandFlows(g, v, j + gw)) break;
     }
     if (best >= 0) { sandSwap(g, i, best); return true; }
@@ -1083,8 +1119,7 @@ function sandPowder(g: Game, i: number, x: number, y: number) {
   }
 }
 
-/* water, oil, acid, lava: fall, float, then spread sideways into empty air. lava does it slowly.
-   liquids never shove each other sideways: that would starve the lighter one of its turn to rise. */
+/* water, oil, acid, lava: fall, float, then spread sideways into empty air, or a lighter liquid. lava does it slowly */
 function sandLiquid(g: Game, i: number, x: number, y: number) {
   var m = g.m, v = m[i], j, k, t, r, p, gone = false, gw;
   /* a pond at rest: nothing it can sink into, nothing floating up through it, nowhere to slide or spread. it rolls
