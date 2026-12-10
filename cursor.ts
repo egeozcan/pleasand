@@ -188,6 +188,13 @@ function curActAt(g: Game, x: number, y: number) {
 function curDo(g: Game, act: string) {
   var a = act.split(":"), what = a[1], k = a[2], id = a[3] != null ? +a[3] : null, c = k ? { k: k, id: id } : g.cur;
   if (what === "eat") return;
+  if (what === "visit") {
+    var target = curGetC(g, c);
+    if (!target || (k === "p" && target.state === "space")) return;
+    curSelect(g, c); g.curFollow = false;
+    camGo(g, curX(g, c, target));
+    return;
+  }
   if (what === "sel") { curSelect(g, k === "none" ? null : c); return; }
   if (what === "close") { curSelect(g, null); return; }
   if (what === "all") { g.curAll = !g.curAll; return; }

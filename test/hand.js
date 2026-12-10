@@ -2464,7 +2464,7 @@ module.exports = function (test, check, sim) {
       var drew = calls.filter(function (c) { return c[0] === "drawImage"; });
       check(drew.length === 1 && drew[0][1] === w.ICONS[palm], when + ", the cursor drew " + drew.length + " images, not the " + palm);
       var R = w.popRows(g, "peasants");
-      check(R.some(function (r) { return r[0] === "#" && r[1] === "THE HAND"; }), when + ", the village's numbers have no THE HAND: " + JSON.stringify(R.slice(-6)));
+      check(R.some(function (r) { return r.heading && r.label === "The hand"; }), when + ", the village's numbers have no THE HAND: " + JSON.stringify(R.slice(-6)));
     }
     look("held", "handShut");
     h.flick(3, -2); h.up(); h.step(1);

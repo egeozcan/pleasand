@@ -25,6 +25,38 @@ module.exports = function (test, check) {
   }
   var NEW = ["COAL", "IRON ORE", "GOLD", "ROCK SALT", "STONEWORK", "CONCRETE", "FIREBRICK", "STAINED GLASS", "TRESTLE", "TURF", "SAFETY VALVE", "HAND"];
 
+  test("village menus: Needs counts people in the valley and materials still owed on site", function () {
+    var h = open(), w = h.game, g = h.g, [hungry, away, dead] = g.peasants;
+    g.peasants = [hungry, away, dead];
+    g.peasants.forEach(p => { p.hunger = w.P_HUNGRY + 1; });
+    away.state = "space"; dead.dead = 1;
+    var plan = [0, 1, 2].map(i => ({ i: i, v: w.MAT.GIRDER }));
+    plan.forEach(e => { g.m[e.i] = w.MAT.EMPTY; });
+    var site = { id: 8, kind: "bridge", plan: plan, stock: { iron: 0.2 } };
+    g.sites = [site, Object.assign({}, site, { id: 9, done: true }), Object.assign({}, site, { id: 10, free: true })];
+    var rows = w.popRows(g, "needs"), food = rows.find(r => r.key === "food"), iron = rows.find(r => r.key === "material-iron");
+    check(food.value === "1 hungry" && food.target.id === hungry.id, "wrong food count or villager");
+    check(iron.value === "0.4 needed" && iron.target.id === site.id, "stock or inactive sites counted incorrectly");
+    hungry.hunger = 0; site.stock.iron = 1;
+    rows = w.popRows(g, "needs");
+    check(!rows.find(r => r.key === "food").target && rows.some(r => r.key === "supplied"), "fulfilled needs still request a delivery or point at a villager");
+    g.peasants = []; g.ducks = [];
+    check(w.popRows(g, "peasants").some(r => r.page === "ducks" && r.value === "0"), "empty flock cannot be opened");
+  });
+
+  test("village menus: visiting an entity selects it by ID and centres the view with the current brush", function () {
+    var h = H.open({ seed: 5, gw: 816 }), w = h.game, g = h.g, duck = w.duckSpawn(g, g.gw - 12, 40);
+    h.select("SAND");
+    var brush = g.sel, act = "cur:visit:d:" + duck.id;
+    g.pop = "ducks";
+    w.gameTap(g, 0, 0, act);
+    check(!g.pop && w.curGet(g) === duck && g.sel === brush, "visit lost the target or switched brushes");
+    check(g.camT === w.clamp(duck.x - w.SCR_GW / 2, 0, w.camMax(g)), "camera missed the duck");
+    duck.dead = 1; g.cur = null; g.camT = 0;
+    w.curDo(g, act);
+    check(!g.cur && !g.camT, "visiting a vanished duck moved the camera");
+  });
+
   test("picker: the rock and the building stone are in the picker, after ERASE, each with a colour, a name and a description", function () {
     var h = open(), w = h.game, P = h.pick, e = h.idx("ERASE");
     check(e === w.PICK_N - 1, "ERASE is at " + e + ", the panel has " + w.PICK_N + " rows");

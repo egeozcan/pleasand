@@ -1770,30 +1770,6 @@ function wMiddle(g: Game) {
 /* -------------------------------------------------------------------
    THE HEADER: WONDERS n/12, and the hover
    ------------------------------------------------------------------- */
-function wRows(g: Game, R) {
-  var k, d, s, n = wCount(g);
-  R.push(["=", "standing", n, W_TOTAL, "#ffd94a"]);
-  var up = wSites(g).filter(function (s) { return !s.done; });
-  if (up.length) { R.push(["#", "GOING UP"]); up.forEach(function (s) { R.push([bLabel(s), s.note || "", "#f0c060"]); }); }
-  var done = wSites(g, true);
-  if (done.length) { R.push(["#", "STANDING"]); done.forEach(function (s) { R.push([bLabel(s), s.note || "", "#ffffff"]); }); }
-  var todo = 0;
-  for (k = 0; k < W_DEFS.length; k++) {
-    d = W_DEFS[k];
-    if (iCount(g, d.id)) continue;
-    if (!todo++) R.push(["#", "TO COME"]);
-    var known = !!g.know[d.id];
-    R.push([known ? (d.idea ? d.idea.name : d.id) : "? " + (d.idea ? d.idea.hint : ""), known ? (g.wNo && g.wNo[d.id] > g.tick ? "no room for it yet" : "thought of") : "", known ? "#f0c060" : "#8892a8"]);
-  }
-  for (k = W_DEFS.length; k < W_TOTAL; k++) { if (!todo++) R.push(["#", "TO COME"]); R.push(["? something nobody has thought of", "", "#56698a"]); }
-  /* (what the dead left for them, and where it is kept) */
-  var sv = g.salvage;
-  if (sv && W_SALVAGE.some(function (r) { return (sv[r] || 0) >= 1; })) {
-    R.push(["#", "LEFT FOR THEM, AT " + wSalvageAt(g).name.toUpperCase()]);
-    W_SALVAGE.forEach(function (r) { if ((sv[r] || 0) >= 1) R.push([r === "lump" ? "concrete, gone off" : (r === "stained" ? "coloured glass" : (r === "moonrock" ? "moon rock" : r)), String(Math.floor(sv[r])), "#c8d0dc"]); });
-  }
-}
-
 /* -------------------------------------------------------------------
    DRAWING
    ------------------------------------------------------------------- */

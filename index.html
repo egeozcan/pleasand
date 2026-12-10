@@ -26,13 +26,23 @@ body { position:fixed; inset:0; box-sizing:border-box; display:flex; align-items
 #fx { mix-blend-mode:plus-lighter; }
 #vig { pointer-events:none; }
 </style>
+<link rel="stylesheet" href="village.css">
 </head>
 <body>
 <div id="stage">
 <canvas id="gl"></canvas>
 <canvas id="fx"></canvas>
-<canvas id="cv" width="640" height="410"></canvas>
+<canvas id="cv" tabindex="-1" width="640" height="410"></canvas>
 <canvas id="vig"></canvas>
+<nav id="village-nav" aria-label="Village menus"></nav>
+<section id="village-panel" aria-labelledby="village-title" hidden>
+  <div class="village-heading">
+    <button id="village-back" type="button" aria-label="Back to Peasants" hidden>‹</button>
+    <h2 id="village-title" tabindex="-1"></h2>
+    <button id="village-close" type="button" aria-label="Close menu">×</button>
+  </div>
+  <div id="village-list"></div>
+</section>
 </div>
 <!-- the game, in the order it loads. one scope: vite.config.mts joins them into one module for the browser, and
      harness/loader.js does the same for node -->
@@ -64,6 +74,7 @@ body { position:fixed; inset:0; box-sizing:border-box; display:flex; align-items
 <script src="save.ts"></script>
 <script src="glr.ts"></script>
 <script src="touch.ts"></script>
+<script src="village.ts"></script>
 <script src="game.ts"></script>
 </body>
 </html>

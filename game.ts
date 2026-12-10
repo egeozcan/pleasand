@@ -1496,17 +1496,14 @@ function drawPanel(g: Game, c) {
 
   /* header: the counts, each its own button (click it for a popup of the numbers behind it) */
   var alive = 0, space = 0;
-  for (k = 0; k < g.peasants.length; k++) { if (g.peasants[k].state === "space") space++; else alive++; }
-  var nd = 0;
-  for (k = 0; k < g.ducks.length; k++) if (!g.ducks[k].dead) nd++;
+  for (k = 0; k < g.peasants.length; k++) { if (g.peasants[k].dead) continue; if (g.peasants[k].state === "space") space++; else alive++; }
   var nh = 0;
   for (k = 0; k < g.sites.length; k++) if (g.sites[k].kind === "house" && g.sites[k].done) nh++;
   var ni = iKnown(g, true);   /* (the plain ideas: the great works are counted on their own. wonders.ts) */
-  var segs = [["peasants", "PEASANTS " + alive], ["rip", "RIP " + g.rip]];
+  var segs = [["peasants", "PEASANTS " + alive], ["needs", "NEEDS"], ["rip", "RIP " + g.rip]];
   if (nh) segs.push(["houses", "HOUSES " + nh]);
-  if (ni) segs.push(["ideas", "IDEAS " + ni + "/" + iPlain()]);
-  if (g.wAny) segs.push(["wonders", "WONDERS " + wCount(g) + "/" + W_TOTAL]);
-  if (nd) segs.push(["ducks", "DUCKS " + nd]);
+  segs.push(["ideas", "IDEAS " + ni + "/" + iPlain()]);
+  segs.push(["wonders", "WONDERS " + wCount(g) + "/" + W_TOTAL]);
   if (space) segs.push(["peasants", "IN SPACE " + space]);
   var hsig = segs.map(function (s) { return s[1]; }).join("|") + "|" + MUTED + "|" + g.pop + "|" + (g.my < PLAY_Y ? g.mx : "-") + "|" + VW + LAYOUT;
   /* (g.hdrHit, where the counts are for a click, is made with the header: made again if it is not the one made with it) */
@@ -1601,6 +1598,10 @@ function drawHeader(g: Game, c, segs) {
   /* the counts sit centred in what is left between the panel and LOAD, never under it */
   c.font = "bold 8px " + UI_FONT;
   var gap = c.measureText("     ").width, tw = -gap, right = fx + 10 - 3 - gap, lo = Math.max(tui ? 4 : PANEL, left);
+  if (villageNav) {
+    villageHeader(g, segs, lo, tui ? VW - 3 : fx + 4);
+    return;
+  }
   for (k = 0; k < segs.length; k++) tw += c.measureText(segs[k][1]).width + gap;
   /* (and where they do not fit, closer together, and then in short) */
   if (tw > right - lo) {
@@ -1694,211 +1695,6 @@ function pMood(g: Game, p: Peasant) {
   return home ? "is going for a walk. has a house" : "is going for a walk. has no house";
 }
 
-/* -------------------------------------------------------------------
-   STAT POPUPS: click a count along the top for what is behind it.
-   each is a list of rows: [left, right, colour] (right may be ""), or
-   a header ["#", text], or a bar ["=", left, n, of, colour]
-   ------------------------------------------------------------------- */
-var P_CAUSE = { starve: "hunger", old: "old age", fire: "fire", lava: "lava", drown: "drowning", acid: "acid",
-  fall: "a long fall", splat: "going splat", nuke: "the nuke", drain: "the drain", buried: "being buried",
-  zap: "lightning", chute: "a parachute", reentry: "re-entry", freeze: "the cold" };
-/* what the other things they build are called, one and many */
-var SITE_NAMES = { farm: ["field", "fields"], storey: ["flat upstairs", "flats upstairs"], deck: ["platform", "platforms"], lamp: ["porch light", "porch lights"], post: ["street lamp", "street lamps"],
-  grave: ["cross", "crosses"], scarecrow: ["scarecrow", "scarecrows"], jetty: ["jetty", "jetties"], pond: ["dug pond", "dug ponds"],
-  statue: ["statue", "statues"], well: ["oil well", "oil wells"], mine: ["mine", "mines"], tunnel: ["gallery", "galleries"],
-  tower: ["watchtower", "watchtowers"], furnace: ["furnace", "furnaces"], lift: ["lift", "lifts"], bell: ["bell", "bells"],
-  stairs: ["flight of stairs", "flights of stairs"], ladder: ["ladder", "ladders"], bridge: ["bridge", "bridges"],
-  glasshouse: ["glasshouse", "glasshouses"], snowman: ["snowman", "snowmen"] };
-var POP_TITLE = { peasants: "THE VILLAGERS", rip: "IN MEMORIAM", houses: "THE BUILDINGS", ideas: "WHAT THEY KNOW", ducks: "THE DUCKS", wonders: "THE GREAT WORKS" };
-/* a peasant's age in years (a year is twenty seconds, so they make seventy to ninety-five) */
-function pYears(g: Game, p: Peasant) { return Math.max(0, Math.floor(pAge(g, p) / 1200)); }
-function yrs(n: number) { return n + (n === 1 ? " year" : " years"); }
-function popRows(g: Game, key) {
-  var R = [], k, p, s, n;
-  if (key === "peasants") {
-    var L = [], sp = 0, housed = 0, sleep = 0, hungry = 0, cold = 0, busy = 0, fire = 0, wet = 0, tot = 0, old = null, young = null;
-    for (k = 0; k < g.peasants.length; k++) {
-      p = g.peasants[k];
-      if (p.dead) continue;
-      if (p.state === "space") { sp++; continue; }
-      L.push(p);
-      if (bHome(g, p)) housed++;
-      if (p.sleep > 0) sleep++;
-      if (p.hunger > P_HUNGRY) hungry++;
-      if (p.cold > 60) cold++;
-      if (p.fire) fire++;
-      if (p.swimming) wet++;
-      if (p.task && p.task.kind !== "sleep") busy++;
-      var y = pYears(g, p); tot += y;
-      if (!old || y > pYears(g, old)) old = p;
-      if (!young || y < pYears(g, young)) young = p;
-    }
-    n = L.length;
-    R.push(["living", String(n), "#ffffff"]);
-    if (sp) R.push(["in space, right now", String(sp), "#9ad0ff"]);
-    R.push(["been to space, ever", String(g.astronauts), "#9ad0ff"]);
-    if (!n) { R.push(["nobody about. throw some in", "", "#8892a8"]); return R; }
-    R.push(["#", "HOW THEY ARE"]);
-    R.push(["=", "with a house", housed, n, "#a8e08a"]);
-    R.push(["=", "busy with something", busy, n, "#f0c060"]);
-    R.push(["=", "asleep", sleep, n, "#9aa6b8"]);
-    R.push(["=", "hungry", hungry, n, "#ff9a8a"]);
-    if (cold) R.push(["=", "cold", cold, n, "#8ad8ff"]);
-    if (wet) R.push(["=", "swimming", wet, n, "#5a9ae8"]);
-    if (fire) R.push(["=", "on fire", fire, n, "#ff7a3a"]);
-    R.push(["#", "AGES"]);
-    R.push(["average", yrs(Math.round(tot / n)), "#ffffff"]);
-    R.push(["oldest: " + pTitle(old.name), yrs(pYears(g, old)), "#c8d0dc"]);
-    if (n > 1) R.push(["youngest: " + pTitle(young.name), yrs(pYears(g, young)), "#c8d0dc"]);
-    var king = pKing(g), th = iThinker(g);
-    if (king || th.n) R.push(["#", "NOTABLES"]);
-    if (king) R.push(["the king", pTitle(king.name), "#ffd94a"]);
-    if (th.n) R.push(["the great thinker", pTitle(th.name) + " (" + th.n + ")", "#ffd94a"]);
-    /* (what they make of the hand, once there is one: hand.ts) */
-    if (g.hand) {
-      var trust = 0, fear = 0, hk = g.hand.kind, hc = g.hand.cruel;
-      for (k = 0; k < L.length; k++) { var hv = handView(g, L[k]); if (hv > 0) trust++; else if (hv < 0) fear++; }
-      R.push(["#", "THE HAND"]);
-      if (trust) R.push(["trusted by", String(trust), "#a8e08a"]);
-      if (fear) R.push(["feared by", String(fear), "#ff9a8a"]);
-      if (n - trust - fear) R.push(["not sure", String(n - trust - fear), "#c8d0dc"]);
-      R.push(["=", "kindnesses", hk, hk + hc, "#a8e08a"]);
-      R.push(["=", "cruelties", hc, hk + hc, "#ff7a3a"]);
-    }
-  } else if (key === "rip") {
-    R.push(["died, all told", String(g.rip), "#ffffff"]);
-    var cs = [], most = 0;
-    for (k in g.causes) { cs.push([k, g.causes[k]]); most = Math.max(most, g.causes[k]); }
-    cs.sort(function (a, b) { return b[1] - a[1]; });
-    if (cs.length) {
-      R.push(["#", "OF WHAT"]);
-      for (k = 0; k < cs.length; k++) R.push(["=", P_CAUSE[cs[k][0]] || cs[k][0], cs[k][1], g.rip, "#ff9a8a"]);
-    } else R.push(["nobody yet. how kind", "", "#8892a8"]);
-    var graves = 0;
-    for (k = 0; k < g.sites.length; k++) if (g.sites[k].kind === "grave" && g.sites[k].done) graves++;
-    if (graves) R.push(["crosses in the graveyard", String(graves), "#c8d0dc"]);
-    if (g.dead && g.dead.length) {
-      R.push(["#", "LATELY"]);
-      for (k = g.dead.length - 1; k >= Math.max(0, g.dead.length - 4); k--) R.push([g.dead[k].note, "", "#c8d0dc"]);
-    }
-  } else if (key === "houses") {
-    var hs = 0, huts = 0, stone = 0, empty = 0, rising = 0, kinds = {}, kn = [];
-    for (k = 0; k < g.sites.length; k++) {
-      s = g.sites[k];
-      if (s.kind === "house") {
-        if (!s.done) { rising++; continue; }
-        if (s.hut) huts++; else hs++;
-        if (s.stone) stone++;
-        if (!bOwner(g, s)) empty++;
-      } else if (s.done && s.kind !== "grave") kinds[s.kind] = (kinds[s.kind] || 0) + 1;   /* (graves are under RIP) */
-    }
-    n = hs + huts;
-    R.push(["houses", String(hs), "#ffffff"]);
-    if (huts) R.push(["the old huts", String(huts), "#ffffff"]);
-    R.push(["=", "lived in", n - empty, n, "#a8e08a"]);
-    if (stone) R.push(["=", "rebuilt in stone", stone, n, "#9aa6b8"]);
-    if (rising) R.push(["going up", String(rising), "#f0c060"]);
-    for (k in kinds) kn.push([k, kinds[k]]);
-    kn.sort(function (a, b) { return b[1] - a[1]; });
-    /* (and the snowmen, while they last: leftovers.ts) */
-    var men = (g.lsnowmen || []).filter(function (m) { return m.up; }).length;
-    if (men) kn.push(["snowman", men]);
-    if (kn.length) {
-      R.push(["#", "AND ALSO"]);
-      for (k = 0; k < kn.length; k++) R.push([(SITE_NAMES[kn[k][0]] || [kn[k][0], kn[k][0] + "s"])[kn[k][1] > 1 ? 1 : 0], String(kn[k][1]), "#c8d0dc"]);
-    }
-  } else if (key === "wonders") {
-    wRows(g, R);   /* (wonders.ts) */
-  } else if (key === "ideas") {
-    R.push(["=", "thought of", iKnown(g, true), iPlain(), "#ffd94a"]);
-    R.push(["#", "KNOWN"]);
-    for (k = 0; k < IDEAS.length; k++) if (g.know[IDEAS[k].id] && !IDEAS[k].wonder) R.push([IDEAS[k].name, pTitle(iShort(g.know[IDEAS[k].id])), "#ffffff"]);
-    var todo = 0;
-    for (k = 0; k < IDEAS.length; k++) if (!g.know[IDEAS[k].id] && !IDEAS[k].wonder) {
-      if (!todo++) R.push(["#", "TO COME"]);
-      var ready = (g.readyT && g.readyT[IDEAS[k].id]) || (IDEAS[k].id === "hill" && g.hillMind);   /* (the hill is on one mind, not the rotation: hill.ts) */
-      R.push(["? " + IDEAS[k].hint, ready ? "on their minds" : "", ready ? "#f0c060" : "#8892a8"]);
-    }
-  } else if (key === "ducks") {
-    var D = [], kc = {}, kl = [], baby = 0, swim = 0, fly = 0, burn = 0;
-    for (k = 0; k < g.ducks.length; k++) {
-      var d = g.ducks[k];
-      if (d.dead) continue;
-      D.push(d);
-      if (d.baby) baby++;
-      if (d.state === "swim") swim++;
-      if (d.state === "fly") fly++;
-      if (d.fire) burn++;
-      if (!d.baby) kc[d.kind.name] = (kc[d.kind.name] || 0) + 1;
-    }
-    n = D.length;
-    R.push(["ducks", String(n - baby), "#ffffff"]);
-    R.push(["ducklings", String(baby), "#ffe070"]);
-    if (n) {
-      R.push(["#", "DOING"]);
-      R.push(["=", "swimming", swim, n, "#5a9ae8"]);
-      R.push(["=", "flying", fly, n, "#9ad0ff"]);
-      R.push(["=", "waddling", n - swim - fly, n, "#e8c040"]);
-      if (burn) R.push(["=", "on fire", burn, n, "#ff7a3a"]);
-    }
-    for (k in kc) kl.push([k, kc[k]]);
-    kl.sort(function (a, b) { return b[1] - a[1]; });
-    if (kl.length) {
-      R.push(["#", "KINDS"]);
-      for (k = 0; k < kl.length; k++) R.push([kl[k][0].toLowerCase() + (kl[k][1] > 1 ? "s" : ""), String(kl[k][1]), "#c8d0dc"]);
-    }
-    if (g.duckRip) R.push(["lost, all told", String(g.duckRip), "#ffb0a0"]);
-  }
-  return R;
-}
-function drawStatPop(g: Game, c) {
-  g.popRect = null;
-  if (!g.pop) return;
-  var hit = null, k;
-  for (k = 0; k < g.hdrHit.length; k++) if (g.hdrHit[k].key === g.pop) { hit = g.hdrHit[k]; break; }
-  if (!hit) { g.pop = null; return; }   /* (the count it hangs off has gone: no ducks, say) */
-  var R = popRows(g, g.pop), LH = 9, BARW = 44, pad = 6, w = 0, h = 14 + pad, r;
-  c.font = "7px " + UI_FONT;
-  for (k = 0; k < R.length; k++) {
-    r = R[k];
-    if (r[0] === "#") { w = Math.max(w, c.measureText(r[1]).width); h += k ? LH + 3 : LH; }
-    else if (r[0] === "=") { w = Math.max(w, c.measureText(r[1]).width + BARW + 40); h += LH; }
-    else { w = Math.max(w, c.measureText(r[0]).width + (r[1] ? c.measureText(r[1]).width + 12 : 0)); h += LH; }
-  }
-  c.font = "bold 8px " + UI_FONT;
-  w = Math.min(VW - PANEL - 8, Math.max(w, c.measureText(POP_TITLE[g.pop]).width + 64) + pad * 2);
-  var x = clamp((hit.x0 + hit.x1) / 2 - w / 2, PANEL + 4, VW - 4 - w), y = PLAY_Y + 3, yy, xr = x + w - pad;
-  g.popRect = { x: x, y: y, w: w, h: h };
-  rct(c, x, y, w, h, "#080b14");
-  box(c, x, y, w, h, "#3a4e72");
-  rct(c, (hit.x0 + hit.x1) / 2 - 2, y - 2, 4, 2, "#3a4e72");   /* (a little tab up to the count it belongs to) */
-  txt(c, POP_TITLE[g.pop], x + pad, y + 11, 8, "#ffd94a", "left", true);
-  yy = y + 14 + LH - 2;
-  for (k = 0; k < R.length; k++) {
-    r = R[k];
-    if (r[0] === "#") {
-      if (k) yy += 3;
-      txt(c, r[1], x + pad, yy, 6, "#56698a", "left", true);
-      rct(c, x + pad + c.measureText(r[1]).width + 4, yy - 3, Math.max(0, xr - (x + pad + c.measureText(r[1]).width + 4)), 1, "#26344e");
-    } else if (r[0] === "=") {
-      var f = r[3] > 0 ? r[2] / r[3] : 0;
-      txt(c, r[1], x + pad, yy, 7, "#c8d0dc");
-      rct(c, xr - 30 - BARW, yy - 5, BARW, 5, "#1d2a42");
-      if (f > 0) rct(c, xr - 30 - BARW, yy - 5, Math.max(1, Math.round(BARW * f)), 5, r[4]);
-      txt(c, r[2] + "/" + r[3], xr, yy, 7, "#ffffff", "right", true);
-    } else {
-      var left = r[0];
-      c.font = "7px " + UI_FONT;
-      var room = w - pad * 2 - (r[1] ? c.measureText(r[1]).width + 12 : 0);
-      if (c.measureText(left).width > room) { while (left.length > 4 && c.measureText(left + "...").width > room) left = left.slice(0, -1); left += "..."; }
-      txt(c, left, x + pad, yy, 7, r[2]);
-      if (r[1]) txt(c, r[1], xr, yy, 7, "#ffffff", "right", true);
-    }
-    yy += LH;
-  }
-  txt(c, "click to close", xr, y + 11, 6, "#56698a", "right");
-}
-
 function drawOverlays(g: Game, c) {
   var cx = PANEL + (VW - PANEL) / 2, k, fit = Math.min(1, (VW - PANEL - 12) / 300);   /* (the title and the milestones, shrunk to a narrow field) */
   /* the news, top right. a line about somewhere out of view has an arrow on it: click it to go there */
@@ -1954,7 +1750,7 @@ function drawOverlays(g: Game, c) {
     c.restore();
   }
   if (g.thermal) drawThermalKey(c);
-  drawStatPop(g, c);
+  villageRefresh(g);
   if (g.paused) {
     rct(c, cx - 50, PLAY_Y + PLAY_H / 2 - 14, 100, 28, "rgba(0,0,0,0.75)");
     txt(c, "PAUSED", cx, PLAY_Y + PLAY_H / 2 + 1, 12, "#ffd94a", "center", true);
@@ -1991,9 +1787,10 @@ function gameTap(g: Game, x: number, y: number, act?) {
   camJournal(g);
   moreNote(g);
   /* (a press on CURSOR's card is what it does there, an act, worked out now and journalled with it: cursor.ts) */
+  if (act == null && g.pop && x >= PANEL && y >= PLAY_Y && y < PLAY_B) act = "pop:eat";
   if (act == null && x >= PANEL && curIn(g, x, y)) act = g.btn === 0 && !g.keys.alt ? curActAt(g, x, y) : "cur:eat";   /* (Alt: the eyedropper's, used up) */
   var cact = act != null && act.slice(0, 4) === "cur:" ? act : undefined;
-  saveInput(g, "tap", { x: saveR(x), y: saveR(y), cell: x >= PANEL && y >= PLAY_Y ? [Math.round(g.cx), Math.round(g.cy)] : null, btn: g.btn, pick: curPick(g).name, act: cact });
+  saveInput(g, "tap", { x: saveR(x), y: saveR(y), cell: x >= PANEL && y >= PLAY_Y ? [Math.round(g.cx), Math.round(g.cy)] : null, btn: g.btn, pick: curPick(g).name, act: cact || (act === "pop:eat" ? act : undefined) });
   if (cact) { moreClose(g); g.eaten = 1; g.intro = Math.max(g.intro, 4.5); curDo(g, cact); return; }
   /* (a press on a count's popup, or on MORE's flyout, journalled so: a replay from a keyframe, which has neither open, uses
      it up as well, and picks what was picked) */
@@ -2004,7 +1801,7 @@ function gameTap(g: Game, x: number, y: number, act?) {
   if (act != null && x >= PANEL && !g.moreOpen && act.slice(0, 4) === "sel:") { g.eaten = 1; if (g.btn === 0) { panelDo(g, act); moreClose(g); } moreNote(g); return; }
   g.intro = Math.max(g.intro, 4.5);
   /* the big buttons, and the box of brushes over the field, where they are up (touch.ts) */
-  if (tuiTap(g, x, y)) return;
+  if (tuiTap(g, x, y)) { g.pop = null; return; }
   /* the counts along the top open (and close) their popups. a click anywhere else closes it; a click on it is eaten */
   if (y < PLAY_Y && x >= PANEL) {
     moreClose(g);   /* (one popup at a time) */
@@ -2348,9 +2145,14 @@ function resize() {
   /* (headless, the harness's stubs: the game as it always was, 640 by 410) */
   var real = typeof HTMLCanvasElement !== "undefined" && cv instanceof HTMLCanvasElement;
   var stage = real ? document.getElementById("stage") : null, room = real ? roomFor() : null;
-  if (real) layoutFit(room.w, room.h);
+  /* On a portrait phone the menu counts get a second line and a finger-sized tap target. */
+  var menuRoom = room && TOUCH_UI && room.w <= 600 && room.h > room.w + 24 ? 24 : 0;
+  if (real) layoutFit(room.w, room.h - menuRoom);
   if (stage) {
-    var k = Math.min(room.w / VW, room.h / VH);
+    var k = Math.min(room.w / VW, (room.h - menuRoom) / VH);
+    stage.classList.toggle("village-portrait", !!menuRoom);
+    stage.style.setProperty("--menu-room", menuRoom + "px");
+    stage.style.top = (menuRoom / 2) + "px";
     stage.style.width = Math.floor(VW * k) + "px"; stage.style.height = Math.floor(VH * k) + "px";
   }
   var r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -2372,6 +2174,7 @@ function toGame(clientX, clientY) {
 
 function initInput() {
   window.addEventListener("keydown", function (e) {
+    if (villageKey(e)) return;
     /* ctrl/cmd-S keeps the village in a file, ctrl/cmd-O opens one */
     if ((e.metaKey || e.ctrlKey) && !e.repeat && (e.key === "s" || e.key === "o")) {
       e.preventDefault();
@@ -2475,6 +2278,7 @@ function initInput() {
     }
     if (g.ptr != null && e.pointerId !== g.ptr) return;
     if (e.pointerType === "touch" && g.ptr == null) return;   /* (a finger that is not the press) */
+    if (g.ptr == null && villagePanel?.contains(e.target as Node)) { g.mx = g.my = -50; return; }
     toGame(e.clientX, e.clientY);
     cursorSample(g);
     tpDragMove(g);   /* (PAN: a finger dragging the view. touch.ts) */
@@ -2534,6 +2338,7 @@ function boot() {
   if (TOUCH_UI) g.mx = g.my = -50;   /* (no finger on it yet: no brush ring in the middle of the field) */
   if (mq && mq.addEventListener) mq.addEventListener("change", function () { TOUCH_UI = wantTouch(); TUI.open = false; resize(); });
   resize();
+  if (typeof HTMLCanvasElement !== "undefined" && cv instanceof HTMLCanvasElement) villageInit();
   initInput();
   /* the save journal is for a real browser; the harness keeps its own */
   if (typeof HTMLCanvasElement !== "undefined") saveJournalStart(g);

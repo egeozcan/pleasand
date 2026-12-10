@@ -1,0 +1,141 @@
+#village-nav, #village-panel {
+  font-family: Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  color: #e2e7ed;
+}
+#village-nav {
+  position: absolute;
+  top: calc(0px - var(--menu-room, 0px));
+  display: flex;
+  justify-content: safe center;
+  align-items: stretch;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  container-type: size;
+}
+#village-nav button, #village-panel button {
+  appearance: none;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+#village-nav button {
+  flex: none;
+  white-space: nowrap;
+  padding: 0 clamp(4px, .7vw, 14px);
+  font-size: clamp(9px, 56cqh, 18px);
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+#village-nav button:hover, #village-nav button:focus-visible { background: #192437; }
+#village-nav button[aria-expanded="true"] { color: #ffda79; background: #222b38; box-shadow: inset 0 -2px #e6b958; }
+#village-panel {
+  position: absolute;
+  box-sizing: border-box;
+  width: min(340px, calc(100% - 8px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color-scheme: dark;
+  background: #101620;
+  border: 1px solid #435069;
+  border-radius: 6px;
+  box-shadow: 0 6px 24px #020407aa;
+  font-size: 13px;
+  line-height: 1.45;
+}
+#village-panel[hidden], #village-panel [hidden] { display: none; }
+.village-heading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 0 7px 0 14px;
+  border-bottom: 1px solid #354153;
+  background: #19212c;
+}
+#village-title { margin: 0 auto 0 0; color: #ffda79; font-size: 16px; line-height: 1.3; }
+#village-title:focus { outline: none; }
+#village-panel .village-heading button { width: 32px; height: 32px; border-radius: 3px; font-size: 22px; color: #b4c1d2; }
+#village-panel button:hover, .village-row:hover { background-color: #212d3e; }
+#village-panel :is(button, summary):focus-visible, #village-nav button:focus-visible { outline: 2px solid #ffda79; outline-offset: -2px; }
+#village-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: #42526a transparent;
+  padding: 5px 7px 7px;
+}
+#village-list h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 15px 7px 5px;
+  color: #a1afc5;
+  font-size: 10px;
+  letter-spacing: .1em;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+#village-list h3:first-child { margin-top: 7px; }
+#village-list h3::after { content: ""; height: 1px; flex: 1; background: #2b3747; }
+#village-list .village-row {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  min-height: 32px;
+  box-sizing: border-box;
+  width: 100%;
+  gap: 9px;
+  padding: 5px 8px;
+  cursor: pointer;
+  list-style: none;
+  border-radius: 3px;
+}
+.village-row::-webkit-details-marker { display: none; }
+.village-row::after {
+  content: "";
+  flex: none;
+  width: 5px; height: 5px;
+  border: solid #94a4bc; border-width: 1px 1px 0 0;
+  transform: rotate(45deg);
+}
+details[open] > .village-row::after { transform: rotate(135deg); }
+.village-label { flex: 1; overflow-wrap: anywhere; }
+.village-label::first-letter, .village-detail p::first-letter { text-transform: uppercase; }
+.village-value { color: #bdcbe0; font-size: 12px; text-align: right; max-width: 49%; overflow-wrap: anywhere; }
+.village-value.needs-attention { color: #f0c77b; }
+.village-value[style] {
+  padding-bottom: 3px;
+  background: linear-gradient(to right, #d6b56f var(--share), #394557 var(--share)) bottom / 100% 2px no-repeat;
+}
+#village-list details[open] { background: #1b2533; border-radius: 4px; box-shadow: inset 2px 0 #e7bd69; }
+#village-list details[open] > summary { color: #ffe3a2; }
+.village-detail { padding: 1px 14px 12px 10px; }
+.village-detail p { margin: 0; color: #c4cfde; line-height: 1.55; }
+#village-panel .village-visit {
+  display: inline-block; margin-top: 9px; padding: 5px 8px;
+  color: #c1e0ff; border: 1px solid #455d78; border-radius: 3px; font-size: 12px;
+}
+.village-visit::after { content: " ↗" / ""; }
+@media (pointer: coarse) {
+  #village-list .village-row { min-height: 42px; }
+  #village-panel .village-visit { min-height: 36px; }
+}
+
+.village-portrait #village-nav {
+  background: #0a0d16;
+  border-bottom: 1px solid #26344e;
+}
+.village-portrait #village-nav button {
+  flex: 1 0 auto;
+  padding: 2px 3px;
+  font-size: clamp(9px, 2.8vw, 13px);
+  line-height: 1.25;
+}
+.village-portrait #village-nav button span { display: block; }
+.village-portrait #village-nav button span + span { font-size: .95em; color: #a3b1c6; }
