@@ -705,6 +705,14 @@ function gameUpdate(g: Game, dt: number) {
   CAM_IN_UPDATE = true;
   try { gameUpdate1(g, dt); } finally { CAM_IN_UPDATE = false; }
 }
+function gameTick(g: Game) {
+  sandStep(g);
+  partStep(g);
+  turfStep(g);
+  seasonStep(g);
+  peasantsStep(g);
+  ducksStep(g);
+}
 function gameUpdate1(g: Game, dt: number) {
   g.t += dt;
   g.intro += dt;
@@ -731,13 +739,7 @@ function gameUpdate1(g: Game, dt: number) {
     g.speedAcc += SPEEDS[g.speed];
     while (g.speedAcc >= 1) { g.speedAcc--; steps++; }
   }
-  for (var n = 0; n < steps; n++) {
-    sandStep(g);
-    partStep(g);
-    turfStep(g);
-    peasantsStep(g);
-    ducksStep(g);
-  }
+  for (var n = 0; n < steps; n++) gameTick(g);
   if (!steps) {
     if (g.held) pHeld(g, g.held);
     if (g.heldDuck) dHeld(g, g.heldDuck);
@@ -1541,6 +1543,7 @@ function drawPanel(g: Game, c) {
   else line = info.name + "  " + info.desc;
   /* what is under the cursor, and how hot it is, on the right (over the strip: what is along there) */
   var rd = TUI.open && tui ? "" : inPlay(g) && !hp && !hd ? cellReadout(g, cellAt(g)) : (g.mx >= PANEL && g.my >= MAP_Y && g.my < BAR_Y ? stripReadout(g, stripCol(g, g.mx)) : "");
+  rd = (isWinter(g) ? "WINTER" : "SUMMER") + (rd ? "   " + rd : "");
   uiCached(c, "bar", line + "\u0001" + rd + "\u0001" + VW, PANEL, BAR_Y, VW - PANEL, BAR_H, function (c) { drawBar(c, line, rd); });
 }
 function drawPanelPicker(g: Game, c, hov: number, overMore: boolean) {
@@ -1657,7 +1660,8 @@ function pMood(g: Game, p: Peasant) {
   if (p.chute) return "is parachuting";
   if (p.jumping) return "is jumping";
   if (p.swimming) return "is swimming";
-  if (p.cold > 200) return "is freezing. needs a fire";
+  if (p.task && p.task.kind === "shelter") return p.task.resting ? "is warming up indoors" : "is heading inside to warm up";
+  if (p.cold > 200) return isWinter(g) ? "is freezing. needs shelter" : "is freezing. needs a fire";
   if (p.cold > 60) return "is chilly";
   if (p.panic > 0) return "is panicking";
   if (p.warm > 0) return "is too warm";
@@ -2053,7 +2057,7 @@ function gameKey(g: Game, k: string) {
   else if (k === "s") gameSpeed(g, -1);
   else if (k === "a") gameSpeed(g, 1);
   else if (k === "c") sandClear(g);
-  else if (k === ".") { if (g.paused) { sandStep(g); partStep(g); turfStep(g); peasantsStep(g); ducksStep(g); } }
+  else if (k === ".") { if (g.paused) gameTick(g); }
   else if (k === "r") gameNew(g);
   /* looking along the valley: Shift and an arrow is a screen at a time (held, they glide: camStep), Home and End the
      ends of it, G the village */

@@ -73,7 +73,7 @@ module.exports = function (test, check, sim) {
     return y;
   }
 
-  test("hand: a valley never touched by the hand makes no g.hand, and seed 3 thinks as master does", function () {
+  test.fixedClimate("hand: a valley never touched by the hand makes no g.hand, and seed 3 thinks as master does", function () {
     /* (as in wonders.js: re-recorded on the pathing branch, as the villagers find their way otherwise; master's were
        farm@1320 fish@4116 scarecrow@6740 forest@9718 dig@11616, 03cf4e61) */
     var h = H.open({ seed: 3 }), g = h.g, seq = [], seen = {}, t, k;
@@ -109,7 +109,7 @@ module.exports = function (test, check, sim) {
     g.moreOpen = 0;
   });
 
-  test("hand: lifted, held 300 ticks and set down, the heat in the room and the hand together is what it was; and lava held 600 ticks over a pond leaves the pond as it was", function () {
+  test.fixedClimate("hand: lifted, held 300 ticks and set down, the heat in the room and the hand together is what it was; and lava held 600 ticks over a pond leaves the pond as it was", function () {
     var C = housed(), h = C.h, g = C.g, w = C.w, M = C.M;
     /* (with no time passing, to the last digit) */
     h.pause(true);
@@ -148,7 +148,7 @@ module.exports = function (test, check, sim) {
     function pond(g, w) { var n = 0, q = 0; for (var j = 0; j < g.m.length; j++) if (g.m[j] === M.WATER || g.m[j] === M.SALTWATER) { n++; q += w.heatQ(g, j); } return { n: n, q: q }; }
   });
 
-  test("hand: from 3 rows a house is set down whole; from 40, a heap; into a pond it sinks, and every drop of the pond is still there, each in a cell of its own, with its heat", function () {
+  test.fixedClimate("hand: from 3 rows a house is set down whole; from 40, a heap; into a pond it sinks, and every drop of the pond is still there, each in a cell of its own, with its heat", function () {
     var C = housed(), h = C.h, g = C.g;
     lift(h, C.cx, C.cy + 1, 10);
     check(g.hand.held.c.length / 6 > 100 && inPlace(C, 0, 0)[0] === 0, "(the test wants the whole house in the hand)");
@@ -915,7 +915,13 @@ module.exports = function (test, check, sim) {
     check(q && w.handView(g, q) === -1, (q && q.name) + ", not knocked, thinks " + (q && w.handView(g, q)));
     /* a lump over each of them, a little way from their door: home they go, and in */
     ps.forEach(function (p, i) {
-      var s = homes[i], x = s.x1 + 9, y = stand(C, p, x);
+      var s = homes[i], x;
+      for (var d = 5; d < 25; d++) {
+        if (ground(w, g, s.x1 + d) > 0) { x = s.x1 + d; break; }
+        if (ground(w, g, s.x0 - d) > 0) { x = s.x0 - d; break; }
+      }
+      check(x != null, "(the test wants clear ground near home)");
+      var y = stand(C, p, x);
       check(y > 0 && !w.bInside(s, p), "(the test wants " + p.name + " outside, near home)");
       h.pause(true);   /* (time stopped while the lump is brought over them, so that they are still there) */
       skyLump(h, x, 30, 3);
@@ -929,7 +935,7 @@ module.exports = function (test, check, sim) {
     });
   });
 
-  test("hand: a lump held 2,000 ticks over a trusting village: each walker under it stops once, and the village's jobs go on", function () {
+  test.fixedClimate("hand: a lump held 2,000 ticks over a trusting village: each walker under it stops once, and the village's jobs go on", function () {
     var x = 125;   /* (seed 6: the path between the pond and the houses. 130 on master: since routes changed, at 130 only
                       three of them happen to pass under it in the 2,000 ticks) */
     function run(hover, k) {
@@ -1068,7 +1074,7 @@ module.exports = function (test, check, sim) {
   }
   function said(g, key) { return g.feed.filter(function (q) { return q.key === key; }).map(function (q) { return q.text; })[0]; }
 
-  test("hand: water set down on a burning house puts it out, the sky gets the credit, and the owner leaves coal; lifting it is ACCEPTED, and the giver's feel goes up", function () {
+  test.fixedClimate("hand: water set down on a burning house puts it out, the sky gets the credit, and the owner leaves coal; lifting it is ACCEPTED, and the giver's feel goes up", function () {
     var C = housed(), h = C.h, g = C.g, w = C.w, s = C.s, M = C.M, p = C.p, t;
     var roof = alight(C);
     pondLump(C, 5);
@@ -1095,7 +1101,7 @@ module.exports = function (test, check, sim) {
     check(w.P_SAY.handTook.indexOf(p.say) >= 0, p.name + " said " + p.say);
   });
 
-  test("hand: a burning house set down in the lake is put out by it, and is not a house there; a house lifted out of a flood and set down dry is a rescue", function () {
+  test.fixedClimate("hand: a burning house set down in the lake is put out by it, and is not a house there; a house lifted out of a flood and set down dry is a rescue", function () {
     var C = housed(), h = C.h, g = C.g, w = C.w, s = C.s, M = C.M, p = C.p, px = 106, top = -1, t, y;
     alight(C);
     p.task = null; stand(C, p, FLAT);   /* (out of the way of it) */
@@ -1834,7 +1840,7 @@ module.exports = function (test, check, sim) {
       return h;
     }
     var a = rec(), sc = a.scenario();
-    check(sc.version === 3 && a.g.hand.fly && Math.abs(a.g.hand.fly.vx) < 0.5, "(recorded now, a press and let-go where it was: thrown at " + (a.g.hand.fly && a.g.hand.fly.vx) + ")");
+    check(sc.version === 4 && a.g.hand.fly && Math.abs(a.g.hand.fly.vx) < 0.5, "(recorded now, a press and let-go where it was: thrown at " + (a.g.hand.fly && a.g.hand.fly.vx) + ")");
     var b = H.open({ seed: 6 }), rb = b.replay(sc);
     check(rb.matches, "a scenario recorded now did not replay to its hash");
     var old = JSON.parse(JSON.stringify(sc)); old.version = 2; delete old.hash;
@@ -2055,7 +2061,7 @@ module.exports = function (test, check, sim) {
     });
   });
 
-  test("hand: a hill lifted whole and dropped from sixty rows, or flicked into the wall, comes down a heap of all of itself; and a grain whose ledge is gone the tick after the crash still lands in the valley", function () {
+  test.fixedClimate("hand: a hill lifted whole and dropped from sixty rows, or flicked into the wall, comes down a heap of all of itself; and a grain whose ledge is gone the tick after the crash still lands in the valley", function () {
     function flat() { var h = H.open({ seed: 6 }); h.g.peasants.length = 0; h.g.ducks.length = 0; return h; }
     /* (every cell of it, in the grid or the air, after 400 ticks: what there was before it went up, to the last grain and
        the last of its heat) */
@@ -2409,7 +2415,7 @@ module.exports = function (test, check, sim) {
     h.eval("(function (f) { " + name + " = f; })")(function () { var r = f.apply(null, arguments); if (!each || each.apply(null, [r].concat([].slice.call(arguments)))) n.n++; return r; });
     return n;
   }
-  test("hand: lava set down on open ground, or let go into the pond, and a stone heated through set down gently: the tick each lands, the heat in the room and the hand together is what it was before the lift", function () {
+  test.fixedClimate("hand: lava set down on open ground, or let go into the pond, and a stone heated through set down gently: the tick each lands, the heat in the room and the hand together is what it was before the lift", function () {
     /* (a lump at room temperature has next to no heat of its own to lose in the putting down. lava has: a hundredth of
        it gone is a part in a hundred and twenty of the whole valley's. and the stone as hot as test 47's, 300 a cell) */
     function setDown(mat, from, to, hot) {

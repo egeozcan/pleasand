@@ -52,7 +52,7 @@ interface Site {
   repair?: boolean; lost?: number; x0?: number; x1?: number; flood?: number; nothing?: number; last?: number; puts?: any;
   done?: boolean; sow?: boolean; quiet?: boolean; redo?: boolean; stone?: boolean; handH?: number; handD?: any;
   y0?: number; y1?: number; handX?: any; handWet?: number; handT?: any; clearNews?: number; bed?: any; F?: any; side?: number;
-  t0?: number; ix0?: number; ix1?: number; noStone?: number; unreached?: number; stoned?: boolean;
+  t0?: number; ix0?: number; ix1?: number; iy0?: number; noStone?: number; unreached?: number; stoned?: boolean;
 }
 
 var B_BOARDS = 4;                 /* boards out of one log */
@@ -1430,7 +1430,7 @@ function bInspect(g: Game, s: Site, idx) {
 function bPick(g: Game, p: Peasant) {
   var t, h;
   if ((p.tired || 0) > B_SLEEPY) { p.task = { kind: "sleep", t: 0 }; if (p.sayT <= 0) pSay(g, p, "bed"); return true; }
-  if (p.cold > 80) {
+  if (p.cold > SHELTER_COLD && !isWinter(g)) {
     if (g.wAny && wWarmBath(g, p)) return true;   /* (warm baths, if there are any: wonders.ts) */
     t = bFindFire(g, p, 80);
     if (t) { p.task = { kind: "warm", x: t.x, y: t.y, t: 0 }; return true; }
@@ -1477,6 +1477,7 @@ function bPick(g: Game, p: Peasant) {
 }
 /* one tick of one of the jobs in here, or undefined if it is not one of ours */
 function bTask(g: Game, p: Peasant, k: Task) {
+  if (k.kind === "shelter") return seasonShelter(g, p, k);
   if (p.hlsand && hlCarryNow(g, p, k)) return false;   /* (a pocketful of sand for the hill: carried first. hill.ts) */
   if (k.kind === "build") return bTaskBuild(g, p, k);
   if (k.kind === "rubble") return hlTaskRubble(g, p, k);   /* (hill.ts) */
@@ -1517,7 +1518,7 @@ function bNap(g: Game, p: Peasant) {
 }
 /* asleep: lie still, snore now and then, wake up when it is time or when something happens */
 function bSleeping(g: Game, p: Peasant) {
-  if (p.panic > 0 || p.fire || p.cold > 300 || p.acid > 0 || p.breath < P_BREATH) { bWake(g, p); return false; }
+  if (p.panic > 0 || p.fire || p.cold > 300 || (isWinter(g) && p.cold >= SHELTER_COLD && !seasonInside(g, Math.floor(p.x), Math.floor(p.y))) || p.acid > 0 || p.breath < P_BREATH) { bWake(g, p); return false; }
   /* a bed that is no longer there */
   if (p.inBed && !SOLID[pCell(g, Math.floor(p.x), Math.floor(p.y) + 1)]) { bWake(g, p); return false; }
   p.pose = "sleep"; p.idle = 0;
@@ -1563,7 +1564,7 @@ function bTaskWarm(g: Game, p: Peasant, k: Task) {
     return false;
   }
   p.dir = -side; p.idle = 0;
-  if (p.cold > 0) p.cold = Math.max(0, p.cold - 3);   /* hands out to the flames */
+  if (p.cold > 0 && !isWinter(g)) p.cold = Math.max(0, p.cold - 3);   /* hands out to the flames */
   if (p.sayT <= 0 && Math.random() < 0.003) pSay(g, p, k.social ? "camp" : "warm");
   return true;
 }

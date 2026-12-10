@@ -31,10 +31,10 @@ module.exports = function (test, check) {
     test("fluids: water poured into a tank of oil lies flat under it, not in a heap (" + by + ")", function () {
       var h = tank(wasm), M = h.mat;
       h.fill(x0, y0 + 19, W, D - 19, "OIL"); h.step(200);
-      h.fill(x0 + 9, y0 + 2, 12, 6, "WATER"); h.step(700);
+      h.fill(x0 + 9, y0 + 2, W / 2, 4, "WATER"); h.step(700);
       var water = cells(h, M.WATER), oil = cells(h, M.OIL), floor = y0 + D - 1;
       var top = Math.min.apply(null, water), rows = Math.ceil(water.length / W);
-      check(water.length === 72, "the water came to " + water.length + " cells, not 72");
+      check(water.length === 2 * W, "the water came to " + water.length + " cells, expected two full rows");
       /* two rows of water, and at most a row of it mixed in with the oil's bottom row */
       check(top >= floor - rows, "water still stands up to row " + (floor - top + 1) + " from the bottom: " + rows + " rows of it would be level");
       check(Math.max.apply(null, oil) <= floor - rows + 1, "oil is still down at the bottom of the tank, under the water");

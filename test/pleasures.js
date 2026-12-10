@@ -91,7 +91,7 @@ module.exports = function (test, check, sim) {
     check(temp(B) > 32, "the water is only " + temp(B).toFixed(1) + " after 3000 ticks (" + (B.s.coals || 0) + " coals)");
   });
 
-  test("baths: the stoker keeps it between 30 and 46 for 10,000 ticks", function () {
+  test.fixedClimate("baths: the stoker keeps it between 30 and 46 for 10,000 ticks", function () {
     var B = baths(3), w = B.w, g = B.g, t, lo = 99, hi = 0, start = 0;
     for (t = 0; t < 14000; t += 30) {
       sim.step(w, 30);
@@ -208,8 +208,8 @@ module.exports = function (test, check, sim) {
     var G = gardens(3, true), w = G.w, g = G.g, s = G.s, M = G.M, k, most = 0, x, y;
     /* (two cells left in it, its floor: what a turner leaves, stopping) */
     for (y = s.L; y < s.L + w.P_GPOOL - 1; y++) for (x = s.px0; x < s.px0 + w.P_GPW; x++) w.sandPlace(g, y * g.gw + x, M.EMPTY);
+    g.tick += (300 - g.tick % 300) % 300;  /* the next call for a carrier */
     g.peasants.forEach(function (q) { q.task = null; q.bored = 0; });
-    while (g.tick % 300) sim.step(w, 1);
     w.pGardensStep(g, s);
     check(g.peasants.some(function (q) { return q.task && q.task.kind === "pfill"; }), "nobody sent for water for a pool too low to turn the screw on");
     var lifted0 = s.lifted || 0;
@@ -462,7 +462,7 @@ module.exports = function (test, check, sim) {
     O.s.nextT = 1e9;
     delete g.know.mine; g.sites.filter(function (t) { return t.mine; }).forEach(function (t) { w.bRemove(g, g.sites.indexOf(t)); });
   }
-  test("organ: a concert never rattles the tank, and coals left in its firebox never boil it", function () {
+  test.fixedClimate("organ: a concert never rattles the tank, and coals left in its firebox never boil it", function () {
     var O = organ(3), w = O.w, g = O.g, s = O.s, hot = 0, i;
     check(w.pOrganPlay(g, "test"), "(the test wants a concert)");
     for (i = 0; i < 15000; i++) { sim.step(w, 1); if (w.pOHot(g, s)) hot++; }
@@ -473,7 +473,7 @@ module.exports = function (test, check, sim) {
     for (i = 0; i < 6000; i++) { sim.step(wc, 1); if (wc.pOHot(gc, sc)) hc++; }
     check(hc === 0 && !sc.blown, "three coals left in it rattled the tank " + hc + " ticks" + (sc.blown ? ", and it blew" : ""));
   });
-  test("organ: a torch in the firebox, the organist at the stand: she opens a valve, and it sounds till the torch is gone", function () {
+  test.fixedClimate("organ: a torch in the firebox, the organist at the stand: she opens a valve, and it sounds till the torch is gone", function () {
     var O = organ(1), w = O.w, g = O.g, s = O.s, o = g.peasants.filter(function (q) { return !q.dead; })[0], i, opened = -1, shut = 0, sounded = 0;
     quiet(O);
     o.x = s.x0 - 0.5; o.y = s.G - 1; o.task = { kind: "organ", site: s.id, t: 0, act: 0, brave: true }; s.organist = o.id;

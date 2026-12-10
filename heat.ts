@@ -6,8 +6,9 @@
    cold, at a rate set by how well both of them carry it (metal: very
    well, air and ash: hardly at all) and lands according to how much it
    takes to warm each one (water: a lot, air: almost nothing). nothing
-   is made or lost on the way. heat only leaves (or comes in) at the
-   edges of the room, which touch an outside that is always AMBIENT.
+   is made or lost on the way. the edges exchange heat with the world
+   outside. seasonal air and indoor heating also exchange heat
+   with the grid after this step (seasons.ts).
 
    what puts heat in: things that burn (fire and embers give off heat
    while they last, from the fuel they are burning; a torch never runs

@@ -874,7 +874,7 @@ function curBars(g: Game, p: Peasant) {
   var B = [], h = p.hunger || 0;
   B.push({ l: "HUNGER", v: 1 - clamp(h / P_STARVE, 0, 1), t: h < I_FED ? "well fed" : h < P_HUNGRY ? "peckish" : h < P_STARVE * 0.5 ? "hungry" : "starving", bad: h >= P_HUNGRY });
   var cold = p.cold || 0, warm = p.warm || 0;
-  B.push({ l: "WARMTH", v: warm > 0 ? 1 : 1 - clamp(cold / 300, 0, 1), t: p.fire ? "ON FIRE" : cold > 200 ? "freezing" : cold > 60 ? "chilly" : warm > 0 ? "too warm" : "fine", bad: !!p.fire || cold > 60 || warm > 0 });
+  B.push({ l: "WARMTH", v: warm > 0 ? 1 : 1 - clamp(cold / P_FREEZE, 0, 1), t: p.fire ? "ON FIRE" : cold > 200 ? "freezing" : cold > 60 ? "chilly" : warm > 0 ? "too warm" : "fine", bad: !!p.fire || cold > 60 || warm > 0 });
   var tr = (p.tired || 0) / B_SLEEPY;
   B.push({ l: "ENERGY", v: p.sleep > 0 ? 0.1 : 1 - clamp(tr, 0, 1), t: p.sleep > 0 ? "asleep" : tr > 0.8 ? "sleepy" : tr > 0.5 ? "a bit tired" : "fine", bad: tr > 0.8 && !(p.sleep > 0) });
   var bo = p.bored || 0;
@@ -887,7 +887,7 @@ function curBars(g: Game, p: Peasant) {
 function curWants(g: Game, p: Peasant) {
   if (p.breath < P_BREATH - 20) return "air. now";
   if (p.fire) return "to be put out";
-  if ((p.cold || 0) > 60) return "a fire to stand by";
+  if ((p.cold || 0) > 60) return isWinter(g) ? "a warm room" : "a fire to stand by";
   if ((p.hunger || 0) > P_HUNGRY) return "food. anything to eat";
   if ((p.tired || 0) > B_SLEEPY * 0.8) return "a bed";
   if (!bHome(g, p)) {

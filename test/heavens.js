@@ -466,6 +466,7 @@ module.exports = function (test, check, sim) {
     check(w.hFoundryWant(g, s) === "", "the foundry wants to cast " + w.hFoundryWant(g, s) + ", with 8/9 of a bell kept");
     var q = g.peasants.filter(function (o) { return !o.dead; })[0];
     q.task = null; q.hunger = 0;
+    q.x = x + 0.5; q.y = G - 1;   /* start the carrier at the salvage */
     check(w.wGoSalvage(g, q), "(the test wants somebody sent for it)");
     for (k = 0; k < 8000 && g.m[e.i] !== M.METAL; k++) sim.step(w, 1);
     check(g.m[e.i] === M.METAL, "the bell's cell was never mended from the salvage: " + JSON.stringify(g.salvage));
@@ -850,8 +851,8 @@ module.exports = function (test, check, sim) {
     check(s.repair && !s.done, "(the test wants the lens to mend)");
     Object.assign(p, { task: null, x: f.sx + 0.5, y: w.mSpotRow(g, f), coal: 0, ore: 0, glass: 0, sand: 3, logs: 2 });
     g.wPlanT = 1e9;
-    /* (time enough for a mine sunk first, if they get to that before the glass: the mine is in what they know) */
-    for (i = 0; i < 8000 && !s.done && !p.dead; i++) sim.step(w, 1);
+    /* Allow time for other jobs, including digging a mine and a winter warming break. */
+    for (i = 0; i < 20000 && !s.done && !p.dead; i++) sim.step(w, 1);
     check(s.done && g.m[lens.i] === M.GLASS, "not mended: done " + s.done + ", logs " + p.logs + ", coal " + p.coal);
   });
   test("an observatory's lens to mend, a pane already in hand, and no coal: the pane is fitted, and no logs are burnt for it (pi's round 32)", function () {
@@ -1740,7 +1741,7 @@ module.exports = function (test, check, sim) {
     var q = g.peasants[0];
     g.peasants.forEach(function (o) { if (o !== q) o.dead = 1; });
     q.barrel = 1; q.task = null; q.hunger = 0;
-    for (k = 0; k < 8000 && s.oil < 12; k++) sim.step(w, 1);
+    for (k = 0; k < 20000 && s.oil < 12; k++) sim.step(w, 1);
     check(s.oil === 12 && !q.barrel, "the barrel in hand never went into the rocket: " + s.oil + " barrels, barrel " + q.barrel);
   });
   test("moon rocket: moon rock with no gantry and no statue to set it out by is set out on open ground, and with none, kept", function () {

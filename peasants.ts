@@ -913,12 +913,12 @@ function pStep(g: Game, p: Peasant) {
 function pHeat(g: Game, p: Peasant, fx: number, fy: number) {
   var gw = g.gw, gh = g.gh;
   if (fx < 0 || fx >= gw) return false;
-  var T = g.T, hi = -1e9, lo = 1e9, t, k, y, feet;
+  var winter = isWinter(g), T = g.T, hi = -1e9, lo = 1e9, t, k, y, feet;
   if (fy >= 7 && fy < gh - 1) {
     var j = fy * gw + fx;
     var t0 = T[j], t4 = T[j - 4 * gw], t7 = T[j - 7 * gw];
     feet = p.state !== "fly" ? T[j + gw] : AMBIENT;
-    if (t0 === AMBIENT && t4 === AMBIENT && t7 === AMBIENT && feet === AMBIENT &&
+    if (!winter && t0 === AMBIENT && t4 === AMBIENT && t7 === AMBIENT && feet === AMBIENT &&
         AMBIENT > P_CHILL && AMBIENT <= 30 && AMBIENT <= P_SWEAT && AMBIENT <= P_SCALD && AMBIENT <= P_IGNITE) {
       p.warm = 0;
       if (p.cold > 0) {
@@ -958,11 +958,15 @@ function pHeat(g: Game, p: Peasant, fx: number, fy: number) {
   } else p.warm = 0;
   /* a fire close by warms you through the cold air, the way a fire does (that is the peasant warming, not the room:
      it takes no heat from anything) */
-  if (p.cold > 0 && (p.anim & 7) === 0) p.byFire = bHotNear(g, fx, fy - 4, 8);
+  var sheltered = winter && seasonInside(g, fx, fy), exposed = winter && !sheltered;
+  if (exposed) p.byFire = false;
+  else if (p.cold > 0 && (p.anim & 7) === 0) p.byFire = bHotNear(g, fx, fy - 4, 8);
   if (p.cold > 0 && p.byFire) { p.cold = Math.max(0, p.cold - 8); return false; }
   /* too cold. a fire nearby, or warm air, thaws them out again */
-  if (lo < P_CHILL && !p.fire) {
-    p.cold += Math.min(6, (P_CHILL - lo) / 12);
+  var loss = exposed ? (p.cold >= SHELTER_COLD ? WINTER_CHILLED_LOSS : WINTER_LOSS) : 0;
+  if (!sheltered && lo < P_CHILL) loss = Math.max(loss, Math.min(6, (P_CHILL - lo) / 12));
+  if (loss > 0 && !p.fire) {
+    p.cold += loss;
     if (p.cold > 90 && p.sayT <= 0 && Math.random() < 0.012) pSay(g, p, "cold", true);
     if (p.cold > P_FREEZE) { pDie(g, p, "freeze"); return true; }
   } else if (p.cold > 0) p.cold = Math.max(0, p.cold - (hi > 30 || p.fire ? 4 : 0.6));
@@ -1964,6 +1968,8 @@ function pWalk(g: Game, p: Peasant, wading: number) {
     else p.caveT = (p.caveT || 0) + 30;
     penLook = pRoam(g, p, fx);
   }
+  if (!scared && isWinter(g) && p.cold >= SHELTER_COLD && !(p.shelterRetry > g.tick) && p.anim % 30 === 0 &&
+      !(p.task && (p.task.kind === "shelter" || p.task.kind === "digout" || (p.task.kind === "eat" && p.hunger > P_HUNGRY * 4)))) seasonSeek(g, p);
   if (p.idle > 0 && !scared && !(p.cold > 150 && !p.byFire)) { p.idle--; if (Math.random() < 0.008) p.dir = -p.dir; if (p.ivx) pGlide(g, p); }
   else {
     /* look where you are going */
@@ -2036,7 +2042,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
     var shallows = wading && g.wAny && p.task && P_WADE_ON[p.task.kind] && !p.swimming && !LIQUID[pCell(g, fx, fy - 4)];
     /* (nor is running after their house, carried off over a puddle or the edge of the pond: they splash through after it,
        and give up only once they are swimming. a chase is only ever after a lift: hand.ts) */
-    if (!scared && !struggling && (!wading || shallows || p.wadeT > 300 || p.hunger > P_HUNGRY || (p.task && (p.task.src || p.task.kind === "tidy" || p.task.kind === "pfill" || p.task.kind === "chase" || p.task.kind === "digout" || hlErrand(p.task)) && !p.swimming))) {
+    if (!scared && !struggling && (!wading || shallows || p.wadeT > 300 || p.hunger > P_HUNGRY || (p.task && (p.task.src || p.task.kind === "tidy" || p.task.kind === "pfill" || p.task.kind === "chase" || p.task.kind === "shelter" || p.task.kind === "digout" || hlErrand(p.task)) && !p.swimming))) {
       /* (starving, and busy with something else: down tools, and look for food first. once: if there is none to be had,
          eatCD keeps them at the job) */
       if (p.task && p.task.kind !== "eat" && p.task.kind !== "digout" && p.hunger > P_HUNGRY * 4 && !p.eatCD && !p.climb && !p.rope && (p.anim % 60) === 0) {

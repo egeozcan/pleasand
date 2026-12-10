@@ -1667,6 +1667,7 @@ function sandClear(g: Game) {
   g.bolts.length = 0; g.rings.length = 0; g.flash = 0; g.shake = 0; g.fwGlow = null; g.zn = 0; g.zt = 0;
   g.cloneSrc = {};
   g.sites = []; if (g.bmark) g.bmark.fill(0);
+  if (g.indoor) g.indoor.fill(0);
   /* and what was left over in it: charges, snowballs in the air, snowmen (leftovers.ts) */
   if (typeof lClearWorld === "function") lClearWorld(g);
   /* and the great works' things in the air or due in it: a rocket going up, a flag due on the moon (wonders.ts) */
@@ -1758,6 +1759,7 @@ function sandLandscape(g: Game) {
      in a valley one screen wide that is all of it, and everything comes out as it always did) */
   var S = gw / VIEW_GW, V0 = (gw - VIEW_GW) >> 1, V1 = V0 + VIEW_GW, VW0 = Math.min(gw, VIEW_GW);
   sandClear(g);
+  g.seasonStart = g.tick;
   ideasReset(g);   /* a new village has had no ideas yet */
   var hgt = [];
   /* (the rock goes a good way down: somebody may want to dig in it, one day. and in a wide valley a long slow swell
@@ -1877,6 +1879,7 @@ function sandLandscape(g: Game) {
     var owner = peasantSpawn(g, huts[0] + hutW / 2, top[huts[0] + 2] - 1, true);
     huts.forEach(function (hx, n) { bHut(g, hx, hutW, top[hx + 2], 15, n ? null : owner); });
   }
+  seasonRooms(g);
   /* and some ducks on the pond */
   duckPond(g, pondOK ? [x0, x1, L] : null);
   /* and one of them has noticed you */

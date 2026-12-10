@@ -20,11 +20,11 @@ it, the hand.
 
 Every pixel has a temperature. Heat flows from hot to cold, fast through metal
 and slowly through wood, ash and air; hot air and hot water rise, cold air sinks.
-Heat is never made or lost on the way: it only gets out (or in) at the edges of
-the room, so a fire leaves the air warm until its plume has found the top. Only
-burning things, bangs, lightning, torches and the HEAT brush add any. Things melt,
-boil, freeze, set and catch fire at their own temperatures, and soak up (or
-give back) latent heat while they do it, so a pond takes a while to boil and
+Heat passes between neighbouring cells and escapes at the edges of the valley.
+The seasons cool and warm the open air, and buildings heat their rooms to 21°C
+whenever they fall below it. Fires, bangs, lightning, torches and the HEAT brush
+can make them hotter. Things melt, boil, freeze, set and catch fire at their own
+temperatures, and soak up (or give back) latent heat while they do it, so a pond takes a while to boil and
 lava stays runny under its crust. Ice melts, water boils, steam rains (or
 snows, if you chill it hard), stone runs as lava past 1150 and lava sets again
 below 950, sand sinters into glass, glass and metal melt and set, wood, oil,
@@ -45,6 +45,14 @@ starts up again after a rest gets an ooh, one that keeps on playing gets people 
 sitting on its mouth goes up with it. A SAFETY VALVE (MORE, under BUILDING) holds the steam in until it cannot, and then
 lets it out, whistling, at the pot's own note: a big pot hoots and a small one shrieks. With nothing but iron beyond it,
 it is only iron.
+
+The valley starts in summer and changes season every two and a half minutes at
+normal speed. In winter the open air cools towards −6°C. A warm peasant can
+work outdoors for about 53 seconds before looking for a warm room. Anyone can
+use a roofed village building, including the old huts and somebody else's house.
+They stay until warm and go back to work. About two minutes of uninterrupted
+winter exposure is enough to freeze a peasant. Saves keep the season and each
+peasant's warmth. Villages saved before seasons were added start in summer.
 
 Also a small village of
 peasants who walk about, chat, climb things, jump ledges and gaps, carry ninja ropes and parachutes (which mostly open), swim, catch fire, run for
@@ -342,12 +350,9 @@ And some of it puts ideas into their heads:
 - **Glassmaking**: comes of a lump of lightning glass, a frost on the wheat, or
   a furnace that has been hot a good long while. Sand and coal at the furnace
   come out as panes of glass, and a field gets a **glasshouse**: a glass roof on
-  iron posts (which they walk through). Under it the ground's warmth stays in
-  (none made, none lost: it comes up out of the earth, instead of going up into
-  the sky): the wheat grows faster, needs no watering, and keeps growing through
-  a cold snap a good while after the open fields have stopped. A long hard
-  freeze gets in in the end, and a quick chill with COOL stops it under there
-  as it does anywhere
+  iron posts (which they walk through). Under it the air stays warm and the ground
+  gives some of its heat to the wheat. It grows faster, needs no watering and
+  keeps growing through a cold snap after the open fields have stopped.
 - **The store**: once there is a furnace, pockets full of ash or salt are
   emptied onto its pile, and whoever needs some for the bowl or the field
   fetches it back out. With the bucket and salt both known, a village running
@@ -868,6 +873,7 @@ see `harness/README.md`) say whether the two still agree.
 - `mines.ts`: what is under the sand, and what comes of digging for it: mines and their galleries, coal, iron ore and gold, watchtowers, the furnace and iron, lifts, the bell
 - `oil.ts`: oil in the rock, the derrick that pumps it, and rocket packs
 - `tidy.ts`: tidying up: puddles bailed to where water does some good, sand swept off roofs and dug away from doors, piles shovelled up, bushes cut back out of doorways, and the village heap
+- `seasons.ts` controls seasonal weather, indoor heating and shelter-seeking.
 - `leftovers.ts`: what is left over (ash, salt, glass, gunpowder, snow, ice) and what they make of it: picking it up, snowball fights, snowmen, skating, salt on the ice and on the fish, potash, black powder (blasting, fishing with it, fireworks), glass and the glasshouse, and frost on the wheat
 - `wonders.ts`: the great works, as a kind of thing: two going up at once, the crew, hauling, quarrying, the kiln, concrete and stained glass, tales worth telling, gatherings, the lightning rod, and the WONDERS count
 - `monuments.ts`: the theatre, the pyramid, and the cathedral with its crypt

@@ -576,6 +576,7 @@ module.exports = function (test, check, sim) {
   test("the hill as a toy: salt on the terrace kills its sods, acid kills them and eats the sand, and they are laid again", function () {
     ["SALT", "ACID"].forEach(function (mat) {
       var L = toyLab(), w = L.w, g = L.g, M = L.M, T = tread(L), a = xy(g, T[4].i);
+      g.ideaT = Infinity;   /* keep the repair crew working on the hill during the experiment */
       L.h.paintDisc(a[0], a[1] - 3, 2, mat);
       check(L.run(3000, function () { return T.some(function (e) { return g.m[e.i] !== M.TURF; }); }), mat + " killed no sod in 3000 ticks");
       if (mat === "ACID") check(L.run(3000, function () { return T.some(function (e) { return g.m[e.i] === M.EMPTY || g.m[e.i] === M.ACID; }); }), "the acid ate none of the sand");

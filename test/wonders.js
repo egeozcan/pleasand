@@ -32,7 +32,7 @@ module.exports = function (test, check, sim) {
     }
   }
 
-  test("wonders: a village with none of the new ideas rolls exactly the dice it did before them", function () {
+  test.fixedClimate("wonders: a village with none of the new ideas rolls exactly the dice it did before them", function () {
     /* (recorded at 199c029, before any of this: the plain village, 6000 ticks. re-recorded on the pathing branch, as
        the villagers find their way otherwise; master's: 6dd6e082 954e65db fdc14204. seed 7 again when a board that has
        had water standing where it goes for a while goes in all the same, the water shoved aside: its bridge, at 4667.
@@ -72,7 +72,7 @@ module.exports = function (test, check, sim) {
     check(sub(A, MASTER_TABLES.ach) === MASTER_TABLES.achHash, "master's achievements changed");
     check(crypto.createHash("sha256").update(JSON.stringify(I.slice(0, MASTER_TABLES.ideas))).digest("hex").slice(0, 16) === MASTER_TABLES.ideasHash, "master's ideas changed");
   });
-  test("wonders: a plain village draws master's dice tick for tick, warm and talking, and after NEW with a field dug up", function () {
+  test.fixedClimate("wonders: a plain village draws master's dice tick for tick, warm and talking, and after NEW with a field dug up", function () {
     var crypto = require("crypto");
     function hash(o) { return crypto.createHash("sha256").update(JSON.stringify(o)).digest("hex").slice(0, 16); }
     /* (recorded on master: the dice's state after every one of 3000 ticks. re-recorded on the pathing branch, as the
@@ -99,7 +99,7 @@ module.exports = function (test, check, sim) {
     check(gn.tick === 2428 && f && f.x0 === 4 && hn.hash() === "6a5a6f79", "after NEW the first field came at " + gn.tick + ", " + (f && f.x0) + " (recorded: 2428, 4), hash " + hn.hash());
   });
 
-  test("wonders: a plain village thinks master's ideas, in master's order, with master's dice, and is enlightened when master is", function () {
+  test.fixedClimate("wonders: a plain village thinks master's ideas, in master's order, with master's dice, and is enlightened when master is", function () {
     /* (recorded on master: what is thought of, and when, over 12000 ticks. re-recorded on the pathing branch, as the
        villagers find their way otherwise; master's: farm@1320 fish@4116 scarecrow@6740 forest@9718 dig@11616,
        03cf4e61) */
@@ -145,7 +145,7 @@ module.exports = function (test, check, sim) {
     var plain = fromSave(false, 6), drawn = fromSave(true, 6);
     check(plain === drawn, "the same save thought otherwise with frames drawn: " + plain + " / " + drawn);
   });
-  test("wonders: a plain village's iron is master's, bit for bit: tools worn, a cell salvaged, girders paid for", function () {
+  test.fixedClimate("wonders: a plain village's iron is master's, bit for bit: tools worn, a cell salvaged, girders paid for", function () {
     /* (recorded on master. re-recorded on the pathing branch, as the villagers find their way otherwise; master's,
        where they are after: 22922 16358 11698 22506 12205 24173 24054 11706) */
     var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], q = g.peasants[1], n;
@@ -176,7 +176,7 @@ module.exports = function (test, check, sim) {
     var a = run(false), b = run(true);
     check(a === b, "a sound flushed before the tick, or after it, rolled otherwise: " + a + " / " + b);
   });
-  test("wonders: a plain village's peasant thrown into space, and one on a rocket pack, come back as on master, die for die", function () {
+  test.fixedClimate("wonders: a plain village's peasant thrown into space, and one on a rocket pack, come back as on master, die for die", function () {
     /* (recorded on master: where they come down, how fast across, the dice after, the hash. re-recorded on the
        pathing branch, as the villagers find their way otherwise; master's: 101.12857698556036, 0.09461914794519544,
        1561192189, 54ba6452; the pack: 8.428804753296944, 587780594, f8f5d0e6) */
@@ -530,7 +530,8 @@ module.exports = function (test, check, sim) {
     var s = cairn(w, p, x0 + 3, G, 2, function () { return M.CONCRETE; });
     for (k = 0; k < 12000 && !s.plan.every(function (e) { return g.m[e.i] === M.CONCRETE; }); k++) sim.step(w, 1);
     check(s.plan.every(function (e) { return g.m[e.i] === M.CONCRETE; }), "the lump did not go into the wonder's concrete: " + s.plan.map(function (e) { return w.MAT_NAME[g.m[e.i]]; }).join(","));
-    check(p.lump === w.W_PAIL - 2, "the lump went from " + w.W_PAIL + " to " + p.lump + " for two cells");
+    var left = (p.lump || 0) + ((g.salvage && g.salvage.lump) || 0);
+    check(left === w.W_PAIL - 2 && conc() === c0 + 2, "two cells used, " + left + " lumps left in the pocket and salvage");
   });
   test("wonders: dead with what they carried for a great work, none of it is a cell: it is all kept, and fetched for a great work that wants it", function () {
     var w = sim.load(1), g = w.g, M = w.MAT, G = 150, x0 = 200, k;
@@ -567,7 +568,7 @@ module.exports = function (test, check, sim) {
     w.sandLandscape(g);
     check(!g.salvage && !g.wSalv, "a NEW village has the old one's salvage: " + JSON.stringify(g.salvage));
   });
-  test("wonders: a plain village's blasts with the rings full roll what master rolls (the ring is drawn on the side dice only once there are great works)", function () {
+  test.fixedClimate("wonders: a plain village's blasts with the rings full roll what master rolls (the ring is drawn on the side dice only once there are great works)", function () {
     /* (recorded from a worktree of 27b07de, master before the great works: six blasts at a time with eight rings
        still going. re-recorded on the pathing branch, as the villagers find their way otherwise; master's: 8e3cf84c
        17558158 f3fd0f06. re-recorded again when somebody on fire with no water to be had drops and rolls, and nobody

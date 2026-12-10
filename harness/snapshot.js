@@ -27,7 +27,7 @@ var SKIP = new Set([
   "gc2", "gc4", "gc2x", "gc4x",
   "bg", "dep", "haze", "wave",                  /* the sky and its parallax (drawing only) */
   "zmark", "zlist", "zn", "zt",                 /* lightning flood scratch */
-  "pmark", "pstack", "pgen", "pressList", "pressN", "fastList",  /* pressure and heat scratch */
+  "pmark", "pstack", "pgen", "pressList", "pressN", "fastList", "indoor",  /* pressure and heat scratch */
   "camI", "bootW", "stripC", "stripX", "stripI", "stripP", "stripN",   /* the view's column, NEW's width, the strip's picture */
   "tipN",                                       /* the panel's tip, in a one-screen valley */
   "navSeen", "navShut", "navCost", "navFrom", "navHow", "navLad", "navHeapI", "navHeapF", "navGen"  /* pathfinding scratch, and the count it marks its rounds with (the two go together) */

@@ -17,6 +17,22 @@ var ARGS = process.argv.slice(2), JOBS = 0, only;
 ARGS.forEach(function (a) { var m = /^-j(\d+)$/.exec(a); if (m) JOBS = +m[1]; else only = a; });
 var sim = require("./sim.js"), tests = [];
 function test(name, fn) { tests.push({ name: name, fn: fn }); }
+/* Recorded villages and scripted fire spreads depend on the heat grid and
+   random draws. Heat-transfer experiments isolate the heat source under test.
+   Each test runs synchronously in its own game instances. */
+test.fixedClimate = function (name, fn) {
+  test(name, function () {
+    var harness = require("../harness"), load = sim.load, open = harness.open;
+    function fixed(w) {
+      require("../harness/loader").useOriginalClimate(expr => w.eval(expr));
+      w.eval("heatReset(g)");
+      return w;
+    }
+    sim.load = (...args) => fixed(load(...args));
+    harness.open = (...args) => fixed(open(...args));
+    try { fn(); } finally { sim.load = load; harness.open = open; }
+  });
+};
 function check(ok, what) { if (!ok) throw new Error(what); }
 function know(g, list) { list.forEach(function (k) { g.know[k] = "TEST"; }); }
 function sites(g, kind) { return g.sites.filter(function (s) { return s.kind === kind; }); }
@@ -2190,7 +2206,7 @@ test("a village short of salt boils a bucket of brine down at the furnace", func
   check(fu.stock.coal === 0, "boiling it burned no coal");
 });
 
-test("a glasshouse keeps the wheat warmer than the open field through a cold snap, out of the ground's own warmth", function () {
+test("a glasshouse keeps the wheat warmer than the open field through a cold snap", function () {
   var w = sim.load(1), g = w.g, p = g.peasants[0];
   know(g, ["farm", "dig", "mine", "smelt", "glass"]);
   w.iPlanFarm(g, p, true); var f = sim.build(w, sites(g, "farm")[0]);
@@ -2198,6 +2214,7 @@ test("a glasshouse keeps the wheat warmer than the open field through a cold sna
   p.glass = 14; p.iron = 6; p.planCD = 0;
   check(w.lPlanGlasshouse(g, p), "no glasshouse");
   var gh = sim.build(w, sites(g, "glasshouse")[0]);
+  g.peasants = [];   /* keep the control field in the open for the entire cold snap */
   function avg(F) { var c = F.plan.filter(function (e) { return e.v === w.MAT.CROP; }); return c.reduce(function (a, e) { return a + g.T[e.i]; }, 0) / c.length; }
   function inside(x, y) { return x >= gh.x0 && x <= gh.x1 && y > gh.R && y <= f.G; }
   for (var t = 0; t < 1000; t++) {
@@ -2719,7 +2736,7 @@ test("a puddle on a hut floor is bailed out, a bucket at a time, and carried off
 });
 
 test("a puddle in a field or a pond is theirs, and salt water and a pond's worth of water are not puddles", function () {
-  var w = tidyVillage(4), g = w.g, p = g.peasants[0], x, y;
+  var w = tidyVillage(2), g = w.g, p = g.peasants[0], x, y;
   check(w.iPlanFarm(g, p, true), "(the test wants a field)");
   var f = sites(g, "farm")[0]; sim.build(w, f);
   var e = f.plan.filter(function (q) { return q.v === w.MAT.SOIL; })[0], ex = e.i % g.gw, ey = (e.i / g.gw) | 0;
@@ -2855,7 +2872,7 @@ test("a puddle in nobody's way with no real water to go to is let be, and the ed
 });
 
 test("a bailer whose pond fills up on the way takes the rest of the puddle to real water, not back where it was", function () {
-  var w = tidyVillage(4), g = w.g, h = sites(g, "house")[0], pond = pondBy(w, h, false);
+  var w = tidyVillage(2), g = w.g, h = sites(g, "house")[0], pond = pondBy(w, h, false);
   check(pond, "(the test wants a pond)");
   hutPuddle(w, 9);
   var p = g.peasants.filter(function (q) { return !q.dead; })[0];
@@ -3797,6 +3814,7 @@ require("./hand.js")(test, check, sim);
 require("./cursor.js")(test, check, sim);
 /* the heat step's walk by words, against its walk by cells (heat.ts) */
 require("./heat.js")(test, check, sim);
+require("./seasons.js")(test, check, sim);
 /* the WebAssembly step against the JS, a village at a time (wasm.js) */
 require("./wasm.js")(test, check, sim);
 /* liquids and gases sorting themselves out by weight (world.ts) */

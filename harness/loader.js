@@ -197,4 +197,14 @@ function loadGame(opts) {
   };
 }
 
-module.exports = { loadGame: loadGame, gameFiles: gameFiles, gameSource: gameSource, stripTypes: stripTypes, makeRng: makeRng, stubCanvas: stubCanvas, stubCtx: stubCtx, ROOT: ROOT };
+/* The climate in recordings made before seasons. Apply before resetting the
+   valley, so its initial temperatures match too. */
+function useOriginalClimate(evaluate) {
+  if (!evaluate("typeof SEASON_TICKS !== 'undefined'")) return null;
+  var previous = evaluate("[SEASON_TICKS, ROOM_TEMP]");
+  var set = evaluate("(function (period, floor) { SEASON_TICKS = period; ROOM_TEMP = floor; })");
+  set(Infinity, -Infinity);
+  return function () { set(previous[0], previous[1]); };
+}
+
+module.exports = { useOriginalClimate: useOriginalClimate, loadGame: loadGame, gameFiles: gameFiles, gameSource: gameSource, stripTypes: stripTypes, makeRng: makeRng, stubCanvas: stubCanvas, stubCtx: stubCtx, ROOT: ROOT };

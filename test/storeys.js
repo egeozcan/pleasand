@@ -256,7 +256,7 @@ module.exports = function (test, check, sim) {
     });
   });
 
-  test("storeys: a washing line from a shuttered window to a tree carries a fire in at the window; a glass one stops it", function () {
+  test.fixedClimate("storeys: a washing line from a shuttered window to a tree carries a fire in at the window; a glass one stops it", function () {
     function go(glass) {
       var C = stack(1), w = C.w, g = C.g, s = C.s, gw = g.gw, W = w.sWindow(s), x, y;
       if (glass) { w.sandSet(g, W.y * gw + W.x, w.MAT.GLASS); }
