@@ -31,6 +31,16 @@ var createWatcher = require("./stuck.js").createWatcher;
    ------------------------------------------------------------------- */
 var INVENTORY_EXPR = "(function(){var L=g.peasants;for(var i=0;i<L.length;i++){var p=L[i],v;if(!((p.logs||0)>-1e-5&&(p.boards||0)>-1e-5&&(p.stone||0)>-1e-5&&(p.iron||0)>-1e-5&&(p.pack||0)>-1e-5&&p.breath>=0))return false;if((v=p.ash)!=null&&!(Number.isFinite(v)&&v>-1e-5&&v<=12+1e-5))return false;if((v=p.salt)!=null&&!(Number.isFinite(v)&&v>-1e-5&&v<=12+1e-5))return false;if((v=p.glass)!=null&&!(Number.isFinite(v)&&v>-1e-5&&v<=12+1e-5))return false;if((v=p.powder)!=null&&!(Number.isFinite(v)&&v>-1e-5&&v<=4+1e-5))return false;if((v=p.fish)!=null&&!(Number.isFinite(v)&&v>-1e-5&&v<=3+1e-5))return false;if((v=p.sand)!=null&&!(Number.isFinite(v)&&v>-1e-5&&v<=6+1e-5))return false;}return true;})()";
 
+function validSites(g) {
+  return g.sites.every(function (s) {
+    /* Piles reserve ground. The whole hill collects its cells as stages finish. */
+    var mayBeEmpty = s.kind === "heap" || s.kind === "rubble" || (s.kind === "hill" && s.whole);
+    return Array.isArray(s.plan) && (s.plan.length > 0 || mayBeEmpty) &&
+      s.plan.every(function (e) { return Number.isInteger(e.i) && e.i >= 0 && e.i < g.m.length; }) &&
+      (!s.stock || Object.keys(s.stock).every(function (k) { return Number.isFinite(s.stock[k]) && s.stock[k] > -1e-5; }));
+  });
+}
+
 function worker(seed, ticks, preset) {
   var h = lib.open({ seed: seed, trail: false }), stuck = createWatcher(), t0 = Date.now();
   var inv = function (id, expr, every) { h.invariant(id, expr, { every: every || 1 }); };
@@ -41,7 +51,7 @@ function worker(seed, ticks, preset) {
   inv("inventory", INVENTORY_EXPR);
   inv("ids", "(function(){var a=g.peasants.map(function(p){return p.id}),d=g.ducks.map(function(q){return q.id}),s=g.sites.map(function(x){return x.id});return new Set(a).size===a.length&&new Set(d).size===d.length&&new Set(s).size===s.length;})()", 30);
   inv("held", "(g.held === null || (g.peasants.indexOf(g.held) >= 0 && g.held.state === 'held')) && (g.heldDuck === null || g.ducks.indexOf(g.heldDuck) >= 0)");
-  inv("sites", "g.sites.every(function (s) { return s.plan && (s.plan.length > 0 || s.kind === 'heap') && s.plan.every(function (e) { return e.i >= 0 && e.i < g.m.length; }) && (!s.stock || Object.keys(s.stock).every(function (k) { return s.stock[k] > -1e-5 && Number.isFinite(s.stock[k]); })); })", 30);
+  inv("sites", validSites, 30);
   inv("tasks", "g.peasants.every(function (p) { return !p.task || p.task.site == null || g.sites.some(function (s) { return s.id === p.task.site; }) || p.task.kind === 'sow' || p.task.kind === 'till' || p.task.kind === 'water' || p.task.kind === 'fish' || p.task.kind === 'shoo'; })", 30);
   inv("feed", "g.feed.length <= 6 && g.banners.length <= 4 && g.ghosts.length < 400 && g.np >= 0 && g.np <= PMAX", 30);
   inv("ideas", "Object.keys(g.know).every(function (k) { return typeof g.know[k] === 'string' && IDEAS.some(function (I) { return I.id === k; }); })", 120);
@@ -210,4 +220,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { applyPreset: applyPreset, worker: worker, INVENTORY_EXPR: INVENTORY_EXPR };
+module.exports = { applyPreset: applyPreset, worker: worker, validSites: validSites, INVENTORY_EXPR: INVENTORY_EXPR };

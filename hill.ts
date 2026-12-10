@@ -580,12 +580,27 @@ function hlFurnaceRoom(g: Game) {
   var cx = hd.col != null ? hd.col : Math.round(hd.cx);
   hlHeapSpot(g, hd, null, function (x: number) { return !hlHeapOver(x, x < cx ? -1 : 1, HL_PILEL, F[0], F[1]); });   /* (nowhere else: where it was) */
 }
+/* Recount the loose stone inside the mine's heap. A grain may have fallen since
+   the last count. Moving within the site changes its position but costs no stock.
+   The balance above the visible pile is the mine's undrawn reserve. */
+function hlReadPile(g: Game, site: Site) {
+  var before = g.rubblePile ? g.rubblePile.length : 0, pile: number[] = [];
+  for (var y = Math.min(site.y1, g.gh - 1); y >= Math.max(0, site.y0); y--) {
+    for (var x = Math.max(0, site.x0); x <= Math.min(site.x1, g.gw - 1); x++) {
+      var i = y * g.gw + x;
+      if (g.m[i] === MAT.RUBBLE) pile.push(i);
+    }
+  }
+  g.rubble = Math.max(0, (g.rubble || 0) + pile.length - before);
+  g.rubblePile = pile;
+}
 /* the mound lifted: its stones go out of the world, not out of the count (a heap moved, a heap at a new spot) */
 function hlPileClear(g: Game) {
-  var P = g.rubblePile, k;
-  if (P) for (k = 0; k < P.length; k++) if (g.m[P[k]] === MAT.STONE) heatVanish(g, P[k]);
-  if (P) g.rubblePile = [];
   var hs = g.rubbleSite != null ? bSite(g, g.rubbleSite) : null;
+  if (hs) hlReadPile(g, hs);
+  var P = g.rubblePile;
+  if (P) for (var i of P) if (g.m[i] === MAT.RUBBLE) heatVanish(g, i);
+  if (P) g.rubblePile = [];
   if (hs) bRemove(g, g.sites.indexOf(hs));
   delete g.rubbleSite;
 }
@@ -597,43 +612,34 @@ function hlPileClear(g: Game) {
 function hlPileSync(g: Game) {
   if (!g.know.hill || g.rubbleX == null) return;
   if ((g.rubbleSite == null || !bSite(g, g.rubbleSite)) && !(g.rubblePile && g.rubblePile.length)) hlFurnaceRoom(g);
-  var gw = g.gw, x = g.rubbleX, sg = g.rubbleDir || 1, L = g.rubbleL || 3, G = g.rubbleY + 1, k, j, lv, y, i;
-  if (g.rubbleSite == null || !bSite(g, g.rubbleSite)) {
+  var gw = g.gw, x = g.rubbleX, sg = g.rubbleDir || 1, L = g.rubbleL || 3, G = g.rubbleY + 1, j, lv, y, i;
+  var hs = g.rubbleSite != null ? bSite(g, g.rubbleSite) : null;
+  if (!hs) {
     /* (down to the ground under the far end of the run, where that is lower: nobody's to dig out from under it) */
     var Gl = G;
-    for (j = 0; j <= L; j++) { for (y = 1; y < g.gh - 1 && AIRY[g.m[y * gw + x + sg * j]]; y++); Gl = Math.max(Gl, Math.min(y + 1, g.gh - 1)); }
-    var hs = bNew(g, "rubble", null, [], [Math.min(x - sg, x + sg * L), G - (HL_PILELV + 2), Math.max(x - sg, x + sg * L), Gl], { done: true });
+    for (j = 0; j <= L; j++) {
+      y = mGroundNear(g, x + sg * j, false, G - 1);
+      Gl = Math.max(Gl, Math.min(y + 1, g.gh - 1));
+    }
+    hs = bNew(g, "rubble", null, [], [Math.min(x - sg, x + sg * L), G - (HL_PILELV + 2), Math.max(x - sg, x + sg * L), Gl], { done: true });
     g.rubbleSite = hs.id;
   }
-  var P = g.rubblePile || (g.rubblePile = []), keep = [];
-  /* (a stone of it with nothing under it any more, the sand under it dug out or slid away: lifted, and laid again where
-     there is ground. that is not a stone gone from the count) */
-  for (k = 0; k < P.length; k++) {
-    if (g.m[P[k]] !== MAT.STONE) g.rubble = Math.max(0, g.rubble - 1);
-    else if (AIRY[g.m[P[k] + gw]]) heatVanish(g, P[k]);
-    else keep.push(P[k]);
-  }
-  P = g.rubblePile = keep;
-  var on = {};
-  for (k = 0; k < P.length; k++) on[P[k]] = 1;
-  /* (stone painted onto the mound, or set down on it by the hand, over a stone of it: the heap's now, one more in the
-     count) */
-  for (k = 0; k < P.length; k++) for (i = P[k] - gw; i >= gw && g.m[i] === MAT.STONE && !on[i] && !(g.bmark && g.bmark[i]); i -= gw) {
-    P.push(i); on[i] = 1; g.rubble++;
-  }
+  hlReadPile(g, hs);
+  var P = g.rubblePile, on = new Set(P);
   var want = Math.min(HL_PILE, g.rubble);
-  while (P.length > want) { i = P.pop(); delete on[i]; if (g.m[i] === MAT.STONE) heatVanish(g, i); }
+  while (P.length > want) { i = P.pop(); on.delete(i); heatVanish(g, i); }
   for (lv = 0; lv < HL_PILELV && P.length < want; lv++) for (j = 2 + lv; j <= L - lv && P.length < want; j++) {
     var xx = x + sg * j, h = 0;
-    for (y = 1; y < g.gh - 1 && AIRY[g.m[y * gw + xx]]; y++);
-    while (on[(y + h) * gw + xx]) h++;   /* (the mound's height in that column) */
+    y = mGroundNear(g, xx, false, G - 1);
+    if (y < 2 || y - 1 < hs.y0 || y - 1 > hs.y1) continue;
+    while (on.has((y + h) * gw + xx)) h++;   /* (the mound's height in that column) */
     if (h !== lv) continue;
     i = (y - 1) * gw + xx;
-    if (y < 2 || g.m[i] !== MAT.EMPTY || (g.bmark && g.bmark[i])) continue;
+    if (g.m[i] !== MAT.EMPTY || (g.bmark && g.bmark[i])) continue;
     if (g.peasants.some(function (q) { return !q.dead && Math.abs(q.x - xx - 0.5) < 1 && Math.abs(q.y - (y - 1)) < 9; })) continue;
-    g.m[i] = MAT.STONE; g.vy[i] = 0; g.aux[i] = 0; g.sh[i] = Math.imul(i, 0x9E3779B1) >>> 24; g.T[i] = HEAT_T0[MAT.STONE]; g.lat[i] = 0;
+    g.m[i] = MAT.RUBBLE; g.vy[i] = 0; g.aux[i] = 0; g.sh[i] = Math.imul(i, 0x9E3779B1) >>> 24; g.T[i] = HEAT_T0[MAT.RUBBLE]; g.lat[i] = 0;
     heatAccept(g, i);
-    P.push(i); on[i] = 1;
+    P.push(i); on.add(i);
   }
 }
 
@@ -1398,7 +1404,10 @@ function hlTaskRubble(g: Game, p: Peasant, k: Task) {
   var rx = g.rubbleX, ry = g.rubbleY;
   if (Math.abs(rx + 0.5 - p.x) < 2 && Math.abs(Math.floor(p.y) - ry) <= 3) {
     g.rubbleFail = 0;
+    var heap = bSite(g, g.rubbleSite);
+    if (heap) hlReadPile(g, heap);
     var take = Math.min(M_POCKET.stone - (p.stone || 0), g.rubble);
+    if (take <= 0) { p.task = null; return false; }
     p.stone = (p.stone || 0) + take; g.rubble -= take; p.rubble = 1; g.rubbleReachT = g.tick + 6000;
     hlPileSync(g);
     bJoin(g, p, s);
@@ -1789,7 +1798,7 @@ function hlStorePoll(g: Game) {
   for (y = c.base - 1; y > c.base - 1 - HL_STORE_ROWS; y--) for (j = 0; j < 3; j++) {
     var i = y * g.gw + c.xs[j];
     if (g.m[i] !== MAT.EMPTY || (g.bmark && g.bmark[i])) continue;
-    var e: PlanCell = bE(g, c.xs[j], y, MAT.STONE, 10 + 2 * (c.base - 1 - y));
+    var e: PlanCell = bE(g, c.xs[j], y, MAT.RUBBLE, 10 + 2 * (c.base - 1 - y));
     e.res = "stone"; e.cost = 1; e.part = "store";
     plan.push(e);
   }
@@ -1811,7 +1820,7 @@ function hlStoreDone(g: Game, s: Site, p: Peasant) {
 function hlStoreFull(g: Game) {
   for (var k = 0; k < g.sites.length; k++) {
     var s = g.sites[k];
-    if (s.store && s.done && s.plan.some(function (e) { return g.m[e.i] === MAT.STONE; })) return s;
+    if (s.store && s.done && s.plan.some(function (e) { return g.m[e.i] === MAT.RUBBLE; })) return s;
   }
   return null;
 }
@@ -1833,8 +1842,8 @@ function hlTaskStore(g: Game, p: Peasant, k: Task, s: Site) {
   var sp = hlStoreSpot(g, sto), sx = sp.x, sy = sp.y;
   if (Math.abs(sx + 0.5 - p.x) < 1.5 && Math.abs(Math.floor(p.y) - sy) <= 2) {
     var E = sto.plan.slice().sort(function (a, b) { return a.i - b.i; }), room = M_POCKET.stone - (p.stone || 0), n = 0, j;
-    for (j = 0; j < E.length && n < room; j++) if (g.m[E[j].i] === MAT.STONE) { heatVanish(g, E[j].i); if (g.bmark) g.bmark[E[j].i] = 0; n++; }
-    sto.plan = sto.plan.filter(function (e) { return g.m[e.i] === MAT.STONE; });
+    for (j = 0; j < E.length && n < room; j++) if (g.m[E[j].i] === MAT.RUBBLE) { heatVanish(g, E[j].i); if (g.bmark) g.bmark[E[j].i] = 0; n++; }
+    sto.plan = sto.plan.filter(function (e) { return g.m[e.i] === MAT.RUBBLE; });
     H.storeOut = (H.storeOut || 0) + n;
     if (!sto.plan.length) bRemove(g, g.sites.indexOf(sto));
     if (n) { p.stone = (p.stone || 0) + n; p.rubble = 1; bJoin(g, p, s); } else p.task = null;
@@ -2197,6 +2206,7 @@ function hlBuildTick(g: Game) {
   else if (g.hillWalk) hlWalkStep(g);
   else if (hlWantRoom(g) && !(g.hillRoomT > g.tick)) { hlPrune(g.hillNoWin, g.tick); g.hillFind = { R: HL_RMAX }; hlFindStep(g); }
   if (g.tick % 600 === 0) hlStep(g);
+  else if (g.rubblePile && g.rubblePile.some(function (i) { return g.m[i] !== MAT.RUBBLE; })) hlPileSync(g);
 }
 
 /* -------------------------------------------------------------------

@@ -52,9 +52,9 @@ var H_KNOCK = 2;      /* speed squared, or more, and it knocks people flat (the 
 var H_SHOVE = 0.7;    /* the fastest it sends anybody it knocks flat along the ground (0.7² + 1.2² is under H_KNOCK) */
 var H_PANE = 4;       /* a window this near to where a hard lump hits is knocked out of the boards round it */
 /* what a lump has to be made of to break what it hits: the rock, the stonework, the metal, the glass and the ice, the
-   timber, and the machines. not a bed, a flower, wheat, a lamp, linen or packed snow, and nothing loose */
+   timber, and the machines. not a bed, a flower, wheat, a lamp, linen or packed snow, or loose sand */
 var H_HARDM = new Uint8Array(NMAT);
-[MAT.BRICK, MAT.CONCRETE, MAT.FIREBRICK, MAT.MOONROCK, MAT.METAL, MAT.GIRDER, MAT.VALVE, MAT.GLASS, MAT.STAINED, MAT.ICE,
+[MAT.RUBBLE, MAT.BRICK, MAT.CONCRETE, MAT.FIREBRICK, MAT.MOONROCK, MAT.METAL, MAT.GIRDER, MAT.VALVE, MAT.GLASS, MAT.STAINED, MAT.ICE,
  MAT.TORCH, MAT.FAUCET, MAT.DRAIN, MAT.CLONER].forEach(function (v) { H_HARDM[v] = 1; });
 ROCK.forEach(function (on, v) { if (on || WOODY[v]) H_HARDM[v] = 1; });
 
@@ -692,8 +692,8 @@ function handLand(g: Game, m, aux, sh, q, X, Y) {
 }
 /* it hit too hard. (only if the air has room for every grain of it, as a bang keeps room: otherwise it is set down after
    all, or drops, or stops going up.) first what it hit, if it hit it with something hard (sx, sy: the way it was
-   going). then every cell of it a grain, going as fast as it was, to land as grains land, in a heap: its glass smashed to
-   sand and its ice to snow, and nothing thrown sideways over the valley's edge. gunpowder in it goes off, once, where the
+   going). then every cell of it a grain, going as fast as it was, to land in a heap: stone smashed to rubble, glass to
+   sand and ice to snow, and nothing thrown sideways over the valley's edge. gunpowder in it goes off, once, where the
    first grain of it is, and the rest as they land by the fire of that. riders are thrown off, and land as anybody thrown
    lands: pFly decides how hard that was */
 function handCrash(g: Game, sx?: number, sy?: number) {
@@ -710,6 +710,7 @@ function handCrash(g: Game, sx?: number, sy?: number) {
     k = order[o]; v = c[k + 2]; X = f.x + c[k]; Y = f.y + c[k + 1];
     if (v === MAT.GLASS || v === MAT.STAINED) { c[k + 2] = MAT.SAND; c[k + 3] = 0; }
     else if (v === MAT.ICE) c[k + 2] = MAT.SNOW;
+    else if (v === MAT.STONE) c[k + 2] = MAT.RUBBLE;
     else if (v === MAT.GUNPOWDER && boom < 0 && Y >= 0 && AIRY[g.m[Y * gw + X]]) {
       /* (put back where it is, in the air the lump was in, with that air's heat, as a set-down puts a cell down) */
       j = Y * gw + X; heatSync(g, j);

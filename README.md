@@ -277,8 +277,11 @@ next idea, and the next:
   impressed
 - **The hill**: comes of landscaping, a mine, and a heap of rubble at the head
   of it (a miner whose pockets are full of stone lets the next one go).
-  Once somebody thinks of it, the rubble is a real heap at the mine head, and
-  haulers carry it off a pocketful at a time, for the hill or for anything else
+  Once somebody thinks of it, the rubble forms a heap at the mine head. RUBBLE
+  falls when its footing gives way and sinks through water. You can pour it from
+  MORE → FROM THE ROCK, or break pieces off stone with a large blast. Villagers
+  can pocket loose pieces. Haulers carry stone from the heap a pocketful at a
+  time, for the hill or for anything else
   that wants stone. Near it, on level ground everybody can walk to from the heap
   (a village that cannot get to its own mine head builds none until it can),
   they pile it up: a stone step with a gate through the bottom, a door at each

@@ -26,11 +26,15 @@ module.exports = function (test, check, sim) {
     return q;
   }
   /* how much there is of everything: the grid, the lump, the grains in the air */
-  function counts(h) {
+  function counts(h, combineRock) {
     var g = h.g, c = {}, j, k;
     for (j = 0; j < g.m.length; j++) c[g.m[j]] = (c[g.m[j]] || 0) + 1;
     [g.hand && g.hand.held, g.hand && g.hand.fly].forEach(function (L) { if (L) for (k = 0; k < L.c.length; k += 6) c[L.c[k + 2]] = (c[L.c[k + 2]] || 0) + 1; });
     for (k = 0; k < g.np; k++) if (g.pk[k] === h.game.PK_DEBRIS) c[g.pm[k]] = (c[g.pm[k]] || 0) + 1;
+    if (combineRock && c[h.game.MAT.RUBBLE]) {
+      c[h.game.MAT.STONE] = (c[h.game.MAT.STONE] || 0) + c[h.game.MAT.RUBBLE];
+      delete c[h.game.MAT.RUBBLE];
+    }
     delete c[0];
     return JSON.stringify(c);
   }
@@ -78,16 +82,16 @@ module.exports = function (test, check, sim) {
     check(seq.join(" ") === "farm@2096 forest@4996 dig@6840 lamp@9418 fish@11158" && h.hash() === "081d5a3d", "seed 3 thought otherwise than master: " + seq.join(" ") + " " + h.hash());
   });
 
-  /* (a row taller, for SAFETY VALVE) */
-  test("hand: HAND is in MORE under THE HAND, after SAFETY VALVE, with its icon, and the flyout fits", function () {
+  /* the flyout fits all of its groups */
+  test("hand: HAND is in MORE under THE HAND, after RUBBLE, with its icon, and the flyout fits", function () {
     var h = H.open({ seed: 5 }), w = h.game, g = h.g, P = h.pick, k = P.length - 1;
-    check(P[k].name === "HAND" && P[k - 1].name === "SAFETY VALVE" && P[k].tool === "hand" && P[k].more === "hand" && P[k].key === "Y" && P[k].desc, "HAND is not last, after SAFETY VALVE, a tool in MORE: " + JSON.stringify(P[k]));
+    check(P[k].name === "HAND" && P[k - 1].name === "RUBBLE" && P[k].tool === "hand" && P[k].more === "hand" && P[k].key === "Y" && P[k].desc, "HAND is not last, after RUBBLE, a tool in MORE: " + JSON.stringify(P[k]));
     check(w.ICONS.hand && w.ICONS.handShut, "no palm for the picker, or for the cursor");
     var G = w.MORE_GROUPS[w.MORE_GROUPS.length - 1];
     check(G[0] === "hand" && G[1] === "THE HAND", "the last of MORE's groups is " + JSON.stringify(G));
     var R = w.MORE_ROWS, last = R[R.length - 1], head = R[R.length - 2];
     check(head.head === "THE HAND" && last.k === k, "the flyout does not end with THE HAND and its one row: " + JSON.stringify(R.slice(-3)));
-    check(w.MORE_H === 152 + 2 * w.ROWH && w.MORE_TOP > h.PLAY_Y, "the flyout is " + w.MORE_H + " tall, its top at " + w.MORE_TOP);
+    check(w.MORE_H === 152 + 3 * w.ROWH && w.MORE_TOP > h.PLAY_Y, "the flyout is " + w.MORE_H + " tall, its top at " + w.MORE_TOP);
     h.key("y");
     check(P[g.sel].name === "HAND", "Y picked " + P[g.sel].name);
     check(!w.painting(g), "HAND paints");
@@ -372,20 +376,22 @@ module.exports = function (test, check, sim) {
     check(g.camX === c2, "let go at the edge, the view went on: " + c2 + " to " + g.camX);
   });
 
-  test("hand: the arrows and the wheel come to HAND after SAFETY VALVE, and a scenario recorded before HAND replays to the brushes it did", function () {
+  test("hand: the arrows and the wheel come to HAND after RUBBLE, and a scenario recorded before HAND replays to the brushes it did", function () {
     var h = H.open({ seed: 5 }), g = h.g;
     h.select("SAFETY VALVE"); h.key("arrowdown");
-    check(h.pick[g.sel].name === "HAND", "down from SAFETY VALVE is " + h.pick[g.sel].name);
+    check(h.pick[g.sel].name === "RUBBLE", "down from SAFETY VALVE is " + h.pick[g.sel].name);
+    h.key("arrowdown");
+    check(h.pick[g.sel].name === "HAND", "down from RUBBLE is " + h.pick[g.sel].name);
     h.select("CURSOR"); h.key("arrowup");
     check(h.pick[g.sel].name === "HAND", "up from CURSOR, the top of the list, is " + h.pick[g.sel].name);
     /* (recorded with the list before HAND, by place, from before the arrows kept their brush's name. and before TURF, and
        CURSOR) */
-    var picks = h.pick.map(function (q) { return q.name; }).filter(function (n) { return n !== "HAND" && n !== "TURF" && n !== "SAFETY VALVE" && n !== "CURSOR"; });
+    var picks = h.pick.map(function (q) { return q.name; }).filter(function (n) { return n !== "RUBBLE" && n !== "HAND" && n !== "TURF" && n !== "SAFETY VALVE" && n !== "CURSOR"; });
     check(picks.length === 42, "(the list before HAND has 42: " + picks.length + ")");
     var sc = { version: 2, seed: 5, gw: 272, ticks: 2, picks: picks, ops: [{ at: 0, op: "select", args: { sel: "TRESTLE" } }, { at: 1, op: "key", args: { k: "arrowdown" } }] };
     var r = H.open({ seed: 5 }); r.replay(sc);
     check(r.pick[r.g.sel].name === "PEASANT", "a scenario from before HAND replayed down from TRESTLE to " + r.pick[r.g.sel].name);
-    var n = H.open({ seed: 5 }); n.select("SAFETY VALVE"); n.step(1); n.key("arrowdown"); n.step(1);
+    var n = H.open({ seed: 5 }); n.select("RUBBLE"); n.step(1); n.key("arrowdown"); n.step(1);
     var sc2 = n.scenario(), r2 = H.open({ seed: 5 }); r2.replay(sc2);
     check(r2.pick[r2.g.sel].name === "HAND", "one recorded now replayed to " + r2.pick[r2.g.sel].name);
   });
@@ -552,10 +558,10 @@ module.exports = function (test, check, sim) {
       function lost(c0, c1) { var a = JSON.parse(c0), b = JSON.parse(c1), n = 0; for (var k in a) { if ((b[k] || 0) > a[k]) return 1e9; n += a[k] - (b[k] || 0); } return n; }
       function go(x, y, vx, vy) {
         pebble(h, x, y, M.STONE, 4);
-        var c0 = counts(h), top = 1e9, off = false;
+        var c0 = counts(h, true), top = 1e9, off = false;
         h.flick(vx, vy); h.up();
         for (var t = 0; t < 900 && (g.hand.fly || g.np); t++) { if (g.hand.fly) top = Math.min(top, g.hand.fly.y); if (over()) off = true; h.step(1); }
-        return { top: top, off: off, lost: lost(c0, counts(h)), down: !g.hand.fly && !g.np };
+        return { top: top, off: off, lost: lost(c0, counts(h, true)), down: !g.hand.fly && !g.np };
       }
       var up = go(120, 50, 0.5, -4.5);
       check(up.down && up.top < 0 && !up.off && up.lost === 0, "at " + gw + " wide, thrown up it went to row " + up.top + ", came down " + up.down + ", and " + up.lost + " of it is lost" + (up.off ? ", over the edge" : ""));
@@ -1349,7 +1355,7 @@ module.exports = function (test, check, sim) {
        world, and heat goes out at the edges, as it always has) */
     check(Math.abs(heatAll(h) - q0) < 1e-6 * Math.abs(q0) + 1e-2, "come apart on the floor, the heat went from " + q0 + " to " + heatAll(h));
     for (t = 0; t < 600 && g.np; t++) h.step(1);
-    var n1 = 0; for (i = 0; i < g.m.length; i++) if (g.m[i] === M.STONE) n1++;
+    var n1 = 0; for (i = 0; i < g.m.length; i++) if (g.m[i] === M.RUBBLE) n1++;
     check(n1 === n0, "dropped on the floor, " + n1 + " of " + n0 + " stone left");
   });
 
@@ -1499,7 +1505,7 @@ module.exports = function (test, check, sim) {
     lift(h, 136, 150, 2);
     carry(h, 136, g.gh - 1 - 50); h.up();
     for (t = 0; t < 600 && (g.hand.fly || g.np); t++) h.step(1);
-    var n1 = 0; for (i = 0; i < g.m.length; i++) if (g.m[i] === M.STONE) n1++;
+    var n1 = 0; for (i = 0; i < g.m.length; i++) if (g.m[i] === M.RUBBLE) n1++;
     check(n1 === n0, "dropped onto a cell on the floor, " + n1 + " of " + n0 + " stone left");
     /* (most of a house, and put back where it was: it is all there) */
     var C = housed(), hc = C.h, gc = C.g, s = C.s;
@@ -1524,7 +1530,7 @@ module.exports = function (test, check, sim) {
     var q0 = heatAll(h);
     h.pause(true); at(h, 136, 158); h.step(1); h.flick(4.5, 4.5); h.up(); h.pause(false);
     for (t = 0; t < 400 && (g.hand.fly || g.np); t++) h.step(1);
-    check(count(h, M.STONE) === 1 && Math.abs(heatAll(h) - q0) < 1e-6 * Math.abs(q0) + 1e-2, "flicked off the shelf: " + count(h, M.STONE) + " stone, heat " + q0 + " to " + heatAll(h));
+    check(count(h, M.RUBBLE) === 1 && Math.abs(heatAll(h) - q0) < 1e-6 * Math.abs(q0) + 1e-2, "flicked off the shelf: " + count(h, M.RUBBLE) + " stone, heat " + q0 + " to " + heatAll(h));
     /* (a lump of three: one in a drop of water at the very top, with nowhere above it; one under a ledge; one over the
        open floor, so it cannot come apart either) */
     var D = valley(), gd = D.g, wd = D.game;
@@ -1535,7 +1541,7 @@ module.exports = function (test, check, sim) {
     var w0 = count(D, M.WATER);
     wd.handSet(gd);
     for (t = 0; t < 400 && gd.np; t++) D.step(1);
-    check(count(D, M.WATER) === w0 && count(D, M.STONE) === 3, "set down with nowhere for the water to go: water " + w0 + " to " + count(D, M.WATER) + ", stone " + count(D, M.STONE));
+    check(count(D, M.WATER) === w0 && count(D, M.RUBBLE) === 3, "set down with nowhere for the water to go: water " + w0 + " to " + count(D, M.WATER) + ", rubble " + count(D, M.RUBBLE));
   });
 
   test("hand: water put down in a tray over a fire, held there, is not the sky putting it out", function () {
@@ -1574,20 +1580,20 @@ module.exports = function (test, check, sim) {
     var a = H.open({ seed: 5 }); a.replay(sc);
     check(a.g.moreOpen && a.g.m[j] !== w.MAT.STONE, "(the test wants the click on today's flyout)");
     /* (recorded before the hand: the list without it) */
-    var old = JSON.parse(JSON.stringify(sc)); old.picks = old.picks.filter(function (n) { return n !== "HAND" && n !== "TURF" && n !== "SAFETY VALVE"; }); delete old.hash;
+    var old = JSON.parse(JSON.stringify(sc)); old.picks = old.picks.filter(function (n) { return n !== "RUBBLE" && n !== "HAND" && n !== "TURF" && n !== "SAFETY VALVE"; }); delete old.hash;
     var b = H.open({ seed: 5 }); b.replay(old);
     check(!b.g.moreOpen && b.g.m[j] === w.MAT.STONE, "a click over the old flyout, replayed: open " + b.g.moreOpen + ", painted " + (b.g.m[j] === w.MAT.STONE));
     check(b._eval("MORE_TOP") === w.MORE_TOP && b._eval("MORE_H") === w.MORE_H, "the replay left the flyout as it was then");
     /* (and before TRESTLE as well: MORE's flyout shorter again, its top 32 px lower than before TURF) */
     var c2 = at(h.PANEL + 40, w.MORE_TOP + 28), j2 = Math.round(c2.y + 0.5) * g.gw + Math.round(c2.x + 0.5);
     var e = H.open({ seed: 5 }); e.select("STONE"); e.tap(r.x, r.y); e.tap(c2.x, c2.y); e.step(5);
-    var older = e.scenario(); older.picks = older.picks.filter(function (n) { return n !== "HAND" && n !== "TRESTLE" && n !== "TURF"; }); delete older.hash;
+    var older = e.scenario(); older.picks = older.picks.filter(function (n) { return n !== "RUBBLE" && n !== "HAND" && n !== "TRESTLE" && n !== "TURF"; }); delete older.hash;
     var f2 = H.open({ seed: 5 }); f2.replay(older);
     check(!f2.g.moreOpen && f2.g.m[j2] === w.MAT.STONE, "a click over the flyout from before TRESTLE, replayed: open " + f2.g.moreOpen + ", painted " + (f2.g.m[j2] === w.MAT.STONE));
     /* (and a click on its edge, under its last row, then, is not TRESTLE's row, now) */
     var c3 = at(h.PANEL + 40, w.MORE_Y + w.ROWH - 2);
     var e3 = H.open({ seed: 5 }); e3.select("STONE"); e3.tap(r.x, r.y); e3.tap(c3.x, c3.y); e3.step(2);
-    var oldest = e3.scenario(); oldest.picks = oldest.picks.filter(function (n) { return n !== "HAND" && n !== "TRESTLE" && n !== "TURF"; }); delete oldest.hash;
+    var oldest = e3.scenario(); oldest.picks = oldest.picks.filter(function (n) { return n !== "RUBBLE" && n !== "HAND" && n !== "TRESTLE" && n !== "TURF"; }); delete oldest.hash;
     var f3 = H.open({ seed: 5 }); f3.replay(oldest);
     check(f3.pick[f3.g.sel].name === "STONE", "a click on the edge of the flyout from before TRESTLE picked " + f3.pick[f3.g.sel].name);
     check(f3._eval("MORE_ROWS").length === w.MORE_ROWS.length, "the replay left the flyout's rows short");
@@ -1597,7 +1603,7 @@ module.exports = function (test, check, sim) {
     var sky = at(h.PANEL + 200, h.PLAY_Y + 40), js = Math.round(sky.y + 0.5) * g.gw + Math.round(sky.x + 0.5);
     k4.tap(sky.x, sky.y); k4.step(2);
     var pre = k4.scenario(); delete pre.hash;
-    pre.picks = pre.picks.filter(function (n) { return n !== "HAND" && n !== "TURF" && n !== "SAFETY VALVE"; });
+    pre.picks = pre.picks.filter(function (n) { return n !== "RUBBLE" && n !== "HAND" && n !== "TURF" && n !== "SAFETY VALVE"; });
     pre.ops.forEach(function (o) { if (o.op === "key") o.args.sel = "PEASANT"; });
     var f4 = H.open({ seed: 5 }); f4.replay(pre);
     /* (and Y, then an arrow at once, before the next tick: MORE's row remembers HAND, and opens on it, then and replayed) */
@@ -2054,22 +2060,22 @@ module.exports = function (test, check, sim) {
     /* (every cell of it, in the grid or the air, after 400 ticks: what there was before it went up, to the last grain and
        the last of its heat) */
     var h = flat(), g = h.g, gy = ground(h.game, g, FLAT) + 1, t, i;
-    var c0 = counts(h), q0 = heatAll(h);
+    var c0 = counts(h, true), q0 = heatAll(h);
     lift(h, FLAT, gy + 14, 16);
     check(g.hand.held.c.length / 6 > 700, "(the test wants a hill: " + g.hand.held.c.length / 6 + ")");
     for (i = 1; i <= 20; i++) { at(h, FLAT, gy + 14 - 60 * i / 20); h.step(1); }
     h.flick(0, 0); h.up();
     for (t = 0; t < 400; t++) h.step(1);
-    check(!g.hand.fly && !g.np && counts(h) === c0, "dropped from sixty rows, a hill came down as " + counts(h) + ", having gone up as " + c0);
+    check(!g.hand.fly && !g.np && counts(h, true) === c0, "dropped from sixty rows, a hill came down as " + counts(h, true) + ", having gone up as " + c0);
     check(Math.abs(heatAll(h) - q0) < 1e-6 * Math.abs(q0) + 1e-2, "dropped from sixty rows, the heat went from " + q0 + " to " + heatAll(h));
     /* (a disc of 12 of the ground flicked into the right-hand wall) */
     var D = flat(), gd = D.g, wd = D.game, M = wd.MAT, dy = ground(wd, gd, 240) + 1;
     gd.size = 12; wd.sandDab(gd, 240, dy - 40, M.STONE, true);
-    var d0 = counts(D), n0 = lift(D, 240, dy - 40, 12).c.length / 6;
+    var d0 = counts(D, true), n0 = lift(D, 240, dy - 40, 12).c.length / 6;
     for (i = 0; i < 20; i++) { at(D, 240, dy - 40 - 2 * i); D.step(1); }
     D.flick(4.5, 0); D.up();
     for (t = 0; t < 600 && (gd.hand.fly || gd.np); t++) D.step(1);
-    check(!gd.hand.fly && !gd.np && counts(D) === d0, "flicked into the wall, " + n0 + " cells came down as " + counts(D) + ", having gone up as " + d0);
+    check(!gd.hand.fly && !gd.np && counts(D, true) === d0, "flicked into the wall, " + n0 + " cells came down as " + counts(D, true) + ", having gone up as " + d0);
     /* (a grain flicked off a one-cell shelf in an emptied valley, at a ledge it lands on, the ledge erased the tick
        after it comes apart: it goes on, past where it would have landed, and through the floor) */
     var E = H.open({ seed: 6 }), ge = E.g, we = E.game, x;
@@ -2080,7 +2086,7 @@ module.exports = function (test, check, sim) {
     lift(E, 136, 110, 1);
     E.pause(true); at(E, 136, 129); E.step(1); E.flick(4.5, 4.5); E.up(); E.pause(false);
     for (t = 0; t < 20 && ge.hand.fly; t++) E.step(1);
-    var stone = function () { var n = 0, k; for (k = 0; k < ge.m.length; k++) if (ge.m[k] === M.STONE) n++; for (k = 0; k < ge.np; k++) if (ge.pk[k] === we.PK_DEBRIS && ge.pm[k] === M.STONE) n++; return n; };
+    var stone = function () { var n = 0, k; for (k = 0; k < ge.m.length; k++) if (ge.m[k] === M.RUBBLE) n++; for (k = 0; k < ge.np; k++) if (ge.pk[k] === we.PK_DEBRIS && ge.pm[k] === M.RUBBLE) n++; return n; };
     var flew = ge.np;
     for (x = 140; x <= 175; x++) we.sandSet(ge, 150 * ge.gw + x, M.EMPTY);
     for (t = 0; t < 400 && ge.np; t++) E.step(1);
@@ -2554,7 +2560,7 @@ module.exports = function (test, check, sim) {
     h.invariant("ducks-state", "g.ducks.every(function (d) { return ['walk','fly','held','swim','thrown'].indexOf(d.state) >= 0; })");
     h.invariant("held", "(g.held === null || (g.peasants.indexOf(g.held) >= 0 && g.held.state === 'held')) && (g.heldDuck === null || g.ducks.indexOf(g.heldDuck) >= 0)");
     h.invariant("ids", "(function(){var a=g.peasants.map(function(p){return p.id}),d=g.ducks.map(function(q){return q.id}),s=g.sites.map(function(x){return x.id});return new Set(a).size===a.length&&new Set(d).size===d.length&&new Set(s).size===s.length;})()", { every: 30 });
-    h.invariant("sites", "g.sites.every(function (s) { return s.plan && (s.plan.length > 0 || s.kind === 'heap') && s.plan.every(function (e) { return e.i >= 0 && e.i < g.m.length; }) && (!s.stock || Object.keys(s.stock).every(function (k) { return s.stock[k] > -1e-5 && Number.isFinite(s.stock[k]); })); })", { every: 30 });
+    h.invariant("sites", require("../harness/soak.js").validSites, { every: 30 });
     h.invariant("tasks", "g.peasants.every(function (p) { return !p.task || p.task.site == null || g.sites.some(function (s) { return s.id === p.task.site; }) || p.task.kind === 'sow' || p.task.kind === 'till' || p.task.kind === 'water' || p.task.kind === 'fish' || p.task.kind === 'shoo'; })", { every: 30 });
     h.invariant("feed", "g.feed.length <= 6 && g.banners.length <= 4 && g.ghosts.length < 400 && g.np >= 0 && g.np <= PMAX", { every: 30 });
     h.invariant("resources", "g.rip >= 0 && (g.iron || 0) >= 0 && (g.barrels || 0) >= 0");
@@ -2579,19 +2585,19 @@ module.exports = function (test, check, sim) {
     function hollow() { var n = 0; for (x = 200; x <= 265; x++) for (y = cy; y < cy + 8; y++) if (g.m[y * gw + x] !== M.EMPTY) n++; return n; }
     for (t = 0; t < 5; t++) h.step(1);
     check(!hollow() && !w.pBlocked(g, p.x, p.y), "(the test wants " + p.name + " in an empty hollow: " + hollow() + " cells in it)");
-    var c0 = counts(h);
+    var c0 = counts(h, true);
     lift(h, FLAT, gy + 14, 16);
     check(g.hand.held.c.length / 6 > 700, "(the test wants a hill: " + g.hand.held.c.length / 6 + ")");
     for (i = 1; i <= 20; i++) { at(h, FLAT, gy + 14 - 60 * i / 20); h.step(1); }
     h.flick(0, 0); h.up();
     for (t = 0; t < 400; t++) h.step(1);
     check(!hollow(), "a hill dropped on the ground over a hollow forty-five rows down put " + hollow() + " cells of itself in the hollow");
-    check(!g.hand.fly && !g.np && counts(h) === c0, "over the hollow, the hill came down as " + counts(h) + ", having gone up as " + c0);
+    check(!g.hand.fly && !g.np && counts(h, true) === c0, "over the hollow, the hill came down as " + counts(h, true) + ", having gone up as " + c0);
     check(!p.dead && !w.pBlocked(g, p.x, p.y), p.name + ", in the hollow under it, is " + (p.dead ? "dead: " + p.dead : "in something, at " + p.x.toFixed(1) + ", " + p.y.toFixed(1)));
     /* (and carried seventy rows over a house, and dropped on it) */
     var C = housed(), hc = C.h, gc = C.g, wc = C.w, room = [];
     gc.peasants.forEach(function (q) { q.x = 20.5; q.y = ground(wc, gc, 20); q.task = null; });
-    for (x = C.s.ix0; x <= C.s.ix1; x++) for (y = C.s.F - 4; y < C.s.F; y++) if (gc.m[y * gc.gw + x] === C.M.EMPTY) room.push(y * gc.gw + x);   /* (the air in it, over the floor and under the ceiling) */
+    for (x = C.s.ix0; x <= C.s.ix1; x++) for (y = C.s.iy0; y < C.s.F; y++) if (gc.m[y * gc.gw + x] === C.M.EMPTY) room.push(y * gc.gw + x);   /* (the air in it, over the floor and under the ceiling) */
     function filled() { return room.filter(function (j) { return gc.m[j] !== C.M.EMPTY; }).length; }
     check(room.length > 20 && !filled(), "(the test wants the house's room empty: " + filled() + " of " + room.length + ")");
     var hy = ground(wc, gc, FLAT) + 1;

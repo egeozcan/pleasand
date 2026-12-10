@@ -1388,11 +1388,11 @@ Harness.prototype.load = function (src, opts) {
   /* checkpoints: the loaded state, and each keyframe */
   this.checkpointList = this.checkpointList.filter(function (c) { return !/^(save|kf\d+)$/.test(c.id); });
   this.checkpointList.push({ id: "save", tick: this.ticks, snap: this.snapshot() });
-  var decode = this._eval("saveDecode"), self = this, ids = [];
+  var decode = this._eval("saveDecodeWorld"), self = this, ids = [];
   (Array.isArray(doc.keyframes) ? doc.keyframes : []).forEach(function (f, i) {
     if (kf && i === opts.keyframe) return;
     var st;
-    try { st = f && decode(f.state); } catch (e) { return; }
+    try { st = f && decode(f.state, doc.version); } catch (e) { return; }
     /* (a keyframe that is not a whole world is not offered: the grids a village cannot go on without, save.ts) */
     var n = (st && st.gw || 0) * (st && st.gh || 0);
     if (!st || typeof st !== "object" || !n || self._eval("SAVE_GRID").some(function (k) { return !st[k] || st[k].length !== n; })) return;

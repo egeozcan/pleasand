@@ -326,11 +326,11 @@ asks again. Found: `g.rubbleX = x`, `g.rubbleY = G_x − 1`, and a site `bNew(g,
 over columns `x − 1 .. x + L` and rows from 14 over the highest of their ground to the lowest. A move removes the old
 site and lifts the old mound (`heatVanish`) **without changing `g.rubble`**.
 
-**The mound is real stone.** `hlPileSync` (each `hlStep`, each haul) keeps `min(150, g.rubble)` STONE cells in
+**The mound is loose stone.** `hlPileSync` (each `hlStep`, each haul) keeps `min(150, g.rubble)` RUBBLE cells in
 `g.rubblePile`. Level 0 is columns `x + 2 .. x + L` on each column's own ground; level `k` (to 11) is columns
 `x + 2 + k .. x + L − k`, and a cell of it only over a cell of the mound, so no stone is over air. Cells are laid
 bottom up into EMPTY, unmarked cells nobody stands in, with **a hashed shade** (`sh = Math.imul(i, 0x9E3779B1) >>> 24`,
-not `sandPlace`'s `irnd`), and taken top down. A mound cell that is not STONE any more is a stone gone from `g.rubble`.
+not `sandPlace`'s `irnd`), and taken top down. Rubble that falls within the heap still counts toward `g.rubble`. Each grain taken out of the site leaves the count.
 
 **Moving it.** Three failed hauls in a row (§3.6) call `hlHeapAt(g, hd, g.rubbleX, p)` with the third hauler `p`.
 Columns `rubbleX ± (L + 1)` are refused 30,000 ticks, and a new spot is taken only if `navFind` (200,000 places) takes
@@ -343,8 +343,7 @@ per 3,000 ticks each, `hlCanHaul`). **A failed haul that
 hauler is kept off hauling 30,000 ticks instead, and somebody who can get there goes.
 
 **The heap is not capped.** Counting a stone let go only while `g.rubble < 150`, so every stone counted is drawn, was
-run (round 29) and starved seed 3's great works of heap stone (§0.6); the leftover stays a count. **Stone painted on the
-mound** (into an empty mound cell, over a mound cell) is taken into `g.rubblePile` and adds 1 to `g.rubble` (*not run*).
+run (round 29) and starved seed 3's great works of heap stone (§0.6); the leftover stays a count. **RUBBLE deposited in the heap** joins `g.rubblePile` and adds one stone to `g.rubble`.
 
 **Ready** (`hlReady`, rolls nothing): `g.know.dig && g.know.mine`; no hill standing, and none gone in 60,000 ticks;
 `g.rubbleX != null && g.rubble ≥ 24`; `hlFind` finds a window (cached 3,000 ticks, `g.hillRoomT`); **and that window
@@ -829,7 +828,7 @@ The review's P1s are settled as follows; the P2s are taken where cheap.
    `wPlotIn`; the box is then only claimed rise by rise, not whole).
 3. **Rooms built but empty.** A dugout is offered not only to the homeless but to anyone in a crowded storey or a house
    farther than 200 columns from their work (`noStoreyT` signal), and an empty finished cell is a **stone store**:
-   `H.stone` above the heap's cap is stacked inside it as STONE cells, so haulers visibly go up and down the ladder.
+   `H.stone` above the heap's cap is stacked inside it as RUBBLE cells, so haulers visibly go up and down the ladder.
    Look-outs may also sit in an empty doorway.
 4. **Scratchpad dependencies.** The prototypes the spec cites are in `docs/hill/` (`geom12.js`, `geom14.js`,
    `rise11r.js`, `rise15.js`, `rise15.txt`, `rise16.js`, `gen19.py`, `econ12.js`, `econ22.js`, `life24.js`,

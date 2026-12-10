@@ -536,13 +536,17 @@ var CUR_FALLS = [];
 (function () {
   for (var v = 0; v < NMAT; v++) CUR_FALLS[v] = v;
   [MAT.PLANK, MAT.DOOR, MAT.BED, MAT.STAIRS, MAT.LADDER, MAT.TRESTLE, MAT.LINEN].forEach(function (v) { CUR_FALLS[v] = MAT.WOOD; });
-  [MAT.BRICK, MAT.CONCRETE, MAT.FIREBRICK, MAT.MORTAR, MAT.MOONROCK].forEach(function (v) { CUR_FALLS[v] = MAT.STONE; });
+  [MAT.STONE, MAT.BRICK, MAT.CONCRETE, MAT.FIREBRICK, MAT.MORTAR, MAT.MOONROCK].forEach(function (v) { CUR_FALLS[v] = MAT.RUBBLE; });
   CUR_FALLS[MAT.STAINED] = MAT.GLASS; CUR_FALLS[MAT.GIRDER] = MAT.METAL; CUR_FALLS[MAT.VALVE] = MAT.METAL; CUR_FALLS[MAT.LAMP] = MAT.FIRE;
   CUR_FALLS[MAT.SOIL] = MAT.SAND; CUR_FALLS[MAT.TURF] = MAT.SAND; CUR_FALLS[MAT.CROP] = MAT.SEED; CUR_FALLS[MAT.WHEAT] = MAT.SEED;
   CUR_FALLS[MAT.SAPLING] = MAT.PLANT;
 })();
 /* (and, past what the air can hold of flying grains, what it crumbles to where it stands) */
-function curCrumble(v: number) { return v === MAT.WOOD ? MAT.ASH : (v === MAT.STONE ? MAT.SAND : v === MAT.METAL || v === MAT.GLASS ? v : MAT.SAND); }
+function curCrumble(v: number) {
+  if (v === MAT.WOOD) return MAT.ASH;
+  if (v === MAT.RUBBLE || v === MAT.METAL || v === MAT.GLASS) return v;
+  return MAT.SAND;
+}
 /* DESTROY: down it comes, as a house the hand dropped comes apart (hand.ts handFall), every cell a grain of what it was
    made of, kicked out and up from the middle, landing in heaps (the hand's grains: g.ph). then the ruin is the village's
    to mourn, through its own inspection, there and then. what stands on it comes down first */
@@ -612,7 +616,7 @@ function curRaze(g: Game, s: Site, under?: boolean) {
 
 /* what was brought to a site going up, with nobody left alive to take it back: on the ground, as what it was, kicked out
    of the middle with the rest (as many grains as the air has room for) */
-var CUR_SPILL = { oil: MAT.OIL, wood: MAT.WOOD, stone: MAT.STONE, coal: MAT.COAL, glass: MAT.GLASS, iron: MAT.METAL, gold: MAT.GOLD, firebrick: MAT.STONE };
+var CUR_SPILL = { oil: MAT.OIL, wood: MAT.WOOD, stone: MAT.RUBBLE, coal: MAT.COAL, glass: MAT.GLASS, iron: MAT.METAL, gold: MAT.GOLD, firebrick: MAT.RUBBLE };
 function curSpill(g: Game, s: Site, stock) {
   if (!stock) return;
   /* (the open cells in and round it, nearest the middle of its top first: room for all of it, as a rule) */

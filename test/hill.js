@@ -77,7 +77,7 @@ module.exports = function (test, check, sim) {
       var pile = g.rubblePile || [];
       check(pile.length <= 150, pile.length + " stones in the mound");
       for (k = 0; k < pile.length; k++) {
-        check(g.m[pile[k]] === M.STONE, "a stone of the mound is not stone, at " + g.tick);
+        check(g.m[pile[k]] === M.RUBBLE, "a stone of the mound is not stone, at " + g.tick);
         check(!w.AIRY[g.m[pile[k] + g.gw]], "a stone of the mound over air, at " + g.tick);
       }
       for (k = 0; k < g.peasants.length; k++) {
@@ -101,6 +101,25 @@ module.exports = function (test, check, sim) {
     check(gate > 0 && g.hill.built >= 3, "the first rise never went up");
     var W = w.hlWhole(g), stone = W.plan.filter(function (e) { return e.v === M.STONE && g.m[e.i] === M.STONE; }).length;
     check(stone > 100, "only " + stone + " of the hill's stone is in");
+  });
+
+  test("the hill: rubble sits on the floor beneath a canopy and settles when its footing is erased", function () {
+    var w = sim.load(1), g = w.g, M = w.MAT, x = 120, floor = 110;
+    g.know.hill = "TEST"; g.rubbleX = x; g.rubbleY = floor - 1; g.rubbleL = 4; g.rubble = 4;
+    g.peasants = []; g.ducks = [];
+    for (var xx = x - 1; xx <= x + 4; xx++) for (var y = 0; y <= floor + 1; y++) {
+      w.sandPlace(g, y * g.gw + xx, y < floor ? M.EMPTY : M.INERT);
+    }
+    var leaf = (floor - 18) * g.gw + x + 3;
+    w.sandPlace(g, leaf, M.PLANT);
+    w.hlPileSync(g);
+    var bottom = (floor - 1) * g.gw + x + 3;
+    check(g.rubblePile.indexOf(bottom) >= 0 && g.rubblePile.indexOf(bottom - g.gw) >= 0, "the stack was laid on the canopy");
+    w.sandPlace(g, leaf, M.EMPTY);
+    w.sandPlace(g, bottom + g.gw, M.EMPTY);
+    sim.step(w, 30);
+    check(g.rubble === 4 && g.rubblePile.length === 4, "settling lost rubble");
+    check(g.rubblePile.every(function (i) { return !w.AIRY[g.m[i + g.gw]]; }), "a stone remained suspended after its footing went");
   });
 
   test("the hill: no idea while the walk check refuses the window, and a refusal is news once the hill is thought of", function () {
@@ -459,7 +478,7 @@ module.exports = function (test, check, sim) {
     w.hlStorePoll(g);
     var st = g.sites.filter(function (s) { return s.store; })[0], c = w.hlCell(H, 3);
     check(st && st.cell === 3 && st.hill && !st.done, "no store in the top cell");
-    check(st.plan.length === 27 && st.plan.every(function (e) { var x = e.i % g.gw, y = (e.i / g.gw) | 0; return e.v === M.STONE && c.xs.indexOf(x) >= 0 && y < c.base && y >= c.base - 9; }), "the store is not the room, stacked");
+    check(st.plan.length === 27 && st.plan.every(function (e) { var x = e.i % g.gw, y = (e.i / g.gw) | 0; return e.v === M.RUBBLE && c.xs.indexOf(x) >= 0 && y < c.base && y >= c.base - 9; }), "the store is not the room, stacked");
     w.hlStorePoll(g);
     check(g.sites.filter(function (s) { return s.store; }).length === 1, "a second store, and no cell left for a room");
     check(w.hlOpen(g)[w.hlOpen(g).length - 1] === st, "the store is not last among the hill's open sites");
@@ -580,7 +599,36 @@ module.exports = function (test, check, sim) {
     check(dry.length >= 3 && dry.some(function (e) { return g.sh[e.i] & 4; }), "every dry sod green in 600 ticks too: the water did nothing");
   });
 
-  test("the hill as a toy: a bite taken out of it by the hand is mended; a stone lifted off the heap is one fewer, and stone painted on it one more", function () {
+  test("rubble: saves and their keyframes preserve loose stone, bedrock and a partially filled heap", function () {
+    var h = HN.open({ seed: 3 }), w = h.game, g = h.g, M = w.MAT;
+    var heap = 20 * g.gw + 40, store = heap + 10, rock = heap + 20;
+    [heap, store, rock].forEach(function (i) { w.sandPlace(g, i, M.STONE); });
+    w.heatAdd(g, heap, 50);
+    var heat = w.heatQ(g, heap);
+    g.rubble = 200; g.rubblePile = [heap];
+    var cell = w.bE(g, 50, 20, M.STONE, 10); cell.part = "store";
+    var s = w.bNew(g, "hill", null, [cell], [50, 20, 50, 20], { store: true });
+    var q = w.partAdd(g, w.PK_DEBRIS, 32, 18, 0, 0, 40, 0, M.RUBBLE);
+    g.pm[q] = M.STONE;
+    h.checkpoint("old pile");
+    var doc = h.saveDoc({ keyframes: 1 }); doc.version = 1;
+    var r = HN.open({ seed: 5 });
+    function converted() {
+      var G = r.g;
+      check(G.m[heap] === M.RUBBLE && G.hm[heap] === M.RUBBLE && r.game.heatQ(G, heap) === heat && G.rubble === 200, "legacy heap lost its material, heat or stock");
+      check(G.m[store] === M.RUBBLE && r.game.bSite(G, s.id).plan[0].v === M.RUBBLE, "legacy store lost its contents or plan");
+      check(G.m[rock] === M.STONE && G.pm[q] === M.RUBBLE, "legacy terrain and flying debris were misclassified");
+    }
+    r.load(doc); converted();
+    r.restore("kf0"); converted();
+    r.load(doc, { keyframe: 0 }); converted();
+    r.game.sandPlace(r.g, heap, M.STONE);
+    var modern = r.saveDoc({ keyframes: 0 });
+    r.load(modern);
+    check(r.g.m[heap] === M.STONE && r.g.m[store] === M.RUBBLE, "a modern save overwrote a newly placed stone with stale heap data");
+  });
+
+  test("the hill as a toy: a bite taken out of it by the hand is mended; a stone lifted off the heap is one fewer, and rubble poured onto it one more", function () {
     var L = toyLab(), h = L.h, w = L.w, g = L.g, M = L.M, W = whole(L);
     var core = W.plan.filter(function (e) { return e.v === M.STONE; }), c = xy(g, core[core.length >> 1].i);
     h.select("HAND"); g.size = 4; h.mouse(c[0] - 0.5, c[1] - 0.5); h.down(0);
@@ -590,11 +638,11 @@ module.exports = function (test, check, sim) {
     check(g.hill && W.plan.some(function (e) { return e.v !== M.EMPTY && g.m[e.i] !== e.v; }), "the bite did not show on the hill");
     check(L.run(30000, function () { return W.done && W.plan.every(function (e) { return e.v === M.EMPTY || e.clear || g.m[e.i] === e.v; }); }), "the bite not mended");
     /* the mound */
-    g.rubble = 60; g.rubbleL = 25; w.hlPileSync(g);
+    w.hlPileClear(g); g.rubble = 60; g.rubbleL = 25; w.hlPileSync(g);
     var P = g.rubblePile, top = P[P.length - 1], pc = xy(g, top), r0 = g.rubble;
     check(P.length === 60, "the mound is " + P.length + " stones, not 60");
     h.select("HAND"); g.size = 1; h.mouse(pc[0] - 0.5, pc[1] - 0.5); h.down(0);
-    var n = g.hand.held.c.filter(function (v, k) { return k % 6 === 2 && v === M.STONE; }).length;
+    var n = g.hand.held.c.filter(function (v, k) { return k % 6 === 2 && v === M.RUBBLE; }).length;
     h.mouse(pc[0] + 80.5, pc[1] - 20.5); h.step(5); h.up();
     for (t = 0; t < 600 && g.hand.fly; t++) h.step(1);
     w.hlPileSync(g);
@@ -602,7 +650,10 @@ module.exports = function (test, check, sim) {
     top = g.rubblePile[g.rubblePile.length - 1]; pc = xy(g, top); r0 = g.rubble;
     h.paintDisc(pc[0], pc[1] - 1, 0, "STONE");
     w.hlPileSync(g);
-    check(g.rubble === r0 + 1 && g.rubblePile.indexOf(top - g.gw) >= 0, "stone painted on the mound is not the heap's");
+    check(g.rubble === r0 && g.m[top - g.gw] === M.STONE, "bedrock touching the heap was counted as loose stone");
+    h.paintDisc(pc[0], pc[1] - 1, 0, "RUBBLE");
+    w.hlPileSync(g);
+    check(g.rubble === r0 + 1 && g.rubblePile.indexOf(top - g.gw) >= 0, "rubble deposited on the mound is missing from stock");
   });
 
   test("the hill as a toy: a nuke on the terrace makes a ruin of it, and the heap's undrawn stone is still counted", function () {

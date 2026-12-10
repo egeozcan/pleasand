@@ -30,7 +30,7 @@ interface Game {
   ax?: any; down?: number; keys?: any; btn?: number; samp?: any; ptr?: any[];
 }
 
-var SAVE_FORMAT = "pleasand-save", SAVE_VERSION = 1;
+var SAVE_FORMAT = "pleasand-save", SAVE_VERSION = 2;
 /* the grids a village cannot go on without: a save without any of them, or with one the wrong size, is not loaded */
 var SAVE_GRID = ["m", "aux", "sh", "T", "lat", "stamp", "vy"];
 var SAVE_GRID_TYPES: Record<string, any> = {
@@ -547,6 +547,29 @@ function saveSelOf(doc, st, own: boolean) {
   for (var k = 0; k < PICK.length; k++) if (PICK[k].name === sel) return k;
   return null;
 }
+/* Version 1 represented loose stone with bedrock cells. Only the mine's recorded
+   pile, the stone store, and individual rock fragments have that meaning. */
+function saveDecodeWorld(src, version: number) {
+  var st = saveDecode(src);
+  if (version !== 1 || !st || !st.m) return st;
+  function loose(i: number) {
+    if (st.m[i] !== MAT.STONE) return;
+    st.m[i] = MAT.RUBBLE;
+    if (st.hm && st.hm[i] === MAT.STONE) st.hm[i] = MAT.RUBBLE;
+  }
+  if (Array.isArray(st.rubblePile)) st.rubblePile.forEach(loose);
+  for (var site of Array.isArray(st.sites) ? st.sites : []) {
+    if (!site || !site.store || !Array.isArray(site.plan)) continue;
+    for (var e of site.plan) if (e && e.v === MAT.STONE && e.part === "store") {
+      e.v = MAT.RUBBLE;
+      loose(e.i);
+    }
+  }
+  if (st.pk && st.pm) for (var q = 0, n = Math.min(st.np, st.pk.length, st.pm.length); q < n; q++) {
+    if (st.pk[q] === PK_DEBRIS && st.pm[q] === MAT.STONE) st.pm[q] = MAT.RUBBLE;
+  }
+  return st;
+}
 /* load a save (the parsed json) into g. opts.keyframe: an index into doc.keyframes, to load that instead */
 function saveLoad(g: Game, doc, opts) {
   opts = opts || {};
@@ -558,7 +581,7 @@ function saveLoad(g: Game, doc, opts) {
     if (!kf) throw new Error("that save has no keyframe " + opts.keyframe + " (it has " + (doc.keyframes || []).length + ")");
     src = kf.state;
   }
-  var st = saveDecode(src);
+  var st = saveDecodeWorld(src, doc.version);
   /* (decoded first: a file that will not decode leaves the game as it was. then, if the save is of a valley another
      width, the game is made that wide) */
   /* (the state's own width: a keyframe may be of a valley another width than the save it is in) */

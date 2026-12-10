@@ -64,11 +64,12 @@ interface Site {
   up?: boolean; eyes?: boolean; name?: any; x?: any; R?: any; built?: any;
 }
 
-var L_POCKET = { ash: 12, salt: 12, glass: 12, powder: 4, fish: 3, sand: 6, iron: 20 };
+var L_POCKET = { stone: M_POCKET.stone, ash: 12, salt: 12, glass: 12, powder: 4, fish: 3, sand: 6, iron: 20 };
 var L_LOOSE = new Uint8Array(NMAT);   /* what is picked up off the ground, and what it goes in a pocket as */
-L_LOOSE[MAT.ASH] = L_LOOSE[MAT.SALT] = L_LOOSE[MAT.GLASS] = L_LOOSE[MAT.GUNPOWDER] = L_LOOSE[MAT.METAL] = 1;
+L_LOOSE[MAT.ASH] = L_LOOSE[MAT.SALT] = L_LOOSE[MAT.GLASS] = L_LOOSE[MAT.GUNPOWDER] = L_LOOSE[MAT.METAL] = L_LOOSE[MAT.RUBBLE] = 1;
 var L_AS = []; L_AS[MAT.ASH] = "ash"; L_AS[MAT.SALT] = "salt"; L_AS[MAT.GLASS] = "glass"; L_AS[MAT.GUNPOWDER] = "powder";
 L_AS[MAT.METAL] = "iron";   /* (a lump of metal lying about is scrap: a fifth of a bar a cell, to a village that smelts) */
+L_AS[MAT.RUBBLE] = "stone";
 var L_TAKE = { powder: 0.5, iron: 0.2 };   /* how much a cell is worth in a pocket (one, unless it says here) */
 var L_LUMP = 14;            /* glass in a lump this big or smaller is a lump; bigger is somebody's window, and is let be */
 var L_POTASH = 14000;       /* ticks a raking of ash keeps a field going */
@@ -302,13 +303,14 @@ function lTake(g: Game, p: Peasant, x: number, y: number, chat: boolean) {
   g.found[r] = (g.found[r] || 0) + 1;
   if (g.found[r] === 1) {
     feed(g, p.name + (r === "ash" ? " swept up the ash. it might come in handy" : r === "salt" ? " picked up some salt" :
-         r === "glass" ? " picked up a lump of glass. the sand, melted" : r === "iron" ? " picked up some scrap metal. good for a bar of iron, near enough" :
+         r === "stone" ? " picked up a piece of loose stone" : r === "glass" ? " picked up a lump of glass. the sand, melted" : r === "iron" ? " picked up some scrap metal. good for a bar of iron, near enough" :
          " found some gunpowder lying about, and pocketed it. carefully"), "#d8d0c0", "find" + r);
   }
   if (chat && (p.sayT <= 0 || Math.random() < 0.3))
     pSay(g, p, r === "ash" ? "gatherAsh" : r === "salt" ? "gatherSalt" : r === "glass" ? "gatherGlass" : r === "powder" ? "gatherPowder" : r === "iron" ? "gatherScrap" : "gather");
   /* and what it puts into their heads */
-  if (r === "ash" && g.know.farm && iCount(g, "farm")) iSpark(g, p, "potash");
+  if (r === "stone" && p.stone >= M_POCKET.stone) iSpark(g, p, "masonry");
+  else if (r === "ash" && g.know.farm && iCount(g, "farm")) iSpark(g, p, "potash");
   else if (r === "salt") iSpark(g, p, "salt");
   else if (r === "glass" && g.know.smelt) iSpark(g, p, "glass");
   else if (r === "powder" && g.know.mine) iSpark(g, p, "powder");

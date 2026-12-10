@@ -1934,6 +1934,9 @@ function pStepX(g: Game, p: Peasant, sp: number, swim?: boolean) {
     }
     /* about to wade into a pond: a bridge would be nice */
     if (!swim && !p.wade && (LIQUID[pCell(g, nfx, fy)] || LIQUID[pCell(g, nfx, fy + 1)]) && bTryBridge(g, p, fx, Math.floor(p.y), true)) return false;
+    /* A wanderer has no route to warn them. Turn before a step would put either foot over a drain.
+       On ice their momentum carries them on. */
+    if (!p.ivx && navDrainAt(g, nfx, fy)) { p.dir = -p.dir; pathStale(p); return false; }
     p.y = fy;
   }
   p.x = nx;
@@ -2782,7 +2785,7 @@ function pIgniteCell(g: Game, j: number, spread?: boolean) {
 var P_CAVE_WAIT = 450;      /* ticks under a roof before checking whether they are trapped */
 var P_DIG_STR = new Uint8Array(NMAT);
 [MAT.SAND, MAT.SNOW, MAT.ASH, MAT.SALT, MAT.SOIL, MAT.SEED, MAT.GUNPOWDER, MAT.PACKSNOW].forEach(function (v) { P_DIG_STR[v] = 1; });
-[MAT.ICE, MAT.GLASS, MAT.STAINED, MAT.WOOD, MAT.PLANK, MAT.STAIRS].forEach(function (v) { P_DIG_STR[v] = 2; });
+[MAT.RUBBLE, MAT.ICE, MAT.GLASS, MAT.STAINED, MAT.WOOD, MAT.PLANK, MAT.STAIRS].forEach(function (v) { P_DIG_STR[v] = 2; });
 [MAT.COAL, MAT.ROCKSALT].forEach(function (v) { P_DIG_STR[v] = 3; });
 [MAT.STONE, MAT.GOLD].forEach(function (v) { P_DIG_STR[v] = 4; });
 [MAT.ORE, MAT.BRICK].forEach(function (v) { P_DIG_STR[v] = 5; });

@@ -120,12 +120,13 @@ var NAV_BADM = new Uint8Array(NMAT);
 (function () { for (var c = 0; c < NMAT; c++) NAV_BADM[c] = navBad(c) ? 1 : 0; })();
 function navHazard(g: Game, x: number, y: number) {
   /* (all five rows in the grid: the same looks, straight off it, in the same order) */
-  if (x >= 0 && x < g.gw && y >= 7 && y < g.gh - 1) {
+  if (x >= 1 && x < g.gw - 1 && y >= 7 && y < g.gh - 1) {
     var m = g.m, gw = g.gw, j = y * gw + x;
     if (NAV_BADM[m[j + gw]] || NAV_BADM[m[j]] || NAV_BADM[m[j - 4 * gw]] || NAV_BADM[m[j - 7 * gw]]) return true;
+    if (m[j + gw - 1] === MAT.DRAIN || m[j + gw + 1] === MAT.DRAIN) return true;
     return !NAV_HOTOK && (g.T[j + gw] > P_SCALD || g.T[j - 3 * gw] > P_SCALD);
   }
-  return navBad(pCell(g, x, y + 1)) || navBad(pCell(g, x, y)) || navBad(pCell(g, x, y - 4)) || navBad(pCell(g, x, y - 7)) ||
+  return navDrainAt(g, x, y) || navBad(pCell(g, x, y + 1)) || navBad(pCell(g, x, y)) || navBad(pCell(g, x, y - 4)) || navBad(pCell(g, x, y - 7)) ||
          (!NAV_HOTOK && (pHotAt(g, x, y + 1) || pHotAt(g, x, y - 3)));   /* (where a burning peasant starts from may be hot: NAV_HOTOK) */
 }
 
@@ -641,18 +642,24 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
   /* (come down from a jump or a leap further on than the place it was for: a jump up onto a wall a cell or two thick, the
      top of a pillar, carries them over it and down the far side. on from there, not back over it, and back, for ever: on
      along the route, where it comes by here, or else a route from here. only just come down from one (landT): a route
-     taken up again after work that moved them about some other way is no jump overshot. in a village with great works
-     going on, as the swim above) */
-  if (g.wAny && nv.t < g.tick && (p.landT || -1e9) > g.tick - 60 && !p.jumping && !p.climb && !p.rope && !p.swimming && nv.i > 0 && nv.i < P.length && (P[nv.i].m === NAV_JUMP || P[nv.i].m === NAV_LEAP)) {
-    var jt = P[nv.i], jd = jt.x - P[nv.i - 1].x, past = p.x - jt.x - 0.5;
-    /* (and the second time running over the same one: once, going back for it is how it goes) */
-    var oj = p.overJ;
-    if (jd && (past > 0) === (jd > 0) && Math.abs(past) > 1.5 && Math.abs(past) <= 5 && py >= jt.y && py - jt.y <= 12 &&   /* (just come down off it, the far side) */
-        (!oj || oj.x !== jt.x || oj.y !== jt.y || g.tick - oj.t > 2000 ? !(p.overJ = { x: jt.x, y: jt.y, t: g.tick }) : (oj.t = g.tick, true))) {
-      /* (the nearest place on along it: a route that comes back by here later, out and back, is not cut short) */
-      var kn = Math.min(P.length - 1, nv.i + 16);
-      for (k = nv.i + 1; k <= kn; k++) if (Math.abs(p.x - P[k].x - 0.5) < 0.7 && Math.abs(py - P[k].y) < 1.5) break;
-      if (k <= kn) nv.i = k; else { nv.t = -1e9; return pathGo(g, p, key, tx, ty, goal); }   /* (a new route starts where they are: no jump to come down from) */
+     taken up again after work that moved them about some other way is no jump overshot) */
+  if (nv.t < p.landT && p.landT > g.tick - 60 && !p.jumping && !p.climb && !p.rope && !p.swimming && nv.i < P.length && (P[nv.i].m === NAV_JUMP || P[nv.i].m === NAV_LEAP)) {
+    var jt = P[nv.i], jd = nv.i > 0 ? jt.x - P[nv.i - 1].x : p.dir, past = p.x - jt.x - 0.5;
+    if (jd && past * jd > 0 && Math.abs(past) > 1.5 && Math.abs(past) <= P_GAP && py >= jt.y && py - jt.y <= 12) {
+      /* Count each landing once. If they cleared the wall and landed exactly on the
+         route beyond it, they can keep going from that first landing. */
+      var oj = p.overJ;
+      if (!oj || oj.t !== p.landT) {
+        p.overJ = { x: jt.x, y: jt.y, t: p.landT, key: key };
+        var repeat = oj && oj.key === key && oj.x === jt.x && oj.y === jt.y && p.landT - oj.t <= 2000;
+        var kn = Math.min(P.length - 1, nv.i + 16);
+        for (k = nv.i + 1; k <= kn; k++) {
+          if (repeat && Math.abs(p.x - P[k].x - 0.5) < 0.7 && Math.abs(py - P[k].y) < 1.5) break;
+          if (p.landT === g.tick - 1 && py - jt.y > 3 && Math.floor(p.x) === P[k].x && py === P[k].y) break;
+        }
+        if (k <= kn) nv.i = k;
+        else if (repeat) { nv.t = -1e9; return pathGo(g, p, key, tx, ty, goal); }
+      }
     }
   }
   while (nv.i < P.length) {

@@ -90,7 +90,7 @@ B_RES[MAT.METAL] = "plate"; B_AMT[MAT.METAL] = 1;   /* (a rocket's hull: and its
 var B_KINDS = ["wood", "stone", "iron", "gold", "glass", "firebrick", "stained", "plate", "bell"];
 /* what a spade can shift: loose stuff, and greenery */
 var B_DIG = new Uint8Array(NMAT);
-[MAT.SAND, MAT.ASH, MAT.SNOW, MAT.SALT, MAT.SEED, MAT.PLANT, MAT.FLOWER, MAT.PACKSNOW, MAT.TURF].forEach(function (v) { B_DIG[v] = 1; });
+[MAT.SAND, MAT.ASH, MAT.SNOW, MAT.SALT, MAT.SEED, MAT.PLANT, MAT.FLOWER, MAT.PACKSNOW, MAT.TURF, MAT.RUBBLE].forEach(function (v) { B_DIG[v] = 1; });
 /* where a board can go: thin air. not into a flame */
 var B_AIR = new Uint8Array(NMAT);
 [MAT.EMPTY, MAT.SMOKE, MAT.STEAM, MAT.GAS].forEach(function (v) { B_AIR[v] = 1; });
@@ -974,6 +974,7 @@ function bTaskBuild(g: Game, p: Peasant, k: Task) {
     p.dir = s.side; return false;
   }
   if (!bReach(g, p, e)) {
+    var reachX = e.rx || B_REACH_X, reachUp = e.ru || B_REACH_UP, reachDown = e.rd || B_REACH_DOWN;
     k.act = 0;
     /* an upper gallery, and down the shaft they go and up again, and down, and nothing done at it by anybody between: no
        way to it from the shaft, or from the foot of it, either one (its floor gone at the far end of the one they would
@@ -984,7 +985,7 @@ function bTaskBuild(g: Game, p: Peasant, k: Task) {
     /* (steering the climb, but only on a ladder that is by the work, and that goes on that way: a ladder somewhere else
        is the way there, and goes where the way goes) */
     if (p.climb) {
-      if (Math.abs(dx) > B_REACH_X + 2 || p.climb.stuck > 60) { if (g.wAny) p.climb.side = 0; return false; }
+      if (Math.abs(dx) > reachX + 2 || p.climb.stuck > 60) { if (g.wAny) p.climb.side = 0; return false; }
       /* (the work off to one side of the ladder: off it on that side, on the way up. bClimbOffTop. in a village with
          great works going on) */
       if (g.wAny) p.climb.side = Math.abs(dx) > 1.5 ? (dx < 0 ? -1 : 1) : 0;
@@ -994,7 +995,7 @@ function bTaskBuild(g: Game, p: Peasant, k: Task) {
       /* (anything gone in at the site since, by anybody: another look. not every other cell of it: the next cell is the
          one nearest them, a different one every few rows up the ladder) */
       if (k.seen !== s.last) { k.seen = s.last; p.climb.missed = false; p.climb.turns = 0; p.climb.ride = false; k.rides = 0; }
-      if (y >= fy - B_REACH_UP && y <= fy + B_REACH_DOWN) {
+      if (y >= fy - reachUp && y <= fy + reachDown) {
         if (bStepOff(g, lx, fy, sd)) { p.x = lx + 2 * sd + 0.5; p.dir = sd; p.climb = null; }
         else p.climb.missed = true;   /* (level with it, and no way off: see below) */
         return false;
@@ -1017,12 +1018,12 @@ function bTaskBuild(g: Game, p: Peasant, k: Task) {
       if (!p.climb.ride) p.climb.dir = want;
       return false;
     }
-    if (y < fy - B_REACH_UP && Math.abs(dx) <= B_REACH_X + 2) {
+    if (y < fy - reachUp && Math.abs(dx) <= reachX + 2) {
       var lc = bLadderNear(g, fx, fy);
       /* only a ladder that goes somewhere (or one this site is still putting up):
          an oil derrick's finished ladder ends under its own ironwork, and a builder
          who climbs it gets nowhere, for ever */
-      if (lc >= 0 && !(p.ladNo && p.ladNo[lc] > g.tick) && (bLadderGoes(g, lc, fy) || bLadderOurs(g, s, lc) || bLadderReaches(g, lc, fy, y))) {
+      if (lc >= 0 && !(p.ladNo && p.ladNo[lc] > g.tick) && (bLadderGoes(g, lc, fy) || bLadderOurs(g, s, lc) || bLadderReaches(g, lc, fy, y, reachUp, reachDown))) {
         /* (up it and down again, over and over, and no nearer: that is no way up) */
         if ((k.climbs = (k.climbs || 0) + 1) > 12) { bFail(g, p, s, 1500, "walk"); return false; }
         if (bClimbStart(g, p, lc, -1)) return true;
@@ -1030,7 +1031,7 @@ function bTaskBuild(g: Game, p: Peasant, k: Task) {
     }
     /* the work is down a shaft, beside the ladder they are standing on top of (an upper level of a mine, worked from the
        ladder: mines.ts): down it they go */
-    if (y > fy + B_REACH_DOWN && Math.abs(dx) <= B_REACH_X + 2) {
+    if (y > fy + reachDown && Math.abs(dx) <= reachX + 2) {
       for (var ld = -1, lx2 = fx - 2; lx2 <= fx + 2 && ld < 0; lx2++) ld = bLadderMid(g, lx2, fy + 1);
       if (ld >= 0 && bClimbStart(g, p, ld, 1)) return true;
     }
@@ -1052,13 +1053,13 @@ function bTaskBuild(g: Game, p: Peasant, k: Task) {
       return false;
     }
     /* find a way to somewhere the next piece is in reach from (paths.ts) */
-    var left = pathGo(g, p, "b" + s.id + ":" + e.i, x, y, pathNear(x, y, e.rx ? Math.floor(e.rx) : 4, e.ru || B_REACH_UP, e.rd || B_REACH_DOWN));
+    var left = pathGo(g, p, "b" + s.id + ":" + e.i, x, y, pathNear(x, y, Math.floor(reachX), reachUp, reachDown));
     if (left < 0) {
       /* no way there that they can see. right under it: try from further in (off the ground and onto the floor) */
       if (Math.abs(dx) <= 1.5) { k.idle += 3; p.dir = s.cx < p.x ? -1 : 1; }
       else p.dir = dx < 0 ? -1 : 1;
     }
-    if (pStuck(p, k, left > 0 ? left : Math.abs(dx) + Math.max(0, fy - B_REACH_UP - y, y - fy - B_REACH_DOWN))) {
+    if (pStuck(p, k, left > 0 ? left : Math.abs(dx) + Math.max(0, fy - reachUp - y, y - fy - reachDown))) {
       bFail(g, p, s, 1500, "walk"); return false;
     }
     return false;
@@ -1783,9 +1784,9 @@ function bLadderTop(g: Game, cx: number, fy: number) {
 }
 /* a dead-end ladder is still worth climbing if its top is near enough the work
    to reach it with a hammer (that is how they work up a wall too tall to jump) */
-function bLadderReaches(g: Game, cx: number, fy: number, wy: number) {
+function bLadderReaches(g: Game, cx: number, fy: number, wy: number, reachUp = B_REACH_UP, reachDown = B_REACH_DOWN) {
   var top = bLadderTop(g, cx, fy);
-  return wy >= top - B_REACH_UP && wy <= top + B_REACH_DOWN;
+  return wy >= top - reachUp && wy <= top + reachDown;
 }
 function bClimbStart(g: Game, p: Peasant, cx: number, dir: number) {
   /* (never onto a ladder whose column is solid where their body would be: snapped into a wall, and buried. a ladder's

@@ -33,20 +33,22 @@ function fill(A, x0, x1, y0, y1, v) {
 /* send p to (tx, ty) (feet within two across and three up or down of it) and watch for at most T ticks. each(t) is
    called every tick, before the step. { how: "there" | "gaveup" | "dead" | "timeout", t, x, y } */
 function go(A, p, tx, ty, T, each) {
-  var w = A.w, t, moves = {};
+  var w = A.w, t, moves = {}, jumps = 0;
   p.task = { kind: "explore", x: tx, y: ty, t: 0, high: 0 };
   p.taskCD = 0;
   for (t = 0; t < T; t++) {
     if (each) each(t);
     A.ps.forEach(calm);
+    var wasJumping = p.jumping;
     A.sim.step(w, 1);
+    if (p.jumping && !wasJumping) jumps++;
     if (p.navMove) moves[p.navMove] = 1;
     if (p.dead) return res("dead");
     if (Math.abs(Math.floor(p.x) - tx) <= 2 && Math.abs(Math.floor(p.y) - ty) <= 3 && !p.rope && !p.jumping && !p.climb) return res("there");
     if (!p.task || p.task.kind !== "explore") return res("gaveup");
   }
   return res("timeout");
-  function res(how) { return { how: how, t: t, x: +p.x.toFixed(1), y: +p.y.toFixed(1), moves: moves }; }
+  function res(how) { return { how: how, t: t, x: +p.x.toFixed(1), y: +p.y.toFixed(1), moves: moves, jumps: jumps }; }
 }
 
 /* (the burned deck, as it was in a player's village: % ash, B stonework, X trestle, H ladder, D door, E girder, p bush) */
@@ -124,6 +126,14 @@ var COURSE = [
   { name: "flat walk", want: "there", T: 1500, build: function (A) {
     A.p.x = 40.5; return { tx: 200, ty: A.G - 1 };
   } },
+  { name: "jump across a low freestanding wall and keep going", want: "there", T: 800, build: function (A) {
+    fill(A, 140, 142, A.G - 4, A.G - 1, A.M.STONE);
+    A.p.x = 109.5; return { tx: 173, ty: A.G - 1 };
+  }, ok: function (r) { return r.jumps === 1; } },
+  { name: "jump across a narrow stone pillar and keep going", want: "there", T: 800, build: function (A) {
+    fill(A, 140, 140, A.G - 8, A.G - 1, A.M.STONE);
+    A.p.x = 109.5; return { tx: 173, ty: A.G - 1 };
+  }, ok: function (r) { return r.jumps === 1; } },
   { name: "rope up a wall", want: "there", T: 2000, build: function (A) {
     fill(A, 150, A.g.gw - 1, A.G - 30, A.G - 1, A.M.STONE);
     A.p.x = 110.5; return { tx: 170, ty: A.G - 31 };
@@ -185,6 +195,19 @@ var COURSE = [
     A.p.x = 120.5; A.p.y = A.G - 81; return { tx: 190, ty: A.G - 1 };
   } },
   /* (from pi's reviews: with no way there they walk straight at it, and that must not take them where no route would) */
+  { name: "a drain flush with the ground: they stop before its suction reaches them", want: "gaveup", T: 1500, build: function (A) {
+    fill(A, 140, 140, A.G, A.G, A.M.DRAIN);
+    A.p.x = 101.5; return { tx: 180, ty: A.G - 1 };
+  } },
+  { name: "a drain flush with the ground: a wandering villager turns back", want: "there", T: 60, build: function (A) {
+    fill(A, 140, 140, A.G, A.G, A.M.DRAIN);
+    A.p.x = 138.95; A.p.dir = 1; A.p.task = null; A.p.taskCD = 300;
+  }, done: function (A) { return A.p.x < 138; } },
+  { name: "a drain flush with the ground below a bridge: they cross by the bridge", want: "there", T: 1500, build: function (A) {
+    fill(A, 140, 140, A.G, A.G, A.M.DRAIN);
+    fill(A, 125, 155, A.G - 20, A.G - 20, A.M.STONE);
+    A.p.x = 101.5; return { tx: 180, ty: A.G - 1 };
+  }, ok: function (r) { return r.moves.hook; } },
   { name: "a wall with drains along its top, and no way round: they do not jump up onto them, and give it up alive", want: "gaveup", T: 1500, build: function (A) {
     var M = A.M, G = A.G;
     fill(A, 140, 175, G - 8, G - 1, M.INERT);

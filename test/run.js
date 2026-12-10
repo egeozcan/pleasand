@@ -160,6 +160,24 @@ test("a builder climbs the ladder its own site is still putting up", function ()
   check(!!p.climb, "the builder would not climb a ladder its own site is putting up");
 });
 
+test("a builder climbs past a lower landing to lay turf on the terrace above", function () {
+  var w = sim.load(1), g = w.g, p = g.peasants[0], M = w.MAT, spot = clearSpot(w, 200), x = spot.x, gy = spot.gy;
+  for (var xx = x - 4; xx <= x + 3; xx++) w.sandPlace(g, gy * g.gw + xx, M.STONE);
+  for (var y = gy - 12; y < gy; y++) for (xx = x - 1; xx <= x + 1; xx++) {
+    var i = y * g.gw + xx;
+    w.sandPlace(g, i, M.LADDER); g.aux[i] = xx - (x - 1);
+  }
+  for (xx = x - 4; xx <= x - 2; xx++) w.sandPlace(g, (gy - 11) * g.gw + xx, M.STONE);
+  var e = w.bE(g, x - 2, gy - 12, M.TURF, 1);
+  e.ru = 2; e.res = "sand"; e.cost = 1;
+  var s = w.bNew(g, "step", p, [e], [x - 2, gy - 12, x - 2, gy - 12], { hill: true });
+  s.stock = { sand: 1 };
+  p.x = x + 0.5; p.y = gy - 1; p.dir = -1; p.task = btask(s.id);
+  check(w.bStepOff(g, x, gy - 1, -1), "the lower landing must be open");
+  for (var t = 0; t < 300 && g.m[e.i] !== M.TURF; t++) sim.step(w, 1);
+  check(g.m[e.i] === M.TURF, "the builder kept stepping off at the foot of the ladder");
+});
+
 test("a route down through a bush is not started from a row too high", function () {
   var w = sim.load(1), g = w.g, p = g.peasants[0], spot = clearSpot(w, 220), x = spot.x, gy = spot.gy, y;
   for (y = gy - 4; y <= gy - 1; y++) w.sandPlace(g, y * g.gw + x, w.MAT.PLANT);
@@ -2324,6 +2342,18 @@ test("something lying right at their feet goes in a pocket in passing, on any er
   check(p.ash === 1 && g.found.ash === 1, "the ash at their feet was left lying");
 });
 
+test("rubble at a villager's feet goes into the stone pocket, up to its usual limit", function () {
+  var w = sim.load(1), g = w.g, p = g.peasants[0], x = Math.floor(p.x) + 1, y = w.mGround(g, x) - 1;
+  var i = y * g.gw + x;
+  p.stone = w.M_POCKET.stone - 1;
+  w.sandPlace(g, i, w.MAT.RUBBLE);
+  w.lPassBy(g, p);
+  check(g.m[i] === w.MAT.EMPTY && p.stone === w.M_POCKET.stone, "loose stone did not go into the stone pocket");
+  w.sandPlace(g, i, w.MAT.RUBBLE);
+  w.lPassBy(g, p);
+  check(g.m[i] === w.MAT.RUBBLE && p.stone === w.M_POCKET.stone, "a full pocket consumed another stone");
+});
+
 test("rock salt in the rock comes up out of a mine as salt", function () {
   var w = sim.load(2), g = w.g, p = g.peasants[0], j;
   check(count(w, w.MAT.ROCKSALT) > 40, "no rock salt in the valley");
@@ -3418,13 +3448,13 @@ test("a jump onto a pillar a cell wide that carries them over it: on along the r
   path.push({ x: 100, y: 141, m: w.NAV_JUMP }, { x: 101, y: 149, m: w.NAV_DROP });
   for (q = 102; q <= 118; q++) path.push({ x: q, y: 149, m: w.NAV_WALK });
   /* come down on the route, past the pillar: on from there */
-  Object.assign(p, { landT: g.tick - 5, overJ: { x: 100, y: 141, t: g.tick - 300 }, x: 104.5, y: 149, vx: 0, vy: 0, jumping: false, climb: null, rope: null, swimming: 0, fire: 0, dir: -1, task: null });
+  Object.assign(p, { landT: g.tick - 5, overJ: { x: 100, y: 141, t: g.tick - 300, key: "east" }, x: 104.5, y: 149, vx: 0, vy: 0, jumping: false, climb: null, rope: null, swimming: 0, fire: 0, dir: -1, task: null });
   p.nav = { key: "east", path: path, i: 5, t: g.tick - 10, off: 0 };
   w.pathGo(g, p, "east", 118, 149, goal);
   check(p.nav.path === path && path[p.nav.i].x > 104 && p.dir === 1, "came down past the pillar, on the route, and went back for it: i " + p.nav.i + ", dir " + p.dir);
   /* come down off it, somewhere the route does not go (the route went on over the top of something): a route from there */
   var high = path.slice(0, 7).concat(path.slice(7).map(function (s) { return { x: s.x, y: 130, m: s.m }; }));
-  Object.assign(p, { x: 104.5, y: 149, dir: -1, landT: g.tick - 5, overJ: { x: 100, y: 141, t: g.tick - 300 } });
+  Object.assign(p, { x: 104.5, y: 149, dir: -1, landT: g.tick - 5, overJ: { x: 100, y: 141, t: g.tick - 300, key: "east" } });
   p.nav = { key: "east", path: high, i: 5, t: g.tick - 10, off: 0 };
   w.pathGo(g, p, "east", 118, 149, goal);
   check(p.nav.path !== high && p.nav.t === g.tick && p.dir === 1, "came down off the route past the pillar, and went back for it: dir " + p.dir + ", " + (p.nav.path === high ? "the old route" : "a new one"));
@@ -3438,6 +3468,18 @@ test("a jump onto a pillar a cell wide that carries them over it: on along the r
   p.nav = { key: "east", path: path, i: 5, t: g.tick - 10, off: 0 };
   w.pathGo(g, p, "east", 118, 149, goal);
   check(p.nav.path === path && p.nav.i === 5 && p.overJ && p.overJ.x === 100, "the first time over the pillar, the route was not let be: i " + p.nav.i);
+  g.tick++;
+  w.pathGo(g, p, "east", 118, 149, goal);
+  check(p.nav.i === 5, "a second tick after the same landing was counted as a second jump");
+  p.landT = g.tick - 1;
+  p.nav.key = "new errand";
+  w.pathGo(g, p, "new errand", 118, 149, goal);
+  check(p.nav.i > 5, "the first landing exactly on a later waypoint did not continue from it");
+  g.tick += 20;
+  p.landT = g.tick - 5;
+  p.nav.i = 5; p.nav.key = "another errand";
+  w.pathGo(g, p, "another errand", 118, 149, goal);
+  check(p.nav.i === 5, "a jump on another errand was counted toward a repeat");
 });
 
 /* the same save: a bush at the bottom of a flooded shaft, under a girder cap, that no way goes to. the hungriest, a walk

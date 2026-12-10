@@ -122,6 +122,32 @@ test("an invariant stops on a broken world", function () {
   eq(r.stopped.id, "std:temps", "wrong invariant");
 });
 
+test("the soak accepts piles and the hill while its first stage is under construction", function () {
+  var h = open({ seed: 1, gw: 1088 }), w = h.game, g = h.g;
+  var validSites = require("./soak.js").validSites;
+  g.know.dig = g.know.mine = g.know.hill = "TEST";
+  var plot;
+  for (var rises = 3; rises >= 0 && !plot; rises--) plot = w.hlPlotR(g, rises);
+  check(plot, "no hill plot");
+  g.rubbleX = plot.x0 > 200 ? plot.x0 - 60 : plot.x0 + plot.W + 60;
+  g.rubbleY = w.mGround(g, g.rubbleX) - 1;
+  g.rubble = g.rubbleIn = 400;
+  w.hlPileSync(g);
+  check(validSites(g), "the rubble pile stopped the soak");
+  w.hlBegin(g, plot, g.peasants[0]);
+  check(validSites(g), "the whole hill stopped the soak before the first stage was built");
+
+  var pile = w.bSite(g, g.rubbleSite);
+  pile.stock = { stone: -1 };
+  check(!validSites(g), "negative stock on a pile went undetected");
+  pile.stock = {};
+  pile.plan.push({ i: g.m.length });
+  check(!validSites(g), "out-of-grid cell on a pile went undetected");
+  pile.plan = [];
+  pile.kind = "house";
+  check(!validSites(g), "a house without a plan went undetected");
+});
+
 test("invariants reject NaN materials and stringified numeric fields", function () {
   var h1 = open({ seed: 2 });
   h1.eval("SIM_WASM = false");

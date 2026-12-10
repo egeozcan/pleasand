@@ -73,7 +73,7 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
   def(MAT.EMBER, 1.0, 0.1, 700);
   def(MAT.TORCH, 3.0, 0.2, 1000);
   def(MAT.LAVA, 3.0, 0.02, 1300);
-  def(MAT.STONE, 2.0, 0.12);
+  def(MAT.STONE, 2.0, 0.12); def(MAT.RUBBLE, 2.0, 0.12);
   def(MAT.GLASS, 1.5, 0.1);
   def(MAT.METAL, 1.5, 0.36);
   def(MAT.ICE, 2.0, 0.3, -30);
@@ -121,7 +121,7 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
   lo(MAT.STEAM, 100, 1200);
   /* rock: stone runs at 1150 and lava sets at 950 (or wherever LAVA_LO says). lava gives
      back exactly what melting took, whatever it was melted from: see heatStep */
-  hi(MAT.STONE, 1150, 4500); lo(MAT.LAVA, 950, 4500);
+  hi(MAT.STONE, 1150, 4500); hi(MAT.RUBBLE, 1150, 4500); lo(MAT.LAVA, 950, 4500);
   hi(MAT.SAND, 800, 0);        /* sinters into glass, well short of melting. one way, so nothing to soak up */
   hi(MAT.GLASS, 1400, 450);
   hi(MAT.METAL, 1500, 500);
@@ -162,7 +162,7 @@ function heatTables() {
   /* water on anything very hot does not just conduct: it boils against it, violently, and
      the bubbles carry the heat off far faster. so water quenches lava, and a hot plate hisses */
   [MAT.WATER, MAT.SALTWATER].forEach(function (w) {
-    [MAT.LAVA, MAT.METAL, MAT.STONE, MAT.TORCH, MAT.EMBER].forEach(function (h) {
+    [MAT.LAVA, MAT.METAL, MAT.STONE, MAT.RUBBLE, MAT.TORCH, MAT.EMBER].forEach(function (h) {
       HEAT_KP[w * NMAT + h] = HEAT_KP[h * NMAT + w] = Math.max(HEAT_KP[w * NMAT + h], LAVA_QUENCH);
     });
   });
@@ -312,7 +312,7 @@ function heatUp(g: Game, i: number, v: number) {
     case MAT.ROCKSALT: m[i] = MAT.SALT; g.aux[i] = 0; return 0;
     case MAT.STONE: case MAT.GLASS: case MAT.METAL:
       m[i] = MAT.LAVA; g.aux[i] = v === MAT.STONE ? 0 : v; return 0;
-    case MAT.BRICK: case MAT.CONCRETE: case MAT.FIREBRICK: case MAT.MOONROCK: m[i] = MAT.LAVA; g.aux[i] = 0; return 0;
+    case MAT.RUBBLE: case MAT.BRICK: case MAT.CONCRETE: case MAT.FIREBRICK: case MAT.MOONROCK: m[i] = MAT.LAVA; g.aux[i] = 0; return 0;
     case MAT.STAINED: m[i] = MAT.LAVA; g.aux[i] = MAT.GLASS; return 0;
     case MAT.MORTAR: m[i] = MAT.CONCRETE; g.aux[i] = 0; g.vy[i] = 0; return 0;
     case MAT.ORE: case MAT.GIRDER: case MAT.VALVE: m[i] = MAT.LAVA; g.aux[i] = MAT.METAL; return 0;

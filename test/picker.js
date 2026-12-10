@@ -23,7 +23,7 @@ module.exports = function (test, check) {
     };
     return h;
   }
-  var NEW = ["COAL", "IRON ORE", "GOLD", "ROCK SALT", "STONEWORK", "CONCRETE", "FIREBRICK", "STAINED GLASS", "TRESTLE", "TURF", "SAFETY VALVE", "HAND"];
+  var NEW = ["COAL", "IRON ORE", "GOLD", "ROCK SALT", "STONEWORK", "CONCRETE", "FIREBRICK", "STAINED GLASS", "TRESTLE", "TURF", "SAFETY VALVE", "RUBBLE", "HAND"];
 
   test("village menus: Needs counts people in the valley and materials still owed on site", function () {
     var h = open(), w = h.game, g = h.g, [hungry, away, dead] = g.peasants;
@@ -162,7 +162,9 @@ module.exports = function (test, check) {
     h.key("arrowdown");
     check(h.pick[g.sel].name === "SAFETY VALVE", "down from TURF is " + h.pick[g.sel].name);
     h.key("arrowdown");
-    check(h.pick[g.sel].name === "HAND", "down from SAFETY VALVE is " + h.pick[g.sel].name);
+    check(h.pick[g.sel].name === "RUBBLE", "down from SAFETY VALVE is " + h.pick[g.sel].name);
+    h.key("arrowdown");
+    check(h.pick[g.sel].name === "HAND", "down from RUBBLE is " + h.pick[g.sel].name);
     h.key("arrowdown");
     check(h.pick[g.sel].name === "CURSOR", "down from HAND (round to the top of the list) is " + h.pick[g.sel].name);
   });

@@ -103,9 +103,10 @@ const GOLD: u8 = 43;
 const LINEN: u8 = 53;
 const TURF: u8 = 55;
 const VALVE: u8 = 56;
+const RUBBLE: u8 = 57;
 
 /* how many kinds of thing this port knows the rules of */
-const KNOWN_MATS: i32 = 57;
+const KNOWN_MATS: i32 = RUBBLE as i32 + 1;
 const ABI: i32 = 6;
 const FIRE_CAP: usize = 4096;
 static mut FIRE_BUF: [i32; FIRE_CAP] = [0; FIRE_CAP];
@@ -761,7 +762,7 @@ fn heat_up(g: &G, i: i32, v: u8) -> f64 {
             g.aux.s(i, if v == STONE { 0 } else { v });
             0.0
         }
-        BRICK | CONCRETE | FIREBRICK | MOONROCK => {
+        RUBBLE | BRICK | CONCRETE | FIREBRICK | MOONROCK => {
             m.s(i, LAVA);
             g.aux.s(i, 0);
             0.0
@@ -3568,7 +3569,7 @@ fn liquid(g: &G, i: i32, x: i32, y: i32) {
             }
             let t = m.g(j);
             let mut p = 0.0;
-            if t == STONE || t == BRICK || t == ORE || t == COAL || t == CONCRETE || t == FIREBRICK || t == MOONROCK {
+            if t == STONE || t == RUBBLE || t == BRICK || t == ORE || t == COAL || t == CONCRETE || t == FIREBRICK || t == MOONROCK {
                 p = 0.006;
             } else if t == METAL || t == GIRDER || t == VALVE {
                 p = 0.003;
@@ -3819,6 +3820,9 @@ fn turn(g: &G, i: i32, x: i32, y: i32, v: u8) {
         SMOKE => smoke(g, i, x, y),
         STEAM => steam(g, i, x, y),
         GAS => gas(g, i, x, y),
+        RUBBLE => {
+            fall(g, i, x, y, v);
+        }
         SAND | ASH | GUNPOWDER | SALT | SEED | SNOW => powder(g, i, x, y),
         FIREWORK | NUKE => unsafe { js_turn(i, x, y, v as i32) },
         _ if tb(unsafe { &LIQ }, v) => liquid(g, i, x, y),

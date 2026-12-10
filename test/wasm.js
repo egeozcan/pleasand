@@ -47,6 +47,49 @@ module.exports = function (test, check) {
     run(p, 1500, 250, "seed 3, 1088 wide, at the top speed");
   });
 
+  test("wasm: rubble poured with the brush falls, sinks through water and rests on the floor", function () {
+    var p = pair(5, 272);
+    both(p, function (h) {
+      h.key("c");
+      h.select("RUBBLE");
+      var w = h.game, g = h.g, M = w.MAT;
+      check(h.pick[g.sel].m === M.RUBBLE && M.RUBBLE !== M.STONE, "the picker has no separate rubble brush");
+      h.paintLine(98, 50, 98, 60, "METAL");
+      h.paintLine(100, 50, 100, 60, "METAL");
+      h.paintLine(98, 60, 100, 60, "METAL");
+      h.paintLine(99, 51, 99, 59, "WATER");
+      h.paintDisc(104, 35, 0, "STONE");
+      g.size = 0;
+      w.sandDab(g, 99, 35, h.pick[g.sel].m, true);
+    });
+    run(p, 90, 30, "rubble in a flooded shaft");
+    var g = p.b.g, M = p.b.game.MAT;
+    check(g.m[59 * g.gw + 99] === M.RUBBLE && g.m[35 * g.gw + 104] === M.STONE, "loose and fixed stone did not keep their respective footing");
+    check(g.m.filter(function (v) { return v === M.WATER; }).length === 9, "sinking rubble displaced water out of existence");
+    both(p, function (h) { h.paintDisc(99, 60, 0, "EMPTY"); });
+    run(p, 180, 90, "rubble with the floor removed");
+    check(g.m[(g.gh - 1) * g.gw + 99] === M.RUBBLE, "unsupported rubble did not settle on the valley floor");
+  });
+
+  test("wasm: a large blast chips bedrock into rubble, which melts and cools back into stone", function () {
+    var p = pair(3, 272);
+    both(p, function (h) {
+      var g = h.g, w = h.game, M = w.MAT;
+      h.key("c");
+      h.fill(80, 20, 35, 35, "STONE");
+      w.sandBoom(g, 37 * g.gw + 97, 15, 2);
+      check(g.m.includes(M.RUBBLE) && g.m[20 * g.gw + 80] === M.STONE, "the crater did not chip the surrounding bedrock");
+      h.fill(39, 39, 3, 3, "INERT");
+      w.sandPlace(g, 40 * g.gw + 40, M.RUBBLE);
+    });
+    function heat(h, dt) { h.game.heatAdd(h.g, 40 * h.g.gw + 40, dt); }
+    for (var t = 0; t < 10; t++) { both(p, function (h) { heat(h, 3000); }); run(p, 1, 1, "hot rubble"); }
+    var g = p.b.g, M = p.b.game.MAT, i = 40 * g.gw + 40;
+    check(g.m[i] === M.LAVA && g.aux[i] === 0, "rubble failed to melt into rock lava");
+    for (t = 0; t < 10; t++) { both(p, function (h) { heat(h, -3000); }); run(p, 1, 1, "cooling rock lava"); }
+    check(g.m[i] === M.STONE, "molten rubble failed to set as stone");
+  });
+
   [272, 1088].forEach(function (gw) {
     test("wasm: every paintable thing, burning, melting, boiling, struck and blown up, plays as the JS does (" + gw + " wide)", function () {
       var p = pair(4, gw), PICK = p.a.pick, names = [], k, mid = gw >> 1, q1 = gw >> 2, q3 = (gw * 3) >> 2;

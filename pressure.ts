@@ -55,7 +55,7 @@ var PR_S = new Float32Array(NMAT).fill(Infinity);
   function s(v: number, list: number[]) { list.forEach(function (t) { PR_S[t] = v; }); }
   s(1, [MAT.SAND, MAT.ASH, MAT.SALT, MAT.SNOW, MAT.SEED, MAT.GUNPOWDER, MAT.FIREWORK, MAT.NUKE, MAT.SOIL, MAT.MORTAR,
         MAT.PLANT, MAT.CROP, MAT.WHEAT, MAT.FLOWER, MAT.SAPLING, MAT.BED, MAT.EMBER]);
-  s(0.5, [MAT.LINEN]); s(1.5, [MAT.LAMP, MAT.TURF]); s(2, [MAT.ICE]); s(2.5, [MAT.PACKSNOW, MAT.GLASS, MAT.STAINED]);
+  s(0.5, [MAT.LINEN]); s(1.5, [MAT.LAMP, MAT.TURF]); s(2, [MAT.ICE]); s(2.5, [MAT.RUBBLE, MAT.PACKSNOW, MAT.GLASS, MAT.STAINED]);
   s(3, [MAT.WOOD, MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.TRESTLE]);
   s(4, [MAT.GOLD]); s(5, [MAT.BRICK, MAT.FIREBRICK, MAT.MOONROCK]); s(6, [MAT.STONE, MAT.COAL, MAT.ORE, MAT.ROCKSALT]);
   s(9, [MAT.METAL, MAT.GIRDER, MAT.VALVE]);   /* (a valve with no air beyond it is only iron) */
