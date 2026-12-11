@@ -851,7 +851,7 @@ module.exports = function (test, check, sim) {
     check(s.repair && !s.done, "(the test wants the lens to mend)");
     Object.assign(p, { task: null, x: f.sx + 0.5, y: w.mSpotRow(g, f), coal: 0, ore: 0, glass: 0, sand: 3, logs: 2 });
     g.wPlanT = 1e9;
-    /* Allow time for other jobs, including digging a mine and a winter warming break. */
+    p.mineCD = 20000;   /* keep the only repairer available to make charcoal and glass */
     for (i = 0; i < 20000 && !s.done && !p.dead; i++) sim.step(w, 1);
     check(s.done && g.m[lens.i] === M.GLASS, "not mended: done " + s.done + ", logs " + p.logs + ", coal " + p.coal);
   });
@@ -1741,6 +1741,7 @@ module.exports = function (test, check, sim) {
     var q = g.peasants[0];
     g.peasants.forEach(function (o) { if (o !== q) o.dead = 1; });
     q.barrel = 1; q.task = null; q.hunger = 0;
+    q.x = s.x0 - 1.5; q.y = s.R0 - 1;   /* the carrier has returned to the foot of the gantry */
     for (k = 0; k < 20000 && s.oil < 12; k++) sim.step(w, 1);
     check(s.oil === 12 && !q.barrel, "the barrel in hand never went into the rocket: " + s.oil + " barrels, barrel " + q.barrel);
   });

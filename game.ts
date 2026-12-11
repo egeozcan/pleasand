@@ -116,16 +116,24 @@ function box(c, x: number, y: number, w: number, h: number, col: string) {
   c.strokeStyle = col; c.lineWidth = 1;
   c.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 }
-/* tiny pixel-art icons for the picker rows that are not a material */
+/* Tiny pixel-art icons for the picker and status bar. */
 function iconCanvas(rows: string[], cols) {
-  var cv = document.createElement("canvas"); cv.width = 8; cv.height = 8;
+  var cv = document.createElement("canvas"); cv.width = rows[0].length; cv.height = rows.length;
   var c = cv.getContext("2d");
-  for (var y = 0; y < 8; y++) for (var x = 0; x < 8; x++) {
+  for (var y = 0; y < cv.height; y++) for (var x = 0; x < cv.width; x++) {
     var ch = rows[y][x];
     if (ch !== ".") { c.fillStyle = cols[ch]; c.fillRect(x, y, 1, 1); }
   }
   return cv;
 }
+var SUMMER_STATUS = { name: "SUMMER", color: "#ffd784", icon: iconCanvas([
+  ".....r.....", ".r...r...r.", "..r.....r..", "....hhh....", "...hyyyg...",
+  "rr.hyyyg.rr", "...gyyyg...", "....ggg....", "..r.....r..", ".r...r...r.", ".....r....."
+], { r: "#eaa64e", h: "#fff1bd", y: "#ffda84", g: "#efb057" }) };
+var WINTER_STATUS = { name: "WINTER", color: "#bfe9ff", icon: iconCanvas([
+  ".....c.....", "...b.c.b...", "....cic....", ".c...i...c.", ".bb..i..bb.",
+  "...iiwii...", ".bb..i..bb.", ".c...i...c.", "....cic....", "...b.c.b...", ".....c....."
+], { b: "#79b8df", c: "#a8daf2", i: "#d0efff", w: "#f0fbff" }) };
 var ICONS = {
   /* an arrow, the pointer of any screen: the one tool that looks, and touches nothing it is not asked to (cursor.ts) */
   cursor: iconCanvas(["w.......", "ww......", "wkw.....", "wkkw....", "wkkkw...", "wkkww...", "ww.kw...", "....w..."],
@@ -1543,8 +1551,8 @@ function drawPanel(g: Game, c) {
   else line = info.name + "  " + info.desc;
   /* what is under the cursor, and how hot it is, on the right (over the strip: what is along there) */
   var rd = TUI.open && tui ? "" : inPlay(g) && !hp && !hd ? cellReadout(g, cellAt(g)) : (g.mx >= PANEL && g.my >= MAP_Y && g.my < BAR_Y ? stripReadout(g, stripCol(g, g.mx)) : "");
-  rd = (isWinter(g) ? "WINTER" : "SUMMER") + (rd ? "   " + rd : "");
-  uiCached(c, "bar", line + "\u0001" + rd + "\u0001" + VW, PANEL, BAR_Y, VW - PANEL, BAR_H, function (c) { drawBar(c, line, rd); });
+  var season = isWinter(g) ? WINTER_STATUS : SUMMER_STATUS;
+  uiCached(c, "bar", line + "\u0001" + rd + "\u0001" + season.name + VW, PANEL, BAR_Y, VW - PANEL, BAR_H, function (c) { drawBar(c, line, rd, season); });
 }
 function drawPanelPicker(g: Game, c, hov: number, overMore: boolean) {
   var k;
@@ -1623,18 +1631,26 @@ function drawHeader(g: Game, c, segs) {
   }
 }
 /* the description bar: line on the left (cut short if it must be), rd on the right */
-function drawBar(c, line, rd) {
+function drawBar(c, line, rd, season) {
   var by = BAR_Y;
   rct(c, PANEL, by, VW - PANEL, BAR_H, "#0a0d16");
   rct(c, PANEL, by, VW - PANEL, 1, "#26344e");
+  c.font = "bold 7px " + UI_FONT;
+  var iconX = Math.floor(VW - 6 - c.measureText(season.name).width) - 3 - season.icon.width;
+  var readoutRight = iconX - 8;
+  var room = readoutRight - (rd ? c.measureText(rd).width + 8 : 0) - (PANEL + 5);
   c.font = "7px " + UI_FONT;
-  var rw = rd ? c.measureText(rd).width + 12 : 0, room = VW - PANEL - 10 - rw;
   if (c.measureText(line).width > room) {
     while (line.length > 8 && c.measureText(line + "...").width > room) line = line.slice(0, line.lastIndexOf(" "));
     line += "...";
   }
   txt(c, line, PANEL + 5, by + 10, 7, "#c8d0dc");
-  if (rd) txt(c, rd, VW - 6, by + 10, 7, "#ffd94a", "right", true);
+  if (rd) txt(c, rd, readoutRight, by + 10, 7, "#ffd94a", "right", true);
+  c.save();
+  c.imageSmoothingEnabled = false;
+  c.drawImage(season.icon, iconX, by + 2);
+  c.restore();
+  txt(c, season.name, VW - 6, by + 10, 7, season.color, "right", true);
 }
 /* how a peasant is doing, in a word or six */
 function pMood(g: Game, p: Peasant) {

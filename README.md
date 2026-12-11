@@ -46,8 +46,9 @@ sitting on its mouth goes up with it. A SAFETY VALVE (MORE, under BUILDING) hold
 lets it out, whistling, at the pot's own note: a big pot hoots and a small one shrieks. With nothing but iron beyond it,
 it is only iron.
 
-The valley starts in summer and changes season every two and a half minutes at
-normal speed. In winter the open air cools towards −6°C. A warm peasant can
+The valley starts in summer and changes season every five minutes at normal
+speed. The status bar shows a sun in summer and a snowflake in winter.
+In winter the open air cools towards −6°C. A warm peasant can
 work outdoors for about 53 seconds before looking for a warm room. Anyone can
 use a roofed village building, including the old huts and somebody else's house.
 They stay until warm and go back to work. About two minutes of uninterrupted

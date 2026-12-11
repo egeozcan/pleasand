@@ -423,8 +423,9 @@ const sc = h.scenario();       // { seed, ticks, hash, ops: [{at, op, args}] }
 h.replay(sc);                  // resets, replays, compares hashes
 ```
 Every harness action that changes the world (paint, heat, spawn, input,
-`set`) is recorded with the tick it happened on. Version 4 records the seasonal
-simulation. Earlier recordings replay in their original climate. Since version 3, a
+`set`) is recorded with the tick it happened on. Version 5 uses five-minute
+seasons. Version 4 recordings retain their original two-and-a-half-minute
+seasons. Earlier recordings replay in their original climate. Since version 3, a
 press clears the cursor's recent samples and a let-go takes one, as the
 browser's pointer does, so a hand that stopped before it let go lets go
 still. A recording from before version 3 replays with the harness's press and let-go

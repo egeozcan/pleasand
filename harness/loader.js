@@ -197,13 +197,14 @@ function loadGame(opts) {
   };
 }
 
-/* The climate in recordings made before seasons. Apply before resetting the
-   valley, so its initial temperatures match too. */
-function useOriginalClimate(evaluate) {
+/* Apply the recording's climate before resetting the valley so its initial
+   temperatures match. Version 4 used 9000-tick seasons; earlier games had none. */
+function useOriginalClimate(evaluate, version) {
   if (!evaluate("typeof SEASON_TICKS !== 'undefined'")) return null;
   var previous = evaluate("[SEASON_TICKS, ROOM_TEMP]");
   var set = evaluate("(function (period, floor) { SEASON_TICKS = period; ROOM_TEMP = floor; })");
-  set(Infinity, -Infinity);
+  if (version === 4) set(9000, previous[1]);
+  else set(Infinity, -Infinity);
   return function () { set(previous[0], previous[1]); };
 }
 

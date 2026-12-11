@@ -2,16 +2,25 @@
    open air. Buildings heat their rooms in either season. */
 "use strict";
 
-interface Game { seasonStart?: number; indoor?: Uint8Array; }
+interface Game { seasonStart?: number; seasonTicks?: number; indoor?: Uint8Array; }
 interface Peasant { shelterRetry?: number; }
 
-var SEASON_TICKS = 9000, WINTER_AIR = -6, ROOM_TEMP = 21;
+var SEASON_TICKS = 5 * 60 * 60, WINTER_AIR = -6, ROOM_TEMP = 21;
 var SHELTER_COLD = 80;
 /* From fully warm, 3200 ticks of work before seeking shelter. Once chilled,
    another 4100 ticks to find a way inside before ordinary winter cold kills. */
 var WINTER_LOSS = 0.025, WINTER_CHILLED_LOSS = 0.2;
 
 function isWinter(g: Game) { return Math.floor((g.tick - g.seasonStart) / SEASON_TICKS) % 2 === 1; }
+
+/* Preserve the current season and the fraction elapsed when loading a valley
+   made with a different season length. The first seasonal saves used 9000 ticks. */
+function seasonRestoreClock(g: Game) {
+  var previous = g.seasonTicks || 9000;
+  if (g.seasonStart == null || !isFinite(previous) || !isFinite(SEASON_TICKS)) g.seasonStart = g.tick;
+  else if (previous !== SEASON_TICKS) g.seasonStart = g.tick - Math.floor((g.tick - g.seasonStart) * SEASON_TICKS / previous);
+  g.seasonTicks = SEASON_TICKS;
+}
 
 function seasonStep(g: Game) {
   var winter = isWinter(g), target = winter ? WINTER_AIR : AMBIENT;

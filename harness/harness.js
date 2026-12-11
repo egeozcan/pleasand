@@ -1184,7 +1184,7 @@ Harness.prototype.journalCams = function (rows, origin) {
    11. REPRODUCING: the seed and every hand laid on the world
    ------------------------------------------------------------------- */
 Harness.prototype.scenario = function () {
-  var sc = { version: 4, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
+  var sc = { version: 5, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
   /* a village loaded from a file replays from that file, not from the seed */
   if (this.origin && this.origin.path) sc.from = { path: this.origin.path, keyframe: this.origin.keyframe, atTick: this.origin.ticks };
   return sc;
@@ -1287,7 +1287,7 @@ Harness.prototype.replay = function (sc, opts) {
   }
   /* Pre-season recordings have neither winter nor room heaters. Both would
      change convection and the random draws even before the first winter. */
-  var restoreClimate = this._scVersion < 4 ? loader.useOriginalClimate(this._eval) : null;
+  var restoreClimate = this._scVersion < 5 ? loader.useOriginalClimate(this._eval, this._scVersion) : null;
   try {
     this.setWidth(sc.gw || 272);   /* (a scenario from before there were wide valleys is one screen wide) */
     if (sc.from && sc.from.path) this.load(sc.from.path, { keyframe: sc.from.keyframe, seed: sc.seed });
@@ -1299,7 +1299,11 @@ Harness.prototype.replay = function (sc, opts) {
     var target = opts.ticks == null ? sc.ticks : opts.ticks;
     if (target > this.ticks) this._runTo(target);
   } finally {
-    if (restoreClimate) { restoreClimate(); this.g.seasonStart = this.g.tick; }
+    if (restoreClimate) {
+      restoreClimate();
+      if (this._eval("typeof seasonRestoreClock === 'function'")) this._eval("seasonRestoreClock(g)");
+      else if (this._scVersion < 4) this.g.seasonStart = this.g.tick;
+    }
     this.recording = was; this._replaying = wasReplay; this._scPicks = wasPicks; this._scLayout = wasLayout; this._scVersion = wasVersion;
     this._eval("(function (y, t) { MORE_Y = y; MORE_TOP = t; })")(moreAt0[0], moreAt0[1]);
     if (flyout) {

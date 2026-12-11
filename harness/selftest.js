@@ -282,6 +282,18 @@ test("a scenario replays to the same hash", function () {
   check(r.matches, "replay did not match its own recorded hash");
 });
 
+test("a version 4 recording enters winter on its original clock and keeps that winter after replay", function () {
+  var h = open({ seed: 2 });
+  var sc = h.scenario();
+  sc.version = 4;
+  sc.ops = [{ at: 0, op: "set", args: { path: "g.tick", value: 8999 } }];
+  sc.ticks = 60;
+  sc.hash = "31d240bc";   /* recorded with the original 9000-tick seasons */
+  check(h.replay(sc).matches, "the recorded winter diverged");
+  check(h.game.isWinter(h.g), "restoring the current clock changed the season");
+  eq(h.g.tick - h.g.seasonStart, 18000 + 118, "lost the elapsed fraction of winter");
+});
+
 test("a crash keeps the run that caused it", function () {
   var h = open({ seed: 2 });
   h.step(5);

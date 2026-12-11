@@ -1840,7 +1840,7 @@ module.exports = function (test, check, sim) {
       return h;
     }
     var a = rec(), sc = a.scenario();
-    check(sc.version === 4 && a.g.hand.fly && Math.abs(a.g.hand.fly.vx) < 0.5, "(recorded now, a press and let-go where it was: thrown at " + (a.g.hand.fly && a.g.hand.fly.vx) + ")");
+    check(sc.version === 5 && a.g.hand.fly && Math.abs(a.g.hand.fly.vx) < 0.5, "(recorded now, a press and let-go where it was: thrown at " + (a.g.hand.fly && a.g.hand.fly.vx) + ")");
     var b = H.open({ seed: 6 }), rb = b.replay(sc);
     check(rb.matches, "a scenario recorded now did not replay to its hash");
     var old = JSON.parse(JSON.stringify(sc)); old.version = 2; delete old.hash;

@@ -4,7 +4,8 @@ module.exports = function (test, check, sim) {
   test("seasons: summer, winter and thaw follow simulation time across pause, speed and load", function () {
     var w = sim.load(2), g = w.g, air = 20 * g.gw + 50;
     check(!w.isWinter(g), "a new valley should begin in summer");
-    g.tick = w.SEASON_TICKS - 1;
+    var fiveMinutes = 5 * 60 * 60;
+    g.tick = fiveMinutes - 1;
     g.paused = true;
     sim.step(w, 6);
     check(!w.isWinter(g), "winter arrived while paused");
@@ -18,9 +19,14 @@ module.exports = function (test, check, sim) {
     check(!w.isWinter(g), "NEW kept the previous winter");
     w.saveLoad(g, save);
     check(g.tick === tick && w.isWinter(g) && g.peasants[0].cold === cold, "loading lost the winter or the peasant’s warmth");
-    g.tick = w.SEASON_TICKS * 2 - 1;
+    g.tick = fiveMinutes * 2 - 1;
+    check(w.isWinter(g), "winter ended before five minutes had passed");
     sim.step(w, 125);
     check(!w.isWinter(g) && g.T[air] > 15, "the summer air did not thaw");
+    delete save.state.seasonTicks;
+    save.state.seasonStart = save.state.tick - 13500;   /* halfway through the old winter */
+    w.saveLoad(g, save);
+    check(w.isWinter(g) && g.tick - g.seasonStart === fiveMinutes * 1.5, "the older winter lost its progress");
     delete save.state.seasonStart;
     w.saveLoad(g, save);
     check(g.seasonStart === g.tick && !w.isWinter(g), "a pre-season save did not get a full first summer");

@@ -1760,6 +1760,7 @@ function sandLandscape(g: Game) {
   var S = gw / VIEW_GW, V0 = (gw - VIEW_GW) >> 1, V1 = V0 + VIEW_GW, VW0 = Math.min(gw, VIEW_GW);
   sandClear(g);
   g.seasonStart = g.tick;
+  g.seasonTicks = SEASON_TICKS;
   ideasReset(g);   /* a new village has had no ideas yet */
   var hgt = [];
   /* (the rock goes a good way down: somebody may want to dig in it, one day. and in a wide valley a long slow swell
