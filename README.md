@@ -75,7 +75,12 @@ In winter the open air cools towards −6°C. Cold air can enter from the side
 under bridges and overhangs, and through an open passage into a cave. A warm peasant can
 work outdoors for about 53 seconds before looking for a warm room. Anyone can
 use a roofed village building, including the old huts and somebody else's house.
-They stay until warm and go back to work. About two minutes of uninterrupted
+If they cannot get indoors, they look for a fire to share. With no fire nearby,
+they cut wood, or use the logs or coal in their pockets. They look for dry ground
+a few steps away. On snow or ice the first spark can hiss out, and they have
+to strike again. Watch them warm their hands until the frost fades. Water can
+douse the embers, and a wall between a peasant and the fire cuts off its warmth.
+They go back to work once warm. About two minutes of uninterrupted
 winter exposure is enough to freeze a peasant. Saves keep the season and each
 peasant's warmth. Villages saved before seasons were added start in summer.
 

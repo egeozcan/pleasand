@@ -6,10 +6,12 @@ interface Game {
   seasonStart?: number; seasonTicks?: number; indoor?: Uint8Array;
   shower?: { start: number; imports: number; spoken: boolean; lastDrop?: number }; airMoisture?: number;
 }
-interface Peasant { shelterRetry?: number; }
+interface Peasant { shelterRetry?: number; winterEmber?: number; }
 
 var SEASON_TICKS = 5 * 60 * 60, WINTER_AIR = -6, ROOM_TEMP = 21;
-var SHELTER_COLD = 80;
+var SHELTER_COLD = 80, WINTER_FIRE_WARMTH = 0.5;
+P_SAY.dampKindling = ["wet sticks. give it a moment", "hissed right out", "come on, catch!"];
+P_SAY.fireOut = ["there goes our fire", "just ash now", "my fingers were nearly warm"];
 /* From fully warm, 3200 ticks of work before seeking shelter. Once chilled,
    another 4100 ticks to find a way inside before ordinary winter cold kills. */
 var WINTER_LOSS = 0.025, WINTER_CHILLED_LOSS = 0.2;
@@ -378,16 +380,142 @@ function seasonRestSpot(g: Game, x: number, y: number) {
   return seasonInside(g, x, y, true) && !LIQUID[pCell(g, x, y - 4)] && navStand(g, x, y) === 1;
 }
 
-function seasonSeek(g: Game, p: Peasant) {
+/* Radiant warmth reaches eight cells from the chest. Sample the line to the
+   actual flame so a wall, a floor or water between them cuts off the heat. */
+function seasonFireClear(g: Game, x: number, y: number, fireX: number, fireY: number) {
+  var dx = fireX - x, dy = fireY - (y - 4), steps = Math.max(Math.abs(dx), Math.abs(dy));
+  if (steps > 8) return false;
+  for (var n = 0; n < steps; n++) {
+    if (!AIRY[pCell(g, x + Math.round(dx * n / steps), y - 4 + Math.round(dy * n / steps))]) return false;
+  }
+  return true;
+}
+
+function seasonFireAt(g: Game, x: number, y: number, standBack: boolean) {
+  for (var fy = Math.max(0, y - 12); fy <= Math.min(g.gh - 1, y + 4); fy++)
+    for (var fx = Math.max(0, x - 8); fx <= Math.min(g.gw - 1, x + 8); fx++) {
+      var j = fy * g.gw + fx, v = g.m[j];
+      if ((v === MAT.EMBER || v === MAT.FIRE) && (!standBack || Math.abs(fx - x) >= 7) && seasonFireClear(g, x, y, fx, fy)) return j;
+    }
+  return -1;
+}
+
+function seasonByFire(g: Game, p: Peasant, x: number, y: number) {
+  var j = p.winterEmber, v = g.m[j];
+  if ((v === MAT.EMBER || v === MAT.FIRE) && seasonFireClear(g, x, y, j % g.gw, Math.floor(j / g.gw))) return true;
+  if (j >= 0 || (p.anim & 7) === 0) p.winterEmber = seasonFireAt(g, x, y, false);
+  else p.winterEmber = -1;
+  return p.winterEmber >= 0;
+}
+
+function seasonSnowHearth(g: Game, x: number, y: number) {
+  for (var dx = -1; dx <= 1; dx++) {
+    var base = pCell(g, x + dx, y + 1);
+    if (base === MAT.SNOW || base === MAT.ICE || base === MAT.PACKSNOW) return true;
+  }
+  return false;
+}
+
+function seasonWarmTask(fireX: number, fireY: number, stand: PathStep, builder?: number): Task {
+  return { kind: "warm", winterFire: true, x: fireX, y: fireY, standX: stand.x, standY: stand.y, builder: builder, lit: builder == null, t: 0 };
+}
+
+/* The unsuccessful room search already visited these footholds, cheapest
+   first. Use one of them to share a fire or lay a hearth within arm's reach. */
+function seasonFireToShare(g: Game, stands: PathStep[], builders: Peasant[]) {
+  var waiting: Task = null;
+  for (var stand of stands) {
+    var fire = seasonFireAt(g, stand.x, stand.y, true);
+    if (fire >= 0 && !navLethalNear(g, stand.x, stand.y, 5)) return seasonWarmTask(fire % g.gw, Math.floor(fire / g.gw), stand);
+    if (waiting) continue;
+    for (var q of builders) {
+      var k = q.task;
+      if (Math.abs(stand.x - k.x) === 7 && Math.abs(stand.y - k.y) <= 3 && seasonFireClear(g, stand.x, stand.y, k.x, k.y)) {
+        waiting = seasonWarmTask(k.x, k.y, stand, q.id);
+        break;
+      }
+    }
+  }
+  return waiting;
+}
+
+function seasonLayFire(g: Game, p: Peasant, stands: PathStep[]) {
+  var snowy: Task = null, snowyCost = Infinity;
+  for (var stand of stands) {
+    if (stand.c > snowyCost + 6) break;   /* a few extra footsteps for dry ground */
+    for (var side of [p.dir, -p.dir]) {
+      var x = stand.x + 5 * side, y = stand.y;
+      if (!pCampGround(g, p, x, y, false, true) || !seasonFireClear(g, stand.x, y, x, y)) continue;
+      var camp = { kind: "camp", winterFire: true, x, y, standX: stand.x, standY: y, coal: !(p.logs >= 3), t: 0, act: 0 };
+      if (!seasonSnowHearth(g, x, y)) return camp;
+      if (!snowy) { snowy = camp; snowyCost = stand.c; }
+    }
+  }
+  return snowy;
+}
+
+function seasonCamp(g: Game, p: Peasant, stands: PathStep[]): Task | null {
+  var builders = g.peasants.filter(q => q !== p && !q.dead && q.task && q.task.kind === "camp");
+  var share = seasonFireToShare(g, stands, builders);
+  if (share) return share;
+  if (p.logs >= 3 || p.coal >= 3) return seasonLayFire(g, p, stands);
+  var tree = pReachFind(g, p, P_WOOD, 80, (world, x, y) => !pAvoid(world, p, x) && pChoppable(world, x, y), 5, 1, 0, true);
+  return tree && { kind: "chop", winterFire: true, x: tree.x, y: tree.y, t: 0, act: 0, n: 0 };
+}
+
+function seasonSeek(g: Game, p: Peasant, rooms = true) {
   var here = navHere(g, p);
   if (!here) { p.shelterRetry = g.tick + 30; return; }
-  /* One search for any reachable room, nearest by travel cost. An owner,
-     a bed and a door of their own are all optional. */
-  var path = navFind(g, here.x, here.y, (x, y) => seasonRestSpot(g, x, y), null, null);
-  if (!path) { p.shelterRetry = g.tick + 240; return; }
-  var end = path.length ? path[path.length - 1] : here;
-  p.task = { kind: "shelter", x: end.x, y: end.y };
+  var stands: PathStep[] = [];
+  var path = navFind(g, here.x, here.y, (x, y) => {
+    if (rooms && seasonRestSpot(g, x, y)) return true;
+    if (Math.abs(x - here.x) <= 80 && Math.abs(y - here.y) <= 35 && navStand(g, x, y) === 1 && !LIQUID[pCell(g, x, y - 4)])
+      stands.push({ x, y, c: g.navCost[y * g.gw + x] });
+    return false;
+  }, null, null);
+  if (path) {
+    var end = path.length ? path[path.length - 1] : here;
+    p.task = { kind: "shelter", x: end.x, y: end.y };
+  } else {
+    p.shelterRetry = g.tick + 240;
+    if (p.task && p.task.winterFire) return;
+    var task = seasonCamp(g, p, stands);
+    if (!task) return;
+    p.task = task;
+  }
   p.idle = 0;
+}
+
+function seasonWalkToFire(g: Game, p: Peasant, k: Task) {
+  var goal = (x, y) => x === k.standX && y === k.standY;
+  if (goal(Math.floor(p.x), Math.floor(p.y))) return true;
+  var left = pathGo(g, p, "fireside" + k.standX + "," + k.standY, k.standX, k.standY, goal);
+  if (left < 0 || pStuck(p, k, left)) iDone(p, true);
+  return false;
+}
+
+function seasonWarm(g: Game, p: Peasant, k: Task) {
+  if (p.cold <= 0 || !isWinter(g)) return iDone(p, true);
+  if ((k.t++ % 12) === 0) {
+    var flame = seasonFireAt(g, k.standX, k.standY, false);
+    if (flame >= 0) { k.builder = null; k.lit = true; k.obscured = 0; }
+    else if (k.builder != null && g.peasants.some(q => q.id === k.builder && !q.dead && q.task && q.task.kind === "camp" && q.task.x === k.x && q.task.y === k.y)) {
+      /* still striking the light */
+    } else {
+      var burning = bHotNear(g, k.x, k.y, 2);
+      if (!burning || (k.obscured = (k.obscured || 0) + 12) >= 48) {
+        if (k.lit && !burning) pSay(g, p, "fireOut", true);
+        iDone(p, true);
+        seasonSeek(g, p);
+        return !!p.task;
+      }
+    }
+  }
+  if (!seasonWalkToFire(g, p, k)) { k.resting = false; return false; }
+  p.dir = p.x < k.x ? 1 : -1;
+  k.resting = true;
+  p.pose = "handsOut";
+  return true;
 }
 
 function seasonShelter(g: Game, p: Peasant, k: Task) {
@@ -397,8 +525,9 @@ function seasonShelter(g: Game, p: Peasant, k: Task) {
   if (!seasonRestSpot(g, k.x, k.y)) return iDone(p, true);
   var left = pathGo(g, p, "shelter" + k.x + "," + k.y, k.x, k.y, (x, y) => x === k.x && y === k.y);
   if (pStuck(p, k, left >= 0 ? left : Math.abs(k.x - p.x) + Math.abs(k.y - p.y))) {
-    p.shelterRetry = g.tick + 120;
-    return iDone(p, true);
+    iDone(p, true);
+    seasonSeek(g, p, false);
+    return !!p.task;
   }
   return false;
 }

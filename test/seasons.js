@@ -223,6 +223,111 @@ module.exports = function (test, check, sim) {
     check(g.T[inside] === -12 && !w.seasonInside(g, x, h.F - 1), "the erased roof still offered shelter");
   });
 
+  function winterCamp(seed, count = 1, snow = false) {
+    var w = sim.load(seed), g = w.g, M = w.MAT, folk = g.peasants.slice(0, count);
+    w.sandClear(g); g.peasants = folk; g.ducks = []; g.tick = w.SEASON_TICKS;
+    for (var x = 0; x < g.gw; x++) w.sandPlace(g, 111 * g.gw + x, snow ? M.PACKSNOW : M.STONE);
+    w.seasonRooms(g);
+    folk.forEach((p, i) => Object.assign(p, { x: 100.5 + 21 * i, y: 110, dir: 1, home: 0, hunger: 0, cold: 82,
+      anim: 29, task: null, logs: 0, coal: 0, idle: 0, state: "walk" }));
+    return w;
+  }
+
+  test("winter camp: a stranded woodcutter cuts three logs, lights them and recovers outdoors", function () {
+    var w = winterCamp(5), g = w.g, p = g.peasants[0], M = w.MAT;
+    for (var x = 115; x < 120; x++) w.sandPlace(g, 110 * g.gw + x, M.WOOD);
+    var cut = false, laid = false, warmAt = -1;
+    for (var t = 0; t < 650; t++) {
+      sim.step(w, 1);
+      if (p.task?.winterFire && p.task.kind === "chop") cut = true;
+      if (p.task?.kind === "camp" && p.task.act === 20) {
+        laid = p.logs === 0 && g.m.filter(v => v === M.WOOD).length === 5;
+      }
+      if (warmAt < 0 && p.byFire && p.pose === "handsOut") warmAt = t;
+      if (warmAt >= 0 && p.cold === 0) break;
+    }
+    check(cut && laid && warmAt >= 0 && p.cold === 0 && !p.dead, "did not turn local timber into a warming break");
+    check(t - warmAt > 120 && t - warmAt < 300 && !p.task?.winterFire, "unexpected warming break of " + (t - warmAt) + " ticks");
+  });
+
+  test("winter camp: two cold neighbours wait for and share a single coal fire", function () {
+    var w = winterCamp(3, 2), g = w.g, [builder, guest] = g.peasants;
+    builder.coal = 4; guest.logs = 4;
+    var waited = false, together = false, recovered = new Set();
+    for (var t = 0; t < 600 && recovered.size < 2; t++) {
+      sim.step(w, 1);
+      if (guest.task?.builder === builder.id) waited = true;
+      if (builder.pose === "handsOut" && builder.byFire && guest.pose === "handsOut" && guest.byFire) together = true;
+      for (var p of [builder, guest]) if (p.cold === 0) recovered.add(p.id);
+    }
+    check(waited && together && recovered.size === 2, "the travellers did not share the warming break");
+    check(builder.coal === 0 && guest.logs === 4 && g.feed.filter(f => f.text.includes("fire of coal")).length === 1,
+      "the guest paid for a second fire or the coal was never lit");
+  });
+
+  test("winter camp: an exposed traveller survives to the thaw with fuel and freezes without it", function () {
+    for (var fuel of [0, 3]) {
+      var w = winterCamp(7), g = w.g, p = g.peasants[0];
+      g.tick = 2 * w.SEASON_TICKS - 650; p.cold = 820; p.coal = fuel;
+      var warmed = false;
+      for (var t = 0; t <= 650 && !p.dead; t++) {
+        sim.step(w, 1);
+        if (p.byFire && p.cold < 820) warmed = true;
+      }
+      if (fuel) check(!p.dead && !w.isWinter(g) && warmed && p.coal === 0, "the fire did not carry them to the thaw");
+      else check(p.dead && g.causes.freeze === 1 && w.isWinter(g), "survived the same cold on bare rock without fuel");
+    }
+  });
+
+  test("winter camp: choose nearby bare ground, then retry damp kindling after a save", function () {
+    var w = winterCamp(4, 1, true), g = w.g, M = w.MAT, p = g.peasants[0];
+    p.logs = 4;
+    for (var x = 108; x <= 110; x++) w.sandPlace(g, 111 * g.gw + x, M.STONE);
+    w.seasonSeek(g, p);
+    check(p.task?.kind === "camp" && p.task.x === 109, "ignored the bare patch a few footsteps off");
+    for (x = 108; x <= 110; x++) w.sandPlace(g, 111 * g.gw + x, M.PACKSNOW);
+    p.task = null; w.seasonSeek(g, p);
+    /* Keep this patch frozen through the first strike. Pick the wet-kindling outcome. */
+    for (var n = 0; n < 59; n++) w.pTask(g, p);
+    w.eval("(() => { var dice = Math.random; try { Math.random = () => 0.1; pTask(g, g.peasants[0]); } finally { Math.random = dice; } })()");
+    check(p.task?.damp && w.P_SAY.dampKindling.includes(p.say) && !p.logs, "the first strike did not hiss out");
+    check(g.m.filter(v => v === M.WOOD).length === 4 && !g.m.includes(M.EMBER), "damp fuel vanished or caught on the first strike");
+    var save = w.saveDocument(g); w.saveLoad(g, save); p = g.peasants[0];
+    for (n = 0; n < 45 && p.task?.kind === "camp"; n++) w.pTask(g, p);
+    check(n > 30 && p.task?.kind === "warm" && g.m.includes(M.EMBER) && !p.logs, "did not relight the paid stack after loading");
+  });
+
+  test("winter camp: a wall blocks firelight and dousing the embers ends a warming break", function () {
+    var w = winterCamp(6), g = w.g, M = w.MAT, p = g.peasants[0], ember = 110 * g.gw + 106;
+    p.anim = 32; w.sandPlace(g, ember, M.EMBER);
+    w.seasonSeek(g, p); w.pTask(g, p); w.pHeat(g, p, 100, 110);
+    check(p.byFire && p.cold < 82, "no heat beside an open fire");
+    for (var y = 0; y <= 110; y++) w.sandPlace(g, y * g.gw + 103, M.INERT);
+    var before = p.cold; w.pHeat(g, p, 100, 110);
+    check(!p.byFire && p.cold > before, "cached heat came through the wall");
+    p.task = null; p.coal = 3; w.seasonSeek(g, p);
+    check(p.task?.kind === "camp" && p.task.x < 103, "went for a fire behind a sealed wall");
+    for (y = 0; y <= 110; y++) w.sandPlace(g, y * g.gw + 103, M.EMPTY);
+    p.task = null; w.seasonSeek(g, p); w.pTask(g, p);
+    check(p.task?.kind === "warm", "opening the wall did not give access to the fire");
+    w.sandPlace(g, ember + 1, M.WATER);
+    w.sandTurn(g, ember, 106, 110, M.EMBER);
+    check(g.m[ember] !== M.EMBER, "water did not douse the ember");
+    for (var n = 0; n < 15 && p.task?.kind === "warm"; n++) w.pTask(g, p);
+    check(w.P_SAY.fireOut.includes(p.say) && p.task?.kind === "camp", "missed the loss of the fire or failed to seek warmth again");
+  });
+
+  test("winter camp: an interrupted builder leaves paid fuel and releases the waiting traveller", function () {
+    var w = winterCamp(3, 2), g = w.g, [builder, guest] = g.peasants;
+    builder.logs = guest.logs = 3;
+    sim.step(w, 25);
+    check(!builder.logs && guest.task?.builder === builder.id, "no paid stack to interrupt");
+    w.peasantGrab(g, builder, true); w.pHeld(g, builder);
+    for (var n = 0; n < 16 && guest.task?.builder != null; n++) w.pTask(g, guest);
+    check(!builder.task && guest.task?.builder == null && guest.logs === 3 && g.m.filter(v => v === w.MAT.WOOD).length === 3,
+      "lost the stack or left the neighbour waiting for the missing builder");
+  });
+
   test("seasons: a cold worker reaches a public glasshouse and leaves fully warm", function () {
     var w = sim.load(3), g = w.g, p = g.peasants[0], floor = 130, x0 = 50;
     w.sandClear(g);
@@ -235,7 +340,7 @@ module.exports = function (test, check, sim) {
     }
     var near = glasshouse(x0);
     glasshouse(110); w.seasonRooms(g);
-    Object.assign(p, { x: 80.5, y: floor - 1, dir: 1, home: 0, idle: 0, hunger: 0, cold: 85, anim: 29,
+    Object.assign(p, { x: 80.5, y: floor - 1, dir: 1, home: 0, idle: 0, hunger: 0, logs: 4, cold: 85, anim: 29,
                        task: {kind: "explore", x: 150, y: floor - 1, t: 0} });
     var rested = false;
     for (var t = 0; t < 800; t++) {

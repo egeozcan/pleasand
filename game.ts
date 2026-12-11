@@ -1743,6 +1743,13 @@ function pMood(g: Game, p: Peasant) {
   if (p.jumping) return "is jumping";
   if (p.swimming) return "is swimming";
   if (p.task && p.task.kind === "shelter") return p.task.resting ? "is warming up indoors" : "is heading inside to warm up";
+  if (p.task && p.task.winterFire) {
+    var k = p.task;
+    if (k.kind === "chop") return "is cutting firewood for the winter cold";
+    if (k.kind === "camp") return k.damp ? "is striking a light again. damp kindling" : "is laying a winter campfire";
+    if (k.builder) return "is waiting for the campfire to catch";
+    return k.resting ? "is warming their hands by the fire" : "is heading for the fire";
+  }
   if (p.cold > 200) return isWinter(g) ? "is freezing. needs shelter" : "is freezing. needs a fire";
   if (p.cold > 60) return "is chilly";
   if (p.panic > 0) return "is panicking";

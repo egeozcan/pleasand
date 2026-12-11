@@ -1500,7 +1500,7 @@ function bTask(g: Game, p: Peasant, k: Task) {
   if (k.kind === "rubble") return hlTaskRubble(g, p, k);   /* (hill.ts) */
   if (k.kind === "hlsand") return hlTaskSand(g, p, k);
   if (k.kind === "sleep") return bTaskSleep(g, p, k);
-  if (k.kind === "warm") return bTaskWarm(g, p, k);
+  if (k.kind === "warm") return k.winterFire ? seasonWarm(g, p, k) : bTaskWarm(g, p, k);
   if (k.kind === "home") return bTaskHome(g, p, k);
   if (k.kind === "plant") return bTaskPlant(g, p, k);
   if (k.kind === "explore") return exploreTask(g, p, k);

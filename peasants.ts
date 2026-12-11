@@ -228,6 +228,7 @@ var P_BODY: Record<string, Int8Array> = {
   /* the axe: handle in the belt colour, blade in white. raised, then down into the wood */
   chopA:  pParse(["....ww", "....C.", ".sseC.", ".sssC.", "scccs.", ".cCc..", ".p.p..", ".f.f.."], 1),
   chopB:  pParse([".sse..", ".sss..", "scccCC", ".cCc.w", ".p.p.w", ".f.f.."], 3),
+  handsOut: pParse([".sse..", ".ssm..", ".cccss", ".cCc..", ".p.p..", ".f.f.."], 3),
   /* chewing */
   eatB:   pParse([".sse.", ".ssm.", "scccs", ".cCc.", ".p.p.", ".f.f."], 3),
   /* the hammer: handle in the belt colour, head in the shoe colour. up, then down on the nail */
@@ -963,7 +964,11 @@ function pHeat(g: Game, p: Peasant, fx: number, fy: number) {
   /* a fire close by warms you through the cold air, the way a fire does (that is the peasant warming, not the room:
      it takes no heat from anything) */
   var sheltered = winter && seasonInside(g, fx, fy), exposed = winter && !sheltered;
-  if (exposed) p.byFire = false;
+  if (exposed) {
+    p.byFire = seasonByFire(g, p, fx, fy);
+    if (p.byFire) { p.cold = Math.max(0, p.cold - WINTER_FIRE_WARMTH); return false; }
+  }
+  else if (sheltered) p.byFire = false;
   else if (p.cold > 0 && (p.anim & 7) === 0) p.byFire = bHotNear(g, fx, fy - 4, 8);
   if (p.cold > 0 && p.byFire) { p.cold = Math.max(0, p.cold - 8); return false; }
   /* too cold. a fire nearby, or warm air, thaws them out again */
@@ -1977,11 +1982,13 @@ function pWalk(g: Game, p: Peasant, wading: number) {
   if (p.idle > 0 && !scared && !(p.cold > 150 && !p.byFire)) { p.idle--; if (Math.random() < 0.008) p.dir = -p.dir; if (p.ivx) pGlide(g, p); }
   else {
     /* look where you are going */
-    if (!p.fire) {
+    var fireside = p.task && p.task.kind === "warm" && p.task.winterFire;
+    var atFire = fireside && fx === p.task.standX && fy === p.task.standY;
+    if (!p.fire && !atFire) {
       /* (a bucket in hand makes them braver: only flames a couple of steps ahead turn them back, not hot air. they
          keep themselves out of that: see iSafe in ideas.ts) */
       var brave = p.task && (p.task.kind === "bucket" || p.task.brave);   /* (or at work at something hot on purpose: heavens.ts) */
-      var ax = fx + p.dir * (brave ? 2 : 4), a0, a1, a2, a3;
+      var ax = fx + p.dir * (brave || fireside ? 2 : 4), a0, a1, a2, a3;
       if (ax >= 0 && ax < g.gw && fy >= 7 && fy < g.gh - 1) {
         var am = g.m, agw = g.gw, aj = fy * agw + ax;
         a0 = am[aj]; a1 = am[aj - 3 * agw]; a2 = am[aj + agw]; a3 = am[aj - 7 * agw];
@@ -1994,7 +2001,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
         p.dir = -p.dir; p.task = null;
         if (!p.calmT) { p.panic = Math.max(p.panic, 50); p.bored = 0; if (Math.random() < 0.3) pSay(g, p, "nope"); }
       }
-    } else if ((p.anim % 12) === 0) {
+    } else if (p.fire && (p.anim % 12) === 0) {
       /* burning: run for the nearest water, if there is any, else run about. a village that knows about buckets runs
          for the nearest bucket too, and looks further (ideas.ts) */
       var best = 999, reach = g.know.bucket ? 120 : 50;
@@ -2027,7 +2034,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
       /* (nowhere cool enough to roll here, either: away from the heat, to where there is. with nothing to choose between
          the ways, running about) */
       else if (!p.fireTo) { var flip = Math.random() < 0.3, cool = pCooler(g, fx, fy); p.dir = cool || (flip ? -p.dir : p.dir); }
-    } else if (p.fireTo) {
+    } else if (p.fire && p.fireTo) {
       pFireGo(g, p);   /* (on along the way to the water, between looks) */
     }
     /* things going bang: home, if there is one to run to */
@@ -2046,7 +2053,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
     var shallows = wading && g.wAny && p.task && P_WADE_ON[p.task.kind] && !p.swimming && !LIQUID[pCell(g, fx, fy - 4)];
     /* (nor is running after their house, carried off over a puddle or the edge of the pond: they splash through after it,
        and give up only once they are swimming. a chase is only ever after a lift: hand.ts) */
-    if (!scared && !struggling && (!wading || shallows || p.wadeT > 300 || p.hunger > P_HUNGRY || (p.task && (p.task.src || p.task.kind === "tidy" || p.task.kind === "pfill" || p.task.kind === "chase" || p.task.kind === "shelter" || p.task.kind === "digout" || hlErrand(p.task)) && !p.swimming))) {
+    if (!scared && !struggling && (!wading || shallows || p.wadeT > 300 || p.hunger > P_HUNGRY || (p.task && (p.task.src || p.task.winterFire || p.task.kind === "tidy" || p.task.kind === "pfill" || p.task.kind === "chase" || p.task.kind === "shelter" || p.task.kind === "digout" || hlErrand(p.task)) && !p.swimming))) {
       /* (starving, and busy with something else: down tools, and look for food first. once: if there is none to be had,
          eatCD keeps them at the job) */
       if (p.task && p.task.kind !== "eat" && p.task.kind !== "digout" && p.hunger > P_HUNGRY * 4 && !p.eatCD && !p.climb && !p.rope && (p.anim % 60) === 0) {
@@ -2313,9 +2320,9 @@ function pGoCut(g: Game, p: Peasant) {
 function pReachFood(g: Game, p: Peasant, R: number, edible) { return pReachFind(g, p, P_FOOD, R, edible, 3, 2, 90); }
 /* the nearest cell of set (and ok; or, set null, just ok) p can walk to within reach of (rx across, ten up, dn down: pTask's pathNear), no
    further than R columns off. null if there is none; pFind's answer (with far) when there is no telling */
-function pReachFind(g: Game, p: Peasant, set, R: number, ok, rx: number, dn: number, far: number) {
+function pReachFind(g: Game, p: Peasant, set, R: number, ok, rx: number, dn: number, far: number, reachableOnly = false) {
   var h = navHere(g, p), fx = Math.floor(p.x), gw = g.gw, gh = g.gh, m = g.m, found = null;
-  if (!h) return set ? pFind(g, p, set, R, ok, far) : null;
+  if (!h) return set && !reachableOnly ? pFind(g, p, set, R, ok, far) : null;
   var P = navFind(g, h.x, h.y, function (X: number, Y: number) {
     if (Math.abs(X - fx) > R) return false;
     for (var x = Math.max(0, X - rx); x <= Math.min(gw - 1, X + rx); x++)
@@ -2323,7 +2330,7 @@ function pReachFind(g: Game, p: Peasant, set, R: number, ok, rx: number, dn: num
         if ((!set || set[m[y * gw + x]]) && ok(g, x, y)) { found = { x: x, y: y }; return true; }
     return false;
   }, null, null);
-  return P ? found : (NAV_ALL || !set ? null : pFind(g, p, set, R, ok, far));
+  return P ? found : (NAV_ALL || !set || reachableOnly ? null : pFind(g, p, set, R, ok, far));
 }
 /* food is what grows up out of the ground: follow it down, through more of itself, to soil. a roof (it ends in wood)
    and a tree's crown (it ends in air) are not food. and leave a few of every patch, so it can grow back. (not wheat:
@@ -2379,7 +2386,12 @@ function pBuilt(g: Game, x0: number, y0: number) {
   }
   return false;
 }
-function pChoppable(g: Game, x: number, y: number) { return !bMarked(g, x, y) && !pBuilt(g, x, y) && !pGrowing(g, x, y); }
+/* Timber somebody has already stacked and is trying to light belongs to the hearth. */
+function pStackedFuel(g: Game, x: number, y: number) {
+  return g.peasants.some(q => !q.dead && q.task && q.task.kind === "camp" && q.task.act >= 20 &&
+    Math.abs(x - q.task.x) <= 1 && y <= q.task.y && y >= q.task.y - 1);
+}
+function pChoppable(g: Game, x: number, y: number) { return !bMarked(g, x, y) && !pBuilt(g, x, y) && !pGrowing(g, x, y) && !pStackedFuel(g, x, y); }
 /* a tree still growing: its trunk goes up into a live sapling tip. nobody chops one of those (it was planted for later) */
 function pGrowing(g: Game, x: number, y: number) {
   for (var k = 0; k < 16 && y - k >= 0; k++) {
@@ -2511,9 +2523,14 @@ function pClear(p: Peasant, b) { return p.x < b.x1 ? b.x1 - p.x : (p.x > b.x2 + 
    close, and them a few cells off to one side of it */
 /* what a campfire is built of: logs, or coal out of the mine */
 function pFuel(c) { return c === MAT.WOOD || c === MAT.COAL; }
-function pCampOk(g: Game, p: Peasant, x: number, fy: number, stacked?: boolean) {
-  var k, y, c, clear = pClear(p, { x1: x - 1, x2: x + 1 });
+function pCampOk(g: Game, p: Peasant, x: number, fy: number, stacked?: boolean, winter = false) {
+  var clear = pClear(p, { x1: x - 1, x2: x + 1 });
   if (clear < 2.5 || clear > 5 || Math.abs(p.y - fy) > 1.5) return false;
+  return pCampGround(g, p, x, fy, stacked, winter);
+}
+function pCampGround(g: Game, p: Peasant, x: number, fy: number, stacked = false, winter = false) {
+  if (x < 2 || x >= g.gw - 2 || fy < 2 || fy >= g.gh) return false;
+  var k, y, c;
   if (bSiteAround(g, x, fy, null, 3)) return false;   /* not on somebody's field, or by their cross: the bucket brigade would only put it out */
   for (k = -1; k <= 1; k++) {
     if (!pSolid(g, x + k, fy + 1) && !(stacked && pFuel(pCell(g, x + k, fy + 1)))) return false;
@@ -2522,7 +2539,9 @@ function pCampOk(g: Game, p: Peasant, x: number, fy: number, stacked?: boolean) 
   }
   for (y = fy - 20; y <= fy + 1; y++) for (k = -5; k <= 5; k++) {
     c = pCell(g, x + k, y);
-    if ((P_FLAM[c] && !(y >= fy - 1 && Math.abs(k) <= 1 && pFuel(c))) || (y < fy - 1 && SOLID[c] && Math.abs(k) <= 2)) return false;
+    if (y >= fy - 1 && Math.abs(k) <= 1 && pFuel(c) && (!winter || (stacked && y <= fy))) continue;
+    if (P_FLAM[c] || (y < fy - 1 && SOLID[c] && Math.abs(k) <= 2)) return false;
+    if (winter && (c === MAT.TURF || c === MAT.LITTER || c === MAT.LINEN || WOODY[c] || navBad(c))) return false;
   }
   for (k = 0; k < g.peasants.length; k++) {
     var q = g.peasants[k];
@@ -2650,6 +2669,7 @@ function pTask(g: Game, p: Peasant) {
   if (k.kind === "trade") return traderTask(g, p, k);
   if (k.kind === "digout") return pTaskDigOut(g, p, k);
   var gw = g.gw, fx = Math.floor(p.x), fy = Math.floor(p.y), j = k.y * gw + k.x, c, set, more, ok;
+  if (k.winterFire && !isWinter(g)) return iDone(p, true);
   if (++k.t > (k.want ? 2400 : 900)) { if (k.kind === "eat") pGiveUp(g, p, k.x); else p.task = null; return false; }   /* (food they never got to: let be) */
   set = k.kind === "eat" ? P_FOOD : (k.kind === "chop" ? P_WOOD : (k.kind === "light" ? P_TINDER : null));
   ok = k.kind === "eat" ? pEdible : (k.kind === "chop" ? pChoppable : null);
@@ -2659,6 +2679,7 @@ function pTask(g: Game, p: Peasant) {
     if (!t) { p.task = null; return false; }
     k.x = t.x; k.y = t.y; j = k.y * gw + k.x;
   }
+  if (k.kind === "camp" && k.winterFire && !seasonWalkToFire(g, p, k)) return false;
   if ((k.kind === "light" || k.kind === "camp") && (k.y < fy - 10 || k.y > fy + 2)) {
     /* out of reach up or down: forget it once close enough to see that */
     if (Math.abs(k.x + 0.5 - p.x) < 6) { p.task = null; return false; }
@@ -2693,15 +2714,17 @@ function pTask(g: Game, p: Peasant) {
     p.pose = (k.act % cb) < (cb >> 1) ? "chopA" : "chopB";
     if (k.act % cb === (cb >> 1)) {
       mWear(g, p);
-      if (pBuilt(g, k.x, k.y)) { p.task = null; return true; }   /* on second thoughts, somebody lives in that */
+      if (!pChoppable(g, k.x, k.y)) { p.task = null; return true; }   /* on second thoughts, somebody lives in that */
       heatVacate(g, j); g.fx.thud++;   /* (the air keeps the heat the wood had, in a plain village: heat.ts heatVacate) */
       pChips(g, k.x + 0.5, k.y + 0.5, 5, [SAND_PAL[MAT.WOOD][40], SAND_PAL[MAT.WOOD][200]]);
       p.logs = (p.logs || 0) + 1; p.bored = Math.max(0, p.bored - 300); k.n++;
       if (k.n === 1 && (p.sayT <= 0 || Math.random() < 0.3)) pSay(g, p, "chop");
       pFell(g, p, k.x, k.y);
-      more = k.n < (k.want ? P_LOGS : P_CHOPS) && p.logs < P_LOGS ? pFindCut(g, p, k.x, k.y) : null;
+      more = (!k.winterFire || p.logs < 3) && k.n < (k.want ? P_LOGS : P_CHOPS) && p.logs < P_LOGS ? pFindCut(g, p, k.x, k.y) : null;
       if (more) { k.x = more.x; k.y = more.y; }
-      else {
+      else if (k.winterFire) {
+        iDone(p, true); seasonSeek(g, p);
+      } else {
         p.task = null; p.taskDone = true; p.chopCD = k.want ? 300 : P_CHOP_CD;
         if (Math.random() < 0.6) p.wantPlant = true;   /* one down: perhaps plant one */
         if (g.wAny) tGoBrush(g, p, 30, true);   /* (and what is left hanging of it cleared away: tidy.ts) */
@@ -2741,7 +2764,7 @@ function pTask(g: Game, p: Peasant) {
     }
   } else if (k.kind === "camp") {
     /* stack the logs, then light them, then stand about enjoying it. looking again before each */
-    if ((k.act === 20 || k.act === 60) && !pCampOk(g, p, k.x, k.y, k.act === 60)) { p.task = null; return false; }
+    if ((k.act === 20 || k.act === 60) && !pCampOk(g, p, k.x, k.y, k.act === 60, k.winterFire)) { p.task = null; return false; }
     if (k.act === 20) {
       var stack = [[k.x - 1, k.y], [k.x + 1, k.y], [k.x, k.y], [k.x, k.y - 1]], placed = 0;
       var fuel = k.coal ? "coal" : "logs";
@@ -2755,14 +2778,26 @@ function pTask(g: Game, p: Peasant) {
     if (k.act > 20 && k.act % 6 === 0) pChips(g, k.x + 0.5, k.y - 1, 1, SPARK_HOT);
     if (k.act === 60) {
       /* light one of the logs they stacked (not whatever drifted into the gap) */
-      var log = -1;
+      /* The exposed centre of a winter stack can be seen from both sides,
+         even when the coal beside it takes a while to catch. */
+      var log = k.winterFire && pFuel(g.m[j - gw]) ? j - gw : (k.winterFire && pFuel(g.m[j]) ? j : -1);
       for (var lx = k.x - 1; lx <= k.x + 1 && log < 0; lx++) for (var ly = k.y; ly >= k.y - 1 && log < 0; ly--) if (pFuel(g.m[ly * gw + lx])) log = ly * gw + lx;
       if (log < 0) { p.task = null; return false; }
+      if (k.winterFire && !k.damp && seasonSnowHearth(g, k.x, k.y) && Math.random() < 0.35) {
+        k.damp = true; k.act = 21;   /* strike again, with the fuel already on the ground */
+        g.fx.hiss++; pSay(g, p, "dampKindling", true);
+        return true;
+      }
       pIgniteCell(g, log);
       feed(g, p.name + (k.coal ? " made a fire of coal. it will be going for a while" : " made a campfire"), "#ffb070", k.coal ? "coalfire" : null, p);
       achieve(g, "camp");
       pSay(g, p, "camp", true);
       p.bored = 0; p.calmT = 600; p.task = null; p.taskDone = true; p.idle = 150;   /* and stand there admiring it */
+      if (k.winterFire) {
+        p.dir = -p.dir;
+        seasonSeek(g, p);   /* stand back from the embers, on reachable ground */
+        p.idle = 0;
+      }
       bGather(g, p, k.x, k.y);   /* and the neighbours come over */
     }
   }

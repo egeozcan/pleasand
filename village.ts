@@ -55,7 +55,7 @@ function peasantRows(g: Game): VillageRow[] {
   group("busy", "Keeping busy", p => !!p.task && p.task.kind !== "sleep", "These villagers have something in mind, from finding supper to building a bridge.");
   group("sleep", "Asleep", p => p.sleep > 0, "A villager can sleep in bed or on the ground. Sleep restores their energy.");
   group("hungry", "Hungry", p => p.hunger > P_HUNGRY, "These villagers are hungry enough to look for food. They can eat plants, flowers, seeds and ripe wheat.");
-  group("cold", "Cold", p => p.cold > 60, "Chilly villagers seek a warm room in winter. Any building with shelter can take them in.", true);
+  group("cold", "Cold", p => p.cold > 60, "Chilly villagers seek a warm room in winter. If the way indoors is blocked, they can gather around a fire.", true);
   group("swim", "Swimming", p => !!p.swimming, "These villagers are in deep water. They need a way to reach the surface for air.", true);
   group("fire", "On fire", p => !!p.fire, "Water can put them out. Villagers who know the bucket can rush to help.", true);
   var ages = folk.slice().sort((a, b) => villageYears(g, b) - villageYears(g, a));
@@ -103,7 +103,7 @@ function needsRows(g: Game): VillageRow[] {
   need("food", "Food", folk.filter(p => p.hunger > P_HUNGRY), "hungry", "Fed", "Hungry villagers look for edible plants within reach. Grow plants on the ground or give farmers room to sow wheat.");
   need("shelter", "Shelter", folk.filter(p => !sHasHome(g, p)), "unhoused", "All housed", "Villagers need timber and room to build a home. A finished house or upstairs flat gives its owner a place to sleep.");
   need("rest", "Rest", folk.filter(p => !p.sleep && p.tired > B_SLEEPY * 0.8), "sleepy", "Rested", "A long day on their feet wears villagers out. They head home to sleep, or find a patch of ground.");
-  need("warmth", "Warmth", folk.filter(p => p.cold > 60), "chilly", "Warm", "In winter, villagers head indoors to warm up. Rooms are heated to at least 21°C. In summer, a nearby fire can warm a chilled villager.");
+  need("warmth", "Warmth", folk.filter(p => p.cold > 60), "chilly", "Warm", "In winter, villagers head indoors to warm up. Rooms are heated to at least 21°C. When no room is reachable, they can cut firewood, light a campfire and share it.");
   rows.push(villageSection("Building materials"));
   var totals: Record<string, number> = {}, first: Record<string, Site> = {};
   for (var s of g.sites) {

@@ -902,7 +902,7 @@ function curBars(g: Game, p: Peasant) {
 function curWants(g: Game, p: Peasant) {
   if (p.breath < P_BREATH - 20) return "air. now";
   if (p.fire) return "to be put out";
-  if ((p.cold || 0) > 60) return isWinter(g) ? "a warm room" : "a fire to stand by";
+  if ((p.cold || 0) > 60) return isWinter(g) ? "a warm room or a campfire" : "a fire to stand by";
   if ((p.hunger || 0) > P_HUNGRY) return "food. anything to eat";
   if ((p.tired || 0) > B_SLEEPY * 0.8) return "a bed";
   if (!bHome(g, p)) {
