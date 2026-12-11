@@ -1269,7 +1269,8 @@ function handDraw(g: Game, X0, X1, thermal?: boolean) {
     t = AMBIENT + (c[k + 5] - heatH0(v, c[k + 3], c[k + 4])) * HEAT_IC[v];
     if (thermal) { px[i] = blend32(thermCol(t), SAND_PAL[v][c[k + 4]], 0.16); continue; }
     if (v === MAT.LAVA) { px[i] = gp[i] = lavaCol(t, c[k + 3], SAND_PAL[v][c[k + 4]]); hot++; continue; }
-    if (v === MAT.PLANK && c[k + 3] === 1) col = WIN_DARK;
+    if (plantFoliage(v) && c[k + 3] >= PLANT_WILT) col = SAND_PAL[MAT.LITTER][c[k + 4]];
+    else if (v === MAT.PLANK && c[k + 3] === 1) col = WIN_DARK;
     else if (v === MAT.STAINED) col = SAND_PAL[v][c[k + 3] % 3];
     else if (v === MAT.DOOR && c[k + 3] === 5) col = DOOR_KNOB;
     else col = SAND_PAL[v][c[k + 4]];

@@ -305,6 +305,16 @@ test("a version 5 recording keeps its roof shadow and resumes with open-sided we
   check(h.g.T[60 * h.g.gw + 130] < 0, "the old weather persisted after replay");
 });
 
+test("a version 6 recording plays its original wet plant wall, then the wall starts to wilt", function () {
+  var h = open({ seed: 4 });
+  h.fill(25, 20, 10, 1, "PLANT"); h.fill(25, 18, 8, 2, "WATER");
+  var sc = h.scenario();
+  sc.version = 6; sc.ticks = 480; sc.hash = "1ab6830d";   /* recorded at 455b296 */
+  check(h.replay(sc).matches, "the version 6 plant wall diverged");
+  h.step(320);
+  check(h.g.m[20 * h.g.gw + 25] !== h.mat.PLANT, "old plant rules persisted after replay");
+});
+
 test("a crash keeps the run that caused it", function () {
   var h = open({ seed: 2 });
   h.step(5);

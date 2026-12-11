@@ -18,6 +18,12 @@ move; fire and salt turn it back to sand; wet sand next to it greens over, and f
 painted on the ground is a grass fire waiting to happen: set one end alight and watch it go. And, at the bottom of
 it, the hand.
 
+A patch of plants spreads a short way along fresh water. Try snipping the stem of a flower,
+or holding back a deep pond with a hedge. The leaves turn ochre, then drop. Loose leaves
+float on water and crumble away. Even on firm ground the old leaves eventually fall,
+with a seed here and there. Each flower also sheds a seed from its golden middle.
+A seed that lands on wet sand, ash, soil or turf can grow a new stalk.
+
 Every pixel has a temperature. Heat flows from hot to cold, fast through metal
 and slowly through wood, ash and air; hot air and hot water rise, cold air sinks.
 Heat passes between neighbouring cells and escapes at the edges of the valley.

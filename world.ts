@@ -91,7 +91,7 @@ var MAT = { EMPTY: 0, SAND: 1, WATER: 2, OIL: 3, WOOD: 4, FIRE: 5, LAVA: 6, STON
             /* and what a hill is grassed over with: sand held together by roots (turfStep, below) */
             TURF: 55,
             /* and what lets steam out of a pot before the pot goes (pressure.ts): a safety valve */
-            VALVE: 56, RUBBLE: 57 };
+            VALVE: 56, RUBBLE: 57, LITTER: 58 };
 /* how many kinds of thing there may ever be: the size of every per-thing table */
 var NMAT = 64;
 
@@ -110,7 +110,7 @@ var PICK = [
   { m: MAT.WATER,      name: "WATER",     key: "2", desc: "falls and spreads. puts out fire. freezes at 0, boils at 100. cools lava into stone. peasants can swim in it." },
   { m: MAT.OIL,        name: "OIL",       key: "3", desc: "floats on water. burns very happily. nobody has ever been sorry about oil." },
   { m: MAT.WOOD,       name: "WOOD",      key: "4", desc: "does not move. keeps heat out well. at 300 it catches, and burns down to embers." },
-  { m: MAT.PLANT,      name: "PLANT",     key: "5", desc: "does not move. grows into empty air wherever it touches water." },
+  { m: MAT.PLANT,      name: "PLANT",     key: "5", desc: "spreads by fresh water. cut it loose or pile too much on it and it withers. old leaves drop litter and the odd seed." },
   { m: MAT.FIRE,       name: "FIRE",      key: "6", desc: "rises and flickers. eats oil, wood, plants, gunpowder and peasants. dies in water." },
   { m: MAT.LAVA,       name: "LAVA",      key: "7", desc: "1300 degrees of runny stone. thickens as it cools, crusts over below 950. do not bathe in it." },
   { m: MAT.STONE,      name: "STONE",     key: "8", desc: "does not move. does not burn. soaks up heat slowly, glows red, and runs as lava past 1150." },
@@ -120,7 +120,7 @@ var PICK = [
   { m: MAT.SALT,       name: "SALT",      key: "",  desc: "a powder. melts ice, kills plants, dissolves in water. boil the water off and get it back." },
   { m: MAT.SALTWATER,  name: "SALT WATER",key: "",  desc: "heavier than water, so it sinks under it. freezes at -21. boil it: steam goes up, salt stays." },
   { m: MAT.SNOW,       name: "SNOW",      key: "",  desc: "falls softly and piles up. melts above zero. very cold steam comes down as this." },
-  { m: MAT.SEED,       name: "SEED",      key: "",  desc: "lands on sand or ash, gets wet, grows a stalk, and flowers. peasants love flowers." },
+  { m: MAT.SEED,       name: "SEED",      key: "",  desc: "sprouts on damp earth, sand or ash. the stalk flowers, then its golden middle drops a new seed." },
   { m: MAT.GLASS,      name: "GLASS",     key: "",  desc: "does not move. acid cannot touch it. hot sand and lightning make it. melts at 1400." },
   { m: MAT.MORTAR,     name: "WET CONCRETE", key: "", desc: "pours like porridge, sets like stone. hurry. it goes off in fifteen seconds, faster warm, and frost ruins it." },
   { m: MAT.METAL,      name: "METAL",     key: "",  desc: "does not move. carries heat end to end, and lightning too. glows when hot, melts at 1500." },
@@ -175,6 +175,8 @@ var SAND_POUR = [0, 0.3, 0.35, 0.35, 0, 0.35, 0.35, 0, 0, 0, 0, 0.3, 0.35, 0.3, 
 SAND_DENS[MAT.TURF] = 9; SAND_FREE[MAT.TURF] = 0; SAND_POUR[MAT.TURF] = 0;
 SAND_DENS[MAT.VALVE] = 9; SAND_FREE[MAT.VALVE] = 0; SAND_POUR[MAT.VALVE] = 0;
 SAND_DENS[MAT.RUBBLE] = 9; SAND_FREE[MAT.RUBBLE] = 1; SAND_POUR[MAT.RUBBLE] = 0.3;
+
+SAND_DENS[MAT.LITTER] = 1.5; SAND_FREE[MAT.LITTER] = 1;
 
 /* colours. several shades per thing; each grain is dealt one and keeps it */
 var SAND_SHADES = [
@@ -247,7 +249,8 @@ var SAND_SHADES = [
   ["#5d9a3c", "#68a845", "#548c36", "#72b04e", "#7e7c46", "#88854c", "#747040", "#918b54"],
   /* a safety valve: brass, on iron */
   ["#b8903a", "#a8822f", "#c89c44", "#7e7a72"],
-  ["#807c74", "#6f7072", "#98918a", "#646469"]  /* broken stone */
+  ["#807c74", "#6f7072", "#98918a", "#646469"],  /* broken stone */
+  ["#c49741", "#a46e35", "#cdab58", "#936334"]  /* withering foliage and fallen leaves */
 ];
 
 /* every (thing, shade) pair is worked out once, up here, not sixty times a second */
@@ -284,7 +287,7 @@ var WOODY = new Uint8Array(NMAT);
 [MAT.WOOD, MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.TRESTLE].forEach(function (v) { WOODY[v] = 1; });
 /* things that burn up like a plant does: in flames, not embers */
 var LEAFY = new Uint8Array(NMAT);
-[MAT.PLANT, MAT.FLOWER, MAT.SEED, MAT.BED, MAT.SAPLING, MAT.CROP, MAT.WHEAT].forEach(function (v) { LEAFY[v] = 1; });
+[MAT.PLANT, MAT.FLOWER, MAT.LITTER, MAT.SEED, MAT.BED, MAT.SAPLING, MAT.CROP, MAT.WHEAT].forEach(function (v) { LEAFY[v] = 1; });
 /* (linen is not: hot enough, it catches, as anything does; on a washing line it smoulders along it like a fuse.
    storeys.ts sFuse) */
 /* things that never move and never do anything on their own: the step skips them */
@@ -1130,7 +1133,7 @@ function sandPowder(g: Game, i: number, x: number, y: number) {
     /* a seed sitting on soil, with water touching it, sprouts. the number it is
        given is how tall it is going to get. */
     t = m[i + g.gw];
-    if ((t === MAT.SAND || t === MAT.ASH || t === MAT.PLANT || t === MAT.SOIL || t === MAT.TURF) && sandHas(g, x, y, MAT.WATER) >= 0 && Math.random() < 0.04) {
+    if ((t === MAT.SAND || t === MAT.ASH || (!PLANT_LIFE && t === MAT.PLANT) || t === MAT.SOIL || t === MAT.TURF) && sandHas(g, x, y, MAT.WATER) >= 0 && Math.random() < 0.04) {
       m[i] = MAT.PLANT; g.aux[i] = 12 + irnd(30); g.score++; return;
     }
   }
@@ -1277,7 +1280,7 @@ function sandBloom(g: Game, x: number, y: number) {
 function sandStatic(g: Game, i: number, x: number, y: number) {
   var m = g.m, v = m[i], j, k, t, r;
   if (v === MAT.PLANT) {
-    if (g.aux[i]) { if (Math.random() < 0.15) sandGrow(g, i, x, y, g.aux[i]); return; }
+    if (plantTip(g.aux[i])) { if (Math.random() < 0.15) sandGrow(g, i, x, y, g.aux[i]); return; }
     /* no water of either kind touching it: nothing to drink, nothing to kill it */
     if (!((y > 0 && WET[m[i - g.gw]]) || (y < g.gh - 1 && WET[m[i + g.gw]]) ||
           (x > 0 && WET[m[i - 1]]) || (x < g.gw - 1 && WET[m[i + 1]]))) return;
@@ -1289,6 +1292,8 @@ function sandStatic(g: Game, i: number, x: number, y: number) {
       for (k = 0; k < 4; k++) {
         var q = sandNb(g, x, y, (s0 + k) & 3);
         if (q >= 0 && m[q] === MAT.EMPTY) {
+          var childAge = plantShootAge(g, i, x);
+          if (childAge < 0) return;
           g.score++;
           if (Math.random() < 0.5) {
             /* it drinks the water: the water becomes the new growth, as warm as the water was, and the air that was
@@ -1298,6 +1303,7 @@ function sandStatic(g: Game, i: number, x: number, y: number) {
             g.m[q] = MAT.PLANT; g.vy[q] = 0; g.aux[q] = 0; g.sh[q] = irnd(256); g.T[q] = tw; g.lat[q] = 0; heatAccept(g, q);
             g.m[j] = MAT.EMPTY; g.vy[j] = 0; g.aux[j] = 0; g.T[j] = ta; g.lat[j] = 0; heatAccept(g, j);
           } else sandSet(g, q, MAT.PLANT);
+          g.aux[q] = childAge;
           break;
         }
       }
@@ -1393,7 +1399,7 @@ function sandTurn(g: Game, i: number, x: number, y: number, v: number) {
   else if (v === MAT.SMOKE) sandSmoke(g, i, x, y);
   else if (v === MAT.STEAM) sandSteam(g, i, x, y);
   else if (v === MAT.GAS) sandGas(g, i, x, y);
-  else if (v === MAT.SAND || v === MAT.ASH || v === MAT.GUNPOWDER || v === MAT.SALT || v === MAT.SEED ||
+  else if (v === MAT.SAND || v === MAT.ASH || v === MAT.GUNPOWDER || v === MAT.SALT || v === MAT.SEED || v === MAT.LITTER ||
            v === MAT.FIREWORK || v === MAT.NUKE || v === MAT.SNOW) sandPowder(g, i, x, y);
   else if (LIQUID[v]) sandLiquid(g, i, x, y);
   else sandStatic(g, i, x, y);
@@ -1454,7 +1460,7 @@ function sandStepJs(g: Game) {
                 continue;
               } }
           } else if (REST_KIND[v] === 3 && !LIQUID[v]) {
-            if (!aux[i] && !((y > 0 && WET[m[i - gw]]) || (y < gh - 1 && WET[m[i + gw]]) || (x > 0 && WET[m[i - 1]]) || (x < gw - 1 && WET[m[i + 1]]))) continue;
+            if (!plantTip(aux[i]) && !((y > 0 && WET[m[i - gw]]) || (y < gh - 1 && WET[m[i + gw]]) || (x > 0 && WET[m[i - 1]]) || (x < gw - 1 && WET[m[i + 1]]))) continue;
           }
           sandTurn(g, i, x, y, v);
         }
@@ -1485,7 +1491,7 @@ function sandStepJs(g: Game) {
                 continue;
               } }
           } else if (REST_KIND[v] === 3 && !LIQUID[v]) {
-            if (!aux[i] && !((y > 0 && WET[m[i - gw]]) || (y < gh - 1 && WET[m[i + gw]]) || (x > 0 && WET[m[i - 1]]) || (x < gw - 1 && WET[m[i + 1]]))) continue;
+            if (!plantTip(aux[i]) && !((y > 0 && WET[m[i - gw]]) || (y < gh - 1 && WET[m[i + gw]]) || (x > 0 && WET[m[i - 1]]) || (x < gw - 1 && WET[m[i + 1]]))) continue;
           }
           sandTurn(g, i, x, y, v);
         }

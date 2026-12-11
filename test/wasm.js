@@ -71,6 +71,30 @@ module.exports = function (test, check) {
     check(g.m[(g.gh - 1) * g.gw + 99] === M.RUBBLE, "unsupported rubble did not settle on the valley floor");
   });
 
+  test("wasm: a suspended hedge turns ochre and drops through both simulation paths", function () {
+    var p = pair(13, 272), i = 35 * 272 + 95;
+    both(p, function (h) {
+      h.key("c");
+      h.fill(90, 35, 12, 1, "PLANT");
+      h.fill(85, 78, 20, 1, "STONE");
+      h.fill(85, 72, 1, 6, "STONE");
+      h.fill(104, 72, 1, 6, "STONE");
+      h.fill(86, 74, 18, 4, "WATER");
+    });
+    run(p, 64, 64, "hanging hedge");
+    both(p, function (h) {
+      var g = h.g, w = h.game;
+      w.drawWorld(g, true);
+      check(g.px[i] === w.SAND_PAL[w.MAT.LITTER][g.sh[i]], "wilt was not visible before the drop");
+    });
+    run(p, 320, 64, "falling leaves");
+    var g = p.b.g, M = p.b.mat;
+    check(g.m.slice(70 * g.gw, 75 * g.gw).includes(M.LITTER), "no loose leaves at the surface of the pond");
+    check(g.m.filter(v => v === M.WATER).length === 72, "floating litter consumed the pond");
+    run(p, 576, 192, "leaf litter decays");
+    check(!g.m.includes(M.LITTER), "floating litter lasted indefinitely");
+  });
+
   test("wasm: a large blast chips bedrock into rubble, which melts and cools back into stone", function () {
     var p = pair(3, 272);
     both(p, function (h) {

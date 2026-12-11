@@ -73,7 +73,7 @@ module.exports = function (test, check, sim) {
     return y;
   }
 
-  test.fixedClimate("hand: a valley never touched by the hand makes no g.hand, and seed 3 thinks as master does", function () {
+  test.recordedVillage("hand: a valley never touched by the hand makes no g.hand, and seed 3 thinks as master does", function () {
     /* (as in wonders.js: re-recorded on the pathing branch, as the villagers find their way otherwise; master's were
        farm@1320 fish@4116 scarecrow@6740 forest@9718 dig@11616, 03cf4e61) */
     var h = H.open({ seed: 3 }), g = h.g, seq = [], seen = {}, t, k;
@@ -935,7 +935,7 @@ module.exports = function (test, check, sim) {
     });
   });
 
-  test.fixedClimate("hand: a lump held 2,000 ticks over a trusting village: each walker under it stops once, and the village's jobs go on", function () {
+  test.recordedVillage("hand: a lump held 2,000 ticks over a trusting village: each walker under it stops once, and the village's jobs go on", function () {
     var x = 125;   /* (seed 6: the path between the pond and the houses. 130 on master: since routes changed, at 130 only
                       three of them happen to pass under it in the 2,000 ticks) */
     function run(hover, k) {
@@ -1052,7 +1052,9 @@ module.exports = function (test, check, sim) {
     var free = g.peasants.filter(function (p) { return w.handFree(g, p) && Math.abs(p.x - C.cx) < 70; });
     check(free.length, "(the test wants somebody about, near the house)");
     lift(h, C.cx, C.cy + 1, 10);
-    check(g.hand.wT === g.tick && free.every(function (p) { return p.handSeen === g.hand.lifts && p.idle >= 60; }), "the house went up, and " + free.filter(function (p) { return p.handSeen !== g.hand.lifts; }).map(function (p) { return p.name; }) + " did not stop to look");
+    /* Whoever went up with the house, or set off after their own house, is no longer a bystander. */
+    free = free.filter(function (p) { return !p.ride && !(p.task && p.task.kind === "chase"); });
+    check(free.length && g.hand.wT === g.tick && free.every(function (p) { return p.handSeen === g.hand.lifts && p.idle >= 60; }), "the house went up, and " + free.filter(function (p) { return p.handSeen !== g.hand.lifts; }).map(function (p) { return p.name; }) + " did not stop to look");
   });
   /* ---- phase 5: the sky answers ---- */
   /* a house on fire: embers along its roof, and the books saying so (ideas.ts sees it within twenty ticks) */
@@ -1840,7 +1842,7 @@ module.exports = function (test, check, sim) {
       return h;
     }
     var a = rec(), sc = a.scenario();
-    check(sc.version === 6 && a.g.hand.fly && Math.abs(a.g.hand.fly.vx) < 0.5, "(recorded now, a press and let-go where it was: thrown at " + (a.g.hand.fly && a.g.hand.fly.vx) + ")");
+    check(sc.version === 7 && a.g.hand.fly && Math.abs(a.g.hand.fly.vx) < 0.5, "(recorded now, a press and let-go where it was: thrown at " + (a.g.hand.fly && a.g.hand.fly.vx) + ")");
     var b = H.open({ seed: 6 }), rb = b.replay(sc);
     check(rb.matches, "a scenario recorded now did not replay to its hash");
     var old = JSON.parse(JSON.stringify(sc)); old.version = 2; delete old.hash;

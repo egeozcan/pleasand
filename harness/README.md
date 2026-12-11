@@ -423,7 +423,7 @@ const sc = h.scenario();       // { seed, ticks, hash, ops: [{at, op, args}] }
 h.replay(sc);                  // resets, replays, compares hashes
 ```
 Every harness action that changes the world (paint, heat, spawn, input,
-`set`) is recorded with the tick it happened on. Starting with version 6,
+`set`) is recorded with the tick it happened on. Version 7 adds the plant lifecycle. Older recordings retain their original plant growth through replay. Starting with version 6,
 weather reaches open-sided spaces under roofs. Version 5 uses five-minute
 seasons with weather from above. Version 4 recordings retain their original two-and-a-half-minute
 seasons. Earlier recordings replay in their original climate. Since version 3, a

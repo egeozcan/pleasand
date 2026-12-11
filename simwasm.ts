@@ -50,7 +50,7 @@ interface SimExports {
   sim_bind(...ptrsAndSize: number[]): void;
   sim_bind_draw(...ptrsAndSize: number[]): void;
   sim_rng_mode(own: number): void;
-  sim_sand(tick: number, parity: number, pgen: number, dmask: number, ownRng: number): void;
+  sim_sand(tick: number, parity: number, pgen: number, dmask: number, ownRng: number, plantLife: number): void;
   sim_heat(dmask: number, ownRng: number): void;
   sim_press_n(): number;
   sim_pgen(): number;
@@ -86,7 +86,7 @@ var SIM_WASM = !(typeof location !== "undefined" && location && /[?&]js(&|=|$)/.
 /* (the module, compiled once; the instance and its views, made at the first step that wants them) */
 var SIM_MOD: WebAssembly.Module = null, SIM: Sim = null, SIM_DEAD = false, SIM_BUSY = false;
 /* how many kinds of thing the Rust knows the rules of: a MAT it does not know, and the JS plays the world */
-var SIM_ABI = 6;
+var SIM_ABI = 7;
 var SIM_FIRE_BUF: Int32Array = null;
 
 function simBytes(s: string) {
@@ -129,6 +129,7 @@ function simGet() {
       js_boom: function (j) { simOut(S); sandBoom(S.g, j); simIn(S); },
       js_launch: function (j) { simOut(S); sandLaunch(S.g, j); simIn(S); },
       js_nuke: function (j) { simOut(S); sandNuke(S.g, j); simIn(S); },
+      js_shoot_age: function (i, x) { return plantShootAge(S.g, i, x); },
       js_bloom: function (x, y) { simOut(S); sandBloom(S.g, x, y); simIn(S); },
       /* (the picture's) */
       js_sin: Math.sin,
@@ -616,7 +617,7 @@ function simRun(S: Sim, g: Game, heat: boolean) {
   SIM_BUSY = true;
   try {
     if (heat) S.ex.sim_heat(g.dmask ? 1 : 0, own);
-    else S.ex.sim_sand(g.tick, g.parity, g.pgen >>> 0, g.dmask ? 1 : 0, own);
+    else S.ex.sim_sand(g.tick, g.parity, g.pgen >>> 0, g.dmask ? 1 : 0, own, PLANT_LIFE ? 1 : 0);
   } finally {
     SIM_BUSY = false;
     if (own === 1 || own === 2) R.state = S.u32[S.rngAt];

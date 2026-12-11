@@ -67,7 +67,7 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
   def(MAT.OIL, 2.0, 0.06);
   def(MAT.ACID, 3.0, 0.2);
   def(MAT.WOOD, 2.0, 0.04);
-  def(MAT.PLANT, 2.5, 0.06);
+  def(MAT.PLANT, 2.5, 0.06); def(MAT.LITTER, 2.5, 0.06);
   def(MAT.SEED, 1.0, 0.05);
   def(MAT.FLOWER, 2.0, 0.05);
   def(MAT.FIRE, 0.5, 0.12, 750);
@@ -128,7 +128,7 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
   hi(MAT.METAL, 1500, 500);
   hi(MAT.ACID, 200, 0);        /* boils off into fumes, which never come back as acid */
   /* things that catch, go off, or launch, the moment they are hot enough */
-  hi(MAT.WOOD, 300, 0); hi(MAT.OIL, 250, 0); hi(MAT.PLANT, 220, 0); hi(MAT.FLOWER, 200, 0); hi(MAT.SEED, 200, 0);
+  hi(MAT.WOOD, 300, 0); hi(MAT.OIL, 250, 0); hi(MAT.PLANT, 220, 0); hi(MAT.FLOWER, 200, 0); hi(MAT.LITTER, 200, 0); hi(MAT.SEED, 200, 0);
   hi(MAT.GAS, 200, 0); hi(MAT.GUNPOWDER, 180, 0); hi(MAT.FIREWORK, 150, 0); hi(MAT.NUKE, 400, 0);
   hi(MAT.PLANK, 300, 0); hi(MAT.DOOR, 300, 0); hi(MAT.LADDER, 300, 0); hi(MAT.STAIRS, 300, 0);
   hi(MAT.BED, 200, 0); hi(MAT.SAPLING, 220, 0); hi(MAT.LINEN, 200, 0); hi(MAT.TRESTLE, 300, 0);

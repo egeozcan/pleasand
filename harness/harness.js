@@ -23,7 +23,7 @@ var loader = require("./loader.js");
 var snap = require("./snapshot.js");
 var view = require("./inspect.js");
 
-var PHASES = ["sandPaint", "toolHold", "sandStep", "partStep", "turfStep", "peasantsStep", "ducksStep", "heatStep"];
+var PHASES = ["sandPaint", "toolHold", "sandStep", "partStep", "turfStep", "plantStep", "peasantsStep", "ducksStep", "heatStep"];
 var TICK_MS = 1000 / 60;
 var DEFAULT_HISTORY = 24;
 var EVENT_MAX = 4000;
@@ -689,13 +689,14 @@ Harness.prototype.profiler = function (on) {
     this._profTotals = {};
     this._profStart = this.host.cpu();
     for (i = 0; i < PHASES.length; i++) {
+      if (this._eval("typeof " + PHASES[i]) !== "function") continue;   /* profiling an older checkout */
       this.host.orig[PHASES[i]] = this._eval(PHASES[i]);
       this._eval(PHASES[i] + " = __h.profWrap(" + PHASES[i] + ", " + JSON.stringify(PHASES[i]) + ");");
     }
     this._profOn = true;
   } else {
     for (i = 0; i < PHASES.length; i++) {
-      this._eval(PHASES[i] + " = __h.orig[" + JSON.stringify(PHASES[i]) + "];");
+      if (this.host.orig[PHASES[i]]) this._eval(PHASES[i] + " = __h.orig[" + JSON.stringify(PHASES[i]) + "];");
     }
     this._profOn = false;
   }
@@ -1184,7 +1185,7 @@ Harness.prototype.journalCams = function (rows, origin) {
    11. REPRODUCING: the seed and every hand laid on the world
    ------------------------------------------------------------------- */
 Harness.prototype.scenario = function () {
-  var sc = { version: 6, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
+  var sc = { version: 7, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
   /* a village loaded from a file replays from that file, not from the seed */
   if (this.origin && this.origin.path) sc.from = { path: this.origin.path, keyframe: this.origin.keyframe, atTick: this.origin.ticks };
   return sc;
@@ -1288,6 +1289,8 @@ Harness.prototype.replay = function (sc, opts) {
   /* Pre-season recordings have neither winter nor room heaters. Both would
      change convection and the random draws even before the first winter. */
   var restoreClimate = this._scVersion < 6 ? loader.useOriginalClimate(this._eval, this._scVersion) : null;
+  var oldPlants = this._scVersion < 7 && this._eval("typeof PLANT_LIFE !== 'undefined' && PLANT_LIFE");
+  if (oldPlants) this._eval("PLANT_LIFE = false");
   try {
     this.setWidth(sc.gw || 272);   /* (a scenario from before there were wide valleys is one screen wide) */
     if (sc.from && sc.from.path) this.load(sc.from.path, { keyframe: sc.from.keyframe, seed: sc.seed });
@@ -1299,6 +1302,7 @@ Harness.prototype.replay = function (sc, opts) {
     var target = opts.ticks == null ? sc.ticks : opts.ticks;
     if (target > this.ticks) this._runTo(target);
   } finally {
+    if (oldPlants) this._eval("PLANT_LIFE = true");
     if (restoreClimate) {
       restoreClimate();
       if (this._eval("typeof seasonRestoreClock === 'function'")) this._eval("seasonRestoreClock(g)");
