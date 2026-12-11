@@ -14,7 +14,7 @@
    while they last, from the fuel they are burning; a torch never runs
    out, which is what a torch is for), bangs, lightning, the HEAT brush,
    and anything you paint, pour or clone, which arrives at its own
-   temperature. what takes it out: the edges, the COOL brush, and things
+   temperature. what takes it out: rimestone, the edges, the COOL brush, and things
    that leave the world (down a drain), which take their heat with them.
    when a thing turns into another thing it keeps its temperature.
 
@@ -52,7 +52,7 @@ var HEAT_C = new Float32Array(NMAT), HEAT_K = new Float32Array(NMAT), HEAT_T0 = 
 /* above HI it melts / boils / catches, after soaking up HI_L. below LO it sets / freezes / condenses, after giving up LO_L */
 var HEAT_HI = new Float32Array(NMAT).fill(1e9), HEAT_HI_L = new Float32Array(NMAT);
 var HEAT_LO = new Float32Array(NMAT).fill(-1e9), HEAT_LO_L = new Float32Array(NMAT);
-/* things that burn: as hot as their flame gets, and how much heat a tick they can put out getting there */
+/* source temperature and heat per tick: positive power supplies heat, negative power draws it out */
 var HEAT_SRC = new Float32Array(NMAT), HEAT_POW = new Float32Array(NMAT);
 /* lava sets at a temperature that depends on what it is made of */
 var LAVA_LO = new Float32Array(NMAT).fill(950);
@@ -73,6 +73,7 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
   def(MAT.FIRE, 0.5, 0.12, 750);
   def(MAT.EMBER, 1.0, 0.1, 700);
   def(MAT.TORCH, 3.0, 0.2, 1000);
+  def(MAT.RIMESTONE, 4.0, 0.36, -100);
   def(MAT.LAVA, 3.0, 0.02, 1300);
   def(MAT.STONE, 2.0, 0.12); def(MAT.RUBBLE, 2.0, 0.12);
   def(MAT.GLASS, 1.5, 0.1);
@@ -143,6 +144,7 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
 
   HEAT_SRC[MAT.FIRE] = 750; HEAT_SRC[MAT.EMBER] = 700; HEAT_SRC[MAT.TORCH] = 1000;
   HEAT_POW[MAT.FIRE] = 200; HEAT_POW[MAT.EMBER] = 40; HEAT_POW[MAT.TORCH] = 400;
+  HEAT_SRC[MAT.RIMESTONE] = HEAT_T0[MAT.RIMESTONE]; HEAT_POW[MAT.RIMESTONE] = -120;
 })();
 
 /* how much heat flows between two touching things, per degree of difference. two things
@@ -974,11 +976,15 @@ function heatStepJs(g: Game) {
       }
       v = m[i]; t = T[i];
       if (SRC[v]) {
-        /* burning: heat from the fuel, a limited amount a tick, up to the flame's own temperature.
-           a clean flame (gas, torch) burns hotter than a smoky one */
-        d = v === FIRE && g.sh[i] >= CLEAN ? 900 : SRC[v];
-        if (DM !== null && DM[i]) d = W_DRAUGHT;
-        if (t < d) { f = (d - t) * C[v]; t += (f < POW[v] ? f : POW[v]) * IC[v]; }
+        d = SRC[v];
+        if (POW[v] < 0) {
+          if (t > d) { f = (d - t) * C[v]; t += (f > POW[v] ? f : POW[v]) * IC[v]; }
+        } else {
+          /* a clean flame burns hotter than a smoky one. bellows feed a fire */
+          if (v === FIRE && g.sh[i] >= CLEAN) d = 900;
+          if (DM !== null && DM[i]) d = W_DRAUGHT;
+          if (t < d) { f = (d - t) * C[v]; t += (f < POW[v] ? f : POW[v]) * IC[v]; }
+        }
       } else if (v === E) {
         /* warm air rises and cold air sinks, swapping places with the air it passes, drifting a little as it goes */
         if (y > 0) {

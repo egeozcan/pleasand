@@ -55,7 +55,7 @@ var H_PANE = 4;       /* a window this near to where a hard lump hits is knocked
    timber, and the machines. not a bed, a flower, wheat, a lamp, linen or packed snow, or loose sand */
 var H_HARDM = new Uint8Array(NMAT);
 [MAT.RUBBLE, MAT.BRICK, MAT.CONCRETE, MAT.FIREBRICK, MAT.MOONROCK, MAT.METAL, MAT.GIRDER, MAT.VALVE, MAT.GLASS, MAT.STAINED, MAT.ICE,
- MAT.TORCH, MAT.FAUCET, MAT.DRAIN, MAT.CLONER].forEach(function (v) { H_HARDM[v] = 1; });
+ MAT.TORCH, MAT.RIMESTONE, MAT.FAUCET, MAT.DRAIN, MAT.CLONER].forEach(function (v) { H_HARDM[v] = 1; });
 ROCK.forEach(function (on, v) { if (on || WOODY[v]) H_HARDM[v] = 1; });
 
 P_SAY.handWoke = ["i was ASLEEP", "who moved my bed", "is it morning? it's not morning", "five more minutes. in the AIR",

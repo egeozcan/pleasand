@@ -47,6 +47,59 @@ module.exports = function (test, check) {
     run(p, 1500, 250, "seed 3, 1088 wide, at the top speed");
   });
 
+  test("wasm: rimestone grows a walkable shelf from a summer pond bank and a torch opens the far end", function () {
+    var p = pair(17, 272), first = 49 * 272 + 91;
+    both(p, function (h) {
+      h.key("c");
+      h.fill(90, 51, 6, 1, "STONE");
+      h.fill(90, 48, 1, 3, "STONE"); h.fill(95, 48, 1, 3, "STONE");
+      h.fill(91, 49, 4, 2, "WATER");
+      h.select("RIMESTONE");
+      h.g.size = 1;
+      h.game.sandDab(h.g, 89, 49, h.pick[h.g.sel].m, true);
+    });
+    run(p, 10, 10, "water against the cold bank");
+    both(p, function (h) {
+      var g = h.g, latent = g.lat[first], t = g.T[first - 1];
+      check(g.m[first] === h.mat.WATER && latent < 0, "the pond skipped the slushy stage");
+      h.load(JSON.stringify(h.saveDoc()));
+      check(h.pick[g.sel].m === h.mat.RIMESTONE && g.m[first - 1] === h.mat.RIMESTONE &&
+        g.T[first - 1] === t && g.lat[first] === latent, "saving lost the brush, cold bank or partly frozen water");
+    });
+    run(p, 350, 50, "ice growing into open water");
+    both(p, function (h) {
+      for (var x = 91; x < 95; x++) check(h.game.pOnIce(h.g, x, 48), "a gap in the ice shelf at " + x);
+      h.place(95, 50, "TORCH");
+    });
+    var thawed = false;
+    for (var tick = 0; tick < 45 && !thawed; tick++) {
+      both(p, function (h) { h.step(1); });
+      thawed = p.b.g.m[first + 3] === p.b.mat.WATER;
+    }
+    same(p, "torch opening the channel");
+    check(thawed && p.b.g.m[first] === p.b.mat.ICE && p.b.g.m[first - 1] === p.b.mat.RIMESTONE,
+      "the far end never thawed with the cold bank and its shelf intact");
+  });
+
+  test("wasm: rimestone takes finite heat, leaves deeper cold alone and makes nothing in dry air", function () {
+    var p = pair(9, 272), i = 45 * 272 + 100;
+    both(p, function (h) {
+      var g = h.g;
+      h.key("c");
+      h.fill(99, 44, 7, 3, "INERT");
+      [0, 2, 4].forEach(function (dx) { h.place(100 + dx, 45, "RIMESTONE"); });
+      g.T[i] = 200; g.T[i + 2] = -130; g.T[i + 4] = -90;
+      g.dmask = new Uint8Array(g.m.length); g.dmask[i] = 1;
+      h.place(130, 45, "RIMESTONE");
+    });
+    run(p, 1, 1, "isolated rimestone in the bellows");
+    var g = p.b.g, M = p.b.mat;
+    check(g.T[i] === 170 && g.T[i + 2] === -130 && g.T[i + 4] === -100, "the sink exceeded its power or warmed a colder stone");
+    run(p, 120, 60, "exposed rimestone in dry air");
+    check(g.T[46 * g.gw + 130] < 20 && g.m.filter(v => v === M.RIMESTONE).length === 4, "the cold stone moved or failed to cool air");
+    check(!g.m.includes(M.WATER) && !g.m.includes(M.ICE) && !g.m.includes(M.SNOW), "water appeared in a dry valley");
+  });
+
   test("wasm: rubble poured with the brush falls, sinks through water and rests on the floor", function () {
     var p = pair(5, 272);
     both(p, function (h) {
@@ -172,13 +225,15 @@ module.exports = function (test, check) {
          some of the water at the boil. and lava and fire, which roll the picture's dice */
       h.eval("(function () {" +
         "  var AUX = [0, 1, 2, 5, 6, 3, 200, 180, 255, MAT.SAND, MAT.GLASS, MAT.METAL], TS = [-120, -30, 20, 20, 60, 300, 500, 600, 900, 1300], k = 0;" +
+        "  var materials = Object.keys(MAT).length;" +
         "  for (var y = 20; y < 60; y++) for (var x = 4; x < g.gw - 4; x++, k++) {" +
-        "    var i = y * g.gw + x, v = ((x >> 1) + (y >> 3)) % 56;" +
+        "    var i = y * g.gw + x, v = ((x >> 1) + (y >> 3)) % materials;" +
         "    g.m[i] = v; g.sh[i] = (k * 37) & 255; g.aux[i] = AUX[(k * 7 + y) % AUX.length];" +
         /* (only what each can hold: a cloner remembers a thing or a peasant, a shirt is 0 to 6) */
         "    if (v === MAT.CLONER && g.aux[i] >= MAT.PLANK && g.aux[i] !== CLONE_PEASANT) g.aux[i] = MAT.SAND;" +
         "    if (v === MAT.LINEN) g.aux[i] %= 7;" +
-        "    g.T[i] = TS[(x * 3 + y) % TS.length]; g.lat[i] = v === MAT.WATER && (k & 3) === 0 ? 5 : 0;" +
+        "    g.T[i] = TS[(x * 3 + y) % TS.length]; g.lat[i] = 0;" +
+        "    if (v === MAT.WATER || v === MAT.SALTWATER) g.lat[i] = (k & 3) === 0 ? 5 : -30 * (k % 17);" +
         "  }" +
         "})()");
       [0.5, 3.25, 17.9].forEach(function (t) {

@@ -938,6 +938,9 @@ function drawWorld(g: Game, all?) {
         dep[x] = d;
         /* boiling water seethes: bits of it catch the light at random */
         px[i] = SAND_DEEP[v][(((d === 0 && (wave[x] & 1)) || (g.lat[i] > 0 && Math.random() < 0.3)) ? 16 << 8 : d << 8) | sh[i]];
+        /* crystals show through the water as it gives up the heat that keeps it liquid */
+        if ((v === MAT.WATER || v === MAT.SALTWATER) && g.lat[i] < 0)
+          px[i] = blend32(px[i], SAND_PAL[MAT.ICE][sh[i]], Math.min(0.7, -g.lat[i] * 0.001));
         if (v === MAT.ACID && d < 2) gp[i] = px[i];
       } else if (v === MAT.LAVA) {
         /* lava is the colour of its own heat: dull and crusty near setting, orange when fresh,
@@ -1038,6 +1041,9 @@ function drawWorld(g: Game, all?) {
         /* a lattice: the edges and the crossing diagonals are iron, the rest is see-through */
         a = ((x + y) % 3 === 0) || ((x - y + 300) % 3 === 0);
         px[i] = a ? SAND_PAL[v][sh[i]] : blend32(bg[i], 0xff000000, 0.35);
+      } else if (v === MAT.RIMESTONE) {
+        a = tc < 0 && ((x + 2 * y - flick) & 15) < 2;
+        px[i] = a ? SAND_LIT[v][3] : SAND_PAL[v][sh[i]];
       } else if (v === MAT.GOLD || v === MAT.COAL) {
         /* gold glints, now and then; coal has a greasy shine where the light catches it */
         px[i] = (y > 0 && AIRY[m[i - gw]]) ? SAND_LIT[v][sh[i]] : SAND_PAL[v][sh[i]];

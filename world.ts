@@ -91,7 +91,7 @@ var MAT = { EMPTY: 0, SAND: 1, WATER: 2, OIL: 3, WOOD: 4, FIRE: 5, LAVA: 6, STON
             /* and what a hill is grassed over with: sand held together by roots (turfStep, below) */
             TURF: 55,
             /* and what lets steam out of a pot before the pot goes (pressure.ts): a safety valve */
-            VALVE: 56, RUBBLE: 57, LITTER: 58 };
+            VALVE: 56, RUBBLE: 57, LITTER: 58, RIMESTONE: 59 };
 /* how many kinds of thing there may ever be: the size of every per-thing table */
 var NMAT = 64;
 
@@ -105,7 +105,7 @@ var PICK = [
   { m: MAT.NUKE,       name: "NUKE",      key: "N", desc: "one per click. lands, ticks, and ends the afternoon. the peasants will not be pleased." },
   { tool: "lightning", name: "LIGHTNING", key: "L", desc: "strikes whatever is under it. sand turns to glass. water and metal conduct. peasants get crispy." },
   { tool: "heat",      name: "HEAT",      key: "H", desc: "hold to pour heat into anything. boil it, melt it, light it. T shows you how hot things are." },
-  { tool: "cool",      name: "COOL",      key: "K", desc: "hold to draw the heat out. freeze ponds, set lava, make steam snow. peasants hate it." },
+  { tool: "cool",      name: "COOL",      key: "K", desc: "hold to draw the heat out. freeze ponds, set lava, make steam snow. for lasting cold, find RIMESTONE in MORE." },
   { m: MAT.SAND,       name: "SAND",      key: "1", desc: "falls, piles, and sinks through anything lighter. the default, for a reason." },
   { m: MAT.WATER,      name: "WATER",     key: "2", desc: "falls and spreads. puts out fire. freezes at 0, boils at 100. cools lava into stone. peasants can swim in it." },
   { m: MAT.OIL,        name: "OIL",       key: "3", desc: "floats on water. burns very happily. nobody has ever been sorry about oil." },
@@ -147,6 +147,7 @@ var PICK = [
   { m: MAT.TURF,       name: "TURF",      key: "", more: "build", desc: "sand held together by roots. does not move. fire takes it back to sand, and so does salt. wet sand by it greens over. seeds take on it." },
   { m: MAT.VALVE,      name: "SAFETY VALVE", key: "", more: "build", desc: "iron that holds steam in until it cannot, then lets it out, whistling. a big pot hoots, a small one shrieks." },
   { m: MAT.RUBBLE,     name: "RUBBLE",    key: "", more: "rock",  desc: "loose chunks of stone. they fall when their support gives way and sink through water. haulers collect them at the mine heap." },
+  { m: MAT.RIMESTONE,  name: "RIMESTONE", key: "", more: "rock",  desc: "a stone that stays cold. set it in the bank of a shallow pond and watch the ice creep out. try a torch on the far bank." },
   /* (and a tool, last of all, so that every brush above keeps its place: hand.ts) */
   { tool: "hand",      name: "HAND",      key: "Y", more: "hand", desc: "lifts what is under it, ground, people and all. let go to set it down. flick it, and it flies." }
 ];
@@ -177,6 +178,7 @@ SAND_DENS[MAT.VALVE] = 9; SAND_FREE[MAT.VALVE] = 0; SAND_POUR[MAT.VALVE] = 0;
 SAND_DENS[MAT.RUBBLE] = 9; SAND_FREE[MAT.RUBBLE] = 1; SAND_POUR[MAT.RUBBLE] = 0.3;
 
 SAND_DENS[MAT.LITTER] = 1.5; SAND_FREE[MAT.LITTER] = 1;
+SAND_DENS[MAT.RIMESTONE] = 9; SAND_FREE[MAT.RIMESTONE] = 0; SAND_POUR[MAT.RIMESTONE] = 0;
 
 /* colours. several shades per thing; each grain is dealt one and keeps it */
 var SAND_SHADES = [
@@ -250,7 +252,8 @@ var SAND_SHADES = [
   /* a safety valve: brass, on iron */
   ["#b8903a", "#a8822f", "#c89c44", "#7e7a72"],
   ["#807c74", "#6f7072", "#98918a", "#646469"],  /* broken stone */
-  ["#c49741", "#a46e35", "#cdab58", "#936334"]  /* withering foliage and fallen leaves */
+  ["#c49741", "#a46e35", "#cdab58", "#936334"], /* withering foliage and fallen leaves */
+  ["#175762", "#20505d", "#36757c", "#a6f2e4"]  /* rimestone, with a pale vein */
 ];
 
 /* every (thing, shade) pair is worked out once, up here, not sixty times a second */
@@ -278,7 +281,7 @@ var SOLID = new Uint8Array(NMAT), LIQUID = new Uint8Array(NMAT), HOT = new Uint8
  MAT.GLASS, MAT.SALT, MAT.CLONER, MAT.TORCH, MAT.SEED, MAT.FLOWER, MAT.FIREWORK, MAT.NUKE, MAT.METAL, MAT.SNOW, MAT.INERT,
  MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.SAPLING, MAT.SOIL, MAT.CROP, MAT.WHEAT, MAT.LAMP,
  MAT.COAL, MAT.ORE, MAT.GOLD, MAT.BRICK, MAT.GIRDER, MAT.PACKSNOW, MAT.ROCKSALT,
- MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE, MAT.TURF, MAT.VALVE, MAT.RUBBLE].forEach(function (v) { SOLID[v] = 1; });
+ MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE, MAT.TURF, MAT.VALVE, MAT.RUBBLE, MAT.RIMESTONE].forEach(function (v) { SOLID[v] = 1; });
 /* rock: what a pick is for (mines.ts). it all stays where it is, whatever is dug out from under it */
 var ROCK = new Uint8Array(NMAT);
 [MAT.STONE, MAT.COAL, MAT.ORE, MAT.GOLD, MAT.ROCKSALT].forEach(function (v) { ROCK[v] = 1; });
@@ -295,7 +298,7 @@ var STILL = new Uint8Array(NMAT);
 [MAT.EMPTY, MAT.STONE, MAT.WOOD, MAT.GLASS, MAT.FLOWER, MAT.METAL, MAT.INERT,
  MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.WHEAT, MAT.LAMP,
  MAT.COAL, MAT.ORE, MAT.GOLD, MAT.BRICK, MAT.GIRDER, MAT.PACKSNOW, MAT.ROCKSALT,
- MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE, MAT.TURF, MAT.VALVE].forEach(function (v) { STILL[v] = 1; });
+ MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE, MAT.TURF, MAT.VALVE, MAT.RIMESTONE].forEach(function (v) { STILL[v] = 1; });
 /* (wet concrete is a liquid, but not a fluid: nothing sinks into it, it sinks into nothing but water. sand sits on it) */
 [MAT.WATER, MAT.OIL, MAT.ACID, MAT.LAVA, MAT.SALTWATER, MAT.MORTAR].forEach(function (v) { LIQUID[v] = 1; });
 /* water, as far as fire, plants, peasants and lightning are concerned */
@@ -611,7 +614,7 @@ function sandBoom(g: Game, i: number, R?: number, P?: number) {
       continue;
     }
     if (t === MAT.COAL && !big) { if (r < 0.3) m[j] = MAT.EMBER; continue; }   /* a seam of coal catches; it does not shatter */
-    if (t === MAT.STONE || t === MAT.FAUCET || t === MAT.DRAIN || t === MAT.CLONER || t === MAT.TORCH || t === MAT.LAVA ||
+    if (t === MAT.STONE || t === MAT.FAUCET || t === MAT.DRAIN || t === MAT.CLONER || t === MAT.TORCH || t === MAT.RIMESTONE || t === MAT.LAVA ||
         t === MAT.METAL || ROCK[t] || t === MAT.BRICK || t === MAT.GIRDER || t === MAT.VALVE || t === MAT.CONCRETE || t === MAT.FIREBRICK || t === MAT.MOONROCK) {
       /* only a big one digs a crater, and the middle of it is molten. (concrete stands it: a third as much of it goes) */
       if (big && (inner || r < 0.35 * (1 - d2 / R2)) && !(t === MAT.CONCRETE && Math.random() >= 1 / 3)) {

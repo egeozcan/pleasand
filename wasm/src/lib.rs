@@ -105,6 +105,7 @@ const TURF: u8 = 55;
 const VALVE: u8 = 56;
 const RUBBLE: u8 = 57;
 const LITTER: u8 = 58;
+const RIMESTONE: u8 = 59;
 /* plants.ts: an ordinary leaf's age, and the ochre stage */
 const PLANT_MATURE: u8 = 64;
 const PLANT_WILT: u8 = 232;
@@ -114,7 +115,7 @@ fn plant_tip(a: u8) -> bool {
 }
 
 /* how many kinds of thing this port knows the rules of */
-const KNOWN_MATS: i32 = LITTER as i32 + 1;
+const KNOWN_MATS: i32 = RIMESTONE as i32 + 1;
 const ABI: i32 = 7;
 const FIRE_CAP: usize = 4096;
 static mut FIRE_BUF: [i32; FIRE_CAP] = [0; FIRE_CAP];
@@ -2343,14 +2344,21 @@ fn heat_step(g: &G) {
                 }
                 let src = unsafe { *src_p.add(v as usize) } as f64;
                 if src != 0.0 && src == src {
-                    let mut d = if v == FIRE && (unsafe { sl_g(sh_sl, i) } as f64) >= clean { 900.0 } else { src };
-                    if has_dm && unsafe { sl_g(dm_sl, i) } != 0 {
-                        d = if rng.mode == 0 { unsafe { W_DRAUGHT } } else { draught };
-                    }
-                    if t < d {
-                        let f = (d - t) * (unsafe { *hc_p.add(v as usize) } as f64);
-                        let pw = unsafe { *pow_p.add(v as usize) } as f64;
-                        t += (if f < pw { f } else { pw }) * (unsafe { *ic_p.add(v as usize) } as f64);
+                    let pw = unsafe { *pow_p.add(v as usize) } as f64;
+                    if pw < 0.0 {
+                        if t > src {
+                            let f = (src - t) * (unsafe { *hc_p.add(v as usize) } as f64);
+                            t += (if f > pw { f } else { pw }) * (unsafe { *ic_p.add(v as usize) } as f64);
+                        }
+                    } else {
+                        let mut d = if v == FIRE && (unsafe { sl_g(sh_sl, i) } as f64) >= clean { 900.0 } else { src };
+                        if has_dm && unsafe { sl_g(dm_sl, i) } != 0 {
+                            d = if rng.mode == 0 { unsafe { W_DRAUGHT } } else { draught };
+                        }
+                        if t < d {
+                            let f = (d - t) * (unsafe { *hc_p.add(v as usize) } as f64);
+                            t += (if f < pw { f } else { pw }) * (unsafe { *ic_p.add(v as usize) } as f64);
+                        }
                     }
                 } else if v == EMPTY {
                     if y > 0 {
@@ -4478,7 +4486,12 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                 let glint = (dd == 0 && (d.wave.g(x) & 1) != 0) || (g.lat.g(i) as f64 > 0.0 && rnd() < 0.3);
                 let k = (if glint { 16 << 8 } else { dd << 8 }) | s;
                 let c = unsafe { *DEEP.get_unchecked((slot as usize - 1) * 17 * 256 + k as usize) };   /* (slot 1 to 4, k under 17 * 256) */
-                px.s(i, c);
+                let latent = g.lat.g(i);
+                if (v == WATER || v == SALTWATER) && latent < 0.0 {
+                    px.s(i, blend32(c, pal(ICE, s), (-(latent as f64) * 0.001).min(0.7)));
+                } else {
+                    px.s(i, c);
+                }
                 if v == ACID && dd < 2 {
                     gp.s(i, c);
                 }
@@ -4639,6 +4652,9 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
             } else if v == GIRDER {
                 let a = ((x + y) % 3 == 0) || ((x - y + 300) % 3 == 0);
                 px.s(i, if a { pal(v, s) } else { blend32(bg.g(i), BLACK, 0.35) });
+            } else if v == RIMESTONE {
+                let glint = tc < 0.0 && ((x + 2 * y - flick) & 15) < 2;
+                px.s(i, if glint { lit(v, 3) } else { pal(v, s) });
             } else if v == GOLD || v == COAL {
                 px.s(i, if y > 0 && tb(airy, m.g(i - gw)) { lit(v, s) } else { pal(v, s) });
                 if ((x * 7 + y * 13 + flick) % (if v == GOLD { 23 } else { 97 })) == 0 {
