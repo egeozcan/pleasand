@@ -42,8 +42,9 @@ function load(seed, opts) {
   var ev = new Function("window", "document", "requestAnimationFrame", "performance", "Math",
     '"use strict";\n' + src + "\n;return function (expr) { return eval(expr); };")(
     { addEventListener: function () {}, devicePixelRatio: 1, PLEASAND_GW: opts.gw || 272, PLEASAND_RNG: rng },
-    { readyState: "complete", createElement: stubCanvas, getElementById: stubCanvas, addEventListener: function () {} },
+    { readyState: opts.leafRoofs ? "loading" : "complete", createElement: stubCanvas, getElementById: stubCanvas, addEventListener: function () {} },
     function () {}, { now: function () { return 0; } }, M);
+  if (opts.leafRoofs) ev("HUT_THATCH = false; boot()");
   /* cache a zero-eval live getter closure per identifier so w.pCell / w.g / w.AIRY never re-parse via eval() */
   var getters = Object.create(null);
   return new Proxy({}, {

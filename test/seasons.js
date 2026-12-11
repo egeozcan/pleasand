@@ -180,6 +180,7 @@ module.exports = function (test, check, sim) {
 
   test("seasons: winter reaches the middle of a wide open-sided roof", function () {
     var w = sim.load(2), g = w.g;
+    w.sandClear(g);
     for (var x = 70; x <= 190; x++) w.sandPlace(g, 45 * g.gw + x, w.MAT.INERT);
     g.tick = w.SEASON_TICKS - 1;
     sim.step(w, 640);

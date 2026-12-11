@@ -342,10 +342,18 @@ test("a version 9 recording has no peddler and the same new recording brings the
   var h = open({ seed: 7 });
   h.set("g.tick", 3599); h.step(12);
   var sc = h.scenario(), cart = JSON.stringify(h.g.trader);
-  check(cart && sc.version === 10, "new recording missed the visit");
+  check(cart && sc.version >= 10, "new recording missed the visit");
   h.replay(Object.assign({}, sc, { version: 9 }));
   check(!h.g.trader, "an older recording spawned a cart");
   check(h.replay(sc).matches && JSON.stringify(h.g.trader) === cart, "the newer recording lost its cart");
+});
+
+test("a version 10 village replays with its original roof and a new recording keeps its thatch", function () {
+  var h = open({ seed: 5 });
+  h.step(180);
+  var sc = h.scenario(), old = Object.assign({}, sc, { version: 10, hash: "aeed3865" });  /* recorded at 3ac03ba */
+  check(sc.version === 11 && old.hash !== sc.hash && h.replay(old).matches, "the leaf-roofed village diverged");
+  check(h.replay(sc).matches && h.g.m.includes(h.mat.THATCH), "the new recording lost its thatch");
 });
 
 test("a crash keeps the run that caused it", function () {

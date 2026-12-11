@@ -37,6 +37,7 @@ function Harness(opts) {
   /* (opts.root: another checkout's game, run by this harness: bench.js, same.js) */
   this.loaded = loader.loadGame({ seed: opts.seed == null ? 1 : opts.seed, startTime: opts.startTime || 0, host: this.host, gw: this.gw, root: opts.root });
   this._eval = this.loaded.eval;
+  if (opts.leafRoofs) this._eval("HUT_THATCH = false");
   if (!this.loaded.boot()) throw new Error("harness: the game did not boot (no DOMContentLoaded handler)");
   this.g = this._eval("g");
   this._eval("SAVE_J.on = false");   /* the browser's save journal: the harness keeps its own log */
@@ -1188,7 +1189,7 @@ Harness.prototype.journalCams = function (rows, origin) {
    11. REPRODUCING: the seed and every hand laid on the world
    ------------------------------------------------------------------- */
 Harness.prototype.scenario = function () {
-  var sc = { version: 10, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
+  var sc = { version: this._eval("typeof HUT_THATCH === 'undefined' || HUT_THATCH") ? 11 : 10, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
   /* a village loaded from a file replays from that file, not from the seed */
   if (this.origin && this.origin.path) sc.from = { path: this.origin.path, keyframe: this.origin.keyframe, atTick: this.origin.ticks };
   return sc;
@@ -1290,6 +1291,8 @@ Harness.prototype.replay = function (sc, opts) {
   if (oldPlants) this._eval("PLANT_LIFE = false");
   var oldSeeds = this._scVersion < 9 && this._eval("typeof PLANT_SCATTER !== 'undefined' && PLANT_SCATTER");
   if (oldSeeds) this._eval("PLANT_SCATTER = false");
+  var thatch = this._eval("typeof HUT_THATCH !== 'undefined' ? HUT_THATCH : null");
+  if (thatch != null) this._eval("HUT_THATCH = " + (this._scVersion >= 11));
   var oldRoad = this._scVersion < 10 && this._eval("typeof TRADER_VISITS !== 'undefined' && TRADER_VISITS");
   if (oldRoad) this._eval("TRADER_VISITS = false");
   try {
@@ -1303,6 +1306,7 @@ Harness.prototype.replay = function (sc, opts) {
     var target = opts.ticks == null ? sc.ticks : opts.ticks;
     if (target > this.ticks) this._runTo(target);
   } finally {
+    if (thatch != null) this._eval("HUT_THATCH = " + thatch);
     if (oldRoad) this._eval("TRADER_VISITS = true");
     if (oldSeeds) this._eval("PLANT_SCATTER = true");
     if (oldPlants) this._eval("PLANT_LIFE = true");

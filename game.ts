@@ -520,7 +520,7 @@ MAT_NAME[MAT.PACKSNOW] = "PACKED SNOW"; MAT_NAME[MAT.ROCKSALT] = "ROCK SALT";
 /* the things only peasants make */
 MAT_NAME[MAT.PLANK] = "PLANKS"; MAT_NAME[MAT.DOOR] = "DOOR"; MAT_NAME[MAT.LADDER] = "LADDER"; MAT_NAME[MAT.STAIRS] = "STAIRS";
 MAT_NAME[MAT.BED] = "BED"; MAT_NAME[MAT.SAPLING] = "SAPLING";
-MAT_NAME[MAT.GRATE] = "DRAIN GRATE";
+MAT_NAME[MAT.GRATE] = "DRAIN GRATE"; MAT_NAME[MAT.THATCH] = "THATCH";
 MAT_NAME[MAT.SOIL] = "TILLED EARTH"; MAT_NAME[MAT.CROP] = "YOUNG WHEAT"; MAT_NAME[MAT.WHEAT] = "RIPE WHEAT"; MAT_NAME[MAT.LAMP] = "LANTERN";
 MAT_NAME[MAT.COAL] = "COAL"; MAT_NAME[MAT.ORE] = "IRON ORE"; MAT_NAME[MAT.GOLD] = "GOLD"; MAT_NAME[MAT.BRICK] = "STONEWORK"; MAT_NAME[MAT.GIRDER] = "IRON GIRDER"; MAT_NAME[MAT.VALVE] = "SAFETY VALVE";
 MAT_NAME[MAT.LINEN] = "WASHING";   /* (on a line, between the flats: storeys.ts. theirs, not the picker's) */
@@ -998,6 +998,10 @@ function drawWorld(g: Game, all?) {
           f = (y > 0 && m[i - gw] === MAT.EMPTY) ? SAND_LIT[v][sh[i]] : SAND_PAL[v][sh[i]];
           px[i] = (y % 3 === 0 || (x + ((y / 3) | 0) * 5) % 7 === 0) ? blend32(f, 0xff000000, 0.22) : f;
         }
+      } else if (v === MAT.THATCH) {
+        /* Overlapping courses, with the loose ends of straw visible at each edge. */
+        f = y > 0 && m[i - gw] === MAT.EMPTY ? SAND_LIT[v][sh[i]] : SAND_PAL[v][sh[i]];
+        px[i] = y % 3 === 2 && (x + y) % 4 !== 0 ? blend32(f, 0xff000000, 0.22) : f;
       } else if (v === MAT.DOOR) {
         /* a dark plank door, with a frame at the top and a brass knob */
         a = g.aux[i];

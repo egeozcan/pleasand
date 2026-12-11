@@ -18,6 +18,57 @@ module.exports = function (test, check) {
     }
   }
 
+  test("plants: a starter hut keeps its thatch past a full leaf lifespan", function () {
+    var h = harness.open({ seed: 5, gw: 272 }), g = h.g, w = h.game, hut = g.sites.find(s => s.hut);
+    var roof = [];
+    for (var y = hut.y0; y < hut.iy0 - 1; y++) {
+      for (var x = hut.x0 - 2; x <= hut.x1 + 2; x++) {
+        var i = y * g.gw + x;
+        if (g.m[i] !== h.mat.EMPTY) roof.push(i);
+      }
+    }
+    ageLeaves(h, 200);
+    var standing = roof.filter(i => w.SOLID[g.m[i]]).length;
+    check(roof.length === 162 && standing === roof.length, standing + " of " + roof.length + " roof cells still standing");
+    check(roof.every(i => g.m[i] === h.mat.THATCH && g.bmark[i]), "the roof is missing from the hut's plan");
+    var ridge = hut.y0 * g.gw + hut.cx;
+    check(/THATCH/.test(w.cellReadout(g, ridge)), "the readout did not identify the roofing");
+    w.heatAdd(g, ridge, 500);
+    w.heatStep(g);
+    check(g.m[ridge] === h.mat.FIRE, "dry thatch failed to catch fire");
+  });
+
+  test("plants: loading an old hut preserves the surviving thatch and a villager patches a bare ridge", function () {
+    var old = harness.open({ seed: 5, leafRoofs: true }), g = old.g, M = old.mat, w = old.game;
+    var hut = g.sites.find(s => s.hut), ridge = hut.y0 * g.gw + hut.cx;
+    hut.plan.forEach(e => w.sandSet(g, e.i, e.v));
+    hut.done = true;
+    w.sandPlace(g, ridge, M.EMPTY);
+    w.sandPlace(g, ridge - 1, M.STONE);
+    w.sandPlace(g, ridge - g.gw, M.PLANT);
+    g.aux[ridge + 1] = w.PLANT_WILT;
+    old.checkpoint("worn roof");
+    var doc = old.saveDoc({ keyframes: 1 }); doc.version = 2;
+    var h = harness.open({ seed: 19 });
+    for (var opts of [{ keyframe: 0 }, {}]) {
+      h.load(doc, opts);
+      g = h.g; hut = g.sites.find(s => s.hut);
+      check(g.m[ridge + 1] === M.THATCH && !g.aux[ridge + 1] && g.hm[ridge + 1] === M.THATCH, "a surviving patch still withers");
+      check(g.m[ridge] === M.EMPTY && g.bmark[ridge], "the gap was lost from the repair plan");
+      check(g.m[ridge - 1] === M.STONE && !g.bmark[ridge - 1] && g.m[ridge - g.gw] === M.PLANT, "migration claimed the replacement stone or the plant above it");
+    }
+    var p = g.peasants.find(p => p.id === hut.owner);
+    h.game.bInspect(g, hut, g.sites.indexOf(hut));
+    check(hut.repair && h.game.bNext(g, hut, p).i === ridge, "the bare ridge did not reopen the hut for repair");
+    p.x = hut.cx + 1.5; p.y = hut.y0 - 1;
+    h.game.bJoin(g, p, hut);
+    for (var t = 0; t < 300 && g.m[ridge] !== M.THATCH; t++) h.step(1);
+    check(g.m[ridge] === M.THATCH, "a builder on the roof could not patch it");
+    h.game.sandPlace(g, ridge, M.PLANT);
+    h.load(h.saveDoc({ keyframes: 0 }));
+    check(h.g.m[ridge] === M.PLANT, "loading a current save replaced a plant painted on the roof");
+  });
+
   test("plants: a wet shoot inherits a finite reach even with fresh water at every cell", function () {
     var h = lab(), w = h.game, g = h.g, M = h.mat, start = 40 * g.gw + 30;
     h.fill(29, 39, 20, 1, "STONE");

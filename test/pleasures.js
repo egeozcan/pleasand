@@ -245,7 +245,7 @@ module.exports = function (test, check, sim) {
      --------------------------------------------------------------- */
   /* the organ built on seed 1 and its tank filled; keep peasants, each with coal */
   function organ(keep) {
-    var w = sim.load(1), g = w.g, M = w.MAT;
+    var w = sim.load(1, { leafRoofs: true }), g = w.g, M = w.MAT;
     know(g, ["farm", "dig", "bucket", "mine", "masonry", "smelt", "concrete", "festival", "organ"]);
     var p = g.peasants[0];
     check(w.pPlanOrgan(g, p), "nowhere for the organ in seed 1");
@@ -808,7 +808,7 @@ module.exports = function (test, check, sim) {
   });
 
   test("duck palace: thought of by whoever shoos the most ducks; planned at the water's edge, half out over it", function () {
-    var w = sim.load(1), g = w.g, p = g.peasants[0], M = w.MAT;
+    var w = sim.load(1, { leafRoofs: true }), g = w.g, p = g.peasants[0], M = w.MAT;
     know(g, ["farm", "dig", "bucket", "scarecrow"]);
     g.raids = 40;
     while (w.pDucksAbout(g) < 4) w.duckSpawn(g, 240, 155, null, false, true);
@@ -904,7 +904,7 @@ module.exports = function (test, check, sim) {
   /* a flat valley floor at 150, five deep in snow from 100 to 240, a house at 200 to be the village, the air frozen (the
      COOL brush, held down: freeze() keeps it so), and keep peasants with nothing else to do */
   function ice(keep) {
-    var w = sim.load(1), g = w.g, M = w.MAT, G = 150, x, y, k;
+    var w = sim.load(1, { leafRoofs: true }), g = w.g, M = w.MAT, G = 150, x, y, k;
     for (k = g.sites.length - 1; k >= 0; k--) w.bRemove(g, k);   /* (the village is the one house, below: nothing else to do) */
     g.sites.forEach(function (t) { t.done = true; });
     for (x = 90; x <= 250; x++) {

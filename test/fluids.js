@@ -15,7 +15,8 @@ module.exports = function (test, check) {
   /* a tank of inert, W wide and D deep inside, high in the sky: (x0, y0) its inside's top left */
   var x0 = 61, y0 = 2, W = 38, D = 35;
   function tank(wasm) {
-    var h = H.open({ seed: 1, gw: 272 });
+    /* Keep the original seeded village and the random draws that settle this tank. */
+    var h = H.open({ seed: 1, gw: 272, leafRoofs: true });
     h.eval("SIM_WASM = " + (wasm ? "true" : "false"));
     h.fill(x0 - 1, y0, W + 2, D + 1, "INERT"); h.fill(x0, y0, W, D, "EMPTY");
     return h;

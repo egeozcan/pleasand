@@ -116,8 +116,8 @@ var TD_LUMP_MIN = 6;         /* and with this many handfuls in it, over the grou
 var TD_LUMP_W = 60;          /* and no wider than this: a pile wider than that is the lie of the land now */
 var TD_LITTER = new Uint8Array(NMAT); TD_LITTER[MAT.SAND] = TD_LITTER[MAT.ASH] = TD_LITTER[MAT.SALT] = 1;
 /* what a roof is made of, when it is not in anybody's plan: the old huts were here before anybody planned anything, and
-   are thatched (plant), walled in wood and boards, and glazed */
-var TD_HUTROOF = new Uint8Array(NMAT); TD_HUTROOF[MAT.PLANT] = TD_HUTROOF[MAT.WOOD] = TD_HUTROOF[MAT.PLANK] = TD_HUTROOF[MAT.GLASS] = 1;
+   used to be thatched with live plants, walled in wood and boards, and glazed */
+var TD_HUTROOF = new Uint8Array(NMAT); TD_HUTROOF[MAT.THATCH] = TD_HUTROOF[MAT.PLANT] = TD_HUTROOF[MAT.WOOD] = TD_HUTROOF[MAT.PLANK] = TD_HUTROOF[MAT.GLASS] = 1;
 
 P_SAY.bail = ["this belongs in the pond", "waste not", "*slosh*", "every drop counts", "that's pond water, that is"];
 P_SAY.bailField = ["the wheat could use this", "waste not", "*slosh*", "every drop counts", "a drink for the wheat"];
@@ -1404,11 +1404,12 @@ function tLitterAt(g: Game, x: number, y: number) {
   /* (salt flung on an icy deck is at work on the ice: leftovers.ts) */
   if (pCell(g, x, y) === MAT.SALT && (sandHas(g, x, y, MAT.ICE) >= 0 || sandHas(g, x, y, MAT.SNOW) >= 0)) return null;
   for (var yy = y + 1; yy < y + 24 && yy < g.gh; yy++) {   /* (a roof buried deep: the top of it) */
-    var c = pCell(g, x, yy), s;
-    if (bMarked(g, x, yy) || (TD_HUTROOF[c] && (s = bSiteAround(g, x, yy, "house", 2)) && s.hut)) {
-      s = tSiteAt(g, x, yy) || s;   /* (the eaves of a hut overhang its box by a cell or two) */
-      return s && !tNoSweep(s, g) ? s : null;
+    var c = pCell(g, x, yy), s = bMarked(g, x, yy) ? tSiteAt(g, x, yy) : null;
+    if (!s && TD_HUTROOF[c]) {   /* A hut's eaves extend two cells beyond its walls. */
+      var house = bSiteAround(g, x, yy, "house", 2);
+      if (house && house.hut) s = house;
     }
+    if (s) return tNoSweep(s, g) ? null : s;
     if (!TD_LITTER[c]) return null;
   }
   return null;

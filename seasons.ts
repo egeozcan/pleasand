@@ -356,7 +356,7 @@ function seasonRooms(g: Game, heat = true) {
         if (!covered) {
           if (y > lastRoof) break;  /* furniture cannot replace a missing roof */
           var structural = (g.bmark && g.bmark[j]) || s.dug || s.whole || s.kind === "tunnel";
-          if (dwelling && !s.dug) structural = structural && (v === MAT.WOOD || v === MAT.PLANK || v === MAT.BRICK || v === MAT.LADDER);
+          if (dwelling && !s.dug) structural = structural && (v === MAT.WOOD || v === MAT.PLANK || v === MAT.BRICK || v === MAT.LADDER || v === MAT.THATCH);
           covered = !!structural && !!SOLID[v] && (!P_PASS[v] || v === MAT.LADDER);
           continue;
         }

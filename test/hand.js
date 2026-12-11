@@ -40,8 +40,8 @@ module.exports = function (test, check, sim) {
   }
   /* a finished house of the first peasant's, built at once (seed 6: in the middle of the valley, with the pond to its
      left), and the box of its cells */
-  function housed(seed) {
-    var h = H.open({ seed: seed || 6 }), w = h.game, g = h.g, p = g.peasants[0], M = w.MAT;
+  function housed(seed, leafRoofs = false) {
+    var h = H.open({ seed: seed || 6, leafRoofs }), w = h.game, g = h.g, p = g.peasants[0], M = w.MAT;
     p.logs = 20;
     check(w.bPlanHouse(g, p), "(the test wants a house)");
     var s = sites(g, "house").filter(function (q) { return !q.hut && q.owner === p.id; })[0];
@@ -1077,7 +1077,7 @@ module.exports = function (test, check, sim) {
   function said(g, key) { return g.feed.filter(function (q) { return q.key === key; }).map(function (q) { return q.text; })[0]; }
 
   test.fixedClimate("hand: water set down on a burning house puts it out, the sky gets the credit, and the owner leaves coal; lifting it is ACCEPTED, and the giver's feel goes up", function () {
-    var C = housed(), h = C.h, g = C.g, w = C.w, s = C.s, M = C.M, p = C.p, t;
+    var C = housed(6, true), h = C.h, g = C.g, w = C.w, s = C.s, M = C.M, p = C.p, t;
     var roof = alight(C);
     pondLump(C, 5);
     check(g.hand.held.c.filter(function (v, k) { return k % 6 === 2 && w.WET[v]; }).length > 40, "(the test wants a lump of water)");
@@ -2181,7 +2181,7 @@ module.exports = function (test, check, sim) {
     /* (the reviewer's sweep: seed 6 at tick 3,000, Sue at 232.5, a disc of stone of 8 so many rows up and 16 along,
        flicked back at her: [rows up, vx, vy]. every one of these knocked her, and buried her. since routes changed, the
        village has a farm on FLAT by tick 3,000: at 2,000, then, when it is still open sand, and every one still knocks her) */
-    var base = H.open({ seed: 6 });
+    var base = H.open({ seed: 6, leafRoofs: true });
     base.step(2000);
     var snap = base.snapshot();
     [[20, -2, 0], [10, -2, 0], [20, -2, 2], [20, -4.5, 4], [30, -2, 4]].forEach(function (a) {

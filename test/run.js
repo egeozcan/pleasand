@@ -20,12 +20,12 @@ function test(name, fn) { tests.push({ name: name, fn: fn }); }
 /* Recorded villages and scripted fire spreads depend on the heat grid and
    random draws. Heat-transfer experiments isolate the heat source under test.
    Each test runs synchronously in its own game instances. */
-function withFixture(name, fn, prepare) {
+function withFixture(name, fn, prepare, leafRoofs = false) {
   test(name, function () {
     var harness = require("../harness"), load = sim.load, open = harness.open;
     function fixed(w) { prepare(w); return w; }
-    sim.load = (...args) => fixed(load(...args));
-    harness.open = (...args) => fixed(open(...args));
+    sim.load = (seed, opts) => fixed(load(seed, leafRoofs ? { ...opts, leafRoofs } : opts));
+    harness.open = opts => fixed(open(leafRoofs ? { ...opts, leafRoofs } : opts));
     try { fn(); } finally { sim.load = load; harness.open = open; }
   });
 }
@@ -34,7 +34,7 @@ test.fixedClimate = function (name, fn, recordedVillage) {
     require("../harness/loader").useOriginalClimate(expr => w.eval(expr));
     if (recordedVillage) w.eval("PLANT_LIFE = false; TRADER_VISITS = false");
     w.eval("heatReset(g)");
-  });
+  }, recordedVillage);
 };
 /* Closed water budgets and scripted village comparisons need the same dry
    ground throughout. Seasons, room heating and peasant jobs still run. */
@@ -462,7 +462,7 @@ test("a site is stuck only when nothing has changed: a stroke that moves nothing
   var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], spot = clearSpot(w, 200), x = spot.x, gy = spot.gy;
   /* a cell of water shut in with stone, where a plank goes, flagged to go in under water: the water has nowhere to go */
   var j = (gy - 1) * g.gw + x + 2;
-  [j - 1, j + 1, j - g.gw].forEach(function (i) { w.sandSet(g, i, M.STONE); });
+  [j - 1, j + 1, j - g.gw, j + g.gw].forEach(function (i) { w.sandSet(g, i, M.STONE); });
   w.sandSet(g, j, M.WATER);
   var e = w.bE(g, x + 2, gy - 1, M.PLANK, 1), s = w.bNew(g, "lamp", p, [e], [x + 2, gy - 1, x + 2, gy - 1], {});
   e.wet = true;
@@ -1793,7 +1793,7 @@ test("a peasant swimming in a lake whose only bank leans out over the water rope
 /* (from a player's save: half a dozen of them by a lighthouse, round and round for good between two weeds in a pool. into
    the stalk, down it, breathing all the way; up off the bottom and back. their way out went along the bottom of it) */
 test("great works: a stalk of weed up through a lake is water to a swimmer, not air to fall down through, and no way goes along the bottom", function () {
-  var w = sim.load(1), g = w.g, p = g.peasants[0], M = w.MAT, t, x, y, rip = g.rip;
+  var w = sim.load(1, { leafRoofs: true }), g = w.g, p = g.peasants[0], M = w.MAT, t, x, y, rip = g.rip;
   know(g, ["concrete"]);
   sim.step(w, 120);
   skyLake(w);
@@ -2185,6 +2185,7 @@ test("a snowman is nobody's to dig up, and packed snow melts, dissolves and blow
   for (dy = 0; dy < 3; dy++) for (dx = 0; dx < 3; dx++) check(g.m[(Y + dy) * g.gw + X + dx] !== w.MAT.FIRE, "a bang set packed snow on fire");
   /* and salt melts it, as it melts snow */
   var s2 = clearSpot(w, 200), j = (s2.gy - 1) * g.gw + s2.x;
+  [j - 1, j + 1].forEach(i => w.sandPlace(g, i, w.MAT.STONE));
   w.sandPlace(g, j, w.MAT.PACKSNOW); g.T[j] = -15; w.sandPlace(g, j - g.gw, w.MAT.SALT);
   for (k = 0; k < 200 && g.m[j] === w.MAT.PACKSNOW; k++) { g.T[j] = -15; sim.step(w, 1); }
   check(g.m[j] !== w.MAT.PACKSNOW, "salt does not melt packed snow");
@@ -3185,7 +3186,7 @@ test("a flooded floor with a drop or two outside the door is a floor, not the la
   for (; fl < h.y1 && w.AIRY[g.m[(fl + 1) * g.gw + cx]]; fl++);
   for (y = fl; y > fl - 3; y--) for (x = h.x0 + 1; x <= h.x1 - 1; x++) if (w.AIRY[g.m[y * g.gw + x]]) { w.sandPlace(g, y * g.gw + x, w.MAT.WATER); n++; }
   /* two drops on the step outside the east door */
-  var G = w.bGround(g, h.x1 + 1, h.y1);
+  var G = w.mGroundNear(g, h.x1 + 1, false, fl);
   w.sandPlace(g, (G - 1) * g.gw + h.x1 + 1, w.MAT.WATER); w.sandPlace(g, (G - 1) * g.gw + h.x1 + 2, w.MAT.WATER);
   var c = w.tHousePuddle(g, h);
   check(c && c.length >= n - 2, "a flooded floor with two drops outside it was taken for the lake come in: " + (c && c.length) + " of " + n);
@@ -3393,7 +3394,7 @@ test("a pool more than a puddle, standing against a hut by its door (run off the
   var w = tidyVillage(1), g = w.g, h = sites(g, "house")[0], d = w.tDoors(g, h)[0], p = g.peasants.filter(function (q) { return !q.dead; })[0];
   var n = 0, x, y, G;
   for (x = d.x + d.side; Math.abs(x - d.x) <= 8 && n < 26; x += d.side) {
-    G = w.mGround(g, x);
+    G = w.mGroundNear(g, x, false, h.F - 1);
     for (y = G - 1; y >= G - 3 && n < 26; y--) if (w.AIRY[g.m[y * g.gw + x]]) { w.sandPlace(g, y * g.gw + x, w.MAT.WATER); n++; }
   }
   check(n > w.TD_PUDDLE, "(the test wants a pool bigger than a puddle: " + n + ")");
@@ -3543,7 +3544,7 @@ test("a bush they could not get to is not gone back for, a good while, in a vill
 test("ash heaped up deep where it lies on somebody's site is a pile, in a village with great works going on; sand there is the site's", function () {
   var w = tidyVillage(3), g = w.g, M = w.MAT, h = sites(g, "house")[0];
   sim.step(w, 600);
-  var x = Math.round(h.x1 + 2), G = w.mGround(g, x), y, q, Gq = {};
+  var x = Math.round(h.x1 + 3), G = w.mGround(g, x), y, q, Gq = {};
   check(G > 10 && w.tGroundBusy(g, x, G) && w.tVillage(g, x), "(the test wants ground by the hut, the hut's)");
   function heap(c) { for (q = x; q <= x + 2; q++) { Gq[q] = Gq[q] || w.mGround(g, q); for (y = Gq[q] - 1; y >= Gq[q] - 5; y--) w.sandPlace(g, y * g.gw + q, c); } }
   heap(M.SAND);
@@ -3796,7 +3797,7 @@ test.clearSkies("ash lying deep under a deck is shovelled off, in a village with
    at. the village had litter for ever, and the weeding never came round */
 test("a bush grown up across the door of a lighthouse (or anything not a house) is cut back before the litter, in a village with great works going on", function () {
   function weed(wAny) {
-    var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], x = 200, G = w.mGround(g, x), y;
+    var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], x = 180, G = w.mGround(g, x), y;
     for (y = G - 12; y < G; y++) for (var xx = x - 4; xx <= x + 8; xx++) w.sandSet(g, y * g.gw + xx, M.EMPTY);
     var plan = [];
     for (y = G - 4; y < G; y++) plan.push(w.bE(g, x, y, M.DOOR, 0));

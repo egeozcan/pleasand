@@ -21,6 +21,7 @@ module.exports = function (test, check, sim) {
     for (R = 3; R >= 0 && !P; R--) P = w.hlPlotR(g, R);
     check(P, "no window for the hill in valley " + (seed || 1));
     var hx = P.x0 > 200 ? P.x0 - 60 : P.x0 + P.W + 60, G = w.mGround(g, hx);
+    while (G < 0 && hx > 1) G = w.mGround(g, --hx);
     check(G > 0, "no ground for the heap at " + hx);
     g.rubble = g.rubbleIn = 400; g.rubbleX = hx; g.rubbleY = G - 1; g.rubbleL = 3; g.rubbleDir = 1;
     var p = g.peasants[0]; p.logs = 3;

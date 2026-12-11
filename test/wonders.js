@@ -660,6 +660,7 @@ module.exports = function (test, check, sim) {
   });
   test.clearSkies("wonders: the salvage by a great work as tall as the world is fetched from footing beside it, in the world", function () {
     var w = sim.load(1), g = w.g, M = w.MAT, G = 150, x0 = 200, y, k;
+    w.sandClear(g);
     flat(w, x0 - 40, 80, G);
     var p = g.peasants[0];
     g.peasants.forEach(function (o) { if (o !== p) o.dead = 1; });
@@ -966,7 +967,7 @@ module.exports = function (test, check, sim) {
   test("wonders: the kiln's worker fetches the stone off a wonder's pile a long walk from the furnace, and still gets to the furnace", function () {
     /* (each leg of the job, to the pile and then to the furnace, counts its own way: with one count over both, the walk
        to the furnace never got closer than the pile had, read as stuck, and was given up halfway, every time) */
-    var w = sim.load(1), g = w.g, M = w.MAT;
+    var w = sim.load(1, { leafRoofs: true }), g = w.g, M = w.MAT;
     know(g, ["farm", "dig", "mine", "smelt", "masonry"]);
     var p = g.peasants[0];
     check(w.mPlanFurnace(g, p), "(the test wants a furnace)");

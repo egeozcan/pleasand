@@ -1393,8 +1393,10 @@ function bInspect(g: Game, s: Site, idx) {
     }
     var lost = !bOk(g, e) && bFree(g, e);
     if (e.v === MAT.CROP) { if (lost) crops++; continue; }
-    n++;
     if (lost) { gone++; if (e.letBe) stale++; }
+    /* A bare roof needs rethatching. The timber frame determines whether the hut is a ruin. */
+    if (e.v === MAT.THATCH) continue;
+    n++;
     if (lost || (e.v === MAT.SOIL && !bOk(g, e))) broken++;
   }
   /* (nor a floor with a flat on it: what is over it stands, and the floor is mended under it. storeys.ts) */
@@ -1895,13 +1897,23 @@ function bClimbStep(g: Game, p: Peasant) {
 /* -------------------------------------------------------------------
    THE OLD HUTS: on the books as houses, with a door and a bed to come
    ------------------------------------------------------------------- */
-function bHut(g: Game, hx, w: number, base, H: number, owner: Peasant) {
+var HUT_THATCH = true;   /* old recordings were played with roofs of living foliage */
+function bHutRoof(g: Game, hx: number, width: number, beam: number) {
+  var roof: PlanCell[] = [];
+  for (var rise = 1; rise <= 9 && beam >= rise; rise++) {
+    var left = Math.max(0, hx - 3 + rise), right = Math.min(g.gw - 1, hx + width + 2 - rise);
+    for (var x = left; x <= right; x++) roof.push(bE(g, x, beam - rise, MAT.THATCH, 4 + rise));
+  }
+  return roof;
+}
+function bHut(g: Game, hx, w: number, base, H: number, owner: Peasant, roof: PlanCell[]) {
   var gw = g.gw, plan = [], x, y, k;
   for (y = base - H; y < base; y++) for (x = hx; x < hx + w; x++) if (g.m[y * gw + x] === MAT.WOOD) plan.push(bE(g, x, y, MAT.WOOD, 2));
   /* a door in each doorway, in the outer of its two columns */
   bDoors(g, plan, [hx, hx + w - 1], base - 11, base - 1, 3);
   var bx = hx + (w >> 1), blanket = irnd(5);
   for (k = -1; k <= 1; k++) plan.push(bE(g, bx + k, base - 1, MAT.BED, 4, 0, (k === 1 ? 5 : blanket) + 6 * irnd(42)));
+  if (HUT_THATCH) plan.push(...roof);
   var s = bNew(g, "house", owner, plan, [hx, base - H - 9, hx + w - 1, base],
                { F: base, ix0: hx + 2, ix1: hx + w - 3, iy0: base - H + 1, bed: { x: bx, y: base - 1 }, win: [], hut: true });
   if (owner) owner.home = s.id;

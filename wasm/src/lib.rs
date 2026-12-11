@@ -107,6 +107,7 @@ const RUBBLE: u8 = 57;
 const LITTER: u8 = 58;
 const RIMESTONE: u8 = 59;
 const GRATE: u8 = 60;
+const THATCH: u8 = 61;
 /* plants.ts: an ordinary leaf's age, and the ochre stage */
 const PLANT_MATURE: u8 = 64;
 const PLANT_WILT: u8 = 232;
@@ -116,7 +117,7 @@ fn plant_tip(a: u8) -> bool {
 }
 
 /* how many kinds of thing this port knows the rules of */
-const KNOWN_MATS: i32 = GRATE as i32 + 1;
+const KNOWN_MATS: i32 = THATCH as i32 + 1;
 const ABI: i32 = 7;
 const FIRE_CAP: usize = 4096;
 static mut FIRE_BUF: [i32; FIRE_CAP] = [0; FIRE_CAP];
@@ -4576,6 +4577,9 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                     let f = if y > 0 && m.g(i - gw) == EMPTY { lit(v, s) } else { pal(v, s) };
                     px.s(i, if y % 3 == 0 || (x + (y / 3) * 5) % 7 == 0 { blend32(f, BLACK, 0.22) } else { f });
                 }
+            } else if v == THATCH {
+                let f = if y > 0 && m.g(i - gw) == EMPTY { lit(v, s) } else { pal(v, s) };
+                px.s(i, if y % 3 == 2 && (x + y) % 4 != 0 { blend32(f, BLACK, 0.22) } else { f });
             } else if v == DOOR {
                 let a = aux.g(i);
                 px.s(

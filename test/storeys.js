@@ -16,7 +16,7 @@ module.exports = function (test, check, sim) {
   /* a valley with a finished house of p's, built at once, in plank (or in stone), and a village crowded out of room for
      another: masonry and storeys known, and q homeless, with the wood for a flat */
   function crowded(seed, stone) {
-    var w = sim.load(seed || 1), g = w.g, p = g.peasants[0], q = g.peasants[1];
+    var w = sim.load(seed || 1, { leafRoofs: true }), g = w.g, p = g.peasants[0], q = g.peasants[1];
     p.logs = 20;
     if (stone) { know(g, ["masonry"]); g.peasants.forEach(function (o) { o.stone = 24; }); }
     check(w.bPlanHouse(g, p), "(the test wants somewhere for a house)");
@@ -284,7 +284,7 @@ module.exports = function (test, check, sim) {
   });
 
   test("storeys: saved and loaded with a flat going up and somebody on their way over the hills, a village goes on as it would have", function () {
-    var h = H.open({ seed: 1 }), g = h.g, G = h.game;
+    var h = H.open({ seed: 1, leafRoofs: true }), g = h.g, G = h.game;
     h.step(200);
     var p = g.peasants[0], q = g.peasants[1], r = g.peasants[2];
     p.logs = 20;

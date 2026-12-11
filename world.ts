@@ -91,7 +91,7 @@ var MAT = { EMPTY: 0, SAND: 1, WATER: 2, OIL: 3, WOOD: 4, FIRE: 5, LAVA: 6, STON
             /* and what a hill is grassed over with: sand held together by roots (turfStep, below) */
             TURF: 55,
             /* and what lets steam out of a pot before the pot goes (pressure.ts): a safety valve */
-            VALVE: 56, RUBBLE: 57, LITTER: 58, RIMESTONE: 59, GRATE: 60 };
+            VALVE: 56, RUBBLE: 57, LITTER: 58, RIMESTONE: 59, GRATE: 60, THATCH: 61 };
 /* how many kinds of thing there may ever be: the size of every per-thing table */
 var NMAT = 64;
 
@@ -181,6 +181,8 @@ SAND_DENS[MAT.LITTER] = 1.5; SAND_FREE[MAT.LITTER] = 1;
 SAND_DENS[MAT.RIMESTONE] = 9; SAND_FREE[MAT.RIMESTONE] = 0; SAND_POUR[MAT.RIMESTONE] = 0;
 SAND_DENS[MAT.GRATE] = 9; SAND_FREE[MAT.GRATE] = 0; SAND_POUR[MAT.GRATE] = 0;
 
+SAND_DENS[MAT.THATCH] = 9; SAND_FREE[MAT.THATCH] = 0; SAND_POUR[MAT.THATCH] = 0;
+
 /* colours. several shades per thing; each grain is dealt one and keeps it */
 var SAND_SHADES = [
   ["#0b0e14"],
@@ -255,7 +257,8 @@ var SAND_SHADES = [
   ["#807c74", "#6f7072", "#98918a", "#646469"],  /* broken stone */
   ["#c49741", "#a46e35", "#cdab58", "#936334"], /* withering foliage and fallen leaves */
   ["#175762", "#20505d", "#36757c", "#a6f2e4"], /* rimestone, with a pale vein */
-  ["#d9b786", "#5a493a"]  /* the light timber slats and gaps of a rain drain */
+  ["#d9b786", "#5a493a"], /* the light timber slats and gaps of a rain drain */
+  ["#b48343", "#c89c54", "#d4ae68", "#bd904b"]  /* bundles of dry straw */
 ];
 
 /* every (thing, shade) pair is worked out once, up here, not sixty times a second */
@@ -283,7 +286,7 @@ var SOLID = new Uint8Array(NMAT), LIQUID = new Uint8Array(NMAT), HOT = new Uint8
  MAT.GLASS, MAT.SALT, MAT.CLONER, MAT.TORCH, MAT.SEED, MAT.FLOWER, MAT.FIREWORK, MAT.NUKE, MAT.METAL, MAT.SNOW, MAT.INERT,
  MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.SAPLING, MAT.SOIL, MAT.CROP, MAT.WHEAT, MAT.LAMP,
  MAT.COAL, MAT.ORE, MAT.GOLD, MAT.BRICK, MAT.GIRDER, MAT.PACKSNOW, MAT.ROCKSALT,
- MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE, MAT.TURF, MAT.VALVE, MAT.RUBBLE, MAT.RIMESTONE, MAT.GRATE].forEach(function (v) { SOLID[v] = 1; });
+ MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE, MAT.TURF, MAT.VALVE, MAT.RUBBLE, MAT.RIMESTONE, MAT.GRATE, MAT.THATCH].forEach(function (v) { SOLID[v] = 1; });
 /* rock: what a pick is for (mines.ts). it all stays where it is, whatever is dug out from under it */
 var ROCK = new Uint8Array(NMAT);
 [MAT.STONE, MAT.COAL, MAT.ORE, MAT.GOLD, MAT.ROCKSALT].forEach(function (v) { ROCK[v] = 1; });
@@ -292,7 +295,7 @@ var WOODY = new Uint8Array(NMAT);
 [MAT.WOOD, MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.TRESTLE, MAT.GRATE].forEach(function (v) { WOODY[v] = 1; });
 /* things that burn up like a plant does: in flames, not embers */
 var LEAFY = new Uint8Array(NMAT);
-[MAT.PLANT, MAT.FLOWER, MAT.LITTER, MAT.SEED, MAT.BED, MAT.SAPLING, MAT.CROP, MAT.WHEAT].forEach(function (v) { LEAFY[v] = 1; });
+[MAT.PLANT, MAT.FLOWER, MAT.LITTER, MAT.SEED, MAT.BED, MAT.SAPLING, MAT.CROP, MAT.WHEAT, MAT.THATCH].forEach(function (v) { LEAFY[v] = 1; });
 /* (linen is not: hot enough, it catches, as anything does; on a washing line it smoulders along it like a fuse.
    storeys.ts sFuse) */
 /* things that never move and never do anything on their own: the step skips them */
@@ -300,7 +303,7 @@ var STILL = new Uint8Array(NMAT);
 [MAT.EMPTY, MAT.STONE, MAT.WOOD, MAT.GLASS, MAT.FLOWER, MAT.METAL, MAT.INERT,
  MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.WHEAT, MAT.LAMP,
  MAT.COAL, MAT.ORE, MAT.GOLD, MAT.BRICK, MAT.GIRDER, MAT.PACKSNOW, MAT.ROCKSALT,
- MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE, MAT.TURF, MAT.VALVE, MAT.RIMESTONE].forEach(function (v) { STILL[v] = 1; });
+ MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE, MAT.TURF, MAT.VALVE, MAT.RIMESTONE, MAT.THATCH].forEach(function (v) { STILL[v] = 1; });
 /* (wet concrete is a liquid, but not a fluid: nothing sinks into it, it sinks into nothing but water. sand sits on it) */
 [MAT.WATER, MAT.OIL, MAT.ACID, MAT.LAVA, MAT.SALTWATER, MAT.MORTAR].forEach(function (v) { LIQUID[v] = 1; });
 /* water, as far as fire, plants, peasants and lightning are concerned */
@@ -1845,6 +1848,7 @@ function sandLandscape(g: Game) {
     for (x = w0; x <= w1; x++) for (y = WL; y < top[x]; y++) m[y * gw + x] = MAT.WATER;
     wild.push([w0, w1]);
   }
+  var roofs = [];
   /* huts: wooden walls, a doorway at each end, a thatched roof that will burn beautifully */
   huts.forEach(function (hx) {
     var base = top[hx + 2], H = 15, door = Math.random() < 0.5;
@@ -1853,10 +1857,9 @@ function sandLandscape(g: Game) {
       m[y * gw + hx + hutW - 1] = MAT.WOOD; m[y * gw + hx + hutW - 2] = MAT.WOOD;
     }
     for (x = hx; x < hx + hutW; x++) m[(base - H) * gw + x] = MAT.WOOD;
-    for (dy = 1; dy <= 9; dy++) for (dx = -3 + dy; dx <= hutW + 2 - dy; dx++) {
-      var rx = hx + dx, ry = base - H - dy;
-      if (rx >= 0 && rx < gw && ry >= 0) m[ry * gw + rx] = MAT.PLANT;
-    }
+    var roof = bHutRoof(g, hx, hutW, base - H);
+    for (var tile of roof) m[tile.i] = HUT_THATCH ? MAT.THATCH : MAT.PLANT;
+    roofs.push(roof);
     /* a window, high up over one of the doorways */
     m[(base - H + 1) * gw + hx + (door ? hutW - 1 : 0)] = MAT.GLASS;
     m[(base - H + 2) * gw + hx + (door ? hutW - 1 : 0)] = MAT.GLASS;
@@ -1903,7 +1906,7 @@ function sandLandscape(g: Game) {
   /* one of them gets a house. the other hut is empty: somebody will move in. neither has a door yet, or a bed */
   if (huts.length) {
     var owner = peasantSpawn(g, huts[0] + hutW / 2, top[huts[0] + 2] - 1, true);
-    huts.forEach(function (hx, n) { bHut(g, hx, hutW, top[hx + 2], 15, n ? null : owner); });
+    huts.forEach(function (hx, n) { bHut(g, hx, hutW, top[hx + 2], 15, n ? null : owner, roofs[n]); });
   }
   seasonRooms(g);
   /* and some ducks on the pond */

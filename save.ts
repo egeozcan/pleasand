@@ -30,7 +30,7 @@ interface Game {
   ax?: any; down?: number; keys?: any; btn?: number; samp?: any; ptr?: any[];
 }
 
-var SAVE_FORMAT = "pleasand-save", SAVE_VERSION = 2;
+var SAVE_FORMAT = "pleasand-save", SAVE_VERSION = 3;
 /* the grids a village cannot go on without: a save without any of them, or with one the wrong size, is not loaded */
 var SAVE_GRID = ["m", "aux", "sh", "T", "lat", "stamp", "vy"];
 var SAVE_GRID_TYPES: Record<string, any> = {
@@ -549,11 +549,31 @@ function saveSelOf(doc, st, own: boolean) {
   for (var k = 0; k < PICK.length; k++) if (PICK[k].name === sel) return k;
   return null;
 }
+/* Only the old roof footprint is thatch. Leave other construction alone, and
+   let the builder fill bare patches through the hut's ordinary repair plan. */
+function saveHutRoofs(st: Game) {
+  for (var s of st.sites || []) {
+    if (!s?.hut || s.kind !== "house" || !Array.isArray(s.plan)) continue;
+    for (var e of bHutRoof(st, s.x0, s.x1 - s.x0 + 1, s.iy0 - 1)) {
+      var i = e.i, v = st.m[i];
+      if (st.bmark?.[i] || (v !== MAT.PLANT && v !== MAT.EMPTY && v !== MAT.LITTER && v !== MAT.SEED)) continue;
+      if (v === MAT.PLANT) {
+        st.m[i] = MAT.THATCH; st.aux[i] = 0;
+        if (st.hm) st.hm[i] = MAT.THATCH;
+        if (st.ha) st.ha[i] = 0;
+      }
+      s.plan.push(e);
+    }
+    bMark(st, s, 1);
+  }
+}
 /* Version 1 represented loose stone with bedrock cells. Only the mine's recorded
    pile, the stone store, and individual rock fragments have that meaning. */
 function saveDecodeWorld(src, version: number) {
   var st = saveDecode(src);
-  if (version !== 1 || !st || !st.m) return st;
+  if (!st || !st.m) return st;
+  if (version < 3 && HUT_THATCH) saveHutRoofs(st);
+  if (version !== 1) return st;
   function loose(i: number) {
     if (st.m[i] !== MAT.STONE) return;
     st.m[i] = MAT.RUBBLE;

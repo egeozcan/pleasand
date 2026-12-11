@@ -381,7 +381,7 @@ function curFeedDuck(g: Game, d: Duck) {
 /* what of it burns, as the heat says: whatever catches by 400 degrees */
 var CUR_BURNS = new Uint8Array(NMAT);
 [MAT.WOOD, MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.SAPLING, MAT.LINEN, MAT.TRESTLE, MAT.CROP, MAT.WHEAT,
- MAT.LAMP, MAT.OIL, MAT.PLANT, MAT.FLOWER, MAT.SEED, MAT.COAL].forEach(function (v) { CUR_BURNS[v] = 1; });
+ MAT.LAMP, MAT.OIL, MAT.THATCH, MAT.PLANT, MAT.FLOWER, MAT.SEED, MAT.COAL].forEach(function (v) { CUR_BURNS[v] = 1; });
 var CUR_EMBERS = new Uint8Array(NMAT);
 [MAT.WOOD, MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.TRESTLE, MAT.COAL].forEach(function (v) { CUR_EMBERS[v] = 1; });
 function curBurnable(g: Game, s: Site) {
@@ -543,7 +543,7 @@ var CUR_FALLS = [];
   [MAT.STONE, MAT.BRICK, MAT.CONCRETE, MAT.FIREBRICK, MAT.MORTAR, MAT.MOONROCK].forEach(function (v) { CUR_FALLS[v] = MAT.RUBBLE; });
   CUR_FALLS[MAT.STAINED] = MAT.GLASS; CUR_FALLS[MAT.GIRDER] = MAT.METAL; CUR_FALLS[MAT.VALVE] = MAT.METAL; CUR_FALLS[MAT.LAMP] = MAT.FIRE;
   CUR_FALLS[MAT.SOIL] = MAT.SAND; CUR_FALLS[MAT.TURF] = MAT.SAND; CUR_FALLS[MAT.CROP] = MAT.SEED; CUR_FALLS[MAT.WHEAT] = MAT.SEED;
-  CUR_FALLS[MAT.SAPLING] = MAT.PLANT;
+  CUR_FALLS[MAT.SAPLING] = MAT.PLANT; CUR_FALLS[MAT.THATCH] = MAT.LITTER;
 })();
 /* (and, past what the air can hold of flying grains, what it crumbles to where it stands) */
 function curCrumble(v: number) {
