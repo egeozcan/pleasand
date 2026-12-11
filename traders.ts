@@ -27,10 +27,10 @@ function traderReset(g: Game) {
 /* A wheel needs firm ground and the load needs headroom. The cart can ford two cells of water.
    Trees and shrubs are part of the background here, as they are for a walking villager. */
 function cartFloor(g: Game, x: number, near: number, step: number) {
-  for (var y = Math.max(9, near - step); y <= Math.min(g.gh - 2, near + step); y++) {
+  for (var y = Math.max(10, near - step); y <= Math.min(g.gh - 2, near + step); y++) {
     if (!pBody(g, x, y + 1)) continue;
     if (LIQUID[pCell(g, x, y - 2)]) return -1;
-    for (var h = 0; h <= 8; h++) {
+    for (var h = 0; h <= 10; h++) {
       if (pBody(g, x, y - h) || pCell(g, x, y - h) === MAT.DOOR) return -1;
     }
     return y;
@@ -54,28 +54,37 @@ function traderArrival(g: Game): Trader | null {
   var people = g.peasants.filter(p => !p.dead && p.state !== "space");
   if (!people.length) return null;
   var customers = people.map(p => ({ x: p.x, y: p.y, purse: tradePayment(p, "fish") != null }));
-  var best = null, score = Infinity;
-  var first = -(g.traderLastSide || -1);
+  var best = null, first = -(g.traderLastSide || -1);
   for (var dir of [first, -first]) {
-    var edge = dir > 0 ? 0 : g.gw - 1, start = -1;
-    for (var row = 9; row < g.gh - 1 && start < 0; row++) {
-      if (pBody(g, edge, row + 1)) start = cartRoad(g, edge, row);
-    }
-    if (start < 0) continue;
-    for (var x = edge, y = start; x >= 0 && x < g.gw; x += dir) {
-      y = cartRoad(g, x, y);
-      if (y < 0) break;
-      for (var p of customers) {
-        var distance = Math.abs(p.x - x) + 2 * Math.abs(p.y - y);
-        var cost = Math.max(0, distance - 8) + (p.purse ? 0 : 42) + Math.abs(x - edge) / (g.gw * 2);
-        if (cost < score) { score = cost; best = { x: edge, y: start, dir: dir, stop: x }; }
-      }
+    var edge = dir > 0 ? 0 : g.gw - 1;
+    /* A bridge or an overhang at the edge might have a better road underneath it. */
+    for (var row = 10; row < g.gh - 1; row++) {
+      if (!pBody(g, edge, row + 1) || pBody(g, edge, row) || cartRoad(g, edge, row) !== row) continue;
+      var road = traderStop(g, edge, row, dir, customers);
+      if (!best || road.score < best.score) best = { x: edge, y: row, dir: dir, ...road };
     }
   }
   if (!best) return null;
-  var load = irnd(3);
-  return { ...best, id: g.tick, homeDir: -best.dir, phase: "arriving", closeAt: 0, blockedAt: -1,
-    stock: { fish: 4 + load, boards: (4 - load) * TRADE_BUNDLE.boards, coal: 2 + irnd(4), glass: 2 + irnd(4) }, takings: {} };
+  /* The cargo was packed outside the valley. An empty visit needn't change its weather or villagers' dice. */
+  var dice = rngMake(g.tick + 31 * best.y + 137 * best.stop);
+  var load = Math.floor(dice.random() * 3);
+  return { x: best.x, y: best.y, dir: best.dir, stop: best.stop, id: g.tick, homeDir: -best.dir, phase: "arriving",
+    closeAt: g.tick + 3 * Math.abs(best.stop - best.x) + TRADER_STAY, blockedAt: -1,
+    stock: { fish: 4 + load, boards: (4 - load) * TRADE_BUNDLE.boards,
+      coal: 2 + Math.floor(dice.random() * 4), glass: 2 + Math.floor(dice.random() * 4) }, takings: {} };
+}
+function traderStop(g: Game, edge: number, row: number, dir: number, customers: { x: number; y: number; purse: boolean }[]) {
+  var score = Infinity, stop = edge;
+  for (var x = edge; x >= 0 && x < g.gw; x += dir) {
+    row = cartRoad(g, x, row);
+    if (row < 0) break;
+    for (var p of customers) {
+      var distance = Math.abs(p.x - x) + 2 * Math.abs(p.y - row);
+      var cost = Math.max(0, distance - 8) + (p.purse ? 0 : 42) + Math.abs(x - edge) / (g.gw * 2);
+      if (cost < score) { score = cost; stop = x; }
+    }
+  }
+  return { score: score, stop: stop };
 }
 function traderCanExit(g: Game, t: Trader, dir: number) {
   var y = t.y;
@@ -109,7 +118,10 @@ function traderStep(g: Game) {
   if (y < 0) {
     /* Ground taken out from under the axle: settle back down as the cart waits. */
     if (t.y < g.gh - 2 && !pBody(g, t.x, t.y + 1) && !pBody(g, t.x, t.y)) t.y++;
-    if (t.phase !== "leaving") traderLeave(t);
+    if (t.phase !== "leaving") {
+      if (g.tick < t.closeAt) return;  /* a shower can swamp the wheels for a few ticks */
+      traderLeave(t);
+    }
   } else {
     t.y = y;
     if (t.phase === "open") {
@@ -127,7 +139,7 @@ function traderStep(g: Game) {
     }
     if (next < 0 || next >= g.gw) { traderGone(g, false); return; }
     if (row >= 0) { t.x = next; t.y = row; t.blockedAt = -1; return; }
-    if ((t.blockedAt < 0 || g.tick % 60 === 0) && traderCanExit(g, t, -t.dir)) {
+    if ((t.blockedAt < 0 || g.tick % 60 === 0 || g.tick - t.blockedAt >= TRADER_STRANDED) && traderCanExit(g, t, -t.dir)) {
       t.dir = -t.dir; t.blockedAt = -1; return;
     }
   }
@@ -139,7 +151,7 @@ function tradePayment(p: Peasant, ware: TradeWare) {
   for (var r of TRADE_MONEY) {
     if (r === "stone" && p.rubble) continue;
     if ((r === "boards" || r === "logs") && (ware === "boards" || p.hlWood || p.hlChop)) continue;
-    if ((p[r] || 0) >= TRADE_PRICE[r]) return r;
+    if ((p[r] || 0) + 1e-8 >= TRADE_PRICE[r]) return r;
   }
   return null;
 }
@@ -148,7 +160,7 @@ function tradeQuote(t: Trader, p: Peasant, ware: TradeWare, want: number) {
   if (!pay) return null;
   var size = TRADE_BUNDLE[ware];
   var lots = Math.floor(Math.min(want, t.stock[ware]) / size);
-  lots = Math.min(lots, Math.floor(p[pay] / TRADE_PRICE[pay]), pay === "gold" ? 4 : 1);
+  lots = Math.min(lots, Math.floor((p[pay] + 1e-8) / TRADE_PRICE[pay]), pay === "gold" ? 4 : 1);
   return lots > 0 ? { ware: ware, count: lots * size, pay: pay, cost: lots * TRADE_PRICE[pay] } : null;
 }
 function traderOffer(g: Game, t: Trader, p: Peasant) {
@@ -170,17 +182,24 @@ function traderOffer(g: Game, t: Trader, p: Peasant) {
 }
 /* Villagers already at work finish their jobs. A wanderer can see the awning on the way past. */
 function traderInvite(g: Game) {
-  for (var p of g.peasants) {
-    if (p.task && p.task.kind !== "explore") continue;
-    if (traderShop(g, p)) p.idle = 0;
+  if (g.know.bucket && g.blaze.length) return;  /* let the job picker send the brigade first */
+  var t = g.trader;
+  var nearby = g.peasants.filter(p => !p.task || p.task.kind === "explore");
+  nearby.sort((a, b) => Math.abs(a.x - t.x) - Math.abs(b.x - t.x));
+  for (var p of nearby) {
+    if (traderShop(g, p)) { p.idle = 0; break; }
   }
 }
 function traderShop(g: Game, p: Peasant) {
   var t = g.trader;
   if (!t || t.phase !== "open" || p.dead || p.state !== "walk" || p.sleep || p.fire || p.stun || p.panic ||
       p.swimming || p.climb || p.rope || p.falling || p.jumping || p.cold >= SHELTER_COLD || Math.abs(t.x - p.x) > 160 || Math.abs(t.y - p.y) > 36 ||
-      pAvoid(g, p, t.x) || !traderOffer(g, t, p)) return false;
-  p.task = { kind: "trade", visit: t.id, x: t.x, y: t.y, act: 0 };
+      pAvoid(g, p, t.x)) return false;
+  /* There's one counter. Let the rest of the village get on with its day while someone's coming. */
+  if (g.peasants.some(q => !q.dead && q.state === "walk" && q.task?.kind === "trade" && q.task.visit === t.id)) return false;
+  var q = traderOffer(g, t, p);
+  if (!q) return false;
+  p.task = { kind: "trade", visit: t.id, ware: q.ware, pay: q.pay, x: t.x, y: t.y, act: 0 };
   return true;
 }
 function traderReach(g: Game, t: Trader, x: number, y: number) {
@@ -196,17 +215,16 @@ function traderTask(g: Game, p: Peasant, k: Task) {
   if (!t || t.id !== k.visit || t.phase !== "open" || p.fire || p.panic || navHazard(g, t.x, t.y)) return iDone(p, false);
   var x = Math.floor(p.x), y = Math.floor(p.y);
   if (!traderReach(g, t, x, y)) {
-    var left = pathGo(g, p, "trade" + t.id, t.x, t.y, (X, Y) => traderReach(g, t, X, Y));
-    if (pStuck(p, k, left > 0 ? left : Math.abs(x - t.x) + Math.abs(y - t.y))) pGiveUp(g, p, t.x);
-    k.act = 0; p.idle = 0;
+    if (iWalk(g, p, k, "trade" + t.id, t.x, t.y, (X, Y) => traderReach(g, t, X, Y))) pGiveUp(g, p, t.x);
+    p.idle = 0;
     return false;
   }
   p.dir = x <= t.x ? 1 : -1;
   p.pose = "eatA";
   if (++k.act < 24) return true;
   var q = traderOffer(g, t, p);
-  if (!q || cartRoad(g, t.x, t.y) !== t.y) return iDone(p, false);
-  p[q.pay] -= q.cost; t.takings[q.pay] = (t.takings[q.pay] || 0) + q.cost;
+  if (!q || q.ware !== k.ware || q.pay !== k.pay || cartRoad(g, t.x, t.y) !== t.y) return iDone(p, false);
+  p[q.pay] = Math.max(0, p[q.pay] - q.cost); t.takings[q.pay] = (t.takings[q.pay] || 0) + q.cost;
   t.stock[q.ware] -= q.count; p[q.ware] = (p[q.ware] || 0) + q.count;
   p.tradedWith = t.id;
   var receipt = tradeAmount(q.cost, q.pay) + " for " + tradeAmount(q.count, q.ware);
@@ -237,7 +255,7 @@ function traderDraw(g: Game) {
   if (!t) return;
   var x = t.x, y = t.y, d = t.dir, open = t.phase === "open", thermal = g.thermal;
   var ambient = thermal ? thermCol(g.T[y * g.gw + x]) : 0;
-  function dot(dx: number, dy: number, col: number) { iPut(g, x + dx * d, y + dy, thermal ? ambient : col); }
+  function dot(dx: number, dy: number, col: number) { iPut(g, x + dx * d, y + dy, thermal ? blend32(ambient, col, 0.16) : col); }
   var pal = thermal ? TRADER_THERMAL : TRADER_PAL;
   pBlit(g, P_BODY.stand, x + 3 * d, y - 6, d < 0, 0, pal, false);
   pBlit(g, P_HATS[2].spr, x + 3 * d, y - 6, d < 0, 0, pal, false);

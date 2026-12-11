@@ -29,10 +29,10 @@ function withFixture(name, fn, prepare) {
     try { fn(); } finally { sim.load = load; harness.open = open; }
   });
 }
-test.fixedClimate = function (name, fn, originalPlants) {
+test.fixedClimate = function (name, fn, recordedVillage) {
   withFixture(name, fn, function (w) {
     require("../harness/loader").useOriginalClimate(expr => w.eval(expr));
-    if (originalPlants) w.eval("PLANT_LIFE = false");
+    if (recordedVillage) w.eval("PLANT_LIFE = false; TRADER_VISITS = false");
     w.eval("heatReset(g)");
   });
 };
@@ -41,7 +41,7 @@ test.fixedClimate = function (name, fn, originalPlants) {
 test.clearSkies = function (name, fn) {
   withFixture(name, fn, w => w.eval("seasonShower = function () { return null; }; seasonEvaporate = function () {}"));
 };
-/* These regressions check events or hashes recorded before wild plants aged. */
+/* These regressions play villages recorded before wild plants aged and before peddlers visited. */
 test.recordedVillage = function (name, fn) { test.fixedClimate(name, fn, true); };
 function check(ok, what) { if (!ok) throw new Error(what); }
 function know(g, list) { list.forEach(function (k) { g.know[k] = "TEST"; }); }

@@ -69,6 +69,27 @@ module.exports = function (test, check, sim) {
     check(w.tradePayment(p, "coal") === "salt", "salt couldn't buy fuel");
   });
 
+  test("traders: a shopper puts the bargain aside and takes a bucket to a burning building", function () {
+    var w = village(), g = w.g, p = g.peasants[0], t = shop(w);
+    p.x = t.x + 30; p.task = null;
+    check(w.traderShop(g, p), "did not set off to shop");
+    var s = w.bNew(g, "house", null, [], [t.x - 25, 55, t.x - 15, 65], { done: true });
+    g.know.bucket = "TEST"; p.pail = 1;
+    w.sandSet(g, 58 * g.gw + s.x0, w.MAT.EMBER);
+    g.tick += 20 - g.tick % 20; w.ideasStep(g);
+    check(p.task?.kind === "bucket" && p.task.site === s.id && p.logs === 2, "kept shopping during the fire alarm");
+  });
+
+  test("traders: the road under a shelf at either entrance gets the cart closer to its customer", function () {
+    var w = village(), g = w.g;
+    for (var x = 0; x < 20; x++) {
+      w.sandSet(g, 35 * g.gw + x, w.MAT.PLANK);
+      w.sandSet(g, 35 * g.gw + g.gw - 1 - x, w.MAT.PLANK);
+    }
+    var t = w.traderArrival(g);
+    check(t && t.y === 64 && Math.abs(t.stop - g.peasants[0].x) < 9, "parked on a rooftop far from the village");
+  });
+
   test("traders: a wall, an interrupted meeting or another customer taking the last fish keeps the purse intact", function () {
     var w = village(), g = w.g, p = g.peasants[0], t = shop(w);
     p.x = t.x + 5; p.y = t.y;
@@ -120,6 +141,17 @@ module.exports = function (test, check, sim) {
     check(g.trader === t, "vanished early");
     advance(w, 1);
     check(!g.trader && g.feed.some(f => f.text.includes("road stayed blocked")), "cart stayed trapped forever");
+  });
+
+  test("traders: a road reopened on the final tick of the grace period still saves the cart", function () {
+    var w = village(), g = w.g, t = shop(w), right = t.x + 7;
+    wall(w, t.x - 5, w.MAT.INERT); wall(w, right, w.MAT.INERT);
+    w.traderLeave(t);
+    while (t.blockedAt < 0) advance(w, 1);
+    advance(w, w.TRADER_STRANDED - 1);
+    check((g.tick + 1) % 60 !== 0, "test landed on the ordinary road check");
+    wall(w, right, w.MAT.EMPTY); advance(w, 1);
+    check(g.trader === t && t.dir === 1, "disappeared with a clear road");
   });
 
   test("traders: visitors survive hazards and do not enter the census, death book or destructive cursor actions", function () {

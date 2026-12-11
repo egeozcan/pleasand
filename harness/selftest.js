@@ -338,6 +338,16 @@ test("a version 8 recording holds its seed until death and a new recording scatt
   check(h.replay(sc).matches, "the new flower diverged after replaying the old one");
 });
 
+test("a version 9 recording has no peddler and the same new recording brings the cart back", function () {
+  var h = open({ seed: 7 });
+  h.set("g.tick", 3599); h.step(12);
+  var sc = h.scenario(), cart = JSON.stringify(h.g.trader);
+  check(cart && sc.version === 10, "new recording missed the visit");
+  h.replay(Object.assign({}, sc, { version: 9 }));
+  check(!h.g.trader, "an older recording spawned a cart");
+  check(h.replay(sc).matches && JSON.stringify(h.g.trader) === cart, "the newer recording lost its cart");
+});
+
 test("a crash keeps the run that caused it", function () {
   var h = open({ seed: 2 });
   h.step(5);

@@ -574,7 +574,7 @@ function iWalk(g: Game, p: Peasant, k: Task, key: string, x: number, y: number, 
 /* what somebody will drop to go and watch the fireworks */
 var I_FUN = { explore: 1, chop: 1, plant: 1, fish: 1, visit: 1, light: 1, lookout: 1, admire: 1, gather: 1, snowball: 1, snowman: 1, skate: 1 };
 /* once a third of a second or so: what is on fire */
-var I_IDLE = { explore: 1, chop: 1, plant: 1, fish: 1, visit: 1, watch: 1, light: 1, festival: 1, build: 1, camp: 1, shoo: 1, lookout: 1, smelt: 1, forge: 1, pump: 1, pack: 1, refuel: 1, launch: 1, admire: 1,
+var I_IDLE = { trade: 1, explore: 1, chop: 1, plant: 1, fish: 1, visit: 1, watch: 1, light: 1, festival: 1, build: 1, camp: 1, shoo: 1, lookout: 1, smelt: 1, forge: 1, pump: 1, pack: 1, refuel: 1, launch: 1, admire: 1,
   gather: 1, snowball: 1, snowman: 1, skate: 1, grit: 1, potash: 1, grind: 1, bombfish: 1, glassblow: 1, store: 1, brine: 1, tidy: 1,
   audience: 1, act: 1, bathe: 1, haul: 1, quarry: 1, kiln: 1, stoke: 1, chase: 1, thank: 1 };   /* (wonders.ts. chase, thank: hand.ts) */
 /* what somebody will drop when the alarm goes up: anything they are only doing for fun, or that can wait (a snack, a
