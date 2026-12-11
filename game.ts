@@ -500,7 +500,7 @@ function cellAt(g: Game) { var p = sandCell(g); return Math.round(p.y) * g.gw + 
 var MAT_NAME = [];
 PICK.forEach(function (p) { if (!p.tool) MAT_NAME[p.m] = p.name; });
 MAT_NAME[MAT.EMPTY] = "AIR"; MAT_NAME[MAT.STEAM] = "STEAM"; MAT_NAME[MAT.SMOKE] = "SMOKE";
-MAT_NAME[MAT.EMBER] = "EMBER"; MAT_NAME[MAT.FLOWER] = "FLOWER";
+MAT_NAME[MAT.EMBER] = "EMBER"; MAT_NAME[MAT.FLOWER] = "FLOWER"; MAT_NAME[MAT.LITTER] = "LEAF LITTER";
 MAT_NAME[MAT.PACKSNOW] = "PACKED SNOW"; MAT_NAME[MAT.ROCKSALT] = "ROCK SALT";
 /* the things only peasants make */
 MAT_NAME[MAT.PLANK] = "PLANKS"; MAT_NAME[MAT.DOOR] = "DOOR"; MAT_NAME[MAT.LADDER] = "LADDER"; MAT_NAME[MAT.STAIRS] = "STAIRS";
@@ -521,6 +521,7 @@ function cellReadout(g: Game, j: number) {
   else if (v === MAT.LAVA && g.aux[j] === MAT.METAL) name = "MOLTEN METAL";
   else if (v === MAT.PLANK && g.aux[j] === 1) name = "WINDOW";
   else if (v === MAT.STAINED) name = ["RUBY", "GREEN", "AMBER"][g.aux[j] % 3] + " GLASS";
+  if (plantFoliage(v) && g.aux[j] >= PLANT_WILT) name = "WITHERING " + name;
   /* part of something they built, or are building */
   var site = bReadout(g, j);
   if (site) name = name + " · " + site;
@@ -605,6 +606,7 @@ function sandEyedrop(g: Game) {
   else if (v === MAT.SMOKE) v = MAT.FIRE;
   else if (v === MAT.EMBER) v = MAT.WOOD;
   else if (v === MAT.FLOWER) v = MAT.SEED;
+  else if (v === MAT.LITTER) v = MAT.PLANT;
   for (var k = 0; k < PICK.length; k++) if (!PICK[k].tool && PICK[k].m === v) { g.sel = k; moreNote(g); return; }
 }
 
@@ -717,6 +719,7 @@ function gameTick(g: Game) {
   sandStep(g);
   partStep(g);
   turfStep(g);
+  plantStep(g);
   seasonStep(g);
   peasantsStep(g);
   ducksStep(g);
@@ -983,6 +986,8 @@ function drawWorld(g: Game, all?) {
         /* two rails, and a rung every third row between them; between the rungs you see through it */
         a = g.aux[i];
         px[i] = a !== 1 ? SAND_PAL[v][sh[i]] : (y % 3 === 0 ? SAND_LIT[v][sh[i]] : blend32(bg[i], 0xff000000, 0.3));
+      } else if (plantFoliage(v) && g.aux[i] >= PLANT_WILT) {
+        px[i] = SAND_PAL[MAT.LITTER][sh[i]];
       } else if (v === MAT.SOIL) {
         /* furrows: ridges and troughs, every other column */
         f = y > 0 && (AIRY[m[i - gw]] || P_LEAF[m[i - gw]]) ? SAND_LIT[v][sh[i]] : SAND_PAL[v][sh[i]];

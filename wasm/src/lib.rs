@@ -104,10 +104,18 @@ const LINEN: u8 = 53;
 const TURF: u8 = 55;
 const VALVE: u8 = 56;
 const RUBBLE: u8 = 57;
+const LITTER: u8 = 58;
+/* plants.ts: an ordinary leaf's age, and the ochre stage */
+const PLANT_MATURE: u8 = 64;
+const PLANT_WILT: u8 = 232;
+
+fn plant_tip(a: u8) -> bool {
+    a != 0 && a < PLANT_MATURE
+}
 
 /* how many kinds of thing this port knows the rules of */
-const KNOWN_MATS: i32 = RUBBLE as i32 + 1;
-const ABI: i32 = 6;
+const KNOWN_MATS: i32 = LITTER as i32 + 1;
+const ABI: i32 = 7;
 const FIRE_CAP: usize = 4096;
 static mut FIRE_BUF: [i32; FIRE_CAP] = [0; FIRE_CAP];
 
@@ -123,6 +131,7 @@ extern "C" {
     fn js_boom(j: i32);
     fn js_launch(j: i32);
     fn js_nuke(j: i32);
+    fn js_shoot_age(i: i32, x: i32) -> i32;
     fn js_bloom(x: i32, y: i32);
     /* (for the picture: Math.sin, and wonders.ts wLitGlass) */
     fn js_sin(x: f64) -> f64;
@@ -442,6 +451,7 @@ struct G {
     nb: i32,
     tick: u32,
     has_dmask: bool,
+    plant_life: bool,
 }
 static mut GRID: Option<G> = None;
 
@@ -3446,7 +3456,7 @@ fn powder(g: &G, i: i32, x: i32, y: i32) {
         }
     } else if v == SEED && y + 1 < g.gh {
         let t = m.g(i + gw);
-        if (t == SAND || t == ASH || t == PLANT || t == SOIL || t == TURF) && has(g, x, y, WATER) >= 0 && rnd() < 0.04 {
+        if (t == SAND || t == ASH || (!g.plant_life && t == PLANT) || t == SOIL || t == TURF) && has(g, x, y, WATER) >= 0 && rnd() < 0.04 {
             m.s(i, PLANT);
             g.aux.s(i, (12 + irnd(30)) as u8);
             score(C_SCORE);
@@ -3668,7 +3678,7 @@ fn statics(g: &G, i: i32, x: i32, y: i32, v: u8) {
     let gw = g.gw;
     if v == PLANT {
         let a = g.aux.g(i);
-        if a != 0 {
+        if plant_tip(a) {
             if rnd() < 0.15 {
                 grow(g, i, x, y, a as i32);
             }
@@ -3692,6 +3702,10 @@ fn statics(g: &G, i: i32, x: i32, y: i32, v: u8) {
             for k in 0..4 {
                 let q = nb(g, x, y, (s0 + k) & 3);
                 if q >= 0 && m.g(q) == EMPTY {
+                    let child_age = unsafe { js_shoot_age(i, x) };
+                    if child_age < 0 {
+                        return;
+                    }
                     score(C_SCORE);
                     if rnd() < 0.5 {
                         let tw = js_f32(g.t.g(j));
@@ -3712,6 +3726,7 @@ fn statics(g: &G, i: i32, x: i32, y: i32, v: u8) {
                     } else {
                         sand_set(g, q, PLANT);
                     }
+                    g.aux.s(q, child_age as u8);
                     break;
                 }
             }
@@ -3823,7 +3838,7 @@ fn turn(g: &G, i: i32, x: i32, y: i32, v: u8) {
         RUBBLE => {
             fall(g, i, x, y, v);
         }
-        SAND | ASH | GUNPOWDER | SALT | SEED | SNOW => powder(g, i, x, y),
+        SAND | ASH | GUNPOWDER | SALT | SEED | SNOW | LITTER => powder(g, i, x, y),
         FIREWORK | NUKE => unsafe { js_turn(i, x, y, v as i32) },
         _ if tb(unsafe { &LIQ }, v) => liquid(g, i, x, y),
         PLANT | EMBER | TORCH | SOIL | FAUCET | DRAIN => statics(g, i, x, y, v),
@@ -3916,7 +3931,7 @@ fn rests(g: &G, i: i32, x: i32, y: i32, v: u8) -> bool {
         }
     } else if rk == 3 && !tb(unsafe { &LIQ }, v) {
         let wet = unsafe { &WET };
-        if g.aux.g(i) == 0
+        if !plant_tip(g.aux.g(i))
             && !((y > 0 && tb(wet, m.g(i - gw)))
                 || (y < gh - 1 && tb(wet, m.g(i + gw)))
                 || (x > 0 && tb(wet, m.g(i - 1)))
@@ -4563,6 +4578,8 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                         blend32(bg.g(i), BLACK, 0.3)
                     },
                 );
+            } else if (v == PLANT || v == FLOWER) && aux.g(i) >= PLANT_WILT {
+                px.s(i, pal(LITTER, s));
             } else if v == SOIL {
                 let f = if y > 0 && (tb(airy, m.g(i - gw)) || tb(unsafe { &LEAF }, m.g(i - gw))) { lit(v, s) } else { pal(v, s) };
                 px.s(i, if (x & 1) != 0 { f } else { blend32(f, BLACK, 0.2) });
@@ -4958,6 +4975,7 @@ pub extern "C" fn sim_bind(
             nb: nbk,
             tick: 0,
             has_dmask: false,
+            plant_life: true,
         });
     }
 }
@@ -5061,11 +5079,12 @@ pub extern "C" fn sim_rng_mode(internal: i32) {
 }
 /* one sand step's walk and its pressure tries (world.ts sandStep, but for the heat step, which JS asks for after) */
 #[no_mangle]
-pub extern "C" fn sim_sand(tick: i32, parity: i32, pgen: i32, has_dmask: i32, own_rng: i32) {
+pub extern "C" fn sim_sand(tick: i32, parity: i32, pgen: i32, has_dmask: i32, own_rng: i32, plant_life: i32) {
     unsafe {
         let Some(mut g) = GRID else { return };
         RNG_MODE = own_rng as u8;
         g.tick = tick as u32;
+        g.plant_life = plant_life != 0;
         g.has_dmask = has_dmask != 0;
         PRESS_N = 0;
         CNT[3] = 0;

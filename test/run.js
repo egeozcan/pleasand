@@ -20,11 +20,12 @@ function test(name, fn) { tests.push({ name: name, fn: fn }); }
 /* Recorded villages and scripted fire spreads depend on the heat grid and
    random draws. Heat-transfer experiments isolate the heat source under test.
    Each test runs synchronously in its own game instances. */
-test.fixedClimate = function (name, fn) {
+test.fixedClimate = function (name, fn, originalPlants) {
   test(name, function () {
     var harness = require("../harness"), load = sim.load, open = harness.open;
     function fixed(w) {
       require("../harness/loader").useOriginalClimate(expr => w.eval(expr));
+      if (originalPlants) w.eval("PLANT_LIFE = false");
       w.eval("heatReset(g)");
       return w;
     }
@@ -33,6 +34,8 @@ test.fixedClimate = function (name, fn) {
     try { fn(); } finally { sim.load = load; harness.open = open; }
   });
 };
+/* These regressions check events or hashes recorded before wild plants aged. */
+test.recordedVillage = function (name, fn) { test.fixedClimate(name, fn, true); };
 function check(ok, what) { if (!ok) throw new Error(what); }
 function know(g, list) { list.forEach(function (k) { g.know[k] = "TEST"; }); }
 function sites(g, kind) { return g.sites.filter(function (s) { return s.kind === kind; }); }
@@ -1866,6 +1869,12 @@ test("sand slid in over the furnace's mouth after it was built is dug out, and t
   know(g, ["farm", "dig", "mine", "smelt"]);
   check(w.mPlanFurnace(g, p), "nowhere for a furnace");
   var f = sim.build(w, sites(g, "furnace")[0]), o = f.spots[0], n = f.plan.length;
+  /* A crown above this particular furnace drops into the mouth when the tree
+     is felled. Keep this repair about the sand slide. */
+  for (X = f.x0 - 8; X <= f.x1 + 8; X++) for (Y = 0; Y < f.G; Y++) {
+    var j = Y * g.gw + X;
+    if (g.m[j] === w.MAT.PLANT || (g.m[j] === w.MAT.WOOD && !g.bmark[j])) w.heatVanish(g, j);
+  }
   /* a heap of sand, four deep, over where the smelter stands (deeper than anything planned clear there) */
   for (X = o.x - 1; X <= o.x + 1; X++) { if (X >= o.a && X <= o.b) continue; for (Y = o.y; Y > o.y - 4; Y--) w.sandPlace(g, Y * g.gw + X, w.MAT.SAND); }
   w.bInspect(g, f, g.sites.indexOf(f));
@@ -3802,6 +3811,7 @@ require("./storeys.js")(test, check, sim);
 require("./platforms.js")(test, check, sim);
 /* turf: sand held together by roots (world.ts turfStep, docs/hill-plan.md section 2) */
 require("./turf.js")(test, check, sim);
+require("./plants.js")(test, check);
 /* the hill: the heap at the mine head, and a stepped green hill built out of it (hill.ts, docs/hill-plan.md phase 2) */
 require("./geom.js")(test, check, sim);
 require("./hill.js")(test, check, sim);

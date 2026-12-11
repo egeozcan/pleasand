@@ -93,7 +93,7 @@ var B_DIG = new Uint8Array(NMAT);
 [MAT.SAND, MAT.ASH, MAT.SNOW, MAT.SALT, MAT.SEED, MAT.PLANT, MAT.FLOWER, MAT.PACKSNOW, MAT.TURF, MAT.RUBBLE].forEach(function (v) { B_DIG[v] = 1; });
 /* where a board can go: thin air. not into a flame */
 var B_AIR = new Uint8Array(NMAT);
-[MAT.EMPTY, MAT.SMOKE, MAT.STEAM, MAT.GAS].forEach(function (v) { B_AIR[v] = 1; });
+[MAT.EMPTY, MAT.SMOKE, MAT.STEAM, MAT.GAS, MAT.LITTER].forEach(function (v) { B_AIR[v] = 1; });
 /* liquid that can be shoved out of the way of a board, rather than waited on for ever (bSoak, bShove): not lava, which
    would only set it alight, and not wet concrete, which is held in its form (wonders.ts) */
 var B_SHOVE = new Uint8Array(NMAT);

@@ -972,6 +972,8 @@ module.exports = function (test, check, sim) {
     /* the thaw */
     var said = 0;
     for (var t = 0; t < 30000 && sites(g, "icepalace").length; t += 30) {
+      /* Keep a witness within earshot while the others can walk off to build the pyramid. */
+      p.x = s.cx + 0.5; p.y = s.G - 1; p.sleep = 0;
       I.warm(); sim.step(w, 30);
       g.peasants.forEach(function (q) { if (q.say && w.P_SAY.iceGone.indexOf(q.say) >= 0) said++; });
     }

@@ -55,7 +55,7 @@ module.exports = function (test, check, sim) {
   }
 
   /* Replay the original valley: its miners chose a hillside with room for a third storey. */
-  test.fixedClimate("the hill: one valley from the first rubble to its first rise, in order, the heap a heap and nobody hungry on it", function () {
+  test.recordedVillage("the hill: one valley from the first rubble to its first rise, in order, the heap a heap and nobody hungry on it", function () {
     var w = sim.load(3, { gw: GW }), g = w.g, M = w.MAT, P_H = w.P_HUNGRY, at = {}, over = {}, hauled = false, gate = 0;
     function first(k, ok) { if (ok && at[k] == null) at[k] = g.tick; }
     for (var t = 0; t < 170000 && !(g.hill && g.hill.built >= 3); t += 30) {

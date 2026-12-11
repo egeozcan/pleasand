@@ -12,7 +12,7 @@ var FIXTURE = path.join(__dirname, "fixtures", "valley-272.json");
 module.exports = function (test, check) {
   function wide(seed) { return harness.open({ seed: seed == null ? 7 : seed, gw: 1088 }); }
 
-  test.fixedClimate("valley: a valley one screen wide is master's, hash for hash, and the pointer boots where master's did", function () {
+  test.recordedVillage("valley: a valley one screen wide is master's, hash for hash, and the pointer boots where master's did", function () {
     /* (recorded on master, before there were wide valleys: the hash after 600 ticks. re-recorded on the pathing
        branch, as the villagers find their way otherwise; master's: 996e4610 700eff58 a6a81084) */
     var want = { 1: "996e4610", 3: "c7051255", 7: "ffc89bc9" };
@@ -25,7 +25,7 @@ module.exports = function (test, check) {
     });
   });
 
-  test.fixedClimate("valley: a save made on master, one screen wide, loads into a wide game as it was, plays on as master's did, and NEW is wide", function () {
+  test.recordedVillage("valley: a save made on master, one screen wide, loads into a wide game as it was, plays on as master's did, and NEW is wide", function () {
     var h = wide(1);
     h.load(FIXTURE);
     check(h.g.gw === 272 && h.g.camX === 0, "it came back " + h.g.gw + " wide, the view at " + h.g.camX);
