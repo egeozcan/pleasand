@@ -83,15 +83,15 @@ module.exports = function (test, check, sim) {
   });
 
   /* the flyout fits all of its groups */
-  test("hand: HAND is in MORE under THE HAND, after RUBBLE, with its icon, and the flyout fits", function () {
+  test("hand: HAND is last in MORE under THE HAND, with its icon, and the flyout fits", function () {
     var h = H.open({ seed: 5 }), w = h.game, g = h.g, P = h.pick, k = P.length - 1;
-    check(P[k].name === "HAND" && P[k - 1].name === "RUBBLE" && P[k].tool === "hand" && P[k].more === "hand" && P[k].key === "Y" && P[k].desc, "HAND is not last, after RUBBLE, a tool in MORE: " + JSON.stringify(P[k]));
+    check(P[k].name === "HAND" && P[k].tool === "hand" && P[k].more === "hand" && P[k].key === "Y" && P[k].desc, "HAND is not the last tool in MORE: " + JSON.stringify(P[k]));
     check(w.ICONS.hand && w.ICONS.handShut, "no palm for the picker, or for the cursor");
     var G = w.MORE_GROUPS[w.MORE_GROUPS.length - 1];
     check(G[0] === "hand" && G[1] === "THE HAND", "the last of MORE's groups is " + JSON.stringify(G));
     var R = w.MORE_ROWS, last = R[R.length - 1], head = R[R.length - 2];
     check(head.head === "THE HAND" && last.k === k, "the flyout does not end with THE HAND and its one row: " + JSON.stringify(R.slice(-3)));
-    check(w.MORE_H === 152 + 3 * w.ROWH && w.MORE_TOP > h.PLAY_Y, "the flyout is " + w.MORE_H + " tall, its top at " + w.MORE_TOP);
+    check(w.MORE_H === last.y + w.ROWH + w.MORE_PAD && w.MORE_TOP > h.PLAY_Y, "the flyout is " + w.MORE_H + " tall, its top at " + w.MORE_TOP);
     h.key("y");
     check(P[g.sel].name === "HAND", "Y picked " + P[g.sel].name);
     check(!w.painting(g), "HAND paints");
@@ -376,22 +376,22 @@ module.exports = function (test, check, sim) {
     check(g.camX === c2, "let go at the edge, the view went on: " + c2 + " to " + g.camX);
   });
 
-  test("hand: the arrows and the wheel come to HAND after RUBBLE, and a scenario recorded before HAND replays to the brushes it did", function () {
+  test("hand: the arrows reach HAND after RIMESTONE, and a scenario recorded before HAND replays to the brushes it did", function () {
     var h = H.open({ seed: 5 }), g = h.g;
-    h.select("SAFETY VALVE"); h.key("arrowdown");
-    check(h.pick[g.sel].name === "RUBBLE", "down from SAFETY VALVE is " + h.pick[g.sel].name);
+    h.select("RIMESTONE");
     h.key("arrowdown");
-    check(h.pick[g.sel].name === "HAND", "down from RUBBLE is " + h.pick[g.sel].name);
+    check(h.pick[g.sel].name === "HAND", "down from RIMESTONE is " + h.pick[g.sel].name);
     h.select("CURSOR"); h.key("arrowup");
     check(h.pick[g.sel].name === "HAND", "up from CURSOR, the top of the list, is " + h.pick[g.sel].name);
     /* (recorded with the list before HAND, by place, from before the arrows kept their brush's name. and before TURF, and
        CURSOR) */
-    var picks = h.pick.map(function (q) { return q.name; }).filter(function (n) { return n !== "RUBBLE" && n !== "HAND" && n !== "TURF" && n !== "SAFETY VALVE" && n !== "CURSOR"; });
+    var picks = h.pick.map(function (q) { return q.name; }).filter(function (n) { return n !== "CURSOR"; });
+    picks = picks.slice(0, picks.indexOf("TRESTLE") + 1);
     check(picks.length === 42, "(the list before HAND has 42: " + picks.length + ")");
     var sc = { version: 2, seed: 5, gw: 272, ticks: 2, picks: picks, ops: [{ at: 0, op: "select", args: { sel: "TRESTLE" } }, { at: 1, op: "key", args: { k: "arrowdown" } }] };
     var r = H.open({ seed: 5 }); r.replay(sc);
     check(r.pick[r.g.sel].name === "PEASANT", "a scenario from before HAND replayed down from TRESTLE to " + r.pick[r.g.sel].name);
-    var n = H.open({ seed: 5 }); n.select("RUBBLE"); n.step(1); n.key("arrowdown"); n.step(1);
+    var n = H.open({ seed: 5 }); n.select("RIMESTONE"); n.step(1); n.key("arrowdown"); n.step(1);
     var sc2 = n.scenario(), r2 = H.open({ seed: 5 }); r2.replay(sc2);
     check(r2.pick[r2.g.sel].name === "HAND", "one recorded now replayed to " + r2.pick[r2.g.sel].name);
   });
@@ -1588,20 +1588,20 @@ module.exports = function (test, check, sim) {
     var a = H.open({ seed: 5 }); a.replay(sc);
     check(a.g.moreOpen && a.g.m[j] !== w.MAT.STONE, "(the test wants the click on today's flyout)");
     /* (recorded before the hand: the list without it) */
-    var old = JSON.parse(JSON.stringify(sc)); old.picks = old.picks.filter(function (n) { return n !== "RUBBLE" && n !== "HAND" && n !== "TURF" && n !== "SAFETY VALVE"; }); delete old.hash;
+    var old = JSON.parse(JSON.stringify(sc)); old.picks = old.picks.slice(0, old.picks.indexOf("TRESTLE") + 1); delete old.hash;
     var b = H.open({ seed: 5 }); b.replay(old);
     check(!b.g.moreOpen && b.g.m[j] === w.MAT.STONE, "a click over the old flyout, replayed: open " + b.g.moreOpen + ", painted " + (b.g.m[j] === w.MAT.STONE));
     check(b._eval("MORE_TOP") === w.MORE_TOP && b._eval("MORE_H") === w.MORE_H, "the replay left the flyout as it was then");
     /* (and before TRESTLE as well: MORE's flyout shorter again, its top 32 px lower than before TURF) */
     var c2 = at(h.PANEL + 40, w.MORE_TOP + 28), j2 = Math.round(c2.y + 0.5) * g.gw + Math.round(c2.x + 0.5);
     var e = H.open({ seed: 5 }); e.select("STONE"); e.tap(r.x, r.y); e.tap(c2.x, c2.y); e.step(5);
-    var older = e.scenario(); older.picks = older.picks.filter(function (n) { return n !== "RUBBLE" && n !== "HAND" && n !== "TRESTLE" && n !== "TURF"; }); delete older.hash;
+    var older = e.scenario(); older.picks = older.picks.slice(0, older.picks.indexOf("STAINED GLASS") + 1); delete older.hash;
     var f2 = H.open({ seed: 5 }); f2.replay(older);
     check(!f2.g.moreOpen && f2.g.m[j2] === w.MAT.STONE, "a click over the flyout from before TRESTLE, replayed: open " + f2.g.moreOpen + ", painted " + (f2.g.m[j2] === w.MAT.STONE));
     /* (and a click on its edge, under its last row, then, is not TRESTLE's row, now) */
     var c3 = at(h.PANEL + 40, w.MORE_Y + w.ROWH - 2);
     var e3 = H.open({ seed: 5 }); e3.select("STONE"); e3.tap(r.x, r.y); e3.tap(c3.x, c3.y); e3.step(2);
-    var oldest = e3.scenario(); oldest.picks = oldest.picks.filter(function (n) { return n !== "RUBBLE" && n !== "HAND" && n !== "TRESTLE" && n !== "TURF"; }); delete oldest.hash;
+    var oldest = e3.scenario(); oldest.picks = oldest.picks.slice(0, oldest.picks.indexOf("STAINED GLASS") + 1); delete oldest.hash;
     var f3 = H.open({ seed: 5 }); f3.replay(oldest);
     check(f3.pick[f3.g.sel].name === "STONE", "a click on the edge of the flyout from before TRESTLE picked " + f3.pick[f3.g.sel].name);
     check(f3._eval("MORE_ROWS").length === w.MORE_ROWS.length, "the replay left the flyout's rows short");
@@ -1611,7 +1611,7 @@ module.exports = function (test, check, sim) {
     var sky = at(h.PANEL + 200, h.PLAY_Y + 40), js = Math.round(sky.y + 0.5) * g.gw + Math.round(sky.x + 0.5);
     k4.tap(sky.x, sky.y); k4.step(2);
     var pre = k4.scenario(); delete pre.hash;
-    pre.picks = pre.picks.filter(function (n) { return n !== "RUBBLE" && n !== "HAND" && n !== "TURF" && n !== "SAFETY VALVE"; });
+    pre.picks = pre.picks.slice(0, pre.picks.indexOf("TRESTLE") + 1);
     pre.ops.forEach(function (o) { if (o.op === "key") o.args.sel = "PEASANT"; });
     var f4 = H.open({ seed: 5 }); f4.replay(pre);
     /* (and Y, then an arrow at once, before the next tick: MORE's row remembers HAND, and opens on it, then and replayed) */

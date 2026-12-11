@@ -1553,7 +1553,7 @@ function drawPanel(g: Game, c) {
   else if (hp) line = hp.name + "  " + pMood(g, hp);
   else if (hd) line = (hd.baby ? "DUCKLING" : hd.kind.name) + "  " + dMood(hd, g);
   else if (g.my < PLAY_Y && g.mx >= PANEL) line = iSummary(g);   /* over the header: what the village knows */
-  else if (overMore && ms < 0) line = "MORE  THE HAND (Y), and coal, iron ore, gold, rock salt, stonework, concrete, firebrick, stained glass, trestle, turf. click to open";
+  else if (overMore && ms < 0) line = "MORE  click for RIMESTONE, coal, ores, building materials and THE HAND (Y)";
   else if (overMore) line = info.name + "  " + info.desc;
   else if (inMore && mh < 0) line = "MORE  pick one. a click anywhere else, or Esc, closes it";
   else if (g.mx < PANEL && hov < 0 && !tui) line = tipLine(g);

@@ -62,7 +62,7 @@ var P_HUNGRY = 2500, P_BORED_CHOP = 1200, P_BORED_FIRE = 2700, P_LIGHT_MAX = 40,
 var P_BITES = 5, P_CHOPS = 3, P_CHOP_CD = 2400;
 /* things a buried peasant cannot dig up through */
 var P_HARD = new Uint8Array(NMAT);
-[MAT.STONE, MAT.GLASS, MAT.ICE, MAT.CLONER, MAT.FAUCET, MAT.DRAIN, MAT.TORCH, MAT.METAL, MAT.INERT, MAT.PLANK, MAT.STAIRS,
+[MAT.STONE, MAT.GLASS, MAT.ICE, MAT.CLONER, MAT.FAUCET, MAT.DRAIN, MAT.TORCH, MAT.RIMESTONE, MAT.METAL, MAT.INERT, MAT.PLANK, MAT.STAIRS,
  MAT.COAL, MAT.ORE, MAT.GOLD, MAT.BRICK, MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.VALVE].forEach(function (v) { P_HARD[v] = 1; });
 /* things a peasant walks straight through, though nothing else can: doors (they open them) and ladders (they climb them) */
 var P_PASS = new Uint8Array(NMAT); P_PASS[MAT.DOOR] = P_PASS[MAT.LADDER] = 1;

@@ -193,5 +193,11 @@ module.exports = function (test, check) {
     check(sc.ops.some(function (o) { return o.op === "tap" && o.args.act === "sel:FIREBRICK"; }), "the flyout's click was not kept by name: " + JSON.stringify(sc.ops));
     var h3 = open(6); h3.replay(sc);
     check(h3.pick[h3.g.sel].name === "FIREBRICK", "replayed to " + h3.pick[h3.g.sel].name);
+    /* A recording with only the click coordinates, from before the rock group gained a row.
+       BUILDING stays the same distance from the bottom of the flyout. */
+    sc.picks = sc.picks.filter(n => n !== "RIMESTONE");
+    delete sc.ops.find(o => o.args.act === "sel:FIREBRICK").args.act;
+    h3.replay(sc);
+    check(h3.pick[h3.g.sel].name === "FIREBRICK", "the old FIREBRICK row replayed to " + h3.pick[h3.g.sel].name);
   });
 };

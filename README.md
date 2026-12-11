@@ -38,8 +38,9 @@ plants and gas catch on their own when hot enough, and salt water boils down
 to salt. Coal catches late and burns a long while; iron ore runs, and what
 runs out of it sets as iron.
 
-RIMESTONE lives under MORE → FROM THE ROCK. Set a seam into the bank of a
-shallow pond, touching the water. A pale slush appears first, then a shelf
+Pick RIMESTONE under MORE → FROM THE ROCK, or open BRUSHES on touch.
+Set a seam into the bank of a shallow pond, touching the water.
+A pale slush appears first, then a shelf
 of ice grows out from the bank. Peasants can walk on it, until their feet
 go out from under them. Put a torch at the far end to open a channel.
 The stone keeps drawing heat toward −100°C. A strip of metal can carry

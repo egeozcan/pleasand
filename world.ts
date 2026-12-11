@@ -105,7 +105,7 @@ var PICK = [
   { m: MAT.NUKE,       name: "NUKE",      key: "N", desc: "one per click. lands, ticks, and ends the afternoon. the peasants will not be pleased." },
   { tool: "lightning", name: "LIGHTNING", key: "L", desc: "strikes whatever is under it. sand turns to glass. water and metal conduct. peasants get crispy." },
   { tool: "heat",      name: "HEAT",      key: "H", desc: "hold to pour heat into anything. boil it, melt it, light it. T shows you how hot things are." },
-  { tool: "cool",      name: "COOL",      key: "K", desc: "hold to draw the heat out. freeze ponds, set lava, make steam snow. for lasting cold, find RIMESTONE in MORE." },
+  { tool: "cool",      name: "COOL",      key: "K", desc: "hold to chill. paint RIMESTONE for lasting cold. freeze ponds, set lava, make steam snow." },
   { m: MAT.SAND,       name: "SAND",      key: "1", desc: "falls, piles, and sinks through anything lighter. the default, for a reason." },
   { m: MAT.WATER,      name: "WATER",     key: "2", desc: "falls and spreads. puts out fire. freezes at 0, boils at 100. cools lava into stone. peasants can swim in it." },
   { m: MAT.OIL,        name: "OIL",       key: "3", desc: "floats on water. burns very happily. nobody has ever been sorry about oil." },
@@ -147,7 +147,7 @@ var PICK = [
   { m: MAT.TURF,       name: "TURF",      key: "", more: "build", desc: "sand held together by roots. does not move. fire takes it back to sand, and so does salt. wet sand by it greens over. seeds take on it." },
   { m: MAT.VALVE,      name: "SAFETY VALVE", key: "", more: "build", desc: "iron that holds steam in until it cannot, then lets it out, whistling. a big pot hoots, a small one shrieks." },
   { m: MAT.RUBBLE,     name: "RUBBLE",    key: "", more: "rock",  desc: "loose chunks of stone. they fall when their support gives way and sink through water. haulers collect them at the mine heap." },
-  { m: MAT.RIMESTONE,  name: "RIMESTONE", key: "", more: "rock",  desc: "a stone that stays cold. set it in the bank of a shallow pond and watch the ice creep out. try a torch on the far bank." },
+  { m: MAT.RIMESTONE,  name: "RIMESTONE", key: "", more: "rock",  desc: "set it in a shallow pond bank. ice creeps out. try a torch on the far bank." },
   /* (and a tool, last of all, so that every brush above keeps its place: hand.ts) */
   { tool: "hand",      name: "HAND",      key: "Y", more: "hand", desc: "lifts what is under it, ground, people and all. let go to set it down. flick it, and it flies." }
 ];

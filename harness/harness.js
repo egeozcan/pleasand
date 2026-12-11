@@ -1259,17 +1259,17 @@ Harness.prototype.replay = function (sc, opts) {
                             : { n: this._scPicks.length, SIZE_Y: 341, BTN_Y: 354, BTN2_Y: 367, BTN3_Y: 380, fun: 7 };   /* (master's panel) */
   var moreAt0 = [this._eval("MORE_Y"), this._eval("MORE_TOP")];
   if (preCur && sc.picks && rows < sc.picks.length) this._eval("(function (d) { MORE_Y -= d; MORE_TOP -= d; })")(rowh0);
-  /* (a list recorded with fewer of MORE's brushes than there are now: MORE's flyout as tall as it was then, so that a
-     click just over it lands on the field as it did. the brushes are appended, so the rows it had are where they were,
-     and only its top is lower) */
+  /* Rebuild the recorded flyout. Adding a brush to FROM THE ROCK shifts the BUILDING rows below it. */
   var flyout = null;
   if (sc.picks && rows < sc.picks.length) {
-    var names = sc.picks, PK = this.pick, H0 = this._eval("MORE_TITLE"), gap = this._eval("MORE_GAP"), head = this._eval("MORE_HEAD"), rowh = this._eval("ROWH"), any = false;
+    var PK = this.pick, H0 = this._eval("MORE_TITLE"), gap = this._eval("MORE_GAP"), head = this._eval("MORE_HEAD"), rowh = this._eval("ROWH"), recordedRows = [];
+    var brushes = sc.picks.map(name => PK.findIndex(q => q.name === name)).filter(k => k >= 0);
     this._eval("MORE_GROUPS").forEach(function (gr) {
-      var n = PK.filter(function (q) { return q.more === gr[0] && names.indexOf(q.name) >= 0; }).length;
-      if (!n) return;
-      if (any) H0 += gap;
-      any = true; H0 += head + n * rowh;
+      var group = brushes.filter(k => PK[k].more === gr[0]);
+      if (!group.length) return;
+      if (recordedRows.length) H0 += gap;
+      recordedRows.push({ head: gr[1], y: H0 }); H0 += head;
+      group.forEach(function (k) { recordedRows.push({ k: k, y: H0 }); H0 += rowh; });
     });
     H0 += this._eval("MORE_PAD");
     var H1 = this._eval("MORE_H");
@@ -1277,13 +1277,7 @@ Harness.prototype.replay = function (sc, opts) {
       var MR = this._eval("MORE_ROWS");
       flyout = [this._eval("MORE_TOP"), H1, MR.slice()];
       this._eval("(function (d) { MORE_TOP += d; MORE_H -= d; })")(H1 - H0);
-      /* (and the rows it did not have are not on it: where a newer brush's row is, there was only the flyout's edge) */
-      var keep = MR.filter(function (r, i) {
-        if (r.k != null) return names.indexOf(PK[r.k].name) >= 0;
-        for (var j = i + 1; j < MR.length && MR[j].k != null; j++) if (names.indexOf(PK[MR[j].k].name) >= 0) return true;
-        return false;
-      });
-      MR.length = 0; keep.forEach(function (r) { MR.push(r); });
+      MR.length = 0; recordedRows.forEach(function (r) { MR.push(r); });
     }
   }
   /* Pre-season recordings have neither winter nor room heaters. Both would
