@@ -1760,7 +1760,11 @@ function pMood(g: Game, p: Peasant) {
   if (p.warm > 0) return "is too warm";
   if (p.ask > 0) return p.asks ? "is asking the sky for water. arms up" : "is waving at the sky";   /* (hand.ts) */
   if (p.task && p.task.kind === "thank") return "is going to leave something out for the hand";
-  if (p.task && p.task.kind === "trade") return p.task.act ? "is making a bargain" : "is off to the peddler";
+  if (p.task && p.task.kind === "trade") {
+    if (p.task.enquire) return "is asking the price of " + tradeName(p.task.ware);
+    return p.task.act ? "is making a bargain" : "is off to the peddler";
+  }
+  if (p.task?.marketChop) return "is cutting a spare log for the peddler";
   var im = iMood(g, p);
   if (im) return im;
   if (p.task && p.task.kind === "build") {

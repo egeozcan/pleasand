@@ -102,7 +102,11 @@ sometimes bring ducklings. Now and then another duck waddles in from the edge, u
 About a minute in, a peddler rolls in from one edge of the valley. Look for the
 teal cart on the valley strip. When the striped awning goes up, villagers walk
 over for salt fish, boards, coal or glass. A quarter gold buys one bundle. So
-does a log, four boards, four salt or eight stone. Pick the cart with CURSOR to
+does a log, four boards, four salt or eight stone. Even an empty-handed villager
+can ask the price and tell the peddler what to bring next time. Between visits,
+look for a woodcutter setting a log aside for salt fish, or a miner saving a
+quarter gold. Pick the villager with CURSOR to see what they're saving for.
+The next cart brings an extra bundle of the most requested ware. Pick it to
 see the load, prices and takings, or follow it on the road. The peddler survives
 whatever happens in the valley. A plank bridge can open the way home. If both
 roads stay blocked for fifteen seconds, the peddler disappears.

@@ -155,6 +155,7 @@ Harness.prototype.hash = function () {
   (g.peasants || []).forEach(function (p) {
     mix(p.id); mix(p.dead ? -1 : 1); mix(Math.round(p.x * 4096)); mix(Math.round(p.y * 4096));
     mixStr(String(p.state)); mix(p.task ? 1 : 0); if (p.task) mixStr(String(p.task.kind));
+    if (p.market) mixStr(JSON.stringify(p.market));
   });
   (g.ducks || []).forEach(function (d) {
     mix(d.id); mix(d.dead ? -1 : 1); mix(Math.round(d.x * 4096)); mix(Math.round(d.y * 4096)); mixStr(String(d.state));
@@ -1189,7 +1190,10 @@ Harness.prototype.journalCams = function (rows, origin) {
    11. REPRODUCING: the seed and every hand laid on the world
    ------------------------------------------------------------------- */
 Harness.prototype.scenario = function () {
-  var sc = { version: this._eval("typeof HUT_THATCH === 'undefined' || HUT_THATCH") ? 11 : 10, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
+  var thatch = this._eval("typeof HUT_THATCH === 'undefined' || HUT_THATCH");
+  var version = this._eval("typeof TRADER_REQUESTS !== 'undefined' && TRADER_REQUESTS") ? 12 : (thatch ? 11 : 10);
+  var sc = { version: version, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
+  if (version >= 12 && !thatch) sc.leafRoofs = true;
   /* a village loaded from a file replays from that file, not from the seed */
   if (this.origin && this.origin.path) sc.from = { path: this.origin.path, keyframe: this.origin.keyframe, atTick: this.origin.ticks };
   return sc;
@@ -1292,7 +1296,9 @@ Harness.prototype.replay = function (sc, opts) {
   var oldSeeds = this._scVersion < 9 && this._eval("typeof PLANT_SCATTER !== 'undefined' && PLANT_SCATTER");
   if (oldSeeds) this._eval("PLANT_SCATTER = false");
   var thatch = this._eval("typeof HUT_THATCH !== 'undefined' ? HUT_THATCH : null");
-  if (thatch != null) this._eval("HUT_THATCH = " + (this._scVersion >= 11));
+  if (thatch != null) this._eval("HUT_THATCH = " + (this._scVersion >= 11 && !sc.leafRoofs));
+  var requests = this._eval("typeof TRADER_REQUESTS !== 'undefined' ? TRADER_REQUESTS : null");
+  if (requests != null) this._eval("TRADER_REQUESTS = " + (this._scVersion >= 12));
   var oldRoad = this._scVersion < 10 && this._eval("typeof TRADER_VISITS !== 'undefined' && TRADER_VISITS");
   if (oldRoad) this._eval("TRADER_VISITS = false");
   try {
@@ -1307,6 +1313,7 @@ Harness.prototype.replay = function (sc, opts) {
     if (target > this.ticks) this._runTo(target);
   } finally {
     if (thatch != null) this._eval("HUT_THATCH = " + thatch);
+    if (requests != null) this._eval("TRADER_REQUESTS = " + requests);
     if (oldRoad) this._eval("TRADER_VISITS = true");
     if (oldSeeds) this._eval("PLANT_SCATTER = true");
     if (oldPlants) this._eval("PLANT_LIFE = true");

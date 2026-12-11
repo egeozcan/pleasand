@@ -2605,14 +2605,17 @@ function pPickTask(g: Game, p: Peasant) {
   }
   /* wood: when bored, or when there is something to build with it */
   var want = bWoodWanted(g, p);
-  if ((p.logs || 0) < P_LOGS && !p.chopCD && (p.bored > P_BORED_CHOP || (want && Math.random() < 0.3) || Math.random() < 0.05)) {
-    t = pFind(g, p, P_WOOD, want ? 140 : (p.bored > P_BORED_CHOP ? 40 : 3), choppable, want ? 60 : 0);
+  var forMarket = p.market && !p.market.purse && !g.trader && !p.hlWood && !p.hlChop &&
+    p.hunger <= P_HUNGRY && p.cold < SHELTER_COLD && (p.logs || 0) <= (isWinter(g) ? 3 : 1);
+  if ((p.logs || 0) < P_LOGS && !p.chopCD && (forMarket || p.bored > P_BORED_CHOP || (want && Math.random() < 0.3) || Math.random() < 0.05)) {
+    t = pFind(g, p, P_WOOD, want ? 140 : (forMarket || p.bored > P_BORED_CHOP ? 40 : 3), choppable, want ? 60 : 0);
     /* (wood wanted and none near, in a village with great works going on: the nearest they can get to, however far. the
        woods about the village were chopped bare, the trees left were a walk off, and nothing got built. pReachFind) */
     var far = !t && want && g.wAny;
     if (far) t = pReachFind(g, p, P_WOOD, g.gw, choppable, 5, 1, 60);
     if (t) {
       p.task = { kind: "chop", x: t.x, y: t.y, t: 0, act: 0, n: 0, want: want };
+      if (forMarket && !want) p.task.marketChop = true;
       /* (a long walk for it: a sapling put in nearer home, after. a forester's village) */
       if (far && g.know.forest && !p.plantCD) { p.wantPlant = true; p.plantCD = 1200; }
       return;

@@ -811,6 +811,10 @@ function curLines(g: Game, c, t, n: number) {
     var all = g.curAll, bars = curBars(g, p);
     for (k = 0; k < bars.length; k++) if (all || bars[k].bad) L.push(bars[k]);
     lab("WANTS", curWants(g, p));
+    if (p.market) {
+      var purse = p.market.purse;
+      lab("PEDDLER", (purse ? tradeAmount(TRADE_PRICE[purse], purse) + " saved for " : "saving for ") + tradeName(p.market.want));
+    }
     var cr = curCarry(p);
     if (cr) lab("CARRIES", cr);
     var home = bHome(g, p);
@@ -828,6 +832,7 @@ function curLines(g: Game, c, t, n: number) {
   } else if (c.k === "t") {
     text(traderMood(t));
     lab("FOR SALE", TRADE_WARES.filter(r => t.stock[r] > 0).map(r => tradeAmount(t.stock[r], r)).join(", ") || "sold out");
+    if (t.extra) lab("REQUEST", "brought extra " + tradeName(t.extra));
     lab("BUNDLE", "1 fish, 2 boards, 1 coal or 1 glass");
     lab("PRICE", TRADE_MONEY.map(r => tradeAmount(TRADE_PRICE[r], r)).join(" / "));
     var paid = Object.keys(t.takings).map(r => tradeAmount(t.takings[r], r));

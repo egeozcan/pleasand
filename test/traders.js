@@ -80,6 +80,85 @@ module.exports = function (test, check, sim) {
     check(p.task?.kind === "bucket" && p.task.site === s.id && p.logs === 2, "kept shopping during the fire alarm");
   });
 
+  test("traders: ask empty-handed, chop for the return cart and spend the saved log after loading", function () {
+    var w = village(), g = w.g, p = g.peasants[0], first = shop(w);
+    Object.assign(p, { x: first.x + 1, logs: 0, boards: 0, task: null });
+    w.traderInvite(g);
+    check(p.task?.enquire && p.task.ware === "boards", "the homeless villager did not ask about boards");
+    for (var i = 0; i < 24; i++) w.traderTask(g, p, p.task);
+    check(p.market?.asked === "boards" && !p.tradedWith && !Object.keys(first.takings).length, "the price enquiry charged the villager");
+    w.traderInvite(g); check(!p.task, "asked for the same price twice");
+    w.traderLeave(first);
+    while (g.trader) advance(w, 1);
+    /* A house is finished and the villager has some time to themselves. Two trunks within axe reach. */
+    var house = w.bNew(g, "house", p, [], [p.x + 20, 54, p.x + 28, 64], { done: true });
+    Object.assign(p, { home: house.id, bored: 0, chopCD: 0, tired: 0, cold: 0 });
+    var wood = Math.floor(p.y) * g.gw + Math.floor(p.x) + 2;
+    w.sandSet(g, wood, w.MAT.WOOD); w.sandSet(g, wood + 1, w.MAT.WOOD);
+    w.pPickTask(g, p);
+    check(p.task?.marketChop, "no spare-time trip to earn barter");
+    for (i = 0; i < 160 && !p.market.purse; i++) w.gameTick(g);
+    check(p.market.purse === "logs" && p.market.want === "fish" && p.logs === 1, "did not earn and reserve exactly one of two logs");
+    check(g.m[wood] !== w.MAT.WOOD && g.m[wood + 1] !== w.MAT.WOOD, "the wood was not cut");
+    check(w.curLines(g, { k: "p" }, p, 45).some(l => l.t.includes("1 log saved for salt fish")), "inspector missed the saved payment");
+    var site = { stock: {} }, plank = { res: "wood", cost: 4 };
+    check(w.bPay(g, p, site, plank) && !w.bCanPay(g, p, site, plank), "the builder could spend the reserved log");
+
+    p.task = null; g.tick = g.traderDue; w.traderStep(g);
+    var next = shop(w);
+    check(next.extra === "boards", "the peddler forgot what the villager actually asked for");
+    p.x = next.x + 1; p.y = next.y;
+    check(w.traderShop(g, p) && p.task.saved && p.task.ware === "fish", "the saved log could not buy a ration");
+    var stock = next.stock.fish;
+    for (i = 0; i < 23; i++) w.traderTask(g, p, p.task);
+    var save = w.saveDocument(g);
+    w.saveLoad(g, save); p = g.peasants[0]; next = g.trader;
+    check(p.market.purse === "logs" && p.task.act === 23 && next.stock.fish === stock, "load paid early");
+    w.traderTask(g, p, p.task);
+    check(!p.market.purse && p.fish === 1 && p.logs === 0 && next.stock.fish === stock - 1 && next.takings.logs === 1, "return sale did not balance");
+    check(g.feed.some(f => f.text === p.name + " used their savings to trade 1 log for 1 salt fish"), "no named return receipt");
+    check(!w.traderShop(g, p), "repeat charge on the same visit");
+  });
+
+  test("traders: savings use surplus, prefer gold, and a spoiled handoff leaves that gold tied up", function () {
+    var w = village(), g = w.g, p = g.peasants[0], t = shop(w);
+    w.traderRequest(p, t, "boards");
+    p.logs = 0;
+    w.traderLeave(t); while (g.trader) advance(w, 1);
+    Object.assign(p, { logs: 3, boards: 4, stone: 18, rubble: 1, salt: 4 });
+    g.seasonStart = g.tick - w.SEASON_TICKS;
+    advance(w, 60);
+    check(!p.market.purse && p.logs === 3 && p.stone === 18, "saved winter fuel, working supplies or rubble");
+    p.logs = 6; p.hlWood = 1; advance(w, 60);
+    check(!p.market.purse && p.logs === 6, "set aside site timber");
+    p.gold = 0.3; p.salt = 12; advance(w, 120);
+    check(p.market.purse === "gold" && Math.abs(p.gold - 0.05) < 1e-8 && p.salt === 12, "didn't set aside just a quarter gold");
+    g.tick = g.traderDue; w.traderStep(g); t = shop(w);
+    p.logs = 0; p.boards = 0; p.x = t.x + 1; p.y = t.y;
+    check(w.traderShop(g, p) && p.task.saved && p.task.ware === "boards", "ignored a still useful request");
+    for (var i = 0; i < 23; i++) w.traderTask(g, p, p.task);
+    t.stock.boards = 0; w.traderTask(g, p, p.task);
+    check(!p.task && p.market.purse === "gold" && !t.takings.gold, "charged for goods that had sold out");
+    check(w.traderShop(g, p) && p.task.ware === "fish", "no fallback for a sold-out request");
+    p.panic = 1; w.traderTask(g, p, p.task);
+    check(!p.task && p.market.purse === "gold" && !t.takings.gold, "lost savings on an interrupted errand");
+  });
+
+  test("traders: the previous trip changes one bundle, and a paying customer gets the invitation", function () {
+    var w = village(), g = w.g, t = shop(w), p = g.peasants[0];
+    var cart = { stock: { fish: 4, boards: 8, coal: 3, glass: 2 } };
+    var votes = [ { market: { visit: 5, asked: "glass" } }, { market: { visit: 4, asked: "fish" } } ];
+    w.traderPack(cart, votes, 6);
+    check(!cart.extra, "a stale request changed the load");
+    w.traderPack(cart, votes, 5);
+    check(cart.extra === "glass" && cart.stock.glass === 3 && cart.stock.fish === 3 && cart.stock.boards === 8 && cart.stock.coal === 3, "the extra did not replace one full bundle");
+    p.x = t.x + 2; p.logs = 0;
+    var buyer = { ...p, id: p.id + 1, x: t.x + 10, logs: 2 };
+    g.peasants.push(buyer); w.traderInvite(g);
+    check(!p.task && buyer.task?.pay === "logs", "a price enquiry took the last counter from a buyer");
+    w.traderInvite(g); check(!p.task, "two people were called to the counter at once");
+  });
+
   test("traders: the road under a shelf at either entrance gets the cart closer to its customer", function () {
     var w = village(), g = w.g;
     for (var x = 0; x < 20; x++) {

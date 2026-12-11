@@ -1,16 +1,21 @@
 /* A visiting peddler and the cart. The wheels follow the ground a column at a time. */
 "use strict";
 
-interface Game { trader?: Trader; traderDue?: number; traderLastSide?: number; }
-interface Peasant { tradedWith?: number; }
+interface Game { trader?: Trader; traderDue?: number; traderLastSide?: number; traderLastVisit?: number; }
+interface Peasant { tradedWith?: number; market?: MarketPlan; }
 type TradeWare = "fish" | "boards" | "coal" | "glass";
 type TradeMoney = "gold" | "logs" | "boards" | "salt" | "stone";
+interface MarketPlan {
+  visit: number; asked: TradeWare; want: TradeWare;
+  purse?: TradeMoney;  /* exactly one bundle at TRADE_PRICE, already removed from loose stock */
+}
 interface Trader {
   id: number; x: number; y: number; dir: number; homeDir: number; stop: number;
   phase: "arriving" | "open" | "leaving"; closeAt: number; blockedAt: number;
-  stock: Record<TradeWare, number>; takings: Partial<Record<TradeMoney, number>>;
+  stock: Record<TradeWare, number>; takings: Partial<Record<TradeMoney, number>>; extra?: TradeWare;
 }
 var TRADER_VISITS = true;   /* the harness replays older recordings with their original visitors */
+var TRADER_REQUESTS = true;
 var TRADER_FIRST = 3600, TRADER_RETURN = 5400, TRADER_STAY = 2700, TRADER_STRANDED = 900;
 var TRADE_WARES: TradeWare[] = ["fish", "boards", "coal", "glass"];
 var TRADE_BUNDLE = { fish: 1, boards: 2, coal: 1, glass: 1 };
@@ -21,6 +26,7 @@ var TRADE_COLOR = "#72daca";
 function traderReset(g: Game) {
   delete g.trader;
   delete g.traderLastSide;
+  delete g.traderLastVisit;
   g.traderDue = g.tick + TRADER_FIRST;
 }
 
@@ -53,7 +59,7 @@ function cartRoad(g: Game, x: number, near: number) {
 function traderArrival(g: Game): Trader | null {
   var people = g.peasants.filter(p => !p.dead && p.state !== "space");
   if (!people.length) return null;
-  var customers = people.map(p => ({ x: p.x, y: p.y, purse: tradePayment(p, "fish") != null }));
+  var customers = people.map(p => ({ x: p.x, y: p.y, purse: !!p.market?.purse || tradePayment(p, "fish") != null }));
   var best = null, first = -(g.traderLastSide || -1);
   for (var dir of [first, -first]) {
     var edge = dir > 0 ? 0 : g.gw - 1;
@@ -68,10 +74,23 @@ function traderArrival(g: Game): Trader | null {
   /* The cargo was packed outside the valley. An empty visit needn't change its weather or villagers' dice. */
   var dice = rngMake(g.tick + 31 * best.y + 137 * best.stop);
   var load = Math.floor(dice.random() * 3);
-  return { x: best.x, y: best.y, dir: best.dir, stop: best.stop, id: g.tick, homeDir: -best.dir, phase: "arriving",
+  var cart: Trader = { x: best.x, y: best.y, dir: best.dir, stop: best.stop, id: g.tick, homeDir: -best.dir, phase: "arriving",
     closeAt: g.tick + 3 * Math.abs(best.stop - best.x) + TRADER_STAY, blockedAt: -1,
     stock: { fish: 4 + load, boards: (4 - load) * TRADE_BUNDLE.boards,
       coal: 2 + Math.floor(dice.random() * 4), glass: 2 + Math.floor(dice.random() * 4) }, takings: {} };
+  if (TRADER_REQUESTS && g.traderLastVisit != null) traderPack(cart, people, g.traderLastVisit);
+  return cart;
+}
+function traderPack(t: Trader, people: Peasant[], lastVisit: number) {
+  var votes = { fish: 0, boards: 0, coal: 0, glass: 0 };
+  for (var p of people) if (p.market?.visit === lastVisit) votes[p.market.asked]++;
+  var wanted = TRADE_WARES.reduce((a, b) => votes[b] > votes[a] ? b : a);
+  if (!votes[wanted]) return;
+  var donor = TRADE_WARES.filter(r => r !== wanted).reduce((a, b) =>
+    t.stock[b] / TRADE_BUNDLE[b] > t.stock[a] / TRADE_BUNDLE[a] ? b : a);
+  if (t.stock[donor] < 2 * TRADE_BUNDLE[donor]) return;
+  t.stock[donor] -= TRADE_BUNDLE[donor];
+  t.stock[wanted] += TRADE_BUNDLE[wanted]; t.extra = wanted;
 }
 function traderStop(g: Game, edge: number, row: number, dir: number, customers: { x: number; y: number; purse: boolean }[]) {
   var score = Infinity, stop = edge;
@@ -99,12 +118,16 @@ function traderLeave(t: Trader) {
 }
 function traderGone(g: Game, stranded: boolean) {
   feed(g, stranded ? "the road stayed blocked. the peddler has gone" : "the peddler rolled out of the valley", TRADE_COLOR, "trader", g.trader.x);
+  if (TRADER_REQUESTS) g.traderLastVisit = g.trader.id;
   delete g.trader;
   g.traderDue = g.tick + TRADER_RETURN;
 }
 function traderStep(g: Game) {
   if (!TRADER_VISITS) return;
   var t = g.trader;
+  if (TRADER_REQUESTS && g.tick % 60 === 0 && (!t || t.phase === "leaving")) {
+    for (var p of g.peasants) if (p.market && !p.market.purse) traderSave(g, p);
+  }
   if (!t) {
     if (g.traderDue == null) g.traderDue = g.tick + TRADER_FIRST;  /* older saves */
     if (g.tick < g.traderDue) return;
@@ -134,7 +157,8 @@ function traderStep(g: Game) {
     var next = t.x + t.dir, row = cartRoad(g, next, y);
     if (t.phase === "arriving" && (t.x === t.stop || row < 0)) {
       t.phase = "open"; t.closeAt = g.tick + TRADER_STAY;
-      feed(g, "the peddler put up the awning. salt fish and supplies for sale", TRADE_COLOR, "trader", t.x);
+      feed(g, t.extra ? "the peddler brought extra " + tradeName(t.extra) + ", just as the village asked" :
+        "the peddler put up the awning. salt fish and supplies for sale", TRADE_COLOR, "trader", t.x);
       return;
     }
     if (next < 0 || next >= g.gw) { traderGone(g, false); return; }
@@ -147,59 +171,113 @@ function traderStep(g: Game) {
   if (g.tick - t.blockedAt >= TRADER_STRANDED) traderGone(g, true);
 }
 
+function tradeLumber(r: TradeMoney) { return r === "boards" || r === "logs"; }
+function tradeLoose(p: Peasant, r: TradeMoney) {
+  if ((r === "stone" && p.rubble) || (tradeLumber(r) && (p.hlWood || p.hlChop))) return 0;
+  return p[r] || 0;
+}
 function tradePayment(p: Peasant, ware: TradeWare) {
   for (var r of TRADE_MONEY) {
-    if (r === "stone" && p.rubble) continue;
-    if ((r === "boards" || r === "logs") && (ware === "boards" || p.hlWood || p.hlChop)) continue;
-    if ((p[r] || 0) + 1e-8 >= TRADE_PRICE[r]) return r;
+    if (ware === "boards" && tradeLumber(r)) continue;
+    if (tradeLoose(p, r) + 1e-8 >= TRADE_PRICE[r]) return r;
   }
   return null;
 }
+function traderSave(g: Game, p: Peasant) {
+  if (p.dead || p.state !== "walk" || p.fire || p.panic || p.sleep || p.stun ||
+      p.hunger > P_HUNGRY || p.cold >= SHELTER_COLD || p.task?.site || p.task?.winterFire) return;
+  var plan = p.market;
+  for (var r of TRADE_MONEY) {
+    /* Keep a working log (three in winter), a board, salt for a fish, and stone for repairs. */
+    var keep = r === "logs" && isWinter(g) ? 3 : r === "gold" ? 0 : 1;
+    if (tradeLoose(p, r) + 1e-8 < TRADE_PRICE[r] + keep) continue;
+    if (plan.want === "boards" && tradeLumber(r)) plan.want = "fish";
+    plan.purse = r;
+    p[r] = Math.max(0, p[r] - TRADE_PRICE[r]);
+    var amount = tradeAmount(TRADE_PRICE[r], r), want = tradeName(plan.want);
+    pSay(g, p, amount + " for " + want + " next time.", true);
+    feed(g, p.name + " set aside " + amount + " for the peddler's " + want, TRADE_COLOR, "purse", p);
+    return;
+  }
+}
+/* Needs are listed in the order an uncommitted customer would ask for them. */
+function tradeNeeds(g: Game, p: Peasant) {
+  var needs: Partial<Record<TradeWare, number>> = {};
+  var hungry = p.hunger > P_HUNGRY;
+  var regular = p.market && (p.market.purse || p.market.visit !== g.trader?.id);
+  var fish = (hungry ? L_POCKET.fish : regular ? 2 : 1) - (p.fish || 0);
+  if (hungry && fish > 0) needs.fish = fish;
+  if (p.hunger > P_HUNGRY * 2) return needs;
+  if (bWood(p) < 1 && bWoodWanted(g, p)) needs.boards = 8 - bHas(p, "wood");
+  var furnace = mSites(g, "furnace", true)[0];
+  if (furnace) {
+    var glass = Math.min(lGlassShort(g, furnace), L_POCKET.glass - (p.glass || 0));
+    if (glass >= 1) needs.glass = glass;
+    var coal = 4 - (p.coal || 0) - (furnace.stock?.coal || 0);
+    if (coal >= 1) needs.coal = coal;
+  }
+  if (fish > 0) needs.fish = fish;
+  return needs;
+}
 function tradeQuote(t: Trader, p: Peasant, ware: TradeWare, want: number) {
+  if (!(want >= TRADE_BUNDLE[ware]) || t.stock[ware] < TRADE_BUNDLE[ware]) return null;
+  var purse = p.market?.purse;
+  if (purse && !(ware === "boards" && tradeLumber(purse))) {
+    return { ware, count: TRADE_BUNDLE[ware], pay: purse, cost: TRADE_PRICE[purse], saved: true };
+  }
   var pay = tradePayment(p, ware);
   if (!pay) return null;
   var size = TRADE_BUNDLE[ware];
   var lots = Math.floor(Math.min(want, t.stock[ware]) / size);
   lots = Math.min(lots, Math.floor((p[pay] + 1e-8) / TRADE_PRICE[pay]), pay === "gold" ? 4 : 1);
-  return lots > 0 ? { ware: ware, count: lots * size, pay: pay, cost: lots * TRADE_PRICE[pay] } : null;
+  return { ware, count: lots * size, pay, cost: lots * TRADE_PRICE[pay], saved: false };
 }
 function traderOffer(g: Game, t: Trader, p: Peasant) {
-  if (p.tradedWith === t.id || !tradePayment(p, "fish")) return null;
-  var fish = p.fish || 0, ration = tradeQuote(t, p, "fish", (p.hunger > P_HUNGRY ? L_POCKET.fish : 1) - fish);
-  if (p.hunger > P_HUNGRY && (ration || p.hunger > P_HUNGRY * 2)) return ration;
-  if (bWood(p) < 1 && bWoodWanted(g, p)) {
-    var boards = tradeQuote(t, p, "boards", 8 - bHas(p, "wood"));
-    if (boards) return boards;
+  if (p.tradedWith === t.id || (!p.market?.purse && !tradePayment(p, "fish"))) return null;
+  var needs = tradeNeeds(g, p), plan = p.market;
+  if (plan?.purse && !(p.hunger > P_HUNGRY && needs.fish)) {
+    var promised = tradeQuote(t, p, plan.want, needs[plan.want]);
+    if (promised) return promised;
   }
-  var furnace = mSites(g, "furnace", true)[0];
-  if (furnace) {
-    var glass = tradeQuote(t, p, "glass", Math.min(lGlassShort(g, furnace), L_POCKET.glass - (p.glass || 0)));
-    if (glass) return glass;
-    var coal = tradeQuote(t, p, "coal", 4 - (p.coal || 0) - (furnace.stock?.coal || 0));
-    if (coal) return coal;
+  for (var ware of Object.keys(needs) as TradeWare[]) {
+    var q = tradeQuote(t, p, ware, needs[ware]);
+    if (q) return q;
   }
-  return ration;
+  return null;
 }
 /* Villagers already at work finish their jobs. A wanderer can see the awning on the way past. */
 function traderInvite(g: Game) {
-  if (g.know.bucket && g.blaze.length) return;  /* let the job picker send the brigade first */
+  if (g.know.bucket && g.blaze.length) return;
   var t = g.trader;
   var nearby = g.peasants.filter(p => !p.task || p.task.kind === "explore");
   nearby.sort((a, b) => Math.abs(a.x - t.x) - Math.abs(b.x - t.x));
   for (var p of nearby) {
-    if (traderShop(g, p)) { p.idle = 0; break; }
+    if (traderShop(g, p)) { p.idle = 0; return; }
+  }
+  if (TRADER_REQUESTS) for (var p of nearby) {
+    if (traderShop(g, p, true)) { p.idle = 0; return; }
   }
 }
-function traderShop(g: Game, p: Peasant) {
+function traderShop(g: Game, p: Peasant, enquire = false) {
   var t = g.trader;
+  /* The peddler calls out when the awning goes up. Set off only while there is time to walk there. */
+  var distance = TRADER_REQUESTS && t ? Math.max(5, (t.closeAt - g.tick - 24) * 0.18) : 160;
   if (!t || t.phase !== "open" || p.dead || p.state !== "walk" || p.sleep || p.fire || p.stun || p.panic ||
-      p.swimming || p.climb || p.rope || p.falling || p.jumping || p.cold >= SHELTER_COLD || Math.abs(t.x - p.x) > 160 || Math.abs(t.y - p.y) > 36 ||
+      p.swimming || p.climb || p.rope || p.falling || p.jumping || p.cold >= SHELTER_COLD || Math.abs(t.x - p.x) > distance || Math.abs(t.y - p.y) > (TRADER_REQUESTS ? 64 : 36) ||
       pAvoid(g, p, t.x)) return false;
   /* There's one counter. Let the rest of the village get on with its day while someone's coming. */
   if (g.peasants.some(q => !q.dead && q.state === "walk" && q.task?.kind === "trade" && q.task.visit === t.id)) return false;
-  var q = traderOffer(g, t, p);
-  if (!q) return false;
-  p.task = { kind: "trade", visit: t.id, ware: q.ware, pay: q.pay, x: t.x, y: t.y, act: 0 };
+  if (enquire) {
+    if (p.market?.visit === t.id || p.tradedWith === t.id || p.hunger > P_HUNGRY) return false;
+    var want = Object.keys(tradeNeeds(g, p))[0];
+    if (!want) return false;
+    p.task = { kind: "trade", visit: t.id, ware: want, enquire: true, x: t.x, y: t.y, act: 0 };
+  } else {
+    var q = traderOffer(g, t, p);
+    if (!q) return false;
+    p.task = { kind: "trade", visit: t.id, ware: q.ware, pay: q.pay, x: t.x, y: t.y, act: 0 };
+    if (q.saved) p.task.saved = true;
+  }
   return true;
 }
 function traderReach(g: Game, t: Trader, x: number, y: number) {
@@ -222,18 +300,38 @@ function traderTask(g: Game, p: Peasant, k: Task) {
   p.dir = x <= t.x ? 1 : -1;
   p.pose = "eatA";
   if (++k.act < 24) return true;
+  if (cartRoad(g, t.x, t.y) !== t.y) return iDone(p, false);
+  if (k.enquire) {
+    if (p.market?.visit === t.id || p.tradedWith === t.id || !tradeNeeds(g, p)[k.ware]) return iDone(p, false);
+    traderRequest(p, t, k.ware);
+    pSay(g, p, "Quarter gold? Bring " + tradeName(k.ware) + " next time.", true);
+    feed(g, p.name + " asked the peddler to bring " + tradeName(k.ware) + " next time", TRADE_COLOR, "request", t.x);
+    return iDone(p, true);
+  }
   var q = traderOffer(g, t, p);
-  if (!q || q.ware !== k.ware || q.pay !== k.pay || cartRoad(g, t.x, t.y) !== t.y) return iDone(p, false);
-  p[q.pay] = Math.max(0, p[q.pay] - q.cost); t.takings[q.pay] = (t.takings[q.pay] || 0) + q.cost;
+  if (!q || q.ware !== k.ware || q.pay !== k.pay || q.saved !== !!k.saved) return iDone(p, false);
+  if (q.saved) delete p.market.purse;
+  else p[q.pay] = Math.max(0, p[q.pay] - q.cost);
+  t.takings[q.pay] = (t.takings[q.pay] || 0) + q.cost;
   t.stock[q.ware] -= q.count; p[q.ware] = (p[q.ware] || 0) + q.count;
   p.tradedWith = t.id;
   var receipt = tradeAmount(q.cost, q.pay) + " for " + tradeAmount(q.count, q.ware);
-  feed(g, p.name + " traded " + receipt, TRADE_COLOR, "bargain", t.x);
-  pSay(g, p, receipt, true);
+  feed(g, p.name + (q.saved ? " used their savings to trade " : " traded ") + receipt, TRADE_COLOR, "bargain", t.x);
+  if (TRADER_REQUESTS) {
+    var ask = (Object.keys(tradeNeeds(g, p))[0] || "fish") as TradeWare;
+    traderRequest(p, t, ask);
+    pSay(g, p, "Bring " + tradeName(ask) + " next time?", true);
+  } else pSay(g, p, receipt, true);
   return iDone(p, true);
 }
+function traderRequest(p: Peasant, t: Trader, asked: TradeWare) {
+  var purse = p.market?.purse;
+  p.market = { visit: t.id, asked, want: purse && tradeLumber(purse) && asked === "boards" ? "fish" : asked };
+  if (purse) p.market.purse = purse;
+}
+function tradeName(r: string) { return r === "fish" ? "salt fish" : r; }
 function tradeAmount(n: number, r: string) {
-  var name = r === "fish" ? "salt fish" : (r === "logs" && n === 1 ? "log" : r);
+  var name = r === "logs" && n === 1 ? "log" : tradeName(r);
   return (n === 0.25 ? "¼" : n === 0.5 ? "½" : n === 0.75 ? "¾" : n) + " " + name;
 }
 function traderMood(t: Trader) {
