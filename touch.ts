@@ -21,7 +21,7 @@ var TP = { x: 0, y: 0, w: 0, h: 0, btns: [] };
 /* the touch panel's own state, none of it the village's (so none of it in a save): the box of brushes open, the four
    brushes kept to hand (slots, with when each was last picked), a CLEAR or NEW waiting to be tapped again, and what is to
    be done when the finger lets go (what a browser lets only a finger's lifting do: fullscreen, a file to open) */
-var TUI = { open: false, slots: [], used: [], lastSel: -1, sure: null, sureT: 0, deferred: null, clock: 0, pan: false, drag: null };
+var TUI = { open: false, group: 0, slots: [], used: [], lastSel: -1, sure: null, sureT: 0, deferred: null, clock: 0, pan: false, drag: null };
 var LAST_FIT = { w: 0, h: 0 };
 /* two fingers have hold of the view (game.ts): the camera journals where it is when they let go, not every step */
 var CAM_HELD = false;
@@ -150,7 +150,7 @@ function tpTap(g: Game, x: number, y: number) {
   if (!id) return;
   if (id !== "brush") TUI.open = false;
   if (id !== "clear" && id !== "new") TUI.sure = null;
-  if (id === "brush") { TUI.open = !TUI.open; g.pop = null; }
+  if (id === "brush") { TUI.open = !TUI.open; TUI.group = 0; g.pop = null; }
   else if (id === "draw") TUI.pan = false;
   else if (id === "pan") TUI.pan = true;
   else if (id.charAt(0) === "r" && id.length === 2) { var k = tpSlots(g)[+id.charAt(1)]; if (k >= 0) { panelDo(g, "row:" + k); TUI.pan = false; } }
@@ -256,43 +256,55 @@ function tpHint(id: string) {
 }
 
 /* -------------------------------------------------------------------
-   THE BOX OF BRUSHES: every one there is, over the field
+   THE BOX OF BRUSHES: the same groups as the side panel, one page at a time
    ------------------------------------------------------------------- */
-var PAL = { x: 0, y: 0, w: 0, h: 0, cols: 1, tw: 0, th: 0, top: 0, key: "" };
+var PAL = { x: 0, y: 0, w: 0, h: 0, cols: 1, tw: 0, th: 0, top: 0, key: "", tiles: [] as BrushTile[] };
 function palLayout() {
-  var key = VW + "x" + VH + ":" + PANEL;
+  var key = VW + "x" + VH + ":" + PANEL + ":" + TUI.group;
   if (PAL.key === key) return PAL;
-  var n = PICK.length, x0 = PANEL + 4, w = VW - PANEL - 8, top = 16;
-  var cols = clamp(Math.floor(w / 84), 4, 10), rows = Math.ceil(n / cols);
+  PAL.tiles = BRUSH_MENU;
+  if (TUI.group) {
+    PAL.tiles = [{ k: -1, group: 0 }];   /* back to the main palette */
+    for (var k of BRUSH_GROUPS[TUI.group].picks) PAL.tiles.push({ k, group: 0 });
+  }
+  var n = PAL.tiles.length, x0 = PANEL + 4, w = VW - PANEL - 8, top = 16;
+  var cols = clamp(Math.floor(w / 82), 3, Math.min(7, n)), rows = Math.ceil(n / cols);
+  cols = Math.ceil(n / rows);   /* spread short groups evenly over the available rows */
   var th = Math.min(40, Math.floor((PLAY_H - top - 6) / rows));
   PAL.x = x0; PAL.y = PLAY_Y + 3; PAL.w = w; PAL.h = top + rows * th + 3; PAL.cols = cols; PAL.tw = w / cols; PAL.th = th; PAL.top = top; PAL.key = key;
   return PAL;
 }
 function palAt(x: number, y: number) {
-  if (!TUI.open) return -1;
+  if (!TUI.open) return null;
   var P = palLayout(), cx = Math.floor((x - P.x) / P.tw), cy = Math.floor((y - P.y - P.top) / P.th);
-  if (x < P.x || x >= P.x + P.w || cx < 0 || cx >= P.cols || cy < 0) return -1;
-  var k = cy * P.cols + cx;
-  return k < PICK.length ? k : -1;
+  if (x < P.x || x >= P.x + P.w || cx < 0 || cx >= P.cols || cy < 0) return null;
+  return P.tiles[cy * P.cols + cx] || null;
 }
 function palIn(x: number, y: number) { var P = palLayout(); return TUI.open && x >= P.x && x < P.x + P.w && y >= P.y && y < P.y + P.h; }
 function drawPalette(g: Game, c) {
   if (!TUI.open) return;
-  var P = palLayout(), hov = g.down ? palAt(g.mx, g.my) : -1, k;
+  var P = palLayout(), hov = g.down ? palAt(g.mx, g.my) : null;
   rct(c, PANEL, PLAY_Y, VW - PANEL, PLAY_H, "rgba(4,6,10,0.55)");
+  uiCached(c, "palette", [P.key, g.sel, hov && hov.k].join(","), P.x, P.y, P.w, P.h,
+    function (c) { drawBrushTiles(g, c, P, hov); });
+}
+function drawBrushTiles(g: Game, c, P: typeof PAL, hov: BrushTile) {
   rct(c, P.x, P.y, P.w, P.h, "#080b14");
   box(c, P.x, P.y, P.w, P.h, "#3a4e72");
-  txt(c, "BRUSHES", P.x + 5, P.y + 11, 8, "#ffd94a", "left", true);
-  txt(c, "tap one. tap outside to close", P.x + P.w - 5, P.y + 11, 6, "#56698a", "right");
-  for (k = 0; k < PICK.length; k++) {
-    var pk = PICK[k], tx = P.x + (k % P.cols) * P.tw, ty = P.y + P.top + Math.floor(k / P.cols) * P.th;
+  txt(c, TUI.group ? BRUSH_GROUPS[TUI.group].title : "BRUSHES", P.x + 5, P.y + 11, 8, "#ffd94a", "left", true);
+  txt(c, "tap outside to close", P.x + P.w - 5, P.y + 11, 6, "#8397b8", "right");
+  for (var i = 0; i < P.tiles.length; i++) {
+    var tile = P.tiles[i], tx = P.x + (i % P.cols) * P.tw, ty = P.y + P.top + Math.floor(i / P.cols) * P.th;
     var x0 = Math.round(tx + 1), y0 = Math.round(ty + 1), tw = Math.round(tx + P.tw - 1) - x0, th = P.th - 2;
-    var sel = k === g.sel, fun = k < FUN_N, more = !!pk.more;
-    rct(c, x0, y0, tw, th, sel ? (fun ? "#5a3a14" : "#2a3d5e") : (k === hov ? "#26385a" : (fun ? "#1a140c" : (more ? "#0f1420" : "#111827"))));
-    box(c, x0, y0, tw, th, sel ? "#ffd94a" : "#26344e");
-    var s = Math.min(12, th - 8);
-    tpSwatch(c, pk, x0 + 4, y0 + (th - s) / 2, s);
-    tpLabel(c, pk.name, x0 + 8 + s, y0 + th / 2, tw - 11 - s, 7, sel ? "#ffffff" : (fun ? "#f0c060" : "#c8d0dc"), "left");
+    if (tile.k < 0) { tpButton(c, { x: x0, y: y0, w: tw, h: th }, "◀ BACK", false, tile === hov); continue; }
+    var sel = brushSelected(tile, g.sel), fun = tile.k < FUN_N, pk = PICK[sel ? g.sel : tile.k];
+    rct(c, x0, y0, tw, th, sel ? (fun ? "#5a3a14" : "#2a3d5e") : (tile === hov ? "#26385a" : (fun ? "#1a140c" : "#111827")));
+    box(c, x0, y0, tw, th, sel ? "#ffd94a" : (tile.group ? "#536d96" : "#26344e"));
+    var mid = x0 + tw / 2;
+    tpSwatch(c, pk, Math.round(mid - 7), y0 + 5, 14);
+    if (tile.group) txt(c, "▶", x0 + tw - 5, y0 + 12, 8, "#adc2df", "right");
+    tpLabel(c, tile.group ? BRUSH_GROUPS[tile.group].title : pk.name, mid, y0 + th - 10, tw - 4, 8,
+      sel ? "#ffffff" : (fun ? "#f0c060" : "#c8d0dc"));
   }
 }
 
@@ -303,8 +315,11 @@ function tuiTap(g: Game, x: number, y: number) {
   if (!tuiOn()) return false;
   if (TUI.open) {
     g.eaten = 1;
-    var k = palAt(x, y);
-    if (k >= 0) { g.sel = k; moreNote(g); TUI.open = false; TUI.sure = null; TUI.pan = false; return true; }   /* (a brush picked is a brush to use) */
+    var tile = palAt(x, y);
+    if (tile) {
+      if (tile.group || tile.k < 0) { TUI.group = tile.group; return true; }
+      g.sel = tile.k; moreNote(g); TUI.open = false; TUI.sure = null; TUI.pan = false; return true;
+    }
     if (tpIn(x, y)) { tpTap(g, x, y); return true; }
     if (!palIn(x, y)) TUI.open = false;   /* (outside it: shut, and the press is used up) */
     return true;

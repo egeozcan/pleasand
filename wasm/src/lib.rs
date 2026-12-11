@@ -118,7 +118,7 @@ fn plant_tip(a: u8) -> bool {
 
 /* how many kinds of thing this port knows the rules of */
 const KNOWN_MATS: i32 = THATCH as i32 + 1;
-const ABI: i32 = 7;
+const ABI: i32 = 8;
 const FIRE_CAP: usize = 4096;
 static mut FIRE_BUF: [i32; FIRE_CAP] = [0; FIRE_CAP];
 
@@ -4353,6 +4353,11 @@ fn pal(v: u8, s: i32) -> u32 {
 fn lit(v: u8, s: i32) -> u32 {
     unsafe { *LIT.get_unchecked((((v as usize) << 8) | (s as usize & 255)) & 16383) }
 }
+/* world.ts mix32, with the same cool shadow on stone and wood as game.ts */
+#[inline(always)]
+fn shadow(c: u32) -> u32 {
+    BLACK | (((c & 0xfefefe) >> 1) + ((0xff201629u32 & 0xfefefe) >> 1))
+}
 /* heat.ts blend32: each channel a + (b - a) * f, as JS truncates it (ToInt32, then & 255) */
 #[inline(always)]
 fn blend32(a: u32, b: u32, f: f64) -> u32 {
@@ -4502,6 +4507,36 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                 if v == ACID && dd < 2 {
                     gp.s(i, c);
                 }
+            } else if v == STONE {
+                let above = if y > 0 { m.g(i - gw) } else { v };
+                let bed = (y + (d.wave.g(x) >> 2) as i32 + (s >> 7)) & 31;
+                let c = pal(v, (bed << 3) | (s & 7));
+                px.s(i, if above == v { c } else if above == EMPTY { lit(v, s) } else { shadow(c) });
+            } else if v == SAND || v == PLANT {
+                /* The same column scratch as the liquids. Count wet sand
+                   and wilted leaves too, so no old depth leaks through. */
+                let above = if y > 0 { m.g(i - gw) } else { EMPTY };
+                let depth = if above == v { (d.dep.g(x) as i32 + 1).min(15) } else { 0 };
+                d.dep.s(x, depth as u8);
+                if v == SAND {
+                    if above == WATER || (y < gh - 1 && m.g(i + gw) == WATER)
+                        || (x > 0 && m.g(i - 1) == WATER) || (x < gw - 1 && m.g(i + 1) == WATER)
+                    {
+                        px.s(i, unsafe { WETS[s as usize] });
+                    } else {
+                        let level = if depth == 0 && above != EMPTY { 3 } else { depth.min(7) };
+                        px.s(i, lit(v, (level << 5) | (s & 31)));
+                    }
+                } else if aux.g(i) >= PLANT_WILT {
+                    px.s(i, pal(LITTER, s));
+                } else {
+                    let level = ((depth + (s >> 6)) >> 1).min(7);
+                    px.s(i, lit(v, (level << 5) | (s & 31)));
+                }
+            } else if v == WOOD {
+                let lit_edge = (x > 0 && m.g(i - 1) == EMPTY) || (y > 0 && m.g(i - gw) == EMPTY);
+                let c = pal(v, s);
+                px.s(i, if lit_edge { lit(v, s) } else if x < gw - 1 && m.g(i + 1) == EMPTY { shadow(c) } else { c });
             } else if v == LAVA {
                 let fl = pal(v, (rnd() * 256.0) as i32);
                 let c = lava_col(tc, aux.g(i), fl);
@@ -4531,13 +4566,6 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                     gp.s(i + 1, c);
                 }
                 hot += 1;
-            } else if v == SAND
-                && ((y > 0 && m.g(i - gw) == WATER)
-                    || (y < gh - 1 && m.g(i + gw) == WATER)
-                    || (x > 0 && m.g(i - 1) == WATER)
-                    || (x < gw - 1 && m.g(i + 1) == WATER))
-            {
-                px.s(i, unsafe { WETS[s as usize] });
             } else if v == CLONER {
                 let a = aux.g(i);
                 px.s(
@@ -4604,7 +4632,7 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                         blend32(bg.g(i), BLACK, 0.3)
                     },
                 );
-            } else if (v == PLANT || v == FLOWER) && aux.g(i) >= PLANT_WILT {
+            } else if v == FLOWER && aux.g(i) >= PLANT_WILT {
                 px.s(i, pal(LITTER, s));
             } else if v == SOIL {
                 let f = if y > 0 && (tb(airy, m.g(i - gw)) || tb(unsafe { &LEAF }, m.g(i - gw))) { lit(v, s) } else { pal(v, s) };

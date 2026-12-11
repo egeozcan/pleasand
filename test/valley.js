@@ -12,6 +12,45 @@ var FIXTURE = path.join(__dirname, "fixtures", "valley-272.json");
 module.exports = function (test, check) {
   function wide(seed) { return harness.open({ seed: seed == null ? 7 : seed, gw: 1088 }); }
 
+  test("valley: the sky stays put and the rock beds line up across camera moves", function () {
+    var h = wide(21), g = h.g, draw = h.eval("rngSide(drawWorld)"), width = h.eval("SCR_GW");
+    var sky = g.bg.slice(), dice = h.rng(), stars = JSON.stringify(g.stars);
+    g.t = 1;
+    draw(g, true);
+    var first = g.px.slice();
+    g.t = 3;
+    draw(g, true);
+    check(g.stars.some(s => first[s.i] !== g.px[s.i]), "no star twinkled");
+    var whole = g.px.slice();
+    for (var left of [0, 407, g.gw - width]) {
+      g.camI = left;
+      g.px.fill(0);
+      draw(g);
+      for (var y = 0; y < g.gh; y++) for (var x = left; x < left + width; x++) {
+        var i = y * g.gw + x;
+        if (whole[i] !== g.px[i]) check(false, "cropped view differs at " + x + "," + y);
+      }
+    }
+    check(sky.every((c, i) => c === g.bg[i]), "twinkling changed the cached sky");
+    check(h.rng() === dice && JSON.stringify(g.stars) === stars, "drawing changed the village's dice or the observatory's stars");
+  });
+
+  test("valley: sand, leaves and water start fresh at each exposed surface", function () {
+    var h = wide(7), g = h.g, M = h.game.MAT, draw = h.eval("rngSide(drawWorld)");
+    var top = 12 * g.gw + g.camI + 20;
+    [M.SAND, M.PLANT, M.WATER, M.SALTWATER].forEach(function (v) {
+      for (var y = 0; y < 22; y++) {
+        var i = top + y * g.gw;
+        g.m[i] = y === 20 ? M.EMPTY : v;
+        g.sh[i] = g.aux[i] = 0;
+        g.T[i] = 20;
+      }
+      draw(g);
+      check(g.px[top] !== g.px[top + 19 * g.gw], "no shading at depth for " + v);
+      check(g.px[top] === g.px[top + 21 * g.gw], "depth carried over a gap for " + v);
+    });
+  });
+
   test.recordedVillage("valley: a valley one screen wide is master's, hash for hash, and the pointer boots where master's did", function () {
     /* (recorded on master, before there were wide valleys: the hash after 600 ticks. re-recorded on the pathing
        branch, as the villagers find their way otherwise; master's: 996e4610 700eff58 a6a81084) */

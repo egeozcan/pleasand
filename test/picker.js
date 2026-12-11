@@ -1,8 +1,7 @@
 /* =====================================================================
    PLEASAND  --  test/picker.js
 
-   the picker's MORE row, under ERASE, and the flyout it opens: the rock
-   and the building stone you can paint now, and the hand (hand.ts).
+   the picker, its groups, touch palette and MORE flyout.
    required by test/run.js
    ===================================================================== */
 "use strict";
@@ -24,6 +23,79 @@ module.exports = function (test, check) {
     return h;
   }
   var NEW = ["COAL", "IRON ORE", "GOLD", "ROCK SALT", "STONEWORK", "CONCRETE", "FIREBRICK", "STAINED GLASS", "TRESTLE", "TURF", "SAFETY VALVE", "RUBBLE", "RIMESTONE", "HAND"];
+
+  test("picker: every brush has one reachable spot, with room for taller rows and the controls below", function () {
+    var h = open(), w = h.game, g = h.g, seen = [], bottom = w.ROW0;
+    check(w.BRUSH_MENU.length < w.PICK_N, "the menu did not get shorter");
+    for (var row of w.BRUSH_MENU) {
+      check(row.y >= bottom && row.h >= w.ROWH, "short or overlapping row at " + row.y);
+      bottom = row.y + row.h;
+      check(w.brushRowAt(12, row.y) === row && w.brushRowAt(12, bottom - 1) === row, "wrong hit area at " + row.y);
+      if (!row.group) {
+        check(w.panelAt(12, row.y + 2) === "row:" + row.k, "wrong brush at " + row.y);
+        seen.push(row.k);
+        continue;
+      }
+      var group = w.BRUSH_GROUPS[row.group];
+      h.tapScreen(12, row.y + 2);
+      check(g.moreOpen === row.group && group.top >= h.PLAY_Y && group.top + group.h <= w.PLAY_B, "bad flyout for " + group.title);
+      for (var r of group.rows) {
+        if (r.k == null) continue;
+        var k = w.moreAt(g, w.MORE_X + 12, group.top + r.y + group.step / 2);
+        check(k === r.k && w.brushSelected(row, k), "wrong item in " + group.title);
+        seen.push(k);
+      }
+    }
+    check(bottom <= w.SIZE_Y, "the menu overlaps the size controls");
+    check(seen.sort((a, b) => a - b).join() === h.pick.map((p, i) => i).join(), "a brush is missing or duplicated");
+  });
+
+  test("picker: groups switch and toggle, wheel within the group, and record a choice by name without painting", function () {
+    var h = open(), w = h.game, g = h.g;
+    function tab(name) { h.tapScreen(20, w.rowY(h.idx(name)) + 5); }
+    tab("LIGHTNING");
+    check(w.BRUSH_GROUPS[g.moreOpen].title === "DISASTERS" && g.sel === h.idx("SAND"), "opening disasters changed the brush");
+    tab("HEAT");
+    var heat = w.BRUSH_GROUPS[g.moreOpen];
+    check(heat.title === "HEAT & COLD", "one click did not switch groups");
+    tab("COOL"); check(!g.moreOpen, "the open group did not toggle closed");
+    tab("OIL"); h.key("escape"); check(!g.moreOpen, "escape left fluids open");
+    tab("ASH"); h.key("h"); check(!g.moreOpen && g.sel === h.idx("HEAT"), "shortcut did not pick heat");
+    tab("HEAT");
+    var lava = heat.rows.find(r => r.k === h.idx("LAVA")), c = h.at(w.MORE_X + 20, heat.top + lava.y + 5);
+    h.mouse(c.x, c.y); h.wheel(-1);
+    check(g.sel === h.idx("SNOW") && !w.inPlay(g), "wheel left heat and cold");
+    h.down(0); h.mouse(c.x + 120, c.y); h.step(3); h.up();
+    check(!g.moreOpen && g.sel === h.idx("LAVA") && !g.m.includes(w.MAT.LAVA), "a drag out of the flyout painted or missed lava");
+    var sc = h.scenario(), replay = open();
+    check(sc.ops.some(o => o.args.act === "sel:LAVA"), "lava was not recorded by name");
+    check(replay.replay(sc).matches && replay.g.sel === h.idx("LAVA"), "the group choice replayed differently");
+  });
+
+  test("picker: touch groups have a way back, reopen at the root and put the selection in recent brushes", function () {
+    var h = open(), g = h.g, w = h.game, ui = w.TUI;
+    h._eval("TOUCH_UI = true; layoutFit(390, 844)");
+    function toggle() {
+      var b = w.TP.btns.find(b => b.id === "brush");
+      w.tuiTap(g, b.x + b.w / 2, b.y + b.h / 2);
+    }
+    function tap(find) {
+      var p = w.palLayout(), i = p.tiles.findIndex(find);
+      check(i >= 0 && p.y + p.h <= w.PLAY_B, "touch item missing or palette too tall");
+      w.tuiTap(g, p.x + (i % p.cols + 0.5) * p.tw, p.y + p.top + (Math.floor(i / p.cols) + 0.5) * p.th);
+    }
+    toggle(); tap(t => t.group && w.brushSelected(t, h.idx("NUKE")));
+    check(ui.open && ui.group && g.sel === h.idx("SAND"), "touch group selected a brush");
+    tap(t => t.k < 0);
+    check(ui.open && !ui.group, "back did not restore the main palette");
+    tap(t => t.group && w.brushSelected(t, h.idx("ICE")));
+    h._eval("layoutFit(844, 390)");
+    tap(t => t.k === h.idx("ICE"));
+    check(!ui.open && g.sel === h.idx("ICE") && w.tpSlots(g).includes(g.sel), "ice missing after rotation");
+    toggle(); check(ui.open && !ui.group, "palette reopened in a group");
+    tap(t => t.group === 1); tap(t => t.k === h.idx("HAND"));
+    check(!ui.open && w.moreSlot(g) === h.idx("HAND"), "touch MORE lost the hand");
+  });
 
   test("village menus: Needs counts people in the valley and materials still owed on site", function () {
     var h = open(), w = h.game, g = h.g, [hungry, away, dead] = g.peasants;

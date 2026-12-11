@@ -39,7 +39,7 @@ plants and gas catch on their own when hot enough, and salt water boils down
 to salt. Coal catches late and burns a long while; iron ore runs, and what
 runs out of it sets as iron.
 
-Pick RIMESTONE under MORE → FROM THE ROCK, or open BRUSHES on touch.
+Pick RIMESTONE under MORE → FROM THE ROCK, or ALL BRUSHES → MORE on touch.
 Set a seam into the bank of a shallow pond, touching the water.
 A pale slush appears first, then a shelf
 of ice grows out from the bank. Peasants can walk on it, until their feet
@@ -784,6 +784,11 @@ see `harness/README.md`) say whether the two still agree.
 
 ## Controls
 
+- **Brush groups** have an arrow beside their name. Open **Disasters** for lightning, fireworks and nukes,
+  **Heat & Cold** for temperature tools, fire, lava, torches, ice and snow, **Powders** for gunpowder, ash and salt,
+  and **Fluids** for oil, salt water, acid, gas and wet concrete. **More** holds the mined materials, building
+  brushes and Hand. On desktop, hover over a group to see its contents in the bottom bar. Click to open,
+  then pick a brush or press **Esc** to close. Keyboard shortcuts work with the groups closed.
 - **Looking along the valley** (it is four screens wide): swipe sideways on a trackpad,
   **Shift-wheel**, or hold **←/→** (**Shift-←/→** a screen at a time, **Home**/**End**
   the ends, **G** back to the village). The strip under the field is the whole valley,
@@ -794,8 +799,9 @@ see `harness/README.md`) say whether the two still agree.
   wide loads one screen wide, as it was; NEW makes a wide one
 - **On a phone or tablet** the game fits itself to the screen: as many columns of the valley as there is room for
   (a phone held sideways shows half as much again as the desktop window did), with big buttons in place of the
-  picker, down the left held sideways and under the field held upright. **ALL BRUSHES** opens a box of every brush,
-  a finger wide each; the four beside it are the ones used last. **DRAW** and **PAN** say what a finger on the field
+  picker, down the left held sideways and under the field held upright. **ALL BRUSHES** shows the brushes and groups.
+  Tap **BACK** to leave a group. The four buttons beside **ALL BRUSHES** hold your recent picks.
+  **DRAW** and **PAN** say what a finger on the field
   does: in DRAW it paints (or grabs, throws, strikes), in PAN it drags the view along the valley, and a flick glides
   on. Picking a brush goes back to DRAW. Two fingers look along the valley in either, and so does dragging the strip.
   **CLEAR** and **NEW** want a second tap.
@@ -814,7 +820,7 @@ see `harness/README.md`) say whether the two still agree.
 - **T** toggles thermal vision; the bar at the bottom shows what is under the
   cursor and how hot it is (and how far along it is boiling, melting or setting)
 - **NUKE** (N): one per click. stand back
-- **Wheel** changes brush size (over the picker it scrolls the materials instead)
+- **Wheel** changes brush size. Over the picker it cycles through brushes, and over an open group it cycles within that group
 - **Shift-drag** draws a straight line
 - **Middle-click / Alt-click** picks up the material under the cursor
 - **1–0** pick materials, **F** firework, **E** erase, **↑/↓** cycle, **[ ]** brush size
@@ -942,6 +948,7 @@ see `harness/README.md`) say whether the two still agree.
 - `wasm/`: the Rust the module is built from: `sandStep`'s walk and the rules it hands each cell to, and `heatStep`
 - `glr.ts`: the field, its glow and the bangs on the GPU (WebGL2), under the 2D canvas
 - `touch.ts`: the shape of the screen (how many columns it shows, where the panel goes) and, on a touch screen, the big buttons and the box of brushes
+- `sky.ts` paints the moon, stars, mountains and forests once per valley. Only the starlight flickers each frame.
 - `game.ts`: rendering, the picker and HUD, input, and the main loop
 - `globals.d.ts`: what the game finds about it that the DOM's own types do not know of (the module's base64, the harness's hooks on `window`)
 - `vite.config.mts`, `tsconfig.json`: the scripts joined into one module for the browser, and the types checked

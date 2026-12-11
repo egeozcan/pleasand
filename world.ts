@@ -95,7 +95,7 @@ var MAT = { EMPTY: 0, SAND: 1, WATER: 2, OIL: 3, WOOD: 4, FIRE: 5, LAVA: 6, STON
 /* how many kinds of thing there may ever be: the size of every per-thing table */
 var NMAT = 64;
 
-/* the picker, top to bottom. the fun ones first, then the classics with their digit
+/* the picker's keyboard order. the fun ones first, then the classics with their digit
    keys. STEAM, SMOKE, EMBER and FLOWER are not in it: you do not pour those, you earn them. */
 var PICK = [
   { tool: "cursor",    name: "CURSOR",    key: "Q", desc: "click anybody or anything to see how they are doing, and do something about it. drag to look along the valley." },
@@ -151,7 +151,7 @@ var PICK = [
   /* (and a tool, last of all, so that every brush above keeps its place: hand.ts) */
   { tool: "hand",      name: "HAND",      key: "Y", more: "hand", desc: "lifts what is under it, ground, people and all. let go to set it down. flick it, and it flies." }
 ];
-/* how many rows the panel itself has: everything before the first of MORE's */
+/* the first brush in MORE, also the length of the original flat panel in recordings */
 var PICK_N = PICK.findIndex(function (p) { return !!p.more; });
 if (PICK_N < 0) PICK_N = PICK.length;
 
@@ -186,15 +186,15 @@ SAND_DENS[MAT.THATCH] = 9; SAND_FREE[MAT.THATCH] = 0; SAND_POUR[MAT.THATCH] = 0;
 /* colours. several shades per thing; each grain is dealt one and keeps it */
 var SAND_SHADES = [
   ["#0b0e14"],
-  ["#e8c46a", "#dcb55c", "#f0d27a", "#d4a85a"],
-  ["#2f6fd0", "#2a64bd", "#3a7ade", "#2565c4"],
-  ["#3a3020", "#433824", "#30281a"],
-  ["#7a5230", "#6d4a2a", "#855c36"],
+  ["#ecb761", "#da9750", "#f3ca74", "#dfaa59"],
+  ["#318ad6", "#2976c5", "#3b96da", "#2d80ca"],
+  ["#41313b", "#4d3940", "#352832"],
+  ["#925036", "#774132", "#894934"],
   ["#ff7a1a", "#ffb020", "#ff5a10", "#ffd060"],
   ["#ff3b10", "#e8300c", "#ff6a1a", "#c82a0a"],
-  ["#5c6270", "#555a68", "#646a79", "#4e5361"],
+  ["#56566d", "#50516a", "#5a5a71", "#52536c"],
   ["#8fa8c0", "#9ab2c8"],
-  ["#3f9a3a", "#2f8a35", "#4fae48"],
+  ["#41a35b", "#277950", "#6db84f"],
   ["#bfe9ff", "#a8dcf5", "#d6f2ff"],
   ["#2c2a2a", "#3a3532", "#242222", "#4e3a30"],
   ["#9cff3a", "#7bee2a", "#b8ff50"],
@@ -230,8 +230,8 @@ var SAND_SHADES = [
   ["#e2b84a", "#d4a83e", "#ecc85a", "#c89a36"],
   ["#ffe08a", "#ffd060", "#fff0b0"],
   /* coal: black, with a greasy shine. iron ore: rock shot through with rust. gold: gold */
-  ["#1e1e24", "#2a2a32", "#16161a", "#3c3c48"],
-  ["#8a5034", "#5c6270", "#a8643a", "#6e4a3c"],
+  ["#181827", "#242336", "#101221", "#37354a"],
+  ["#ac5738", "#56566d", "#df8346", "#874542"],
   ["#f0c040", "#ffd860", "#d8a028", "#fff0a0"],
   /* dressed stone, squared off and mortared (the mortar is drawn in game.ts). an iron girder */
   ["#c2b9a2", "#b6ad96", "#cbc3ad", "#ada48c"],
@@ -258,7 +258,7 @@ var SAND_SHADES = [
   ["#c49741", "#a46e35", "#cdab58", "#936334"], /* withering foliage and fallen leaves */
   ["#175762", "#20505d", "#36757c", "#a6f2e4"], /* rimestone, with a pale vein */
   ["#d9b786", "#5a493a"], /* the light timber slats and gaps of a rain drain */
-  ["#b48343", "#c89c54", "#d4ae68", "#bd904b"]  /* bundles of dry straw */
+  ["#cc8244", "#de9b48", "#efb959", "#cc8740"]  /* bundles of dry straw */
 ];
 
 /* every (thing, shade) pair is worked out once, up here, not sixty times a second */
@@ -271,14 +271,51 @@ var SAND_PAL = SAND_SHADES.map(function (list) { return sandTable(list, 1); });
 var SAND_WET = sandTable(SAND_SHADES[MAT.SAND], 0.68);
 /* the top face of anything with open sky above it catches a little more light */
 var SAND_LIT = SAND_SHADES.map(function (list) { return sandTable(list, 1.18); });
+SAND_LIT[MAT.WOOD] = sandTable(["#c37a46", "#b36941", "#d58c50"], 1);
+SAND_LIT[MAT.THATCH] = sandTable(["#ffdf87", "#ffcb68", "#ffe29a"], 1);
+SAND_LIT[MAT.STONE] = sandTable(["#908ba0", "#827f99", "#a69aab"], 1);
+
+/* Use the lighting rows for depth so the ordinary colours still work for
+   loose grains, debris and the thermal view. Five bits are the grain. */
+function sandLayers(v: number, colours: string[], contrast: number) {
+  for (var level = 0; level < 8; level++) {
+    var base = hexRGB(colours[level]);
+    for (var s = 0; s < 32; s++) SAND_LIT[v][level * 32 + s] = rgb32(base, 1 + (s / 31 - 0.5) * contrast);
+  }
+}
+sandLayers(MAT.SAND, ["#ffe69a", "#f6ca74", "#edb85e", "#db9d50", "#c48446", "#bc7b42", "#b87640", "#b4703d"], 0.18);
+sandLayers(MAT.PLANT, ["#b8e167", "#92ce53", "#74b74b", "#4da04c", "#399052", "#298053", "#256b50", "#1a5646"], 0.32);
+
+/* The rock beds undulate in world coordinates. Cache the shift per
+   column, and leave three bits in each bed for the grain of the rock. */
+var STONE_FOLD = new Uint8Array(512);
+for (var sx = 0; sx < STONE_FOLD.length; sx++) {
+  var angle = sx * Math.PI * 2 / STONE_FOLD.length;
+  STONE_FOLD[sx] = -Math.trunc(4 * Math.sin(angle * 3) + 2.5 * Math.sin(angle * 7) + Math.sin(angle * 16)) & 31;
+}
+var STONE_BEDS = [1, 1, 0.96, 0.91, 0.88, 0.8, 0.86, 0.9, 0.93, 0.96, 0.84, 0.86, 0.82, 0.8, 0.74, 0.94,
+                  1, 0.99, 0.93, 0.9, 0.85, 0.8, 0.76, 0.81, 0.85, 0.84, 0.86, 0.92, 0.9, 0.85, 0.8, 0.74];
+for (var bed = 0; bed < 32; bed++) for (var grain = 0; grain < 8; grain++)
+  SAND_PAL[MAT.STONE][bed * 8 + grain] = rgb32([89, 88, 115], STONE_BEDS[bed] * (0.93 + grain * 0.02));
+
 /* liquids get darker the deeper you look. row 0 is the surface, which catches the light */
 var SAND_DEEP = [];
-[MAT.WATER, MAT.ACID, MAT.OIL, MAT.SALTWATER].forEach(function (v) {
+[MAT.ACID, MAT.OIL].forEach(function (v) {
   var t = new Uint32Array(17 * 256);
   for (var d = 0; d < 16; d++) t.set(sandTable(SAND_SHADES[v], d === 0 ? 1.35 : Math.max(0.55, 1.02 - d * 0.03)), d * 256);
   t.set(sandTable(SAND_SHADES[v], 1.7), 16 * 256);   /* row 16: the glint on a wave */
   SAND_DEEP[v] = t;
 });
+/* Clear water shifts from sky blue through cobalt to indigo. Brine
+   stays green even at depth. Row 16 is also the colour of the spray. */
+function sandWater(v: number, surface: string, shallow: string, middle: string, deep: string, glint: string) {
+  var t = SAND_DEEP[v] = new Uint32Array(17 * 256);
+  var ramp = rampTable([[0, hexRGB(surface)], [1, hexRGB(shallow)], [6, hexRGB(middle)], [15, hexRGB(deep)], [16, hexRGB(glint)]], 0, 16, 1);
+  for (var d = 0; d <= 16; d++) for (var s = 0; s < 256; s++)
+    t[d * 256 + s] = blend32(ramp[d], 0xffffffff, (s & 15) * 0.005);
+}
+sandWater(MAT.WATER, "#67d6f5", "#349fe1", "#2255b2", "#192958", "#ddffff");
+sandWater(MAT.SALTWATER, "#6fe6d6", "#269eac", "#136685", "#12334c", "#d4ffee");
 
 /* what peasants (and particles) may stand on: anything that is not air, gas, fire or liquid */
 var SOLID = new Uint8Array(NMAT), LIQUID = new Uint8Array(NMAT), HOT = new Uint8Array(NMAT), AIRY = new Uint8Array(NMAT);

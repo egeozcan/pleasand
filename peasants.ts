@@ -3337,7 +3337,7 @@ function pTaskDigOut(g: Game, p: Peasant, k: Task) {
    DRAWING: straight into the pixel buffer
    ------------------------------------------------------------------- */
 var P_TMP = new Uint32Array(10);
-function pBlit(g: Game, spr, ox: number, oy: number, flip: boolean, rot: number, pal: Uint32Array, glow: boolean) {
+function pBlit(g: Game, spr, ox: number, oy: number, flip: boolean, rot: number, pal: Uint32Array, glow: boolean, light?: boolean) {
   var px = g.px, gp = g.gpx, m = g.m, gw = g.gw, gh = g.gh;
   for (var k = 0; k < spr.length; k += 3) {
     var sx = spr[k], sy = spr[k + 1], dx = (flip ? 4 - sx : sx) - 2, dy = sy - 4, rx, ry;
@@ -3347,7 +3347,11 @@ function pBlit(g: Game, spr, ox: number, oy: number, flip: boolean, rot: number,
     else { rx = dy; ry = -dx; }
     var X = ox + rx, Y = oy + ry;
     if (X < 0 || Y < 0 || X >= gw || Y >= gh) continue;
-    var i = Y * gw + X, col = pal[spr[k + 2]];
+    var i = Y * gw + X, slot = spr[k + 2], col = pal[slot];
+    /* A glint on the hat and the shoulder facing the light. Keep it on
+       the same side when the villager turns. */
+    if (light && ((slot === P_KEY.h && sy <= 1 && rx <= 0) || (slot === P_KEY.c && rx < 0)))
+      col = blend32(col, 0xffb5e3ff, 0.36);
     if (LIQUID[m[i]] && m[i] !== MAT.LAVA) col = mix32(col, px[i]);
     px[i] = col;
     if (glow) gp[i] = col;
@@ -3401,8 +3405,9 @@ function peasantsDraw(g: Game) {
     if (body === P_BODY.sit) oy += 2;   /* (sitting down: on a tier, or a bench. wonders.ts) */
     if (p.rope && p.state === "walk") pDrawRope(g, p, ox);
     if (p.chute && p.state === "walk") pDrawChute(g, p, ox);
-    pBlit(g, p.hat.spr, ox, oy, flip, rot, pal, p.fire > 0);
-    pBlit(g, body, ox, oy, flip, rot, pal, p.fire > 0);
+    var light = rot === 0 && !g.thermal && !p.fire && src === p.pal;
+    pBlit(g, p.hat.spr, ox, oy, flip, rot, pal, p.fire > 0, light);
+    pBlit(g, body, ox, oy, flip, rot, pal, p.fire > 0, light);
     if (rot === 0 && !g.thermal) iDrawGear(g, p, ox, oy);   /* a bucket, a fishing rod, a bright idea (ideas.ts) */
     if (p.task && p.task.kind === "leave" && rot === 0 && !g.thermal) sDrawBundle(g, p, ox, oy);   /* (over the hills: storeys.ts) */
     if (p.pack && rot === 0 && !g.thermal) pDrawPack(g, p, ox, oy);   /* (oil.ts) */

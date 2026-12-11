@@ -31,7 +31,6 @@ var ROW0 = PLAY_Y + 2, ROWH = 10, FUN_N = 8, FUN_GAP = 4;
    end at the bottom of the game: before CURSOR went in at the top of the list they were 12 apart, from 361) */
 var SIZE_Y = 370, BTN_Y = 380, BTN2_Y = 390, BTN3_Y = 400, BTN_H = 10;
 /* how fast time goes: sand ticks per frame, slowest first. SPEED_1 is normal */
-var SKY_MOON = null;   /* the moon in the sky: where it is, and how big (gameInit; the flag on it is heavens.ts) */
 var SPEEDS = [0.25, 0.5, 1, 2, 4], SPEED_NAMES = ["1/4", "1/2", "1x", "2x", "4x"], SPEED_1 = 2;
 var TIPS = [
   "tip: pick PEASANT, grab one, and throw it at the hut",
@@ -119,12 +118,14 @@ function box(c, x: number, y: number, w: number, h: number, col: string) {
 /* Tiny pixel-art icons for the picker and status bar. */
 function iconCanvas(rows: string[], cols) {
   var cv = document.createElement("canvas"); cv.width = rows[0].length; cv.height = rows.length;
-  var c = cv.getContext("2d");
-  for (var y = 0; y < cv.height; y++) for (var x = 0; x < cv.width; x++) {
-    var ch = rows[y][x];
-    if (ch !== ".") { c.fillStyle = cols[ch]; c.fillRect(x, y, 1, 1); }
-  }
+  paintIcon(cv.getContext("2d"), 0, rows, cols);
   return cv;
+}
+function paintIcon(c: CanvasRenderingContext2D, left: number, rows: string[], cols) {
+  for (var y = 0; y < rows.length; y++) for (var x = 0; x < rows[y].length; x++) {
+    var ch = rows[y][x];
+    if (ch !== ".") { c.fillStyle = cols[ch]; c.fillRect(left + x, y, 1, 1); }
+  }
 }
 var SUMMER_STATUS = { name: "SUMMER", color: "#ffd784", icon: iconCanvas([
   ".....r.....", ".r...r...r.", "..r.....r..", "....hhh....", "...hyyyg...",
@@ -171,6 +172,77 @@ var ICONS = {
   hand: iconCanvas(["...s.s..", ".s.s.s..", ".s.s.s.s", ".sssss.s", ".ssssss.", ".sssss..", "..ssss..", "..ssss.."], { s: "#f1c7a0" }),
   handShut: iconCanvas(["........", "........", "..ssss..", ".ssssss.", ".ssssss.", ".sssss..", "..ssss..", "..ssss.."], { s: "#f1c7a0" })
 };
+
+/* One small sprite sheet for the material brushes, shared by the picker
+   and the touch palette. Each tile has a light, body, shadow and accent. */
+var BRUSH_ICONS = (function () {
+  var sheet = document.createElement("canvas");
+  sheet.width = NMAT * 8; sheet.height = 8;
+  var c = sheet.getContext("2d"), has = new Uint8Array(NMAT);
+  function tile(v: number, light: string, body: string, shadow: string, accent: string, rows: string[]) {
+    has[v] = 1;
+    paintIcon(c, v * 8, rows, { h: light, b: body, s: shadow, a: accent });
+  }
+  var pile = [".....b..", "..h.....", "....b...", "...hh...", "..hbbb..", ".hhbbab.", ".bbabbsb", "abbbssss"];
+  tile(MAT.SAND, "#fff0a3", "#f7c060", "#b3693e", "#d78b47", pile);
+  tile(MAT.ASH, "#ccccce", "#92929a", "#525365", "#73727f", pile);
+  tile(MAT.GUNPOWDER, "#ffb945", "#847577", "#494155", "#4d4556", pile);
+  tile(MAT.SALT, "#ffffff", "#e0e0df", "#a49ba8", "#c2b9ba", pile);
+  var drop = ["....b...", "...bb...", "..hbbb..", "..hbbbs.", ".hahbbbs", ".hhbbbbs", ".bbbbbss", "..sssss."];
+  tile(MAT.WATER, "#91eaff", "#389bec", "#2752ae", "#ffffff", drop);
+  tile(MAT.OIL, "#b18ecf", "#694558", "#432e44", "#ffcb91", drop);
+  tile(MAT.SALTWATER, "#a9fced", "#32b5bc", "#126886", "#ffffff", drop);
+  tile(MAT.ACID, "#e1ff89", "#8adc32", "#42932a", "#ffffff", drop);
+  tile(MAT.WOOD, "#ffce79", "#ba6c3e", "#764332", "#804123",
+       [".....bb.", "...bbhbs", ".bbhhbbs", "hhbbbbbs", "bbhbbss.", "hahbss..", "hbhss...", "sbs....."]);
+  tile(MAT.PLANT, "#bcef70", "#60b94e", "#288650", "#325c3a",
+       [".....hhh", "....hhbb", "....bbs.", "hh..bs..", "hbbas...", ".bbbs...", "...as...", "...as..."]);
+  tile(MAT.FIRE, "#fff2ac", "#ffa024", "#f24b1a", "#ff6d13",
+       ["....s...", "...ss...", ".s.sas..", ".sasba.s", ".abbbaa.", "abbhhbbs", "sbhhhba.", ".ahhha.."]);
+  tile(MAT.LAVA, "#ffcf4d", "#ff6226", "#a82e21", "#6a3142",
+       [".aa.bb..", "assbhbba", "ssbhbssa", "bbhbsaaa", "ashbbbss", "aabbshbb", "ssbssssa", ".sbaaaa."]);
+  var rock = ["........", "...hhh..", "..hhhbb.", ".hhbbbb.", ".hbbbaas", "bbbaabbs", "bbabbbss", ".ssssss."];
+  tile(MAT.STONE, "#b6afc8", "#787892", "#4b4967", "#545570", rock);
+  tile(MAT.ORE, "#ffb565", "#86504a", "#503951", "#eb7637", rock);
+  tile(MAT.GOLD, "#fffca3", "#ffc542", "#ab5a23", "#ffed69", rock);
+  tile(MAT.COAL, "#88889e", "#454458", "#252438", "#646273", rock);
+  tile(MAT.ROCKSALT, "#fff5ed", "#edcdd7", "#aa839d", "#cf97ab", rock);
+  tile(MAT.MORTAR, "#c8bbb4", "#878388", "#615b67", "#b1a096", rock);
+  var block = ["hhhhhhh.", "hbhbbhbs", "hhbbhbbs", "hbbhbbbs", "hbhbbbbs", "hhbbbbas", "hbbbbaas", ".ssssss."];
+  tile(MAT.ICE, "#ecfcff", "#9eddff", "#519ddf", "#72bde8", block);
+  tile(MAT.GLASS, "#b1ffff", "#468190", "#337a92", "#69bcc6", block);
+  tile(MAT.METAL, "#ecf4ff", "#9bacc3", "#526077", "#758297", block);
+  tile(MAT.INERT, "#ffefff", "#b193f4", "#6948b2", "#dbbafa", block);
+  tile(MAT.SNOW, "#ffffff", "#acd9ff", "#81bde9", "#ffffff",
+       ["...b....", ".s.h.s..", "..hhh...", "bhhahhhb", "..hhh...", ".s.h.s..", "...b....", "........"]);
+  tile(MAT.SEED, "#ffdb80", "#c57a3c", "#8d4a2d", "#90c954",
+       [".....aa.", "....aa..", "...aa...", "..hbb...", ".hhbbs..", ".hbbbs..", ".bbss...", ".ss....."]);
+  tile(MAT.GAS, "#dcfc89", "#94b360", "#536738", "#78994e",
+       ["......b.", "..h.....", ".....ba.", "...hb...", ".hhbbaa.", "hbbaaaas", ".aaasss.", "........"]);
+  tile(MAT.TORCH, "#fff6ae", "#ffac27", "#f1591f", "#bd7443",
+       ["....s...", "...sbs..", "..sbhbs.", "..bhhbs.", "..aaaa..", "...ba...", "...ba...", "...aa..."]);
+  tile(MAT.FAUCET, "#d4e4ff", "#93a5c3", "#596588", "#55ceff",
+       [".hhh....", "..b.....", "hhhhhhb.", "bbbbbbbb", "ssssssbb", "........", "......a.", ".....aa."]);
+  tile(MAT.DRAIN, "#bfcce2", "#7488a3", "#445675", "#253048",
+       ["..a..a..", "...aa...", "........", "hhhhhhhh", "babababs", "babababs", "babababs", "ssssssss"]);
+  tile(MAT.CLONER, "#f5abff", "#c164ec", "#732bab", "#8835c5",
+       ["hhhhbbbb", "hbbbaaab", "hbbbaaab", "hbbbaaab", "baabbbbs", "baabbbbs", "baabbbbs", "bbbbssss"]);
+  var bricks = ["........", "hhhshhhh", "bbbsbbbb", "ssssssss", "hshhhhsh", "bsbbbbsb", "ssssssss", "aaasaaaa"];
+  tile(MAT.BRICK, "#ede2cc", "#bcad9c", "#655b60", "#a59586", bricks);
+  tile(MAT.FIREBRICK, "#fff5c3", "#e7c780", "#9d7040", "#ceab67", bricks);
+  tile(MAT.CONCRETE, "#d5d3c3", "#aaa699", "#7c7676", "#908d83", block);
+  tile(MAT.RUBBLE, "#b3a399", "#95877d", "#554f53", "#7b716e",
+       ["........", "....hh..", "....bbs.", ".hh.ss..", "hbb...h.", "bbs..hbb", "ss.h.bbs", "..ba..ss"]);
+  tile(MAT.RIMESTONE, "#cdfff5", "#48999a", "#215464", "#83fedd",
+       ["....h...", "..h.b...", "..baab..", ".bbaabb.", ".bhasbs.", "bhaabsss", "bsabssss", ".ssssss."]);
+  tile(MAT.TRESTLE, "#e5aa66", "#ad6c3b", "#714731", "#8d532c",
+       ["hhhhhhhh", "bbbbbbbb", "hb....hb", "hbb..bhb", "hb.bb.hb", "hb.aa.hb", "hba..ahb", "bs....bs"]);
+  tile(MAT.TURF, "#a9db60", "#5a9e3a", "#8d5334", "#be8042",
+       [".h...h..", "...h.b.h", "hhhhhhhh", "bbbbbbbb", "sbbassbs", "aasaasaa", "sassasaa", "ssasssss"]);
+  tile(MAT.VALVE, "#ffde77", "#c58d36", "#74522c", "#97a1b5",
+       ["..hhhh..", ".b.aa.b.", "..bbbb..", "...aa...", "..hbbb..", "hhhbbbhh", "bbbaaabb", "ssssssss"]);
+  return { sheet, has };
+})();
 
 /* the sparkle on a cell of inert */
 var INERT_GLINT = hex32("#f6f0ff");
@@ -258,46 +330,6 @@ function picSmall(g: Game) {
   g.gc2 = document.createElement("canvas"); g.gc2.width = w2; g.gc2.height = Math.ceil(GH / 2);
   g.gc4 = document.createElement("canvas"); g.gc4.width = w4; g.gc4.height = Math.ceil(GH / 4);
   g.gc2x = g.gc2.getContext("2d"); g.gc4x = g.gc4.getContext("2d");
-}
-/* the sky: a dusk gradient, two rows of far hills, a moon, and stars that twinkle. (the moon is in the middle screen,
-   where it always was in a valley one screen wide) */
-function gameSky(g: Game) {
-  var GW = g.gw, n = GW * GH, i, x, y, V0 = (GW - VIEW_GW) >> 1;
-  g.bg = new Uint32Array(n);
-  var top = hexRGB("#0a1026"), mid = hexRGB("#1c1d3c"), bot = hexRGB("#3a2a48");
-  var far = [], near = [], ph = Math.random() * 10;
-  for (x = 0; x < GW; x++) {
-    far[x] = GH * 0.48 + Math.sin(x * 0.03 + ph) * 12 + Math.sin(x * 0.011 + ph * 3) * 18;
-    near[x] = GH * 0.62 + Math.sin(x * 0.05 + ph * 2) * 9 + Math.sin(x * 0.017 + ph) * 12;
-  }
-  var mx = V0 + Math.round(VIEW_GW * (0.65 + Math.random() * 0.25)), my = 26, mr = 9;
-  SKY_MOON = { x: mx, y: my, r: mr };   /* (where it is, for the flag on it: heavens.ts) */
-  for (y = 0; y < GH; y++) {
-    var t = y / (GH - 1), col = t < 0.6 ? [lerp(top[0], mid[0], t / 0.6), lerp(top[1], mid[1], t / 0.6), lerp(top[2], mid[2], t / 0.6)]
-                                      : [lerp(mid[0], bot[0], (t - 0.6) / 0.4), lerp(mid[1], bot[1], (t - 0.6) / 0.4), lerp(mid[2], bot[2], (t - 0.6) / 0.4)];
-    for (x = 0; x < GW; x++) {
-      i = y * GW + x;
-      var c = col, f = 1;
-      var dm = Math.sqrt((x - mx) * (x - mx) + (y - my) * (y - my));
-      if (dm < mr) {
-        c = [236, 230, 206];
-        f = (((x * 7 + y * 13) % 11 === 0) || (dm < 4 && x < mx)) ? 0.86 : 1;
-        if (dm > mr - 1) f *= 0.9;
-      } else if (y > near[x]) { c = [col[0] * 0.42, col[1] * 0.4, col[2] * 0.5]; }
-      else if (y > far[x]) { c = [col[0] * 0.66, col[1] * 0.64, col[2] * 0.74]; }
-      else if (dm < mr * 3.2) { f = 1 + 0.35 * (1 - dm / (mr * 3.2)); }
-      g.bg[i] = rgb32(c, f);
-    }
-  }
-  g.stars = [];
-  for (var s = 0, ns = 150 * GW / VIEW_GW; s < ns; s++) {
-    x = irnd(GW); y = irnd(Math.floor(GH * 0.55));
-    i = y * GW + x;
-    if (y > far[x] - 1 || Math.abs(x - mx) < mr + 2 && Math.abs(y - my) < mr + 2) continue;
-    var b = 0.35 + Math.random() * 0.65;
-    g.bg[i] = rgb32([200 + irnd(55), 210 + irnd(45), 255], b);
-    if (Math.random() < 0.3) g.stars.push({ i: i, b: b, p: Math.random() * 6.28, s: 1 + Math.random() * 3 });
-  }
 }
 /* a valley of another width, in place: for a save that is, or a NEW one that is to be. the brush, the speed and the
    rest of the panel stay as they are; the sky is painted with the side dice, so the village's dice do not move */
@@ -628,21 +660,13 @@ function sandEyedrop(g: Game) {
 
 /* a brush's place in the list, by its name (-1: none such). nothing counts on a brush's place: the list changes */
 function pickIdx(name: string) { for (var k = 0; k < PICK.length; k++) if (PICK[k].name === name) return k; return -1; }
-/* the k'th row's top. L: a layout of the panel (panelAt), for a recording made with another: L.fun, where the gap under
-   the toys was */
-function rowY(k: number, L?) { return ROW0 + k * ROWH + (k >= (L && L.fun != null ? L.fun : FUN_N) ? FUN_GAP : 0); }
-function rowAt(x: number, y: number, n?: number, L?) {
-  if (x >= PANEL || y < ROW0 || tuiOn()) return -1;   /* (with the big buttons up, there is no list: touch.ts) */
-  for (var k = 0; k < (n == null ? PICK_N : n); k++) if (y >= rowY(k, L) && y < rowY(k, L) + ROWH) return k;
-  return -1;
-}
 
 /* MORE: the row under ERASE, and what it opens onto, a flyout over the field beside it with the rest of the brushes
    in (PICK's entries with .more: the rock the mines find, and what the great works are built of). the row is a slot: it
    shows the last of them picked, and a click on it picks that again and opens the flyout. a click on the row with the
    flyout open, Esc, or a click anywhere else closes it (that click going on to do what it does: it paints, in the
    field). a press on the flyout is used up, all of it: nothing paints till it is let go */
-var MORE_Y = rowY(PICK_N), MORE_W = 98, MORE_PAD = 4, MORE_TITLE = 15, MORE_HEAD = 9, MORE_GAP = 3;
+var MORE_Y = SIZE_Y - ROWH, MORE_W = 98, MORE_PAD = 4, MORE_TITLE = 15, MORE_HEAD = 9, MORE_GAP = 3;
 var MORE_GROUPS = [["rock", "FROM THE ROCK"], ["build", "BUILDING"], ["hand", "THE HAND"]];
 /* the flyout's rows, top to bottom: {k: the brush, y}, and its sub-headers, {head, y}; and how tall it is. its bottom is
    the MORE row's, so the two read as one */
@@ -656,6 +680,74 @@ var MORE_ROWS = [], MORE_H = (function () {
   return y + MORE_PAD;
 })();
 var MORE_X = PANEL + 1, MORE_TOP = MORE_Y + ROWH - MORE_H;
+/* The panel and the touch palette share this order. PICK keeps its original order for the keyboard, saves and replays.
+   A group has a representative swatch (k) and its own flyout. 0 is closed, 1 is the original MORE flyout, whose
+   position and contents the harness can change while replaying an older recording. */
+interface BrushTile { k: number; group: number }
+interface BrushRow extends BrushTile { y: number; h: number; section?: string }
+interface BrushGroup {
+  title: string; hint?: string; picks: number[]; rows: { k?: number; head?: string; y: number }[];
+  top: number; h: number; step: number; tab: number; tabH: number;
+}
+var BRUSH_GROUPS: BrushGroup[] = [null, {
+  title: "MORE", picks: PICK.slice(PICK_N).map((_, i) => PICK_N + i), rows: MORE_ROWS,
+  get top() { return MORE_TOP; }, get h() { return MORE_H; }, step: ROWH, get tab() { return MORE_Y; }, tabH: ROWH
+}];
+var BRUSH_MENU: BrushRow[] = (function () {
+  var menu: BrushRow[] = [], section = "", space = MORE_Y - ROW0, direct = 0;
+  function heading(name: string) { section = name; space -= 16; }
+  function add(name: string, names?: string[]) {
+    var h = names ? 18 : 0, group = 0, k = pickIdx(name);
+    if (names) {
+      var picks = names.map(pickIdx), step = 14;
+      k = picks[0];
+      space -= h;
+      group = BRUSH_GROUPS.length;
+      BRUSH_GROUPS.push({ title: name, hint: name + "  " + names.join(", ").toLowerCase(), picks,
+        rows: picks.map((k, i) => ({ k, y: MORE_TITLE + i * step })),
+        top: 0, h: MORE_TITLE + picks.length * step + MORE_PAD, step, tab: 0, tabH: h });
+    } else direct++;
+    menu.push({ k, group, y: 0, h, section });
+    section = "";
+  }
+  heading("TOOLS");
+  add("CURSOR"); add("PEASANT"); add("DUCK");
+  add("DISASTERS", ["LIGHTNING", "FIREWORK", "NUKE"]);
+  add("HEAT & COLD", ["HEAT", "COOL", "FIRE", "LAVA", "TORCH", "ICE", "SNOW"]);
+  heading("MATERIALS");
+  add("SAND"); add("WATER"); add("WOOD"); add("PLANT"); add("SEED"); add("STONE"); add("GLASS"); add("METAL");
+  add("POWDERS", ["GUNPOWDER", "ASH", "SALT"]);
+  add("FLUIDS", ["OIL", "SALT WATER", "ACID", "GAS", "WET CONCRETE"]);
+  heading("UTILITIES");
+  add("FAUCET"); add("DRAIN"); add("CLONER"); add("INERT"); add("ERASE");
+  /* Divide the remaining height between individual brushes, so another row can fit without moving the controls. */
+  var y = ROW0;
+  for (var row of menu) {
+    if (row.section) y += 16;
+    row.y = y;
+    if (row.group) {
+      var fly = BRUSH_GROUPS[row.group];
+      fly.tab = y; fly.top = Math.min(y, PLAY_B - fly.h);
+    } else {
+      row.h = Math.round(space / direct);
+      space -= row.h; direct--;
+    }
+    y += row.h;
+  }
+  menu.push({ k: PICK_N, group: 1, y: MORE_Y, h: ROWH });
+  return menu;
+})();
+function brushRowAt(x: number, y: number) {
+  if (x < 0 || x >= PANEL || y < ROW0 || tuiOn()) return null;
+  for (var row of BRUSH_MENU) if (y >= row.y && y < row.y + row.h) return row;
+  return null;
+}
+function brushSelected(row: BrushTile, k: number) { return row.group ? BRUSH_GROUPS[row.group].picks.includes(k) : row.k === k; }
+/* L is a recording's old flat list, with a small gap below the toys. */
+function rowY(k: number, L?) {
+  if (!L) return BRUSH_MENU.find(row => brushSelected(row, k)).y;
+  return ROW0 + k * ROWH + (k >= (L.fun != null ? L.fun : FUN_N) ? FUN_GAP : 0);
+}
 function isMore(k: number) { return k >= PICK_N && k < PICK.length; }
 /* the brush MORE's row shows: the one picked, if it is one of MORE's, or the last of them that was (-1: none yet).
    (moreNote keeps the last: once an update, and before every tap, wheel and key, whatever changed the brush since. never
@@ -663,24 +755,25 @@ function isMore(k: number) { return k >= PICK_N && k < PICK.length; }
 function moreNote(g: Game) { if (isMore(g.sel)) g.moreLast = g.sel; }
 function moreSlot(g: Game) { return isMore(g.sel) ? g.sel : (isMore(g.moreLast) ? g.moreLast : -1); }
 /* is (x, y) on the flyout, open? (from the panel's edge, the tab's, out to its right border) */
-function moreIn(g: Game, x: number, y: number) { return !!g.moreOpen && x >= PANEL && x < MORE_X + MORE_W && y >= MORE_TOP && y < MORE_Y + ROWH; }
+function moreIn(g: Game, x: number, y: number) {
+  var group = BRUSH_GROUPS[g.moreOpen];
+  return !!group && x >= PANEL && x < MORE_X + MORE_W && y >= group.top && y < group.top + group.h;
+}
 /* the brush on the flyout at (x, y): -1 for none (closed, off it, or its title and sub-headers) */
 function moreAt(g: Game, x: number, y: number) {
   if (!moreIn(g, x, y)) return -1;
-  for (var r = 0; r < MORE_ROWS.length; r++) {
-    var R = MORE_ROWS[r], ry = MORE_TOP + R.y;
-    if (R.k != null && y >= ry && y < ry + ROWH && x >= MORE_X + 2 && x < MORE_X + MORE_W - 2) return R.k;
+  var group = BRUSH_GROUPS[g.moreOpen];
+  for (var R of group.rows) {
+    var ry = group.top + R.y;
+    if (R.k != null && y >= ry && y < ry + group.step && x >= MORE_X + 2 && x < MORE_X + MORE_W - 2) return R.k;
   }
   return -1;
 }
-function moreOpen(g: Game) { g.moreOpen = 1; g.pop = null; }   /* (one popup at a time: the counts' close) */
 function moreClose(g: Game) { g.moreOpen = 0; }
-/* the wheel, over the flyout: up and down MORE's brushes only, round and round (from elsewhere in the list: down to the
-   first of them, up to the last) */
+/* The wheel over a flyout cycles just that group, starting at its first or last brush. */
 function moreStep(g: Game, d: number) {
-  var n = PICK.length - PICK_N;
-  if (!isMore(g.sel)) g.sel = d > 0 ? PICK_N : PICK.length - 1;
-  else g.sel = PICK_N + (g.sel - PICK_N + n + (d > 0 ? 1 : -1)) % n;
+  var picks = BRUSH_GROUPS[g.moreOpen].picks, i = picks.indexOf(g.sel);
+  g.sel = picks[(d > 0 ? i + 1 : Math.max(0, i) + picks.length - 1) % picks.length];
 }
 /* the side panel, as a click on it means: "row:<k>" (the k'th brush in the list), "size-", "size+", "pause", "clear",
    "slower", "faster", "new", "thermal", "hush", "more" (MORE's row), or "tip". L is a layout of the panel (how many rows, and where the
@@ -690,9 +783,14 @@ function moreStep(g: Game, d: number) {
 var PANEL_LAYOUT = { n: null, more: true, SIZE_Y: SIZE_Y, BTN_Y: BTN_Y, BTN2_Y: BTN2_Y, BTN3_Y: BTN3_Y, BH: BTN_H, fun: FUN_N, moreY: null };
 function panelAt(x: number, y: number, L?) {
   L = L || PANEL_LAYOUT;
-  var row = rowAt(x, y, L.n, L), bh = L.BH || 12, my = L.moreY != null ? L.moreY : MORE_Y;
-  if (row >= 0) return "row:" + row;
-  if ((L.n == null || L.more) && x < PANEL && y >= my && y < my + ROWH) return "more";   /* (a panel from before MORE has no such row) */
+  var bh = L.BH || 12, my = L.moreY != null ? L.moreY : MORE_Y;
+  if (L.n == null) {
+    var row = brushRowAt(x, y);
+    if (row) return row.group === 1 ? "more" : row.group ? "group:" + BRUSH_GROUPS[row.group].title : "row:" + row.k;
+  } else if (x < PANEL && y >= ROW0) {
+    for (var k = 0; k < L.n; k++) if (y >= rowY(k, L) && y < rowY(k, L) + ROWH) return "row:" + k;
+    if (L.more && y >= my && y < my + ROWH) return "more";
+  }
   if (y >= L.SIZE_Y && y < L.SIZE_Y + bh) return x >= 44 && x < 58 ? "size-" : (x >= 76 && x < 90 ? "size+" : "");
   if (y >= L.BTN_Y && y < L.BTN_Y + bh) return x < 48 ? "pause" : "clear";
   if (y >= L.BTN2_Y && y < L.BTN2_Y + bh) return x < 14 ? "slower" : (x >= 36 && x < 48 ? "faster" : (x >= 48 ? "new" : ""));
@@ -702,12 +800,12 @@ function panelAt(x: number, y: number, L?) {
 }
 /* and what it does. "sel:<NAME>": that brush, by name */
 function panelDo(g: Game, a) {
-  if (a === "more") {
-    g.eaten = 1;   /* (the press is MORE's: dragged on out over the flyout and into the field, it paints nothing) */
-    if (g.moreOpen) { moreClose(g); return; }
-    var ms = moreSlot(g);
-    if (ms >= 0) g.sel = ms;
-    moreOpen(g);
+  if (a === "more" || a.startsWith("group:")) {
+    g.eaten = 1;   /* dragging out of the menu must never paint */
+    var id = a === "more" ? 1 : BRUSH_GROUPS.findIndex(group => group && group.title === a.slice(6));
+    if (id < 1 || g.moreOpen === id) { moreClose(g); return; }
+    if (id === 1 && moreSlot(g) >= 0) g.sel = moreSlot(g);
+    g.moreOpen = id; g.pop = null;
     return;
   }
   if (a.slice(0, 4) === "row:") { var k = +a.slice(4); if (k >= 0 && k < PICK.length) g.sel = k; moreNote(g); return; }
@@ -831,7 +929,6 @@ function drawCols(g: Game, all?) {
   var c = g.camI || 0;
   return [Math.max(0, c - 2), Math.min(g.gw, c + SCR_GW + 2)];
 }
-var STAR_RGB = [225, 232, 255];
 function drawNormLayer(v: any, n: number, forceCopy: boolean): Uint32Array {
   if (!forceCopy && v instanceof Uint32Array && v.length === n) return v;
   var out = new Uint32Array(n);
@@ -901,14 +998,6 @@ function drawWorld(g: Game, all?) {
       if (typeof SIM_BUSY !== "undefined") SIM_BUSY = wasBusyT;
     }
   }
-  /* stars twinkle (only those in view, plus 1-column heat-haze margin) */
-  var sx0 = X0 - 1;
-  for (k = 0; k < g.stars.length; k++) {
-    var st = g.stars[k], sx = st.i % gw;
-    if (sx < sx0 || sx > X1) continue;
-    var b = st.b * (0.55 + 0.45 * Math.sin(t * st.s + st.p));
-    bg[st.i] = rgb32(STAR_RGB, b);
-  }
   /* detach scratch views if they overlap live pixel/grid buffers before populating wave & haze (simCloneView copies Buffer safely) */
   var haze = g.haze, simMemBuf = typeof SIM !== "undefined" && SIM !== null ? SIM.mem.buffer : null;
   if (wave && (wave.buffer === simMemBuf || simOverlaps(wave, px) || simOverlaps(wave, gp) ||
@@ -920,9 +1009,11 @@ function drawWorld(g: Game, all?) {
   if (dep && (dep.buffer === simMemBuf || simOverlaps(dep, px) || simOverlaps(dep, gp) ||
       simOverlapsAny(dep, prot) || simOverlaps(dep, wave) || simOverlaps(dep, haze)))
     dep = g.dep = simCloneView(dep);
-  /* bit 0: where the light catches the waves; bit 1: whether wheat ears nod bright this frame */
+  /* Bits 0 and 1 catch the light on waves and wheat ears. Carry the
+     stationary rock profile in the same column byte to both renderers. */
   for (x = X0; x < X1; x++) {
-    wave[x] = ((Math.sin(x * 0.37 + t * 2.6) + Math.sin(x * 0.13 - t * 1.7)) > 1.25 ? 1 : 0) |
+    wave[x] = (STONE_FOLD[x & 511] << 2) |
+              ((Math.sin(x * 0.37 + t * 2.6) + Math.sin(x * 0.13 - t * 1.7)) > 1.25 ? 1 : 0) |
               (Math.sin(x * 0.7 + t * 1.8) > 0.55 ? 2 : 0);
   }
   /* heat haze: each row of hot air is nudged a pixel one way or the other, and it wobbles */
@@ -959,6 +1050,35 @@ function drawWorld(g: Game, all?) {
         if ((v === MAT.WATER || v === MAT.SALTWATER) && g.lat[i] < 0)
           px[i] = blend32(px[i], SAND_PAL[MAT.ICE][sh[i]], Math.min(0.7, -g.lat[i] * 0.001));
         if (v === MAT.ACID && d < 2) gp[i] = px[i];
+      } else if (v === MAT.STONE) {
+        /* Folded strata, a lit ledge in the open and a contact shadow
+           where a different material rests on the rock. */
+        a = y > 0 ? m[i - gw] : v;
+        d = (y + (wave[x] >> 2) + (sh[i] >> 7)) & 31;
+        f = SAND_PAL[v][(d << 3) | (sh[i] & 7)];
+        px[i] = a === v ? f : a === MAT.EMPTY ? SAND_LIT[v][sh[i]] : mix32(f, 0xff201629);
+      } else if (v === MAT.SAND || v === MAT.PLANT) {
+        /* Reuse the pool depth counter. A change of material always
+           starts a new column, even at a wet bank or a wilting leaf. */
+        a = y > 0 ? m[i - gw] : MAT.EMPTY;
+        d = a === v ? Math.min(15, dep[x] + 1) : 0;
+        dep[x] = d;
+        if (v === MAT.SAND) {
+          if (a === W || (y < gh - 1 && m[i + gw] === W) || (x > 0 && m[i - 1] === W) || (x < gw - 1 && m[i + 1] === W))
+            px[i] = SAND_WET[sh[i]];
+          else {
+            if (d === 0 && a !== MAT.EMPTY) d = 3;
+            px[i] = SAND_LIT[v][(Math.min(7, d) << 5) | (sh[i] & 31)];
+          }
+        } else if (g.aux[i] >= PLANT_WILT) px[i] = SAND_PAL[MAT.LITTER][sh[i]];
+        else {
+          d = Math.min(7, (d + (sh[i] >> 6)) >> 1);
+          px[i] = SAND_LIT[v][(d << 5) | (sh[i] & 31)];
+        }
+      } else if (v === MAT.WOOD) {
+        f = SAND_PAL[v][sh[i]];
+        px[i] = (x > 0 && m[i - 1] === MAT.EMPTY) || (y > 0 && m[i - gw] === MAT.EMPTY) ? SAND_LIT[v][sh[i]] :
+                x < gw - 1 && m[i + 1] === MAT.EMPTY ? mix32(f, 0xff201629) : f;
       } else if (v === MAT.LAVA) {
         /* lava is the colour of its own heat: dull and crusty near setting, orange when fresh,
            yellow-white when it is hotter than that. molten glass and metal run paler */
@@ -973,9 +1093,6 @@ function drawWorld(g: Game, all?) {
         if (x > 0) gp[i - 1] = px[i];
         if (x < gw - 1) gp[i + 1] = px[i];
         hot++;
-      } else if (v === MAT.SAND && ((y > 0 && m[i - gw] === W) || (y < gh - 1 && m[i + gw] === W) ||
-                                    (x > 0 && m[i - 1] === W) || (x < gw - 1 && m[i + 1] === W))) {
-        px[i] = SAND_WET[sh[i]];
       } else if (v === MAT.CLONER) {
         /* a checkerboard of cloner purple and whatever it has memorised */
         a = g.aux[i];
@@ -1010,7 +1127,7 @@ function drawWorld(g: Game, all?) {
         /* two rails, and a rung every third row between them; between the rungs you see through it */
         a = g.aux[i];
         px[i] = a !== 1 ? SAND_PAL[v][sh[i]] : (y % 3 === 0 ? SAND_LIT[v][sh[i]] : blend32(bg[i], 0xff000000, 0.3));
-      } else if (plantFoliage(v) && g.aux[i] >= PLANT_WILT) {
+      } else if (v === MAT.FLOWER && g.aux[i] >= PLANT_WILT) {
         px[i] = SAND_PAL[MAT.LITTER][sh[i]];
       } else if (v === MAT.SOIL) {
         /* furrows: ridges and troughs, every other column */
@@ -1089,6 +1206,7 @@ function drawWorld(g: Game, all?) {
     }
     }
   }
+  skyTwinkle(g, X0, X1);
   drawShower(g, X0, X1);
   /* electrified water, for a moment */
   if (g.zt > 0) {
@@ -1472,6 +1590,10 @@ function drawSwatch(c, pk, x: number, y: number) {
     c.imageSmoothingEnabled = false;
     c.drawImage(ICONS[pk.tool || (pk.m === MAT.NUKE ? "nuke" : "firework")], x, y, 8, 8);
     c.imageSmoothingEnabled = true;
+  } else if (BRUSH_ICONS.has[pk.m]) {
+    c.imageSmoothingEnabled = false;
+    c.drawImage(BRUSH_ICONS.sheet, pk.m * 8, 0, 8, 8, x, y, 8, 8);
+    c.imageSmoothingEnabled = true;
   } else if (pk.m === MAT.EMPTY) { rct(c, x, y, 8, 8, "#0b0e14"); box(c, x, y, 8, 8, "#8892a8"); }
   else if (pk.m === MAT.STAINED) { var S = SAND_SHADES[pk.m]; rct(c, x, y, 3, 8, S[0]); rct(c, x + 3, y, 2, 8, S[1]); rct(c, x + 5, y, 3, 8, S[2]); }
   else {
@@ -1493,7 +1615,7 @@ function moreArrow(c, d: number, y: number, col: string) {
 /* the four colours on MORE's row while nothing has been picked from it: a 2x2 of what is in there */
 var MORE_ICON = [SAND_SHADES[MAT.COAL][3], SAND_SHADES[MAT.GOLD][0], SAND_SHADES[MAT.STAINED][0], SAND_SHADES[MAT.FIREBRICK][0]];
 function drawMoreRow(g: Game, c, hovered: boolean) {
-  var ry = MORE_Y, slot = moreSlot(g), sel = slot >= 0 && slot === g.sel, open = !!g.moreOpen;
+  var ry = MORE_Y, slot = moreSlot(g), sel = slot >= 0 && slot === g.sel, open = g.moreOpen === 1;
   /* (its light starts a pixel down, under the rule; open, it runs out over the panel's edge to the flyout's tab) */
   if (open) rct(c, 2, ry + 1, PANEL - 2, ROWH - 1, sel ? "#2a3d5e" : "#17202f");
   else if (sel) rct(c, 2, ry + 1, PANEL - 5, ROWH - 1, "#2a3d5e");
@@ -1506,33 +1628,40 @@ function drawMoreRow(g: Game, c, hovered: boolean) {
   }
   moreArrow(c, open ? -1 : 1, ry + 3, sel || open || hovered ? "#ffffff" : "#56698a");
 }
-/* MORE's flyout, over the field beside its row. drawn last of all, over everything */
+/* The open group's flyout, over the field beside its row. */
 function drawMore(g: Game, c) {
-  if (!g.moreOpen) return;
-  var x = MORE_X, y = MORE_TOP, w = MORE_W, h = MORE_H, hov = moreAt(g, g.mx, g.my), r, k;
-  var lit = isMore(g.sel) ? "#2a3d5e" : "#17202f";
+  var group = BRUSH_GROUPS[g.moreOpen];
+  if (!group) return;
+  var hov = moreAt(g, g.mx, g.my);
+  uiCached(c, "flyout", [g.moreOpen, g.sel, hov].join(","), PANEL - 1, group.top, MORE_W + 2, group.h,
+    function (c) { drawBrushGroup(c, group, g.sel, hov); });
+}
+function drawBrushGroup(c, group: BrushGroup, sel: number, hov: number) {
+  var x = MORE_X, y = group.top, w = MORE_W, h = group.h;
+  var lit = group.picks.includes(sel) ? "#2a3d5e" : "#17202f";
   rct(c, x, y, w, h, "#080b14");
   box(c, x, y, w, h, "#3a4e72");
   /* the tab: MORE's row runs on into the flyout, through the panel's edge and the flyout's left border, its outline
      carried across top and bottom */
-  rct(c, PANEL - 1, MORE_Y + 1, x - PANEL + 2, ROWH - 2, lit);
-  rct(c, PANEL - 1, MORE_Y, x - PANEL + 2, 1, "#3a4e72");
-  rct(c, PANEL - 1, MORE_Y + ROWH - 1, x - PANEL + 2, 1, "#3a4e72");
-  txt(c, "MORE", x + MORE_PAD + 1, y + 11, 8, "#ffd94a", "left", true);
+  rct(c, PANEL - 1, group.tab + 1, x - PANEL + 2, group.tabH - 2, lit);
+  rct(c, PANEL - 1, group.tab, x - PANEL + 2, 1, "#3a4e72");
+  rct(c, PANEL - 1, group.tab + group.tabH - 1, x - PANEL + 2, 1, "#3a4e72");
+  txt(c, group.title, x + MORE_PAD + 1, y + 11, 8, "#ffd94a", "left", true);
   c.font = "bold 6px " + UI_FONT;
-  for (r = 0; r < MORE_ROWS.length; r++) {
-    var R = MORE_ROWS[r], ry = y + R.y;
+  for (var R of group.rows) {
+    var ry = y + R.y;
     if (R.head) {
       txt(c, R.head, x + MORE_PAD + 1, ry + 7, 6, "#56698a", "left", true);
       var hx = x + MORE_PAD + 1 + c.measureText(R.head).width + 4;
       rct(c, hx, ry + 4, Math.max(0, x + w - MORE_PAD - 1 - hx), 1, "#26344e");
       continue;
     }
-    k = R.k;
-    if (k === g.sel) rct(c, x + 2, ry, w - 4, ROWH, "#2a3d5e");
-    else if (k === hov) rct(c, x + 2, ry, w - 4, ROWH, "#17202f");
-    drawPickRow(c, PICK[k], x, ry, k === g.sel, false);
-    if (PICK[k].key) txt(c, PICK[k].key, x + w - MORE_PAD - 2, ry + 7.5, 7, "#56698a", "right");   /* (its key, as the panel's rows have theirs: HAND's Y) */
+    var k = R.k;
+    if (k === sel) rct(c, x + 2, ry, w - 4, group.step, "#2a3d5e");
+    else if (k === hov) rct(c, x + 2, ry, w - 4, group.step, "#17202f");
+    ry += (group.step - ROWH) / 2;
+    drawPickRow(c, PICK[k], x, ry, k === sel, false);
+    if (PICK[k].key) txt(c, PICK[k].key, x + w - MORE_PAD - 2, ry + 7.5, 7, "#8397b8", "right");
   }
 }
 /* a part of the 2D picture that changes only now and then (the panel, the header, the bar): drawn into a canvas of its
@@ -1561,16 +1690,16 @@ function uiCached(c, key: string, sig: string, x: number, y: number, w: number, 
 }
 
 function drawPanel(g: Game, c) {
-  var hov = rowAt(g.mx, g.my), k, tui = tuiOn();
-  var overMore = !tui && g.mx >= 0 && g.mx < PANEL && g.my >= MORE_Y && g.my < MORE_Y + ROWH;
+  var row = brushRowAt(g.mx, g.my), k, tui = tuiOn();
+  var hov = row && !row.group ? row.k : -1, overMore = row && row.group === 1;
   var mh = moreAt(g, g.mx, g.my), inMore = moreIn(g, g.mx, g.my);
   /* the picker, size and the buttons: what it shows is what is picked, hovered and set (and, over the buttons, where the
      pointer is exactly: they light up under it) */
   var btns = g.mx >= 0 && g.mx < PANEL && g.my >= SIZE_Y ? g.mx + ":" + g.my : "";
-  var psig = [g.sel, hov, overMore ? 1 : 0, g.moreOpen ? 1 : 0, moreSlot(g), g.size, g.paused ? 1 : 0, g.speed, g.thermal ? 1 : 0,
+  var psig = [g.sel, row && row.y, g.moreOpen, moreSlot(g), g.size, g.paused ? 1 : 0, g.speed, g.thermal ? 1 : 0,
               g.hush ? 1 : 0, btns].join(",");
   if (tui) drawTouchPanel(g, c);
-  else uiCached(c, "panel", psig, 0, PLAY_Y, PANEL, VH - PLAY_Y, function (c) { drawPanelPicker(g, c, hov, overMore); });
+  else uiCached(c, "panel", psig, 0, PLAY_Y, PANEL, VH - PLAY_Y, function (c) { drawPanelPicker(g, c, row); });
 
   /* header: the counts, each its own button (click it for a popup of the numbers behind it) */
   var alive = 0, space = 0;
@@ -1593,17 +1722,17 @@ function drawPanel(g: Game, c) {
   if (g.my < PLAY_Y) for (k = 0; k < g.hdrHit.length; k++) if (g.mx >= g.hdrHit[k].x0 && g.mx < g.hdrHit[k].x1) hot = g.hdrHit[k].key;
   var handle = camMax(g) > 0 && g.mx >= PANEL && g.my >= MAP_Y;
   if (typeof cv !== "undefined" && cv && cv.style) {
-    var want = g.stripDrag || (g.curGrab && g.curGrab.moved) ? "grabbing" : (hot || mh >= 0 || feedTabAt(g, g.mx, g.my) || (curIn(g, g.mx, g.my) && curBtnAt(g, g.mx, g.my)) ? "pointer" : (inMore || curIn(g, g.mx, g.my) ? "default" : (handle ? "grab" : (curOn(g) && inPlay(g) ? (g.curHover ? "pointer" : "default") : "crosshair"))));
+    var want = g.stripDrag || (g.curGrab && g.curGrab.moved) ? "grabbing" : (hot || row || mh >= 0 || feedTabAt(g, g.mx, g.my) || (curIn(g, g.mx, g.my) && curBtnAt(g, g.mx, g.my)) ? "pointer" : (inMore || curIn(g, g.mx, g.my) ? "default" : (handle ? "grab" : (curOn(g) && inPlay(g) ? (g.curHover ? "pointer" : "default") : "crosshair"))));
     if (cv.style.cursor !== want) cv.style.cursor = want;
   }
 
   /* description bar */
   var ms = moreSlot(g);
   var info = hov >= 0 ? PICK[hov] : (mh >= 0 ? PICK[mh] : (overMore && ms >= 0 ? PICK[ms] : curPick(g)));
-  var hp = inPlay(g) && !TUI.open ? peasantAt(g, g.cx, g.cy, 2) : null, line, tb = tui && g.down ? tpAt(g.mx, g.my) : null, pk2 = tui ? palAt(g.mx, g.my) : -1;
+  var hp = inPlay(g) && !TUI.open ? peasantAt(g, g.cx, g.cy, 2) : null, line, tb = tui && g.down ? tpAt(g.mx, g.my) : null;
   var hd = inPlay(g) && !hp ? duckAt(g, g.cx, g.cy, 1) : null, cl;
   var cart = inPlay(g) && traderAt(g, g.cx, g.cy);
-  if (tui && TUI.open) line = pk2 >= 0 && g.down ? PICK[pk2].name + "  " + PICK[pk2].desc : "BRUSHES  tap one to pick it. tap outside to close";
+  if (tui && TUI.open) line = TUI.group ? "BRUSHES  pick one or tap BACK" : "BRUSHES  tap a brush or open a group";
   else if (tb && tpHint(tb.id)) line = tpHint(tb.id);
   else if (tui && TUI.pan && !tpIn(g.mx, g.my)) line = "PAN  drag to look along the valley. DRAW to paint again";
   else if (tui && tpIn(g.mx, g.my)) line = info.name + "  " + info.desc;
@@ -1614,7 +1743,8 @@ function drawPanel(g: Game, c) {
   else if (g.my < PLAY_Y && g.mx >= PANEL) line = iSummary(g);   /* over the header: what the village knows */
   else if (overMore && ms < 0) line = "MORE  click for RIMESTONE, coal, ores, building materials and THE HAND (Y)";
   else if (overMore) line = info.name + "  " + info.desc;
-  else if (inMore && mh < 0) line = "MORE  pick one. a click anywhere else, or Esc, closes it";
+  else if (row && row.group) line = BRUSH_GROUPS[row.group].hint;
+  else if (inMore && mh < 0) line = BRUSH_GROUPS[g.moreOpen].title + "  pick a brush or press Esc to close";
   else if (g.mx < PANEL && hov < 0 && !tui) line = tipLine(g);
   else if (g.camNote > g.t) line = "G  nobody lives here. this is the middle of the valley";
   else if (g.mx >= PANEL && ((g.my >= MAP_Y && g.my < BAR_Y) || g.stripDrag)) line = tui ? "THE VALLEY  drag it to look along. or two fingers on the field. VILLAGE goes home" : "THE VALLEY  drag to look along it. swipe sideways, Shift-wheel or \u2190/\u2192. G goes home";
@@ -1624,19 +1754,33 @@ function drawPanel(g: Game, c) {
   var season = seasonStatus(g);
   uiCached(c, "bar", line + "\u0001" + rd + "\u0001" + season.name + VW, PANEL, BAR_Y, VW - PANEL, BAR_H, function (c) { drawBar(c, line, rd, season); });
 }
-function drawPanelPicker(g: Game, c, hov: number, overMore: boolean) {
-  var k;
+function drawPanelPicker(g: Game, c, hovered: BrushRow) {
   rct(c, 0, PLAY_Y, PANEL - 1, VH - PLAY_Y, "#0a0d16");
   rct(c, PANEL - 1, PLAY_Y, 1, VH - PLAY_Y, "#26344e");
-  rct(c, 4, rowY(FUN_N) - 3, PANEL - 9, 1, "#26344e");
-  for (k = 0; k < PICK_N; k++) {
-    var pk = PICK[k], ry = rowY(k), fun = k < FUN_N;
-    if (k === g.sel) rct(c, 2, ry, PANEL - 5, ROWH, fun ? "#5a3a14" : "#2a3d5e");
-    else if (k === hov) rct(c, 2, ry, PANEL - 5, ROWH, "#17202f");
-    drawPickRow(c, pk, 0, ry, k === g.sel, fun);
-    if (pk.key) txt(c, pk.key, PANEL - 7, ry + 7.5, 7, "#56698a", "right");
+  for (var row of BRUSH_MENU) {
+    if (row.group === 1) { drawMoreRow(g, c, row === hovered); continue; }
+    if (row.section) {
+      txt(c, row.section, 5, row.y - 5, 6, "#849aba", "left", true);
+      var left = 10 + c.measureText(row.section).width;
+      rct(c, left, row.y - 8, PANEL - left - 6, 1, "#26344e");
+    }
+    var sel = brushSelected(row, g.sel), fun = row.k < FUN_N, pk = PICK[sel ? g.sel : row.k];
+    var open = row.group && g.moreOpen === row.group, ry = row.y + (row.h - ROWH) / 2;
+    if (sel || open || row === hovered || row.group) {
+      var fill = sel ? (fun && !row.group ? "#5a3a14" : "#2a3d5e") : (open || row === hovered ? "#17202f" : "#101826");
+      rct(c, 2, row.y + 1, PANEL - (open ? 2 : 5), row.h - 2, fill);
+      if (sel) rct(c, 2, row.y + 1, 1, row.h - 2, "#ffd94a");
+    }
+    if (row.group) {
+      drawSwatch(c, pk, 5, ry + 1);
+      txt(c, BRUSH_GROUPS[row.group].title, 17, ry + (sel ? 3.5 : 7.5), 7, fun ? "#f0c060" : "#bdd2f0", "left", true);
+      if (sel) txt(c, pk.name + (pk.key ? "  " + pk.key : ""), 17, ry + 11, 6, "#ffffff", "left", true);
+      moreArrow(c, open ? -1 : 1, ry + 3, open || row === hovered ? "#ffffff" : "#8397b8");
+    } else {
+      drawPickRow(c, pk, 0, ry, sel, fun);
+      if (pk.key) txt(c, pk.key, PANEL - 7, ry + 7.5, 7, "#8397b8", "right");
+    }
   }
-  drawMoreRow(g, c, overMore);
   /* size, and the buttons */
   var bh = g.my >= SIZE_Y && g.mx < PANEL, H = BTN_H;
   txt(c, "SIZE", 5, SIZE_Y + H - 2, 7, "#9aa6b8", "left", true);
@@ -1839,7 +1983,7 @@ function drawOverlays(g: Game, c) {
   }
   /* the title card, the first few seconds */
   if (g.intro < 6) {
-    var ia = g.intro < 4.5 ? 1 : 1 - (g.intro - 4.5) / 1.5, iy = PLAY_Y + 70;
+    var ia = g.intro < 4.5 ? 1 : 1 - (g.intro - 4.5) / 1.5, iy = PLAY_Y + 110;
     c.save();
     if (fit < 1) { c.translate(cx, iy); c.scale(fit, fit); c.translate(-cx, -iy); }
     c.globalAlpha = ia;
@@ -1929,7 +2073,8 @@ function gameTap(g: Game, x: number, y: number, act?) {
       }
       return;
     }
-    if (!(x < PANEL && (act != null ? act : panelAt(x, y)) === "more")) moreClose(g);
+    var action = x < PANEL ? (act != null ? act : panelAt(x, y)) : "";
+    if (action !== "more" && !action.startsWith("group:")) moreClose(g);
   }
   if (g.pop) {
     var pr = g.popRect;
@@ -2148,7 +2293,12 @@ function gameKey(g: Game, k: string) {
   moreNote(g);
   saveInput(g, "key", { k: k });
   var n = PICK.length, i;
-  for (i = 0; i < n; i++) if (PICK[i].key && PICK[i].key.toLowerCase() === k) { g.sel = i; return; }
+  for (i = 0; i < n; i++) if (PICK[i].key && PICK[i].key.toLowerCase() === k) {
+    g.sel = i;
+    if (g.moreOpen > 1) moreClose(g);
+    TUI.open = false;
+    return;
+  }
   if (k === "arrowup") { g.sel = (g.sel + n - 1) % n; moreNote(g); }
   else if (k === "arrowdown") { g.sel = (g.sel + 1) % n; moreNote(g); }
   else if (k === "[" || k === "-") g.size = clamp(g.size - 1, 1, SAND_MAXSIZE);
@@ -2440,7 +2590,7 @@ function boot() {
   var wantTouch = function () { return /[?&]desk(&|=|$)/.test(q) ? false : (/[?&]touch(&|=|$)/.test(q) || !!(mq && mq.matches)); };
   TOUCH_UI = wantTouch();
   if (TOUCH_UI) g.mx = g.my = -50;   /* (no finger on it yet: no brush ring in the middle of the field) */
-  if (mq && mq.addEventListener) mq.addEventListener("change", function () { TOUCH_UI = wantTouch(); TUI.open = false; resize(); });
+  if (mq && mq.addEventListener) mq.addEventListener("change", function () { TOUCH_UI = wantTouch(); TUI.open = false; moreClose(g); resize(); });
   resize();
   if (typeof HTMLCanvasElement !== "undefined" && cv instanceof HTMLCanvasElement) villageInit();
   initInput();
