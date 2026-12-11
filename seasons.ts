@@ -4,7 +4,7 @@
 
 interface Game {
   seasonStart?: number; seasonTicks?: number; indoor?: Uint8Array;
-  shower?: { start: number; imports: number; spoken: boolean };
+  shower?: { start: number; imports: number; spoken: boolean; lastDrop?: number }; airMoisture?: number;
 }
 interface Peasant { shelterRetry?: number; }
 
@@ -38,11 +38,10 @@ P_SAY.snowShower = ["hold out your mitten", "that's snowball weather", "look at 
    columns out of every eight (the offsets are multiples of eight). Thus a
    whole crossing delivers at most one cell per pair, even in a wide valley. */
 var SHOWER_BANDS = [8, 24, 48, 64];
-/* Count once when the cloud arrives. Above two rows' worth of moisture it
-   can only redistribute the valley's surface water. A sealed tank still
-   counts towards the budget, even though its roof keeps that water in. */
+/* Count once when the cloud arrives. Above two rows' worth of moisture
+   (including what has already evaporated), only the vapor can come back. */
 function showerAllowance(g: Game) {
-  var left = 2 * g.gw;
+  var left = Math.max(0, 2 * g.gw - (g.airMoisture || 0));
   for (var j = 0; j < g.m.length && left > 0; j++) {
     var m = g.m[j];
     if (WET[m] || m === MAT.STEAM || m === MAT.ICE || m === MAT.SNOW || m === MAT.PACKSNOW) left--;
@@ -50,31 +49,16 @@ function showerAllowance(g: Game) {
   return left;
 }
 
-/* The air picks up a drop from the open surface. Limit the search even
-   over a valley of sealed cisterns. A drop in free fall stays in flight. */
-function showerEvaporate(g: Game) {
-  for (var probe = 0; probe < 8; probe++) {
-    for (var j = irnd(g.gw); j < g.m.length; j += g.gw) {
-      var m = g.m[j];
-      if (m === MAT.EMPTY) continue;
-      if ((m === MAT.WATER || m === MAT.SNOW) && (j + g.gw >= g.m.length || !AIRY[g.m[j + g.gw]])) {
-        heatVanish(g, j);
-        return true;
-      }
-      break;
-    }
-  }
-  return false;
-}
-
 function seasonPrecipitate(g: Game, winter: boolean) {
   var shower = seasonShower(g);
   if (!shower) return;
   var color = winter ? "#d4e5fa" : "#8eb6da";
   if (shower.age === 0)
-    feed(g, (winter ? "a snow cloud" : "a rain cloud") + " is rolling in from the " + (shower.reverse ? "east" : "west"), color, "weather");
+    feed(g, "a cloud is rolling in from the " + (shower.reverse ? "east" : "west"), color, "weather");
   if (shower.age === shower.duration) {
-    feed(g, winter ? "the last flakes are falling. the sky is clear" : "the shower is over. the eaves are dripping", color, "weather");
+    var ending = g.shower?.lastDrop == null ? "the cloud passed over. the sky is clear" :
+      winter ? "the last flakes have settled" : "the shower has passed";
+    feed(g, ending, color, "weather");
     delete g.shower;
     return;
   }
@@ -84,18 +68,20 @@ function seasonPrecipitate(g: Game, winter: boolean) {
   for (var pair = Math.floor(previous / 2) + 1; pair <= Math.floor(shower.front / 2); pair++) {
     var left = pair * 2 - SHOWER_BANDS[pair % 4];
     if (left < 0 || left >= g.gw) continue;
-    var x = left + irnd(2);
+    var x = left + irnd(Math.min(2, g.gw - left));
     if (shower.reverse) x = g.gw - 1 - x;
     if (g.m[x] !== MAT.EMPTY) continue;
     /* Rain forms low in the cloud. A roof that high intercepts the drop
        at its upper surface, including one painted just below the ceiling. */
     var j = x;
     for (var y = 0; y + 1 < g.gh && y < SHOWER_BASE_Y && g.m[j + g.gw] === MAT.EMPTY; y++) j += g.gw;
-    if (g.shower.imports > 0) g.shower.imports--;
-    else if (!showerEvaporate(g)) continue;
+    if (g.airMoisture > 0) g.airMoisture--;
+    else if (g.shower.imports > 0) g.shower.imports--;
+    else continue;
     sandPlace(g, j, winter ? MAT.SNOW : MAT.WATER);
+    g.shower.lastDrop = g.tick;
   }
-  if (shower.age % 30 || g.shower.spoken) return;
+  if (shower.age % 30 || g.shower.spoken || !showerFalling(g)) return;
   for (var p of g.peasants) {
     if (p.dead || p.state !== "walk" || p.sayT > 0 || p.sleep || p.fire || p.panic > 0 || Math.abs(p.x - shower.center) > 24) continue;
     if (!pHasSky(g, Math.floor(p.x), Math.floor(p.y))) continue;
@@ -104,6 +90,8 @@ function seasonPrecipitate(g: Game, winter: boolean) {
     break;
   }
 }
+/* Allow time between individual drops as the cloud crosses the sky. */
+function showerFalling(g: Game) { return g.shower?.lastDrop != null && g.tick - g.shower.lastDrop <= 32; }
 
 /* Preserve the current season and the fraction elapsed when loading a valley
    made with a different season length. The first seasonal saves used 9000 ticks. */
@@ -119,7 +107,8 @@ function seasonStep(g: Game) {
   if ((g.tick - g.seasonStart) % SEASON_TICKS === 0)
     feed(g, winter ? "winter is here. come in and get warm" : "summer is here. the valley is thawing", winter ? "#bfe9ff" : "#ffd94a");
 
-  if (g.tick - g.seasonStart >= SEASON_TICKS) seasonBreeze(g, target);
+  var outside = g.tick - g.seasonStart >= SEASON_TICKS ? seasonBreeze(g, target) : null;
+  if (RAIN_WORKS && g.tick % BREEZE_TICKS === 0) seasonEvaporate(g, outside);
   seasonPrecipitate(g, winter);
   seasonRooms(g);
 }
@@ -135,14 +124,14 @@ function seasonBreeze(g: Game, target: number) {
       else if (!AIRY[m] && !P_LEAF[m]) break;
     }
   }
-  if (offset === 0) seasonSideBreeze(g, target);
+  if (offset === 0) return seasonSideBreeze(g, target);
 }
 
 /* Find outdoor air below the first obstruction in each column. An opening
    into any sky column or either map edge admits the breeze. Follow connected
    air from those openings, so it can turn corners but cannot cross a wall. */
 var SEASON_SKY: Int32Array, SEASON_SEEN: Uint8Array, SEASON_QUEUE: Int32Array;
-function seasonSideBreeze(g: Game, target: number) {
+function seasonSideBreeze(g: Game, target?: number) {
   var gw = g.gw, gh = g.gh, m = g.m;
   if (!SEASON_SKY || SEASON_SKY.length !== gw) SEASON_SKY = new Int32Array(gw);
   if (!SEASON_SEEN || SEASON_SEEN.length !== m.length) {
@@ -169,12 +158,158 @@ function seasonSideBreeze(g: Game, target: number) {
   }
   for (var head = 0; head < tail; head++) {
     j = queue[head]; x = j % gw;
-    if (m[j] === MAT.EMPTY) g.T[j] += clamp(target - g.T[j], -2, 2);
+    if (target != null && m[j] === MAT.EMPTY) g.T[j] += clamp(target - g.T[j], -2, 2);
     if (x > 0) visit(j - 1);
     if (x + 1 < gw) visit(j + 1);
     if (j >= gw) visit(j - gw);
     if (j + gw < m.length) visit(j + gw);
   }
+  return seen;
+}
+
+/* At this scale an airtight headspace saturates before a whole cell of
+   water leaves the pool. Outside air can carry that cell off to the clouds.
+   Air that finds a vent around a corner can also get under a roof. Boiling still makes real, pressurised steam. */
+/* Without a ventilation map this is a cheap test for any wet surface, so
+   an all-water column only asks about its edges. On the map, 1 means free
+   air and 2 means the only way through includes a slat. */
+function evaporationSurface(g: Game, j: number, air?: Uint8Array) {
+  if (j < g.gw) return 1;
+  var x = j % g.gw, y = Math.floor(j / g.gw), slit = 0;
+  for (var side = 0; side < 4; side++) {
+    var n = sandNb(g, x, y, side);
+    if (n < 0) continue;
+    if (g.m[n] === MAT.EMPTY) {
+      if (!air || air[n] === 1) return 1;
+      if (air[n] === 2) slit = 0.25;
+    } else if (side < 2 && g.m[n] === MAT.GRATE) {
+      n += side === 0 ? -g.gw : g.gw;
+      if (!air || n < 0 || (g.m[n] === MAT.EMPTY && air[n])) slit = 0.25;
+    }
+  }
+  return slit;
+}
+
+/* The connected outdoor air is already marked by the breeze. Flood only
+   the extra pockets it can ventilate through a grate, once per batch. */
+function evaporationSlats(g: Game, air: Uint8Array) {
+  var m = g.m, gw = g.gw, queue = SEASON_QUEUE, tail = 0;
+  function visit(j: number) {
+    if (j < 0 || j >= m.length || air[j] || (!AIRY[m[j]] && !P_LEAF[m[j]])) return;
+    air[j] = 2; queue[tail++] = j;
+  }
+  for (var grate = m.indexOf(MAT.GRATE); grate >= 0; grate = m.indexOf(MAT.GRATE, grate + 1)) {
+    var above = grate - gw, below = grate + gw;
+    if ((above < 0 || (air[above] && m[above] === MAT.EMPTY)) && m[below] === MAT.EMPTY) visit(below);
+    if (air[below] && m[below] === MAT.EMPTY && m[above] === MAT.EMPTY) visit(above);
+  }
+  for (var head = 0; head < tail; head++) {
+    var j = queue[head], x = j % gw;
+    if (x > 0) visit(j - 1);
+    if (x + 1 < gw) visit(j + 1);
+    for (var dy = -gw; dy <= gw; dy += 2 * gw) {
+      var n = j + dy;
+      if (m[n] === MAT.GRATE && m[n + dy] === MAT.EMPTY) visit(n + dy);
+      else visit(n);
+    }
+  }
+}
+
+/* Search the pocket touching the surface. Air through a slit counts for a
+   quarter of an open surface. Try the ordinary vents before looking through
+   any grates; a grate passes air only between its upper and lower faces.
+   The hover gets a small fixed search budget and can describe an unresolved
+   surface conditionally. It reads the live grid even while paused. */
+var EVAP_SEEN: Uint32Array, EVAP_GENERATION = 0, EVAP_QUEUE: Int32Array;
+function evaporationHoverExposure(g: Game, surface: number) {
+  var m = g.m, gw = g.gw;
+  if (surface < gw) return 1;
+  if (!EVAP_SEEN || EVAP_SEEN.length !== m.length || ++EVAP_GENERATION >= 0xffffffff) {
+    EVAP_GENERATION = 1; EVAP_SEEN = new Uint32Array(m.length); EVAP_QUEUE = new Int32Array(m.length);
+  }
+  var gen = EVAP_GENERATION, head = 0, tail = 0, slits: number[] = [], throughSlats = false;
+  function enqueue(i: number) {
+    if (EVAP_SEEN[i] !== gen) { EVAP_SEEN[i] = gen; EVAP_QUEUE[tail++] = i; }
+  }
+  enqueue(surface);
+  for (;;) {
+    while (head < tail) {
+      if (head >= 256) return -1;
+      var j = EVAP_QUEUE[head++], x = j % gw, y = Math.floor(j / gw);
+      if (j !== surface) {
+        var sky = j;
+        while (sky >= 0 && (AIRY[m[sky]] || P_LEAF[m[sky]])) sky -= gw;
+        if (sky < 0 || y === 0 || x === 0 || x === gw - 1) return throughSlats ? 0.25 : 1;
+      }
+      for (var side = 0; side < 4; side++) {
+        var n = sandNb(g, x, y, side);
+        if (n < 0) continue;
+        if (side < 2 && m[n] === MAT.GRATE) {
+          n += side === 0 ? -gw : gw;
+          if (n >= m.length || (n >= 0 && m[n] !== MAT.EMPTY)) continue;
+          if (!throughSlats) slits.push(n);
+          else if (n < 0) return 0.25;
+          else enqueue(n);
+        } else if (j === surface ? m[n] === MAT.EMPTY : AIRY[m[n]] || P_LEAF[m[n]]) enqueue(n);
+      }
+    }
+    if (!slits.length || throughSlats) return 0;
+    throughSlats = true;
+    for (var n of slits) { if (n < 0) return 0.25; enqueue(n); }
+  }
+}
+
+/* One look per column per 1,024 ticks. A room-temperature surface loses
+   one cell per eight looks on average; each 25 degrees doubles the chance.
+   A little liquid brine still dries on a freezing day. */
+var EVAP_COLUMNS = 32;
+function evaporationChance(t: number, material: number) {
+  return clamp(0.125 * Math.pow(2, (t - 20) / 25) * (material === MAT.SALTWATER ? 0.8 : 1), 1 / 256, 0.95);
+}
+function seasonEvaporate(g: Game, outside?: Uint8Array) {
+  var offset = Math.floor(g.tick / BREEZE_TICKS) % EVAP_COLUMNS, mappedSlats = false;
+  for (var x = offset; x < g.gw; x += EVAP_COLUMNS) {
+    for (var j = x; j < g.m.length; j += g.gw) {
+      var m = g.m[j];
+      if (!WET[m] || g.T[j] >= HEAT_HI[m] || !evaporationSurface(g, j)) continue;
+      var roll = turfDie(j, g.tick), chance = evaporationChance(g.T[j], m) * 256;
+      if (roll >= chance) continue;
+      if (!outside && j >= g.gw) {
+        /* An exposed pond in the first summer needs no map at all. */
+        var sky = j - g.gw;
+        while (sky >= 0 && g.m[sky] === MAT.EMPTY) sky -= g.gw;
+        if (sky >= 0) outside = seasonSideBreeze(g);
+      }
+      if (outside) {
+        var exposure = evaporationSurface(g, j, outside);
+        if (!exposure && !mappedSlats) {
+          evaporationSlats(g, outside); mappedSlats = true;
+          exposure = evaporationSurface(g, j, outside);
+        }
+        if (roll >= chance * exposure) continue;
+      }
+      heatVanish(g, j);
+      if (m === MAT.SALTWATER) { g.m[j] = MAT.SALT; heatAccept(g, j); }
+      /* Evaporative cooling at the interface, including the liquid left
+         behind and the air or salt taking the last drop's place. */
+      heatAdd(g, j, -3);
+      for (var side = 0; side < 4; side++) {
+        var n = sandNb(g, x, Math.floor(j / g.gw), side);
+        if (n >= 0 && WET[g.m[n]]) heatAdd(g, n, -1);
+      }
+      g.airMoisture = (g.airMoisture || 0) + 1;
+    }
+  }
+}
+
+function evaporationReadout(g: Game, j: number) {
+  var m = g.m[j];
+  if (!RAIN_WORKS || !WET[m] || g.T[j] >= HEAT_HI[m] || !evaporationSurface(g, j)) return "";
+  var exposure = evaporationHoverExposure(g, j);
+  if (exposure < 0) return "  dries in moving air";
+  if (exposure === 0) return "  saturated air";
+  var rate = evaporationChance(g.T[j], m) * exposure;
+  return rate < 0.09 ? "  evaporating slowly" : rate > 0.35 ? "  evaporating quickly" : "  evaporating";
 }
 
 function seasonRooms(g: Game, heat = true) {

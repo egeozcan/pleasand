@@ -444,7 +444,7 @@ function tDrainCatch(g: Game, s: Site) {
     var j = s.y0 * g.gw + x;
     if (g.m[j] !== MAT.GRATE || !g.aux[j]) continue;
     s.rainCaught = true;
-    feed(g, "the first water through the slats! there's a bucketful in the making underfoot", "#a8d8ed", "catch" + s.id);
+    feed(g, "the first water through the slats! there's a bucketful in the making underfoot", "#a8d8ed", "catch" + s.id, s);
     return;
   }
 }
@@ -458,7 +458,13 @@ function tDrainReadout(g: Game, s: Site) {
     for (var y = s.y0 + 1; y < s.y1; y++) if (WET[pCell(g, x, y)]) stored++;
   }
   var capacity = (s.x1 - s.x0 - 1) * (s.y1 - s.y0 - 1);
-  return stored + "/" + capacity + (stored === capacity ? " FULL" : open ? " STORED" : iced ? " ICED OVER" : " BLOCKED");
+  var level = stored + "/" + capacity;
+  for (var e of s.plan) {
+    if (e.v === MAT.EMPTY || (!AIRY[g.m[e.i]] && !LIQUID[g.m[e.i]])) continue;
+    if (e.v === MAT.GRATE) return level + " MISSING SLAT";
+    return level + (e.off > g.tick ? " OUTLET OPEN" : " LINING OPEN");
+  }
+  return level + (stored === capacity ? " FULL" : open ? " STORED" : iced ? " ICED OVER" : " BLOCKED");
 }
 /* how many are bailing the floor of house s (a job gone on far too long holds nothing up), and how many a floor with
    cells of water on it is worth: one bucket to a puddle, two to a flood */
@@ -790,7 +796,9 @@ function tDrainWorkSafe(g: Game, s: Site) {
   for (var e of s.plan) {
     if (e.off > g.tick) continue;   /* the outlet belongs to whoever opened it */
     var c = g.m[e.i];
-    if (g.T[e.i] >= 60 || (c !== e.v && c !== MAT.EMPTY && c !== MAT.WATER && !tDrainEarth(c))) return false;
+    if (g.T[e.i] >= 60) return false;
+    if (s.repair && e.v === MAT.EMPTY && c === MAT.SALTWATER) continue;  /* safely stored under the slats */
+    if (c !== e.v && c !== MAT.EMPTY && c !== MAT.WATER && !tDrainEarth(c)) return false;
   }
   return true;
 }

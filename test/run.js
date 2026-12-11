@@ -39,7 +39,7 @@ test.fixedClimate = function (name, fn, originalPlants) {
 /* Closed water budgets and scripted village comparisons need the same dry
    ground throughout. Seasons, room heating and peasant jobs still run. */
 test.clearSkies = function (name, fn) {
-  withFixture(name, fn, w => w.eval("seasonShower = function () { return null; }"));
+  withFixture(name, fn, w => w.eval("seasonShower = function () { return null; }; seasonEvaporate = function () {}"));
 };
 /* These regressions check events or hashes recorded before wild plants aged. */
 test.recordedVillage = function (name, fn) { test.fixedClimate(name, fn, true); };
@@ -1011,8 +1011,10 @@ test("peasants slip on ice, and slide when they are thrown onto it", function ()
   }
   watch(w, 4000);
   check(g.slips > 0, "nobody slipped");
-  var p = g.peasants[0], gx = 120, gy = w.mGround(g, gx);
-  check(g.m[gy * g.gw + gx] === w.MAT.ICE, "(the test wants ice at " + gx + ")");
+  /* The summer rain can thaw or cover the original ice. Give the throw
+     its own clear landing strip once the first walkers have slipped. */
+  var p = g.peasants[0], gx = 120, gy = 64;
+  for (x = gx; x < gx + 20; x++) w.sandPlace(g, gy * g.gw + x, w.MAT.ICE);
   p.state = "fly"; p.x = gx + 0.5; p.y = gy - 3; p.vx = 1.4; p.vy = 0.3; p.flyT = 20; p.immune = 10; p.slip = 0;
   for (k = 0; k < 120 && p.state === "fly"; k++) sim.step(w, 1);
   check(p.slip > 0 && Math.abs(p.ivx) > 0.1, "thrown onto the ice, and did not slide (slip " + p.slip + ", ivx " + p.ivx + ")");
@@ -2729,7 +2731,7 @@ test("a pond nobody can get to while it is first being dug is given up, and not 
   check(g.sites.indexOf(s) >= 0, "a pond being mended was given up");
 });
 
-test("a puddle on a hut floor is bailed out, a bucket at a time, and carried off to real water", function () {
+test.clearSkies("a puddle on a hut floor is bailed out, a bucket at a time, and carried off to real water", function () {
   var w = tidyVillage(2), g = w.g, h = sites(g, "house")[0], dx, t, rip = g.rip;
   function lake() { var n = 0; for (var j = 0; j < g.m.length; j++) if (g.m[j] === w.MAT.WATER && (j % g.gw < h.x0 || j % g.gw > h.x1)) n++; return n; }
   var water0 = lake();

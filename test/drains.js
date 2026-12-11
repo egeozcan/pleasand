@@ -1,8 +1,8 @@
 "use strict";
 
 module.exports = function (test, check, sim) {
-  function village() {
-    var w = sim.load(2), g = w.g;
+  function village(seed) {
+    var w = sim.load(seed), g = w.g;
     g.know.bucket = g.know.dig = "HEDDA";
     for (var p of g.peasants) p.boards = 8;
     return w;
@@ -10,7 +10,7 @@ module.exports = function (test, check, sim) {
   /* Seed 2 has a shelf of sand just west of the eastern hut. Two turf lips
      and a small WATER spill hold a puddle there, as the player can do. */
   function wetLane() {
-    var w = village(), g = w.g, top = 150;
+    var w = village(2), g = w.g, top = 150;
     for (var x = 137; x <= 143; x++) w.sandPlace(g, (top - 1) * g.gw + x,
       x === 137 || x === 143 ? w.MAT.TURF : w.MAT.WATER);
     return w;
@@ -18,7 +18,7 @@ module.exports = function (test, check, sim) {
   function drain(g) { return g.sites.find(s => s.kind === "rain drain"); }
 
   test("rain drains: a natural summer shower supplies a village's first catch", function () {
-    var w = village(), g = w.g, site, shower = false;
+    var w = village(38), g = w.g, site, shower = false;
     for (var t = 0; t < 5000; t++) {
       sim.step(w, 1);
       if (w.seasonShower(g)) shower = true;
@@ -56,6 +56,7 @@ module.exports = function (test, check, sim) {
       w.sandPlace(g, plug - dx, w.MAT.EMPTY);
     }
     w.sandPlace(g, plug, w.MAT.EMPTY);
+    check(w.tDrainReadout(g, site).endsWith("OUTLET OPEN"), "the open outlet looked like a sound lining");
     var flowed = false;
     for (var n = 0; n < 180 && !flowed; n++) {
       sim.step(w, 1);
@@ -63,13 +64,23 @@ module.exports = function (test, check, sim) {
     }
     check(flowed, "the stored water could not run out through the opened plug");
     w.sandPlace(g, plug, w.MAT.STONE); w.sandPlace(g, other, w.MAT.EMPTY);
+    check(w.tDrainReadout(g, site).endsWith("LINING OPEN"), "the damaged lining looked like a deliberate outfall");
+    w.sandPlace(g, grates[0].i, w.MAT.EMPTY);
+    check(w.tDrainReadout(g, site).endsWith("MISSING SLAT"), "the uncovered hole was reported as a walking surface");
+    w.sandPlace(g, grates[0].i, w.MAT.GRATE);
+    var brine = site.plan.find(e => e.v === w.MAT.EMPTY).i;
+    w.sandPlace(g, brine, w.MAT.SALTWATER);
     w.bInspect(g, site, g.sites.indexOf(site));
     check(site.repair && w.bNext(g, site, null).i === other, "the player's stopper went on the repair list");
+    g.T[brine] = 80;
+    check(!w.tDrainWorkSafe(g, site), "someone would repair a scalding sump");
+    g.T[brine] = 20;
     var carpenter = g.peasants.find(p => !p.dead);
     Object.assign(carpenter, { x: site.x1 + 0.5, y: site.y0 - 1, boards: 1 });
     w.bJoin(g, carpenter, site);
     for (n = 0; n < 30 && carpenter.task; n++) w.bTaskBuild(g, carpenter, carpenter.task);
     check(site.done && g.m[other] === w.MAT.PLANK && g.m[plug] === w.MAT.STONE, "the repair failed or replaced the stopper");
+    check(g.m[brine] === w.MAT.SALTWATER, "the carpenter lost the brine during the repair");
   });
 
   test("rain drains: a dangerous change to a blueprint cancels work and returns its boards", function () {

@@ -143,7 +143,7 @@ module.exports = function (test, check) {
     run(p, 320, 64, "falling leaves");
     var g = p.b.g, M = p.b.mat;
     check(g.m.slice(70 * g.gw, 75 * g.gw).includes(M.LITTER), "no loose leaves at the surface of the pond");
-    check(g.m.filter(v => v === M.WATER).length === 72, "floating litter consumed the pond");
+    check(g.m.filter(v => v === M.WATER).length + (g.airMoisture || 0) === 72, "floating litter consumed the pond");
     run(p, 576, 192, "leaf litter decays");
     check(!g.m.includes(M.LITTER), "floating litter lasted indefinitely");
   });

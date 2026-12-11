@@ -44,27 +44,107 @@ module.exports = function (test, check, sim) {
     check(g.m.subarray(48 * g.gw, 50 * g.gw).includes(M.SNOW), "snow never settled");
     g.tick = w.SEASON_TICKS * 2 - 1;
     for (var t = 0; t < 1450; t++) w.gameTick(g);
-    check(count(M.SNOW) < snow && count(M.WATER) >= snow - count(M.SNOW), "thaw failed to return melting snow as fresh water");
+    check(count(M.SNOW) < snow && count(M.WATER) + (g.airMoisture || 0) >= snow - count(M.SNOW), "thaw failed to return melting snow as fresh water");
   });
 
-  test("seasons: showers over a wet valley recycle exposed water and leave a covered reservoir alone", function () {
-    var w = sim.load(12), g = w.g, M = w.MAT;
-    w.sandClear(g); g.peasants = [];
-    for (var x = 0; x < g.gw; x++) {
-      w.sandPlace(g, 50 * g.gw + x, M.WATER);
-      w.sandPlace(g, 51 * g.gw + x, M.WATER);
-      w.sandPlace(g, 52 * g.gw + x, M.INERT);
-      if (x < g.gw / 2) w.sandPlace(g, 49 * g.gw + x, M.INERT);
+  test("seasons: cold brine, cool water and warm water evaporate between showers", function () {
+    var w = sim.load(12), g = w.g, M = w.MAT, gw = g.gw, row = 56 * gw;
+    function sample(material, temperature) {
+      w.sandClear(g);
+      for (var j = row; j < row + 2 * gw; j++) {
+        w.sandPlace(g, j, material); g.T[j] = temperature;
+      }
+      for (j = row + 2 * gw; j < row + 3 * gw; j++) w.sandPlace(g, j, M.INERT);
+      for (var tick = 0; tick < 1024; tick += 32) {
+        g.tick = tick;
+        check(!w.seasonShower(g), "unexpected shower during the clear opening");
+        w.seasonStep(g);
+      }
+      var left = g.m.reduce((n, m) => n + (m === material), 0);
+      check(2 * gw - left === g.airMoisture && g.airMoisture > 0, "lost the evaporated water at " + temperature);
+      check(g.T.subarray(row + gw, row + 2 * gw).some(t => t < temperature), "the remaining water never cooled");
+      if (material === M.SALTWATER)
+        check(g.m.reduce((n, m) => n + (m === M.SALT), 0) === g.airMoisture, "evaporating brine lost its salt");
+      return g.airMoisture;
     }
+    var brine = sample(M.SALTWATER, -10), cool = sample(M.WATER, 5), room = sample(M.WATER, 20), hot = sample(M.WATER, 75);
+    check(hot > room && room > cool && cool > brine, "evaporation counts " + [brine, cool, room, hot]);
+    g.paused = true; sim.step(w, 60);
+    check(g.airMoisture === hot, "evaporation continued while paused");
+    w.gameNew(g); check(!g.airMoisture, "NEW kept the previous valley's atmospheric water");
+  });
+
+  test("seasons: an open grate admits some air, a capped sump keeps water, and opening a side vent dries it", function () {
+    var w = sim.load(3), g = w.g, M = w.MAT, gw = g.gw;
+    function sump(full, roof) {
+      w.sandClear(g);
+      var floor = full ? 52 : 56;
+      for (var x = 70; x <= 100; x++) {
+        w.sandPlace(g, 50 * gw + x, M.GRATE); w.sandPlace(g, (floor - 1) * gw + x, M.WATER);
+        w.sandPlace(g, floor * gw + x, M.INERT);
+        if (roof) w.sandPlace(g, 49 * gw + x, M.INERT);
+      }
+      for (var y = 50; y <= floor; y++) {
+        w.sandPlace(g, y * gw + 69, M.INERT); w.sandPlace(g, y * gw + 101, M.INERT);
+      }
+      return (floor - 1) * gw + 84;
+    }
+    function dry() { for (var k = 0; k < 512; k++, g.tick += 32) w.seasonEvaporate(g); }
+    for (var full of [true, false]) {
+      var probe = sump(full, true);
+      check(w.cellReadout(g, probe).includes("saturated"), "capped grate exposed water");
+      dry(); check(!g.airMoisture, "the capped sump leaked vapor");
+      probe = sump(full, false);
+      check(w.cellReadout(g, probe).includes("evaporating slowly"), "slats failed to ventilate water");
+      dry(); check(g.airMoisture > 0, "no vapor passed through the slats");
+    }
+    probe = sump(false, true);
+    w.sandPlace(g, 52 * gw + 101, M.EMPTY);
+    check(w.cellReadout(g, probe).endsWith("evaporating"), "a side vent did not admit free air");
+    dry(); check(g.airMoisture > 0, "air through the vent did not dry the sump");
+    var moisture = g.airMoisture; w.sandPlace(g, 52 * gw + 101, M.INERT);
+    dry(); check(g.airMoisture === moisture, "resealing the vent left a stale path out");
+  });
+
+  test("seasons: vapor saved before a shower returns as snow without importing extra water", function () {
+    var w = sim.load(12), g = w.g, M = w.MAT, gw = g.gw;
+    w.sandClear(g); g.peasants = [];
+    for (var x = 0; x < gw; x++) {
+      w.sandPlace(g, 50 * gw + x, M.WATER); w.sandPlace(g, 51 * gw + x, M.WATER);
+      w.sandPlace(g, 52 * gw + x, M.INERT);
+    }
+    for (g.tick = 0; g.tick < 4096; g.tick += 32) w.seasonEvaporate(g);
+    var before = g.airMoisture, doc = w.saveDocument(g);
+    check(before > 10 && w.showerAllowance(g) === 0, "evaporated water opened room for extra rain");
+    w.sandClear(g); check(!g.airMoisture, "clearing the valley left its old vapor in the sky");
+    w.saveLoad(g, doc); check(g.airMoisture === before, "loading lost the vapor");
     g.tick = w.SEASON_TICKS;
     while (!w.seasonShower(g)) g.tick++;
     var duration = w.seasonShower(g).duration;
     for (var t = 0; t <= duration; t++, g.tick++) w.seasonPrecipitate(g, true);
     var water = g.m.reduce((n, m) => n + (m === M.WATER), 0);
     var snow = g.m.reduce((n, m) => n + (m === M.SNOW), 0);
-    check(snow > g.gw / 4 && snow + water === 2 * g.gw, "a saturated valley gained water or stopped snowing");
-    check(g.m.subarray(50 * g.gw, 50 * g.gw + g.gw / 2).every(m => m === M.WATER), "the covered reservoir evaporated");
+    check(snow > 0 && snow === before - g.airMoisture && snow + g.airMoisture + water === 2 * gw,
+          "the cloud created water or lost vapor");
     check(!g.shower, "spent shower persisted");
+  });
+
+  test("seasons: the last drop of an odd-width cloud lands over the edge column in either direction", function () {
+    var w = sim.load(7, { gw: 273 }), g = w.g, M = w.MAT;
+    w.eval("Math.random = function () { return 0.99; }");
+    function crossing(pass, roof) {
+      w.sandClear(g); g.peasants = [];
+      if (roof) for (var x = 0; x < g.gw; x++) w.sandPlace(g, x, M.INERT);
+      g.tick = pass * w.SEASON_TICKS / 2;
+      while (!w.seasonShower(g)) g.tick++;
+      var duration = w.seasonShower(g).duration;
+      for (var t = 0; t <= duration; t++, g.tick++) w.seasonPrecipitate(g, false);
+      return g.m.reduce((n, m) => n + (m === M.WATER), 0);
+    }
+    for (var pass = 0; pass <= 1; pass++) {
+      check(crossing(pass, true) === 0, "a drop wrapped underneath a roof");
+      check(crossing(pass, false) === Math.ceil(g.gw / 2), "the unpaired edge column missed its drop");
+    }
   });
 
   test("seasons: summer, winter and thaw follow simulation time across pause, speed and load", function () {
@@ -201,5 +281,24 @@ module.exports = function (test, check, sim) {
       g.tick++;
     }
     check(t > 7000 && t < w.SEASON_TICKS && g.causes.freeze === 1, "winter exposure killed at tick " + t);
+  });
+
+  test("seasons: a cloud crossing a valley with all its water sealed up passes dry", function () {
+    var w = sim.load(2), g = w.g, gw = g.gw, M = w.MAT;
+    w.sandClear(g);
+    for (var x = 0; x < gw; x++) {
+      w.sandPlace(g, 50 * gw + x, M.INERT);
+      w.sandPlace(g, 51 * gw + x, M.WATER);
+      w.sandPlace(g, 52 * gw + x, M.WATER);
+      w.sandPlace(g, 53 * gw + x, M.INERT);
+    }
+    g.tick = 1200;
+    while (w.seasonShower(g)) {
+      w.seasonPrecipitate(g, false);
+      check(w.seasonStatus(g).name === "SUMMER CLOUD" && !g.shower?.spoken, "a dry cloud was announced as rain");
+      g.tick++;
+    }
+    check(g.feed.some(line => line.text === "the cloud passed over. the sky is clear"), "no dry ending");
+    check(g.m.reduce((n, m) => n + (m === M.WATER), 0) === 2 * gw, "the dry pass made it rain");
   });
 };

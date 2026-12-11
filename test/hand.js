@@ -546,7 +546,7 @@ module.exports = function (test, check, sim) {
     check(out && !q.dead, "a lump of the pond at " + q.name + ", on fire: knocked " + q.state + ", fire " + q.fire);
   });
 
-  test("hand: thrown into the sky it comes back down; thrown at the valley's edge, nothing goes over it", function () {
+  test.clearSkies("hand: thrown into the sky it comes back down; thrown at the valley's edge, nothing goes over it", function () {
     [272, 1088].forEach(function (gw) {
       var h = H.open({ seed: 6, gw: gw }), g = h.g, M = h.game.MAT;
       g.peasants.length = 0; g.ducks.length = 0;
@@ -1452,8 +1452,12 @@ module.exports = function (test, check, sim) {
     h.flick(0, 0); h.up(); h.pause(false);
     for (var t = 0; t < 600 && g.hand.fly; t++) h.step(1);
     check(!g.hand.fly, "it never came down");
-    for (t = 0; t < 400; t++) h.step(1);
-    check(!q.dead && !(q.buried > 0) && !w.pStiffAt(g, q.x, q.y) && !(q.feel > 0), q.name + ": dead " + q.dead + ", buried " + q.buried + ", feel " + q.feel + ", at " + q.x.toFixed(1) + "," + q.y);
+    check(!w.pStiffAt(g, q.x, q.y), "the rider was set down inside the ledge");
+    for (t = 0; t < 400; t++) {
+      h.step(1);
+      if (Math.abs(Math.floor(q.x) - FLAT) <= 6) check(!w.pStiffAt(g, q.x, q.y), "the rider got stuck under the ledge");
+    }
+    check(!q.dead && !(q.buried > 0) && !(q.feel > 0), q.name + ": dead " + q.dead + ", buried " + q.buried + ", feel " + q.feel + ", at " + q.x.toFixed(1) + "," + q.y);
   });
 
   /* (from the review, phase 6, round 3) */
@@ -1842,7 +1846,7 @@ module.exports = function (test, check, sim) {
       return h;
     }
     var a = rec(), sc = a.scenario();
-    check(sc.version === 7 && a.g.hand.fly && Math.abs(a.g.hand.fly.vx) < 0.5, "(recorded now, a press and let-go where it was: thrown at " + (a.g.hand.fly && a.g.hand.fly.vx) + ")");
+    check(sc.version === 8 && a.g.hand.fly && Math.abs(a.g.hand.fly.vx) < 0.5, "(recorded now, a press and let-go where it was: thrown at " + (a.g.hand.fly && a.g.hand.fly.vx) + ")");
     var b = H.open({ seed: 6 }), rb = b.replay(sc);
     check(rb.matches, "a scenario recorded now did not replay to its hash");
     var old = JSON.parse(JSON.stringify(sc)); old.version = 2; delete old.hash;
@@ -2008,7 +2012,7 @@ module.exports = function (test, check, sim) {
   });
 
   /* (from the review after the build, round 1) */
-  test("hand: an owner afraid of it, under their own house held over the hole it came out of, gets out from under it after the chase and back to work; a fright with no way indoors wears off", function () {
+  test.clearSkies("hand: an owner afraid of it, under their own house held over the hole it came out of, gets out from under it after the chase and back to work; a fright with no way indoors wears off", function () {
     var C = housed(), h = C.h, g = C.g, w = C.w, p = C.p, t, out = false, busy = 0, late = 0;
     lift(h, C.cx, C.cy + 1, 10);
     p.feel = -6;
@@ -2037,7 +2041,7 @@ module.exports = function (test, check, sim) {
   });
 
   /* (after the build: what the review left, mended) */
-  test("hand: a stone let go over a lake deeper than sixty rows sinks to the floor of it and is set down there, at once, and so is a hill of stone in a lake full to the brim; every drop of the lake is still there, in a cell of its own, with its heat", function () {
+  test.clearSkies("hand: a stone let go over a lake deeper than sixty rows sinks to the floor of it and is set down there, at once, and so is a hill of stone in a lake full to the brim; every drop of the lake is still there, in a cell of its own, with its heat", function () {
     [10, 16].forEach(function (r) {
       var h = H.open({ seed: 7 }), g = h.g, w = h.game, M = w.MAT, t, calls = 0, y;
       g.peasants.length = 0; g.ducks.length = 0;
@@ -2582,7 +2586,7 @@ module.exports = function (test, check, sim) {
     check(!S || (!S.handH && (!missing() || S.repair)), "6,000 ticks after, the foundry is " + (S ? (S.handH ? "on hold" : "neither mended nor being mended, " + missing() + " cells gone") : "gone"));
   });
 
-  test("hand: a hill dropped from sixty rows over a hollow in the rock, with somebody in it, and over a house, comes down a heap on top: none of it in the hollow or in the room, and nobody buried", function () {
+  test.clearSkies("hand: a hill dropped from sixty rows over a hollow in the rock, with somebody in it, and over a house, comes down a heap on top: none of it in the hollow or in the room, and nobody buried", function () {
     /* (the grains of it with no room where they come down are put down on the heap, on what is under them: not in the
        lowest air in their column, through forty rows of rock or a roof. hand.ts handLand) */
     var h = H.open({ seed: 6 }), g = h.g, w = h.game, M = w.MAT, gw = g.gw, gy = ground(w, g, FLAT) + 1, cy = gy + 45, x, y, t, i;

@@ -296,7 +296,7 @@ module.exports = function (test, check, sim) {
     check(got, q.name + " never got up the step into bed: at " + q.x.toFixed(1) + "," + q.y.toFixed(1));
   });
 
-  test("platforms: the high street hops: a deck run on from another six rows up has a short ladder between them, built by the village, and walked up and down", function () {
+  test.clearSkies("platforms: the high street hops: a deck run on from another six rows up has a short ladder between them, built by the village, and walked up and down", function () {
     var C = decked(7), w = C.w, g = C.g, s = C.s, q = g.peasants[1];
     q.home = 0; q.logs = 30; q.planCD = 0;
     g.sites.forEach(function (o) { if (o.owner === q.id) o.owner = 0; });

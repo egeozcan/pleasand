@@ -233,7 +233,7 @@ module.exports = function (test, check) {
   });
 
   [1, 2, 3].forEach(function (seed) {
-    test("pressure: a chamber with a pipe out of its bottom corner is a fountain, and bursts nothing (seed " + seed + ")", function () {
+    test.clearSkies("pressure: a chamber with a pipe out of its bottom corner is a fountain, and bursts nothing (seed " + seed + ")", function () {
       var h = open(seed), g = h.g, thrown = 0;
       fountain(h, 4, 9);
       for (var t = 0; t < 6000; t++) {
@@ -259,7 +259,7 @@ module.exports = function (test, check) {
     check(a.n === 16 && a.V === b.V && a.P === b.P, "with a basin 9 wide, n " + a.n + " V " + a.V + " P " + a.P.toFixed(2) + "; 151 wide, n " + b.n + " V " + b.V + " P " + b.P.toFixed(2));
   });
 
-  test("pressure: a standpipe lifts the chamber's water thirty rows into a pond", function () {
+  test.clearSkies("pressure: a standpipe lifts the chamber's water thirty rows into a pond", function () {
     var h = open(1), g = h.g, M = h.mat, G0 = 30, top = G0 - 8, px = fountain(h, 4, 1), pond = 0;
     h.fill(px - 1, top, 1, G0 - top, "STONE"); h.fill(px + 1, top, 1, G0 - top, "STONE"); h.fill(px, 30, 1, 2, "WATER");
     h.fill(px + 2 + 14, G0 - 6, 1, 6, "STONE");
@@ -322,7 +322,7 @@ module.exports = function (test, check) {
     });
   });
 
-  test("pressure: an eruption gets an ooh, a fountain gets watchers, and a duck on the mouth goes up", function () {
+  test.clearSkies("pressure: an eruption gets an ooh, a fountain gets watchers, and a duck on the mouth goes up", function () {
     [1, 2, 3].forEach(function (seed) {
       var h = open(seed), g = h.g, px = fountain(h, 4, 9), up = -1, watch = 0, t;
       g.peasants.filter(function (p) { return !p.dead; }).forEach(function (p, k) { p.x = px + 15 + (k % 6) * 4; p.y = 29; p.task = null; p.state = "walk"; p.vx = p.vy = 0; });

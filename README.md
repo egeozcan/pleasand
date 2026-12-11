@@ -65,8 +65,11 @@ speed. After twenty seconds of clear sky, the first rain cloud crosses the
 valley. The status bar follows the weather. Summer showers water the wheat
 and leave puddles at the eaves. In winter the cloud drops snow. Flakes pile
 up on roofs and paths, and melt into fresh water when it warms up.
-Once the valley is wet enough, showers draw on exposed water or loose snow.
-Water under the slats of a drain stays there for a bucket.
+Between showers, exposed water evaporates even in the cold. Warm a puddle
+and it dries faster. Brine leaves salt behind. Moisture escapes through
+open windows and around overhangs. Seal a pot and the air inside saturates.
+Hover over the water's edge to see how quickly it is drying. The next cloud
+returns the moisture to the valley as rain or snow.
 In winter the open air cools towards −6°C. Cold air can enter from the side
 under bridges and overhangs, and through an open passage into a cave. A warm peasant can
 work outdoors for about 53 seconds before looking for a warm room. Anyone can
@@ -160,7 +163,8 @@ think of:
   slats flush with the ground, lines a pocket with boards and digs it out.
   Peasants and ducks walk across. Water trickles through to the pocket,
   where a bucket can reach it for the wheat or a fire. Hover over the slats
-  to see how much they caught. Nine cells fill the sump. Ice or sand can
+  to see how much they caught. Nine cells fill the sump. Water dries more
+  slowly through the slats than in an open puddle. Ice or sand can
   block the intake, and the next shower pools on top.
 - **Tidying**: once they know landscaping, the rest of the valley starts to
   look untidy. A puddle lying about the village (a spilt bucket, a melted

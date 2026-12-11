@@ -190,7 +190,7 @@ module.exports = function (test, check, sim) {
     void t0;
   });
 
-  test("gardens: the screw lifts the pool into the cistern, the water runs down to the bottom terrace, and none is lost", function () {
+  test.clearSkies("gardens: the screw lifts the pool into the cistern, the water runs down to the bottom terrace, and none is lost", function () {
     var G = gardens(1, false), w = G.w, g = G.g, s = G.s, M = G.M;
     delete g.know.farm;   /* (nobody sows the terraces: wheat drinks what lands on it, and this is about where the water goes) */
     G.T.forEach(function (t) { t.plan = []; t.done = true; });   /* (bare earth, called sown, so the screw is turned) */
@@ -389,7 +389,7 @@ module.exports = function (test, check, sim) {
     check(s.exits.every(function (n, k) { return k === 3 || n === 0; }), "steam out of shut pipes: " + s.exits.join(","));
   });
 
-  test("organ: a concert of thirty notes empties no more than forty cells, and every puff out of a pipe is a note", function () {
+  test.clearSkies("organ: a concert of thirty notes empties no more than forty cells, and every puff out of a pipe is a note", function () {
     var O = organ(3), w = O.w, g = O.g, s = O.s, heard = 0;
     w.eval("var _os = pOrganSounds; pOrganSounds = function (g) { g._heard = (g._heard || 0) + P_OQ.length; _os(g); }");
     var before = tank(O), n0 = s.notes;
@@ -405,7 +405,7 @@ module.exports = function (test, check, sim) {
     console.log("      (a concert: " + s.lastNotes + " notes, " + s.lastUsed + " cells of water, " + s.coals + " coals)");
   });
 
-  test("organ: the steam comes back down as rain in the valley, and the gutter's catch goes back in the tank", function () {
+  test.clearSkies("organ: the steam comes back down as rain in the valley, and the gutter's catch goes back in the tank", function () {
     var O = organ(2), w = O.w, g = O.g, s = O.s, M = O.M;
     /* (and what is in the organist's bucket: bailing, as it may be at the end) */
     function wet() {
@@ -440,7 +440,8 @@ module.exports = function (test, check, sim) {
   });
 
   test("organ: a boiler shut up tight with steam in it a long while has its organist open a pipe to let it breathe", function () {
-    var O = organ(1), w = O.w, g = O.g, s = O.s, M = O.M;
+    /* A second worker can tend the boiler while the first is carrying a bucket. */
+    var O = organ(2), w = O.w, g = O.g, s = O.s, M = O.M;
     /* (the HEAT brush on the tank, with every valve shut: steam, and nowhere for it to go) */
     s.nextT = 1e9;
     delete g.know.mine; g.sites.filter(function (t) { return t.mine; }).forEach(function (t) { w.bRemove(g, g.sites.indexOf(t)); });   /* (nobody off down a mine: the organist is who is about) */
@@ -774,7 +775,7 @@ module.exports = function (test, check, sim) {
     sim.step(w, 1);
     return { w: w, g: g, s: s, M: M, G: G };
   }
-  function seedTrough(P) { P.w.pTrough(P.g, P.s).forEach(function (j) { if (P.g.m[j] === P.M.EMPTY) { P.w.sandPlace(P.g, j, P.M.SEED); } }); }
+  function seedTrough(P) { P.w.pSeedTrough(P.g, P.s); }
 
   test("duck palace: on the one beach out of a lake, it leaves a way out: a swimmer in the lake gets out", function () {
     /* (a lake out to the edge of the world, its only way out a sand beach on the left, a row down for every two along) */
@@ -835,7 +836,8 @@ module.exports = function (test, check, sim) {
     p.task = { kind: "eat", x: wx, y: P.G - 1, t: 0, act: 0, n: 0 };
     for (var t = 0; t < 200 && g.m[j] === M.WHEAT; t++) sim.step(w, 1);
     check(p.seed === 1, "no seed kept from the harvest (" + p.seed + ")");
-    /* the feeder */
+    /* The shower has filled the trough. The feeder makes room for the grain. */
+    w.pTrough(g, s).forEach(function (i) { w.sandPlace(g, i, M.WATER); });
     p.seed = 2; p.hunger = 0; p.task = null;
     check(w.pPalacePick(g, p, false), "nobody went to feed the ducks");
     for (t = 0; t < 2000 && !w.pTroughSeed(g, s).length; t++) sim.step(w, 1);
@@ -852,7 +854,7 @@ module.exports = function (test, check, sim) {
     check(g.m[wheat] === M.WHEAT, "the duck went for the wheat");
   });
 
-  test("duck palace: with the trough kept fed, raids on the wheat fall by half", function () {
+  test.clearSkies("duck palace: with the trough kept fed, raids on the wheat fall by half", function () {
     function raids(fed) {
       var P = palace(0), w = P.w, g = P.g, s = P.s, M = P.M, x, y;
       /* a field of ripe wheat, no scarecrow, and four ducks between it and the palace */

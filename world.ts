@@ -1678,6 +1678,7 @@ function turfRow(g: Game, y: number) {
       the people who live in them
    ------------------------------------------------------------------- */
 function sandClear(g: Game) {
+  delete g.airMoisture; delete g.shower;
   g.m.fill(0); g.aux.fill(0); g.vy.fill(0); g.np = 0;
   g.T.fill(AMBIENT); g.lat.fill(0); heatAcceptAll(g);
   /* and the bangs still in the air */
@@ -1778,7 +1779,6 @@ function sandLandscape(g: Game) {
   sandClear(g);
   g.seasonStart = g.tick;
   g.seasonTicks = SEASON_TICKS;
-  delete g.shower;
   ideasReset(g);   /* a new village has had no ideas yet */
   var hgt = [];
   /* (the rock goes a good way down: somebody may want to dig in it, one day. and in a wide valley a long slow swell

@@ -442,7 +442,7 @@ module.exports = function (test, check, sim) {
     s.stock = { lime: 2 };
     g.peasants.forEach(function (q) { if (q !== p) q.x = 10; q.task = null; q.hunger = 0; });
     check(w.wGoMix(g, p, s), "(the test wants somebody mixing)");
-    function water() { var n = 0; for (var j = 0; j < g.m.length; j++) if (w.WET[g.m[j]]) n++; return n; }
+    function water() { var n = g.airMoisture || 0; for (var j = 0; j < g.m.length; j++) if (w.WET[g.m[j]]) n++; return n; }
     var n0 = water(), k;
     for (k = 0; k < 4000 && !(p.task && p.task.water); k++) sim.step(w, 1);
     check(p.task && p.task.water > 0, "(the test wants a bucket scooped)");
@@ -658,7 +658,7 @@ module.exports = function (test, check, sim) {
     var o = w.wKilnOrders(g).filter(function (o) { return o.r === "lime"; }).reduce(function (t, o) { return t + o.n; }, 0);
     check(o === 2, "lime for " + o + " pails ordered, not two");
   });
-  test("wonders: the salvage by a great work as tall as the world is fetched from footing beside it, in the world", function () {
+  test.clearSkies("wonders: the salvage by a great work as tall as the world is fetched from footing beside it, in the world", function () {
     var w = sim.load(1), g = w.g, M = w.MAT, G = 150, x0 = 200, y, k;
     flat(w, x0 - 40, 80, G);
     var p = g.peasants[0];
@@ -949,6 +949,8 @@ module.exports = function (test, check, sim) {
     var f = sim.build(w, sites(g, "furnace")[0]);
     var x = f.x1 + 12, G = w.mGround(g, x);
     var s = cairn(w, p, x, G, 8, function (k) { return k < 3 ? M.FIREBRICK : M.CONCRETE; });
+    /* Put stone on the cairn's own pile. Other masonry can use up what the workers carry. */
+    s.stock = { stone: 4 };
     g.peasants.forEach(function (q) { q.task = null; q.mineCD = 1e9; q.hunger = 0; q.stone = 4; q.coal = 4; });
     sim.step(w, 30);
     check(g.kiln.some(function (o) { return o.r === "firebrick"; }) && g.kiln.some(function (o) { return o.r === "lime"; }), "no orders on the kiln: " + JSON.stringify(g.kiln));
@@ -1026,9 +1028,10 @@ module.exports = function (test, check, sim) {
     check(!second(2), "two panes wanted, and a second glassblower went to the furnace for them");
   });
 
-  test("wonders: on the way to a job, a puddle at their feet is splashed through, in a village with great works going on; not in one without", function () {
-    function kept(wAny) {
+  test("rain: villagers keep working in ankle-deep water, and historical villages keep their original wading behavior", function () {
+    function kept(wAny, legacy) {
       var w = sim.load(1), g = w.g, M = w.MAT;
+      if (legacy) w.eval("RAIN_WORKS = false");
       know(g, ["farm", "dig", "mine", "smelt"]);
       var p = g.peasants[0];
       check(w.mPlanFurnace(g, p), "(the test wants a furnace)");
@@ -1045,7 +1048,8 @@ module.exports = function (test, check, sim) {
       return !!(p.task && p.task.kind === "store");
     }
     check(kept(true), "a puddle at their feet, and they dropped the job");
-    check(!kept(false), "a village with no great works kept a job in the water: it should go on as it always did");
+    check(kept(false), "a small village dropped the job over wet boots");
+    check(kept(true, true) && !kept(false, true), "historical villages changed their wading behavior");
   });
 
   test("wonders: carried on past the place on the way they were making for, they go on from where they are, not back to it", function () {
@@ -1092,6 +1096,8 @@ module.exports = function (test, check, sim) {
     g.peasants.forEach(function (o) { if (o !== p) o.x = 10; o.task = null; o.hunger = 0; });
     for (var dx = -3; dx <= 3; dx++) { w.sandPlace(g, G * g.gw + x + dx, M.STONE); w.sandPlace(g, (G - 1) * g.gw + x + dx, Math.abs(dx) === 3 ? M.STONE : M.WATER); }
     p.x = x + 0.5; p.y = G - 1; p.vx = 0; p.vy = 0;
+    /* Two rows deep tests actual wading, beyond a single wet boot. */
+    for (var dx = -3; dx <= 3; dx++) w.sandPlace(g, (G - 2) * g.gw + x + dx, Math.abs(dx) === 3 ? M.STONE : M.WATER);
     p.task = { kind: "pfill", site: s.id, w: { x: x + 60, y: G - 1 }, t: 0, act: 0 };
     sim.step(w, 1);
     check(p.wade, "(the test wants them standing in the puddle)");
@@ -1148,7 +1154,7 @@ module.exports = function (test, check, sim) {
     check(g.aux[e.i] === 2, "glazed again with a pane fired with coal, it went in " + ["ruby", "green", "amber"][g.aux[e.i] % 3]);
   });
 
-  test("wonders: of two windows to glaze, the one glazed first is the colour of the one pane fired, wherever the plan has it", function () {
+  test.clearSkies("wonders: of two windows to glaze, the one glazed first is the colour of the one pane fired, wherever the plan has it", function () {
     var w = sim.load(1), g = w.g, M = w.MAT;
     know(g, ["farm", "dig", "mine", "smelt", "masonry", "glass", "stained"]);
     var p = g.peasants[0];
@@ -1165,7 +1171,7 @@ module.exports = function (test, check, sim) {
     check(g.aux[first.i] === 1, "the one pane, fired with ore, went in " + ["ruby", "green", "amber"][g.aux[first.i] % 3]);
   });
 
-  test("wonders: a pane's colour goes with the pane: its carrier dies, and the pane fired in its place goes in its own colour", function () {
+  test.clearSkies("wonders: a pane's colour goes with the pane: its carrier dies, and the pane fired in its place goes in its own colour", function () {
     var w = sim.load(1), g = w.g, M = w.MAT, k;
     know(g, ["farm", "dig", "mine", "smelt", "masonry", "glass", "stained"]);
     var p = g.peasants[0];

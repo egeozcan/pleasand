@@ -197,7 +197,7 @@ module.exports = function (test, check, sim) {
     check(!b.got && b.n === b.n0, "somebody came to a hungry valley: " + JSON.stringify(b));
   });
 
-  test("storeys: somebody homeless, lean, with nothing to build, goes over the hills: not dead, not mourned, and one less wanted", function () {
+  test.clearSkies("storeys: somebody homeless, lean, with nothing to build, goes over the hills: not dead, not mourned, and one less wanted", function () {
     var w = sim.load(1), g = w.g;
     sim.step(w, 200);
     know(g, ["farm", "masonry", "storey"]);

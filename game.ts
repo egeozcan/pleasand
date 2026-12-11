@@ -134,11 +134,21 @@ var WINTER_STATUS = { name: "WINTER", color: "#bfe9ff", icon: iconCanvas([
   ".....c.....", "...b.c.b...", "....cic....", ".c...i...c.", ".bb..i..bb.",
   "...iiwii...", ".bb..i..bb.", ".c...i...c.", "....cic....", "...b.c.b...", ".....c....."
 ], { b: "#79b8df", c: "#a8daf2", i: "#d0efff", w: "#f0fbff" }) };
-var RAIN_STATUS = { name: "SUMMER RAIN", color: "#a4c9ef", icon: iconCanvas([
-  "....ccc....", "...clllcc..", ".cccllllcc.", "cllllllllld", ".ddddddddd.",
+var CLOUD_ROWS = ["....ccc....", "...clllcc..", ".cccllllcc.", "cllllllllld", ".ddddddddd."];
+var CLOUD_PALETTE = { c: "#8491ae", l: "#a4aec5", d: "#68758f", r: "#82b7f2" };
+var CLOUD_ICON = iconCanvas(["...........", "..........."].concat(CLOUD_ROWS), CLOUD_PALETTE);
+var SUMMER_CLOUD = { name: "SUMMER CLOUD", color: "#a4c9ef", icon: CLOUD_ICON };
+var WINTER_CLOUD = { name: "WINTER CLOUD", color: WINTER_STATUS.color, icon: CLOUD_ICON };
+var RAIN_STATUS = { name: "SUMMER RAIN", color: "#a4c9ef", icon: iconCanvas(CLOUD_ROWS.concat([
   "...........", "...r...r...", "..r...r....", ".........r.", ".....r..r..", "....r......"
-], { c: "#8491ae", l: "#a4aec5", d: "#68758f", r: "#82b7f2" }) };
+]), CLOUD_PALETTE) };
 var SNOW_STATUS = { name: "WINTER SNOW", color: WINTER_STATUS.color, icon: WINTER_STATUS.icon };
+function seasonStatus(g: Game) {
+  var winter = isWinter(g);
+  if (!seasonShower(g)) return winter ? WINTER_STATUS : SUMMER_STATUS;
+  if (!showerFalling(g)) return winter ? WINTER_CLOUD : SUMMER_CLOUD;
+  return winter ? SNOW_STATUS : RAIN_STATUS;
+}
 var ICONS = {
   /* an arrow, the pointer of any screen: the one tool that looks, and touches nothing it is not asked to (cursor.ts) */
   cursor: iconCanvas(["w.......", "ww......", "wkw.....", "wkkw....", "wkkkw...", "wkkww...", "ww.kw...", "....w..."],
@@ -543,7 +553,7 @@ function cellReadout(g: Game, j: number) {
     var L = v === MAT.LAVA ? HEAT_HI_L[g.aux[j] || MAT.STONE] : HEAT_LO_L[v];
     s += "  " + MAT_DOWN[v] + " " + Math.min(99, Math.round(-e / L * 100)) + "%";
   }
-  return s;
+  return s + evaporationReadout(g, j);
 }
 function sandBrush(g: Game) { return g.btn === 2 ? MAT.EMPTY : curPick(g).m; }   /* right button always erases */
 /* (the cell under the cursor is one in view: past the edge of it, while a stroke is carried along, the edge's) */
@@ -1602,8 +1612,7 @@ function drawPanel(g: Game, c) {
   else line = info.name + "  " + info.desc;
   /* what is under the cursor, and how hot it is, on the right (over the strip: what is along there) */
   var rd = TUI.open && tui ? "" : inPlay(g) && !hp && !hd ? cellReadout(g, cellAt(g)) : (g.mx >= PANEL && g.my >= MAP_Y && g.my < BAR_Y ? stripReadout(g, stripCol(g, g.mx)) : "");
-  var shower = seasonShower(g);
-  var season = isWinter(g) ? (shower ? SNOW_STATUS : WINTER_STATUS) : (shower ? RAIN_STATUS : SUMMER_STATUS);
+  var season = seasonStatus(g);
   uiCached(c, "bar", line + "\u0001" + rd + "\u0001" + season.name + VW, PANEL, BAR_Y, VW - PANEL, BAR_H, function (c) { drawBar(c, line, rd, season); });
 }
 function drawPanelPicker(g: Game, c, hov: number, overMore: boolean) {

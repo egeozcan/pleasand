@@ -163,6 +163,8 @@ Harness.prototype.hash = function () {
   /* (the hand, once there is one: a lump in it or in the air, off the grid and as much the world as what is on it, and
      what it remembers. all of it, as it saves: hand.ts) */
   if (g.hand) mixStr(JSON.stringify(g.hand));
+  if (g.shower) { mix(g.shower.start); mix(g.shower.imports); mix(g.shower.spoken ? 1 : 0); mix(g.shower.lastDrop || 0); }
+  if (g.airMoisture) mix(g.airMoisture);
   return ("00000000" + h.toString(16)).slice(-8);
 };
 

@@ -390,7 +390,7 @@ module.exports = function (test, check, sim) {
     var q1 = w.heatQ(g, j) + w.heatQ(g, to);
     check(Math.abs(q1 - q0) < 1e-3, "the pour went from " + q0 + " to " + q1 + " heat");
   });
-  test("foundry: charged with no coal to be had, it goes cold and is given up, the iron left in it; coal brought later, it is fired up again and melts", function () {
+  test.clearSkies("foundry: charged with no coal to be had, it goes cold and is given up, the iron left in it; coal brought later, it is fired up again and melts", function () {
     var F = foundry("plate"), w = F.w, g = F.g, s = F.s, M = w.MAT, k;
     F.p.coal = 0;
     var charged = false;
@@ -407,7 +407,7 @@ module.exports = function (test, check, sim) {
     var F = foundry("plate"), w = F.w, g = F.g, s = F.s, M = w.MAT, k;
     var plate = w.hMould(g, s, "plate"), bell = w.hMould(g, s, "bell");
     w.sandPlace(g, plate[0], M.WATER); w.sandPlace(g, bell[0], M.WATER);
-    function water() { var n = 0; for (var j = 0; j < g.m.length; j++) if (w.WET[g.m[j]] || g.m[j] === M.STEAM) n++; return n; }
+    function water() { var n = g.airMoisture || 0; for (var j = 0; j < g.m.length; j++) if (w.WET[g.m[j]] || g.m[j] === M.STEAM) n++; return n; }
     var n0 = water();
     for (k = 0; k < 12000 && s.phase < 3; k++) sim.step(w, 1);
     check(s.phase === 3, "(the test wants it tapped: phase " + s.phase + ")");
@@ -1023,7 +1023,7 @@ module.exports = function (test, check, sim) {
   test("foundry: a bell is not charged without coal enough to see it through; charcoal is burnt for it meanwhile, and then it is cast", function () {
     var F = fflat(6), w = F.w, g = F.g, p = F.p, s = fFoundry(F), i;
     var r = fRocketWantingBell(F);
-    var f = w.bNew(g, "furnace", p, [], [230, 140, 240, 149], { sx: 229, sy: 149, G: 150 }); f.done = true;
+    var f = w.bNew(g, "furnace", p, [], [230, 140, 240, 149], { mouth: -1, fc: 231, sx: 229, sy: 149, G: 150 }); f.done = true;
     p.iron = 2; p.coal = w.H_CASTCOAL - 1; p.logs = 0;
     for (i = 0; i < 2000; i++) { p.hunger = 0; w.hFoundryStep(g, s); }
     check(s.phase === 0 && s.coalWait && /coal enough/.test(s.note), "charged short of coal: phase " + s.phase + ", " + s.note);
@@ -1552,7 +1552,7 @@ module.exports = function (test, check, sim) {
     check(s.casts >= 1, "never cast once mended: phase " + s.phase + " (" + s.note + "), coal " + p.coal);
   });
   [1, 7].forEach(function (seed) {
-    test("foundry: nobody, at work or not, walks onto a fresh casting: a whole village about a foundry casting a bell and plates, seed " + seed + " (of 1, 7)", function () {
+    test.clearSkies("foundry: nobody, at work or not, walks onto a fresh casting: a whole village about a foundry casting a bell and plates, seed " + seed + " (of 1, 7)", function () {
       var w = sim.load(seed), g = w.g, M = w.MAT, x, y, i;
       w.sandClear(g);
       for (x = 0; x < g.gw; x++) for (y = 150; y < g.gh; y++) w.sandPlace(g, y * g.gw + x, y < 158 ? M.SAND : M.STONE);
@@ -1652,9 +1652,10 @@ module.exports = function (test, check, sim) {
   });
   test("foundry: a charge of two bars, tapped, sets in the plate mould and is prised out as plates; the iron is all there, none of it outside, and the ash is raked out", function () {
     var F = foundry("plate"), w = F.w, g = F.g, s = F.s, M = w.MAT, k, iron0 = ironOf(F), fb = fireb(F), first = 0, set = 0;
-    var mould = w.hMould(g, s, "plate");
+    var mould = w.hMould(g, s, "plate"), rainAtBellows = false, bellows = w.hSpot(s);
     for (k = 0; k < 12000 && !(s.phase === 0 && k > 10); k++) {
       sim.step(w, 1);
+      if (g.m[bellows.y * g.gw + bellows.x] === M.WATER) rainAtBellows = true;
       var lq = mould.filter(function (j) { return g.m[j] === M.LAVA; }).length;
       if (!first && lq) first = g.tick;
       if (first && !set && !lq && s.phase >= 4) set = g.tick;
@@ -1670,6 +1671,7 @@ module.exports = function (test, check, sim) {
         check(out === 0, out + " cells of iron outside the mould");
       }
     }
+    check(rainAtBellows, "the summer shower never reached the bellows");
     check(s.casts === 2 && s.phase === 0, "the pour was not finished: phase " + s.phase);
     check(F.p.plate >= 8, "only " + F.p.plate + " plates came out of a two-bar charge");
     check(Math.abs(ironOf(F) - iron0) < 0.01, "the iron was " + iron0.toFixed(2) + " bars, and is " + ironOf(F).toFixed(2));

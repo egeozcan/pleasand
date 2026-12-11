@@ -908,7 +908,7 @@ function pStep(g: Game, p: Peasant) {
   p.vy = 0; p.fallY = p.y;
   /* With their feet on the ground, a raindrop at chest height or water
      only a pixel deep at their boots needn't interrupt a stroke of work. */
-  if (RAIN_WORKS && (WET[cf] || WET[cm]) && (!LIQUID[cf] || WET[cf]) && (!LIQUID[cm] || WET[cm]) &&
+  if (RAIN_WORKS && liquid && (WET[cf] || WET[cm]) && (!LIQUID[cf] || WET[cf]) && (!LIQUID[cm] || WET[cm]) &&
       !LIQUID[pCell(g, fx, fy - 1)] && !sub) liquid = 0;
   pWalk(g, p, liquid);
 }

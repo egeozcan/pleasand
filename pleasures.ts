@@ -1445,8 +1445,23 @@ function pPalacePick(g: Game, p: Peasant, hungry) {
   var s = pPalaceAt(g);
   if (!s || hungry || (p.seed || 0) < 1 || s.boycott > g.tick || Math.abs(s.cx - p.x) > 220 || iCrew(g, "feedducks", s.id)) return false;
   if (pTroughSeed(g, s).length > 1) return false;
+  if (RAIN_WORKS && !pTrough(g, s).some(j => g.m[j] === MAT.EMPTY || g.m[j] === MAT.WATER)) return false;
   p.task = { kind: "feedducks", site: s.id, t: 0, act: 0 };
   return true;
+}
+/* Tip the rainwater out as the trough is filled. A buried or frozen trough
+   keeps its contents, and the feeder keeps the seed. */
+function pSeedTrough(g: Game, s: Site) {
+  var put = 0;
+  for (var j of pTrough(g, s)) {
+    if (g.m[j] === MAT.WATER && RAIN_WORKS) bShove(g, j);
+    if (g.m[j] !== MAT.EMPTY) continue;
+    sandSet(g, j, MAT.SEED);
+    heatAccept(g, j);
+    put++;
+    if (put >= P_DFEED) break;
+  }
+  return put;
 }
 /* the feeder: onto the bank end of the deck, by the trough, and the seed scattered in it (real seed, a handful's worth)
    wherever there is room. the ducks come running */
@@ -1463,15 +1478,15 @@ function pTaskFeedDucks(g: Game, p: Peasant, k: Task) {
   p.dir = -s.d; p.idle = 0; k.act++;
   p.pose = (k.act % 20) < 10 ? "hammerA" : "eatB";
   if (k.act % 20) return true;
-  var T = pTrough(g, s), put = 0;
-  for (var j = 0; j < T.length && put < P_DFEED; j++) if (g.m[T[j]] === MAT.EMPTY) { sandSet(g, T[j], MAT.SEED); g.aux[T[j]] = 0; heatAccept(g, T[j]); put++; }
+  var put = pSeedTrough(g, s);
+  if (!put && RAIN_WORKS) return iDone(p, true);   /* older replays scattered the handful even into a full trough */
   p.seed--; s.fed += put; k.n = (k.n || 0) + 1;
   pChips(g, pDU(s, 2) + 0.5, s.Y - 2, 4, [SAND_PAL[MAT.SEED][0], SAND_PAL[MAT.SEED][120]]);
   /* mobbed */
   var near = 0;
   for (var q = 0; q < g.ducks.length; q++) { var d = g.ducks[q]; if (!d.dead && Math.abs(d.x - p.x) < 8 && Math.abs(d.y - p.y) < 6) { near++; if (Math.random() < 0.2) dSay(g, d, "quack", true); } }
   if (near >= 3 && p.sayT <= 0) pSay(g, p, "mobbed", true);
-  if (!put || pTroughSeed(g, s).length >= T.length) { p.bored = 0; return iDone(p, true); }
+  if (!put || pTroughSeed(g, s).length >= P_DTROUGH.length) { p.bored = 0; return iDone(p, true); }
   return true;
 }
 /* every tick, while it stands: a duck thrown at it (one in the air, landing on it, or about to) and the ducks are

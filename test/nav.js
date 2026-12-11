@@ -16,6 +16,7 @@
 /* a flat stone valley floor at row G, open sky, one calm peasant (or n of them) at x */
 function arena(sim, n, seed) {
   var w = sim.load(seed || 1), g = w.g, M = w.MAT, G = 170, x, y;
+  w.eval("seasonShower = function () { return null; }");  /* keep the obstacle course as laid out */
   w.sandClear(g);
   for (x = 0; x < g.gw; x++) for (y = G; y < g.gh; y++) w.sandPlace(g, y * g.gw + x, M.STONE);
   g.arriveT = 1e9; g.helloT = 0; g.ideaT = 1e9;
