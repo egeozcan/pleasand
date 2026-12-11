@@ -250,6 +250,22 @@ module.exports = function (test, check, sim) {
     check(t - warmAt > 120 && t - warmAt < 300 && !p.task?.winterFire, "unexpected warming break of " + (t - warmAt) + " ticks");
   });
 
+  test("winter camp: a stranded woodcutter works around a thick trunk in a generated valley", function () {
+    var w = sim.load(5, { gw: 1088 }), g = w.g, p = g.peasants[0], x = 825, y = 9;
+    /* The eastern tree and slope are the village's own. Seal the way west to the huts. */
+    for (var row = 0; row < g.gh; row++) w.sandPlace(g, row * g.gw + 750, w.MAT.INERT);
+    while (y < g.gh && w.navStand(g, x, y) !== 1) y++;
+    Object.assign(p, { x: x + 0.5, y, logs: 0, coal: 0, cold: 84, hunger: 0, tired: 0, task: null, anim: 29, idle: 0 });
+    g.tick = w.SEASON_TICKS;
+    var enough = false, recovering = false;
+    for (var t = 0; t < 900 && !recovering; t++) {
+      sim.step(w, 1);
+      if (p.task?.winterFire && p.task.kind === "camp" && p.logs >= 3) enough = true;
+      if (p.pose === "handsOut" && p.byFire && p.cold < 50) recovering = true;
+    }
+    check(enough && recovering && p.x > 750, "gave up on an exposed tree or never warmed at its fire");
+  });
+
   test("winter camp: two cold neighbours wait for and share a single coal fire", function () {
     var w = winterCamp(3, 2), g = w.g, [builder, guest] = g.peasants;
     builder.coal = 4; guest.logs = 4;

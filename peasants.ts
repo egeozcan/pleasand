@@ -2409,10 +2409,11 @@ function pGrowing(g: Game, x: number, y: number) {
   return false;
 }
 /* the next stroke of a cut: wood near the last stroke on the same row, else the lowest near it */
-function pFindCut(g: Game, p: Peasant, cx: number, row) {
+function pFindCut(g: Game, p: Peasant, cx: number, row, clear = false) {
   var fy = Math.floor(p.y), fx = Math.floor(p.x), best = null, x, y;
   for (x = cx - 4; x <= cx + 4; x++) for (y = Math.abs(x - fx) > 2 ? fy + 1 : fy; y >= fy - 10; y--) {
     if (pCell(g, x, y) !== MAT.WOOD || !pChoppable(g, x, y)) continue;
+    if (clear && !pClearLine(g, fx, fy - 4, x, y)) continue;
     var score = (y === row ? 1000 : y) - Math.abs(x - cx) * 0.01;
     if (!best || score > best.s) best = { x: x, y: y, s: score };
   }
@@ -2729,7 +2730,7 @@ function pTask(g: Game, p: Peasant) {
       p.logs = (p.logs || 0) + 1; p.bored = Math.max(0, p.bored - 300); k.n++;
       if (k.n === 1 && (p.sayT <= 0 || Math.random() < 0.3)) pSay(g, p, "chop");
       pFell(g, p, k.x, k.y);
-      more = (!k.winterFire || p.logs < 3) && k.n < (k.want ? P_LOGS : P_CHOPS) && p.logs < P_LOGS ? pFindCut(g, p, k.x, k.y) : null;
+      more = (!k.winterFire || p.logs < 3) && k.n < (k.want ? P_LOGS : P_CHOPS) && p.logs < P_LOGS ? pFindCut(g, p, k.x, k.y, firewood) : null;
       if (more) { k.x = more.x; k.y = more.y; }
       else if (k.winterFire) {
         iDone(p, true); seasonSeek(g, p);

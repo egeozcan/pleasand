@@ -459,7 +459,8 @@ function seasonCamp(g: Game, p: Peasant, stands: PathStep[]): Task | null {
   for (var stand of stands) {
     for (var x = Math.max(0, stand.x - 5); x <= Math.min(g.gw - 1, stand.x + 5); x++) {
       if (pAvoid(g, p, x)) continue;
-      for (var y = Math.max(0, stand.y - 10); y <= Math.min(g.gh - 1, stand.y + 1); y++) {
+      var low = Math.abs(x - stand.x) <= 2 ? stand.y : stand.y + 1;
+      for (var y = Math.min(g.gh - 1, low); y >= Math.max(0, stand.y - 10); y--) {
         if (g.m[y * g.gw + x] === MAT.WOOD && pClearLine(g, stand.x, stand.y - 4, x, y) && pChoppable(g, x, y))
           return { kind: "chop", winterFire: true, x, y, t: 0, act: 0, n: 0 };
       }
