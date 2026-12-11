@@ -159,6 +159,18 @@ module.exports = function (test, check, sim) {
     w.traderInvite(g); check(!p.task, "two people were called to the counter at once");
   });
 
+  test("traders: a hungry regular looks for fish, then the requested coal, and can open both pockets", function () {
+    var w = village(), g = w.g, p = g.peasants[0], t = shop(w);
+    w.bNew(g, "furnace", null, [], [t.x + 20, 54, t.x + 28, 64], { done: true });
+    Object.assign(p, { logs: 0, boards: 0, fish: 0, hunger: w.P_HUNGRY + 1, gold: 0.75,
+      market: { visit: t.id - 1, asked: "coal", want: "coal", purse: "gold" } });
+    t.stock.fish = 0;
+    check(w.traderOffer(g, t, p)?.ware === "coal", "went shopping for boards when the ration sold out");
+    t.stock.fish = 3;
+    exchange(w, t, p);
+    check(p.fish === 3 && !p.market.purse && p.gold === 0.25 && t.takings.gold === 0.75, "a saved quarter reduced the size of the purchase");
+  });
+
   test("traders: the road under a shelf at either entrance gets the cart closer to its customer", function () {
     var w = village(), g = w.g;
     for (var x = 0; x < 20; x++) {

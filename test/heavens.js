@@ -1259,13 +1259,19 @@ module.exports = function (test, check, sim) {
       food();
     }
     var burnt = 0, air = 0, at = "", gw = g.gw, gh = g.gh, AIRY = w.AIRY, navFind = w.navFind, gameUpdate = w.gameUpdate;
+    var fireBoredom = w.P_BORED_FIRE;
     var setHot = w.eval("(function (v) { NAV_HOTOK = v; })");
     var seen = hungry ? null : new Uint8Array(gw * gh), camp = hungry ? null : new Uint8Array(gw);
     var stX = hungry ? null : new Int16Array((f.x1 - f.x0 + 25) * 33), stY = hungry ? null : new Int16Array((f.x1 - f.x0 + 25) * 33), stN = 0;
     function markSeen(x, y) { seen[y * gw + x] = 1; return false; }
     for (i = 0; i < n; i++) {
       var ps = g.peasants;
-      for (var pi = 0; pi < ps.length; pi++) { var q = ps[pi]; if (!hungry) q.hunger = 0; if (q.fire) burnt++; }
+      for (var pi = 0; pi < ps.length; pi++) {
+        var q = ps[pi];
+        /* In the heat soak, keep the casting as the source of burns. An idle villager can light a separate campfire. */
+        if (!hungry) { q.hunger = 0; q.bored = Math.min(q.bored, fireBoredom - 2); }
+        if (q.fire) burnt++;
+      }
       if (hungry && i % 300 === 0) food();
       /* (where anybody could stand, about it, on its roof too: all that can be got to on foot from the open ground either
          side, heat or no heat. and not by a villager's own campfire, which is their doing) */

@@ -257,7 +257,7 @@ module.exports = function (test, check, sim) {
     for (var row = 0; row < g.gh; row++) w.sandPlace(g, row * g.gw + 750, w.MAT.INERT);
     while (y < g.gh && w.navStand(g, x, y) !== 1) y++;
     Object.assign(p, { x: x + 0.5, y, logs: 0, coal: 0, cold: 84, hunger: 0, tired: 0, task: null, anim: 29, idle: 0 });
-    g.tick = w.SEASON_TICKS;
+    g.seasonStart = g.tick - w.SEASON_TICKS;  /* start in winter without skipping a market day */
     var enough = false, recovering = false;
     for (var t = 0; t < 900 && !recovering; t++) {
       sim.step(w, 1);

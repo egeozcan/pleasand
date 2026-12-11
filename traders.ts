@@ -126,7 +126,7 @@ function traderStep(g: Game) {
   if (!TRADER_VISITS) return;
   var t = g.trader;
   if (TRADER_REQUESTS && g.tick % 60 === 0 && (!t || t.phase === "leaving")) {
-    for (var p of g.peasants) if (p.market && !p.market.purse) traderSave(g, p);
+    for (var p of g.peasants) traderSave(g, p);
   }
   if (!t) {
     if (g.traderDue == null) g.traderDue = g.tick + TRADER_FIRST;  /* older saves */
@@ -184,9 +184,9 @@ function tradePayment(p: Peasant, ware: TradeWare) {
   return null;
 }
 function traderSave(g: Game, p: Peasant) {
-  if (p.dead || p.state !== "walk" || p.fire || p.panic || p.sleep || p.stun ||
-      p.hunger > P_HUNGRY || p.cold >= SHELTER_COLD || p.task?.site || p.task?.winterFire) return;
   var plan = p.market;
+  if (!plan || plan.purse || p.dead || p.state !== "walk" || p.fire || p.panic || p.sleep || p.stun ||
+      p.hunger > P_HUNGRY || p.cold >= SHELTER_COLD || p.task?.site || p.task?.winterFire || p.task?.kind === "camp") return;
   for (var r of TRADE_MONEY) {
     /* Keep a working log (three in winter), a board, salt for a fish, and stone for repairs. */
     var keep = r === "logs" && isWinter(g) ? 3 : r === "gold" ? 0 : 1;
@@ -220,22 +220,25 @@ function tradeNeeds(g: Game, p: Peasant) {
   return needs;
 }
 function tradeQuote(t: Trader, p: Peasant, ware: TradeWare, want: number) {
-  if (!(want >= TRADE_BUNDLE[ware]) || t.stock[ware] < TRADE_BUNDLE[ware]) return null;
-  var purse = p.market?.purse;
-  if (purse && !(ware === "boards" && tradeLumber(purse))) {
-    return { ware, count: TRADE_BUNDLE[ware], pay: purse, cost: TRADE_PRICE[purse], saved: true };
-  }
-  var pay = tradePayment(p, ware);
-  if (!pay) return null;
   var size = TRADE_BUNDLE[ware];
+  if (!(want >= size) || t.stock[ware] < size) return null;
+  var purse = p.market?.purse;
+  var saved = !!purse && !(ware === "boards" && tradeLumber(purse));
+  var pay = saved ? purse : tradePayment(p, ware);
+  if (!pay) return null;
   var lots = Math.floor(Math.min(want, t.stock[ware]) / size);
-  lots = Math.min(lots, Math.floor((p[pay] + 1e-8) / TRADE_PRICE[pay]), pay === "gold" ? 4 : 1);
-  return { ware, count: lots * size, pay, cost: lots * TRADE_PRICE[pay], saved: false };
+  var available = tradeLoose(p, pay) + (saved ? TRADE_PRICE[pay] : 0);
+  lots = Math.min(lots, Math.floor((available + 1e-8) / TRADE_PRICE[pay]), pay === "gold" ? 4 : 1);
+  return { ware, count: lots * size, pay, cost: lots * TRADE_PRICE[pay], saved };
 }
 function traderOffer(g: Game, t: Trader, p: Peasant) {
   if (p.tradedWith === t.id || (!p.market?.purse && !tradePayment(p, "fish"))) return null;
   var needs = tradeNeeds(g, p), plan = p.market;
-  if (plan?.purse && !(p.hunger > P_HUNGRY && needs.fish)) {
+  if (plan?.purse) {
+    if (p.hunger > P_HUNGRY) {
+      var ration = tradeQuote(t, p, "fish", needs.fish);
+      if (ration) return ration;
+    }
     var promised = tradeQuote(t, p, plan.want, needs[plan.want]);
     if (promised) return promised;
   }
@@ -310,8 +313,9 @@ function traderTask(g: Game, p: Peasant, k: Task) {
   }
   var q = traderOffer(g, t, p);
   if (!q || q.ware !== k.ware || q.pay !== k.pay || q.saved !== !!k.saved) return iDone(p, false);
-  if (q.saved) delete p.market.purse;
-  else p[q.pay] = Math.max(0, p[q.pay] - q.cost);
+  var looseCost = q.cost;
+  if (q.saved) { delete p.market.purse; looseCost -= TRADE_PRICE[q.pay]; }
+  if (looseCost > 0) p[q.pay] = Math.max(0, p[q.pay] - looseCost);
   t.takings[q.pay] = (t.takings[q.pay] || 0) + q.cost;
   t.stock[q.ware] -= q.count; p[q.ware] = (p[q.ware] || 0) + q.count;
   p.tradedWith = t.id;

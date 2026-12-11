@@ -93,6 +93,7 @@ module.exports = function (test, check, sim) {
 
   test.fixedClimate("baths: the stoker keeps it between 30 and 46 for 10,000 ticks", function () {
     var B = baths(3), w = B.w, g = B.g, t, lo = 99, hi = 0, start = 0;
+    g.traderDue = g.tick + 14001;   /* an intact bath between visits, for the full stoking shift */
     for (t = 0; t < 14000; t += 30) {
       sim.step(w, 30);
       var T = temp(B);

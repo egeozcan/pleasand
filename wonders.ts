@@ -962,7 +962,7 @@ function wTaskKiln(g: Game, p: Peasant, k: Task) {
   } else if (k.r === "stained") {
     if ((st.glass || 0) >= 1) st.glass--; else p.glass--;
     var tint: number;
-    if (wCells(p.gold) >= 1 && wRubyWanted(g, s)) { p.gold = (wTenths(p.gold) - 2) / 10; tint = 0; }
+    if (wCells(p.gold) >= 1 && wRubyWanted(g, s)) { p.gold = (wGoldTwentieths(p.gold) - 4) / 20; tint = 0; }
     else if ((p.ore || 0) + (st.ore || 0) >= 1) { burn("ore"); tint = 1; } else { burn("coal"); tint = 2; }
     p.stained = (p.stained || 0) + 1; k.n++;
     /* (the pane is the colour of what went into it: red for gold, green for ore, amber for coal. the colour goes with
@@ -1158,23 +1158,18 @@ function wStranded(g: Game, q: Peasant, r: string) {
   for (var id in q.noGo || {}) if (q.noGo[id] > g.tick && wants(bSite(g, +id))) return true;
   return false;
 }
-/* STOCK IN WHOLE UNITS: iron and gold are held in bars, as master holds them (floats: a girder costs a Float32 fifth of a
-   bar, worn-out tools give back half a bar), so that a plain village's sums are master's to the last bit. but every amount
-   there ever is of them is a whole number of TENTHS of a bar (a cell is two, a girder two, a refund five, a bar ten), and
-   the great works count and hand them about in tenths, converted losslessly at the edge (wTenths: the nearest tenth,
-   floats being off by a hundred-millionth at worst), never as a sum of fractions of bars. a cell is then counted out of the
-   pooled tenths (wCells of a sum, not a sum of wCells: a bar and a half and half a bar are ten cells, not nine or eleven).
-   a bell is in ninths (wNinths) */
+/* Iron is counted in tenths. Gold can buy a cell for a fifth or a peddler's bundle for a quarter,
+   so its smallest change is a twentieth. Old recordings used tenths for both. A bell is in ninths. */
 function wTenths(v: number) { return Math.round((v || 0) * 10); }
-function wCells(v: number) { return Math.floor(wTenths(v) / 2); }
+function wGoldTwentieths(v: number) { return TRADER_REQUESTS ? Math.round((v || 0) * 20) : 2 * wTenths(v); }
+function wCells(gold: number) { return Math.floor(wGoldTwentieths(gold) / 4); }
 function wNinths(v: number) { return Math.round((v || 0) * 9); }
-/* the tenths of r in the pockets of the living who can get there; and the cells in them, counted from the pool */
-function wTenthsSure(g: Game, r: string) {
-  var n = 0;
-  for (var k = 0; k < g.peasants.length; k++) { var q = g.peasants[k]; if (!q.dead && !wStranded(g, q, r)) n += wTenths(q[r]); }
-  return n;
+/* Whole cells after pooling the loose metal. A purse has already been removed from its owner's loose gold. */
+function wCellsSure(g: Game, r: string, pile = 0) {
+  var units = r === "gold" ? wGoldTwentieths : wTenths, n = units(pile);
+  for (var q of g.peasants) if (!q.dead && !wStranded(g, q, r)) n += units(q[r]);
+  return Math.floor(n / (r === "gold" ? 4 : 2));
 }
-function wCellsSure(g: Game, r: string) { return Math.floor(wTenthsSure(g, r) / 2); }
 /* up to n tenths of r into p's pocket from the pockets of the living who can get there: how many came (tenths, exactly) */
 function wGatherTenths(g: Game, p: Peasant, r: string, n: number) {
   var got = 0;
@@ -1296,7 +1291,7 @@ function wRegild(g: Game, s: Site) {
   /* (and a gilded cell gone, to be mended, with no gold to mend it with: mended in its stand-in, as wGoldGone does for one
      going up. gold is never waited for) */
   if (s.gilding && s.repair && !s.done && s.plan.some(function (e2) { return e2.gild && e2.v === MAT.GOLD && !bOk(g, e2) && g.m[e2.i] !== MAT.BRICK; })) wGoldGone(g, s);
-  if (s.gilding && s.repair && !s.done && g.tick - s.last > 3000 && Math.floor((wTenthsSure(g, "gold") + wTenths(s.stock && s.stock.gold)) / 2) < 1) {
+  if (s.gilding && s.repair && !s.done && g.tick - s.last > 3000 && wCellsSure(g, "gold", s.stock?.gold) < 1) {
     for (k = 0; k < s.plan.length; k++) { e = s.plan[k]; if (e.gild && e.v === MAT.GOLD && g.m[e.i] === MAT.BRICK) { e.v = MAT.BRICK; n++; } }
     if (!s.plan.some(function (e2) { return !bOk(g, e2) && bFree(g, e2); })) { s.done = true; s.repair = false; s.gilding = false; s.quiet = false; }
     return;

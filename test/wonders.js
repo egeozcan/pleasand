@@ -1137,6 +1137,25 @@ module.exports = function (test, check, sim) {
     check(g.aux[s.plan[0].i] === 2, "a pane fired with coal, no ore, went in as " + ["ruby", "green", "amber"][g.aux[s.plan[0].i] % 3]);
   });
 
+  test("wonders: the kiln prices gold in fifths even with a quarter tied up for the peddler", function () {
+    var w = sim.load(1), g = w.g, p = g.peasants[0];
+    g.peasants.length = 1;
+    check(w.mPlanFurnace(g, p), "the test wants a furnace");
+    var f = sim.build(w, sites(g, "furnace")[0]), x = f.x1 + 12;
+    var s = cairn(w, p, x, w.mGround(g, x), 1, () => w.MAT.STAINED);
+    s.plan[0].a = 0; f.stock = { glass: 2 };
+    Object.assign(p, { x: f.sx + 0.5, y: w.mSpotRow(g, f), gold: 0.4, ore: 0, coal: 0, task: null,
+      market: { visit: 1, want: "fish", asked: "fish" }, hunger: 0, cold: 0 });
+    w.traderSave(g, p);
+    check(p.market.purse === "gold" && !w.wTintable(g, p, s, f.stock) && w.wCellsSure(g, "gold") === 0,
+      "the leftover 0.15 bought a fifth of gold");
+    check(w.wCellsSure(g, "gold", 0.05) === 1, "failed to pool the last twentieth");
+    p.gold += 0.6;
+    p.task = { kind: "kiln", site: f.id, of: s.id, r: "stained", t: 0, n: 0, want: 1, act: w.W_KILN - 1 };
+    w.wTaskKiln(g, p, p.task);
+    check(p.tints?.[0] === 0 && p.gold === 0.55 && p.market.purse === "gold", "firing a ruby rounded away change");
+  });
+
   test("wonders: a coloured window broken and glazed again is the colour of its new pane", function () {
     var w = sim.load(1), g = w.g, M = w.MAT;
     know(g, ["farm", "dig", "mine", "smelt", "masonry", "glass", "stained"]);
