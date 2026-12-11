@@ -4,12 +4,22 @@
 "use strict";
 
 var PLANT_LIFE = true;   /* the harness replays older recordings under their original rules */
+var PLANT_SCATTER = true;
 var PLANT_EVERY = 64, PLANT_REACH = 48;
 var PLANT_MATURE = 64, PLANT_SHOOT_COST = 21, PLANT_WILT = 232, PLANT_STRESSED = 240;
+var PLANT_HOLDING = 244, PLANT_SPENT = 248;   /* low two bits count looks since wilting */
+var PLANT_SEED_SPACE = 6;   /* a short toss separates a lone plant from a thinning hedge */
 
 function plantFoliage(v: number) { return v === MAT.PLANT || v === MAT.FLOWER; }
 function plantTip(a: number) { return a > 0 && a < PLANT_MATURE; }
 function plantAge(g: Game, i: number) { return g.aux[i] || PLANT_MATURE + (g.sh[i] >> 2); }
+
+/* A loose grain carries no plant age. When the husk breaks, only its
+   remaining contents can fall, even if somebody shook the tree. */
+function plantFragment(v: number, age: number) {
+  if (!plantFoliage(v) || age < PLANT_HOLDING) return v;
+  return age >= PLANT_SPENT ? MAT.LITTER : MAT.SEED;
+}
 
 /* Saplings and timber carry a crown. Earth or rock under the foot of a stalk
    holds it up. Water feeds foliage but cannot anchor it. */
@@ -84,9 +94,50 @@ function plantSupport(g: Game) {
   }
 }
 
-/* A wilted leaf stays ochre on the stem for two or three looks. The ripe
-   heart of a flower releases one seed. An occasional leaf that lived out
-   its natural span does too, leaving the starting groves a seed bank. */
+/* A whole bloom has one golden heart. In a grove only an occasional leaf
+   bears seed, but a lone plant that lived out its span gets one of its own. */
+function plantBearsSeed(g: Game, i: number, stage: number) {
+  if (g.m[i] === MAT.FLOWER) return g.sh[i] % 6 === 0;
+  if (stage !== PLANT_WILT) return false;
+  if ((g.sh[i] & 31) === 0) return true;
+  if (!PLANT_SCATTER) return false;
+  var x = i % g.gw, y = Math.floor(i / g.gw);
+  var left = Math.max(0, x - PLANT_SEED_SPACE), right = Math.min(g.gw - 1, x + PLANT_SEED_SPACE);
+  var top = Math.max(0, y - PLANT_SEED_SPACE), bottom = Math.min(g.gh - 1, y + PLANT_SEED_SPACE);
+  for (var row = top; row <= bottom; row++) {
+    for (var j = row * g.gw + left; j <= row * g.gw + right; j++) if (j !== i && plantFoliage(g.m[j])) return false;
+  }
+  return true;
+}
+
+/* Find air at the rim of the head made by sandBloom. Only petals lie
+   between the heart and the rim, one to either side or below, two above. */
+function plantShed(g: Game, i: number) {
+  var gw = g.gw, x = i % gw, side = Math.random() < 0.5 ? -1 : 1;
+  for (var k = 0; k < 4; k++) {
+    var dx = k === 0 ? side : k === 1 ? -side : 0;
+    var dy = k === 2 ? -1 : k === 3 ? 1 : 0;
+    var petals = g.m[i] === MAT.FLOWER ? (dy === -1 ? 2 : 1) : 0;
+    for (var n = 1; n <= petals + 1; n++) {
+      var j = i + n * (dx + dy * gw);
+      if (x + n * dx < 0 || x + n * dx >= gw || j < 0 || j >= g.m.length) break;
+      if (g.m[j] === MAT.EMPTY) {
+        heatSync(g, i);
+        var q = heatQ(g, i), paid = heatSpawn(g, i, j, MAT.SEED);
+        heatSetQ(g, i, q - paid);
+        var vx = dx ? dx * (0.25 + 0.55 * Math.random()) : (Math.random() - 0.5) * 0.4;
+        var vy = dy === 1 ? 0.2 : -0.5 - Math.random() * 0.55;
+        sandFling(g, j, vx, vy);   /* a full particle pool leaves the grain on the grid */
+        return true;
+      }
+      if (g.m[j] !== MAT.FLOWER || g.sh[j] % 6 === 0) break;
+    }
+  }
+  return false;
+}
+
+/* A wilted leaf stays ochre on the stem for two or three looks. Remember
+   its seed in its saved age byte until it gets out or the husk drops. */
 function plantStep(g: Game) {
   if (!PLANT_LIFE || g.tick % PLANT_EVERY !== 0) return;
   plantSupport(g);
@@ -104,11 +155,15 @@ function plantStep(g: Game) {
       else if (!plantTip(a)) aux[i] = plantAge(g, i) + 1;
       continue;
     }
-    if (stressed && a < PLANT_STRESSED) a = PLANT_STRESSED + a - PLANT_WILT;
-    var start = a >= PLANT_STRESSED ? PLANT_STRESSED : PLANT_WILT;
-    if (a + 1 - start < 2 + (g.sh[i] & 1)) aux[i] = a + 1;
+    var looks = a & 3, stage = a - looks;
+    if (stage === PLANT_WILT && stressed) stage = PLANT_STRESSED;
+    if (PLANT_SCATTER && (stage === PLANT_WILT || stage === PLANT_STRESSED)) {
+      stage = plantBearsSeed(g, i, stage) ? PLANT_HOLDING : PLANT_SPENT;
+    }
+    if (stage === PLANT_HOLDING && plantShed(g, i)) stage = PLANT_SPENT;
+    if (++looks < 2 + (g.sh[i] & 1)) aux[i] = stage + looks;
     else {
-      var seed = v === MAT.FLOWER ? g.sh[i] % 6 === 0 : start === PLANT_WILT && (g.sh[i] & 31) === 0;
+      var seed = stage === PLANT_HOLDING || (!PLANT_SCATTER && plantBearsSeed(g, i, stage));
       heatBecome(g, i, seed ? MAT.SEED : MAT.LITTER);
       g.vy[i] = 0;
     }

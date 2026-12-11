@@ -2443,7 +2443,7 @@ function pFellPiece(g: Game, p: Peasant, x0: number, y0: number, start: number, 
     /* (the crown, in a village with great works going on: shaken off in the fall, a shower of leaves and a scatter of
        seed, not a bush the size of the crown wherever it comes down. one came down on the bellows of a foundry, and the
        founder stood on top of it, four rows over them, and never got the bell cast. the wood comes down as wood) */
-    if (g.wAny && m[i] !== MAT.WOOD) {
+    if (g.wAny && m[i] !== MAT.WOOD && g.aux[i] < PLANT_HOLDING) {
       var lx = i % gw;
       if ((lx * 7 + y * 3) % 8 === 0) { heatBecome(g, i, MAT.SEED); sandFling(g, i, p.dir * (0.2 + h * 1.2) + (Math.random() - 0.5) * 0.2, -0.2 * h); }
       else { heatVacate(g, i); if ((lx + y) % 3 === 0) pChips(g, lx + 0.5, y + 0.5, 1, [SAND_PAL[MAT.PLANT][0], SAND_PAL[MAT.PLANT][160]]); }

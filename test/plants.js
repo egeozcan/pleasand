@@ -123,15 +123,120 @@ module.exports = function (test, check) {
       if (g.sh[i] % 6 === 0) hearts++;
       g.aux[i] = w.PLANT_WILT;
     }
-    // Stop immediately after release so the seeds cannot be eaten or germinate.
-    ageLeaves(h, 3);
-    check(hearts > 0 && g.m.filter(v => v === M.SEED).length === hearts, "flower heads failed to give one seed each");
+    // The stalk stays in place while the seed clears the live petals.
+    ageLeaves(h, 1);
+    check(hearts > 0 && g.pm.slice(0, g.np).filter(v => v === M.SEED).length === hearts, "flower heads failed to scatter one seed each");
+    check(g.m.includes(M.FLOWER), "the flowers disappeared before release");
+    ageLeaves(h, 2);
+    check(!g.m.includes(M.FLOWER) && !g.m.includes(M.SEED) && g.np === hearts, "a spent flower dropped a second seed");
     var pot = 80 * g.gw + 160;
     h.fill(159, 81, 3, 1, "PLANT");
     h.fill(160, 80, 1, 1, "SEED");
     h.fill(161, 80, 1, 1, "WATER");
     for (var k = 0; k < 800; k++) w.sandPowder(g, pot, 160, 80);
     check(g.m[pot] === M.SEED, "seed grew a second stalk on a plant");
+  });
+
+  test("plants: a lone plant scatters a seed that waits on dry sand or ash, then flowers after watering", function () {
+    ["SAND", "ASH"].forEach(function (bed) {
+      var h = lab(), g = h.g, M = h.mat, gw = g.gw, i = 70 * gw + 130;
+      h.fill(0, 81, gw, 1, "STONE"); h.fill(0, 80, gw, 1, bed);
+      h.fill(130, 71, 1, 6, "WOOD"); h.place(130, 70, "PLANT");
+      g.sh[i] = 31; g.aux[i] = h.game.PLANT_WILT - 1;
+      h.step(128);
+      check(g.m[i] === M.PLANT && g.np === 1 && g.pm[0] === M.SEED, "no seed in flight from the live parent");
+      var restored = harness.open({ seed: 91 });
+      restored.load(h.saveDoc({ keyframes: 0 }));
+      restored.eval("SIM_WASM = false");
+      h.step(160); restored.step(160);
+      check(h.hash() === restored.hash(), "resuming the airborne seed in the JS path changed the landing");
+      var at = g.m.indexOf(M.SEED), x = at % gw, y = Math.floor(at / gw);
+      check(g.m[i] !== M.PLANT && at >= 0 && g.m.lastIndexOf(M.SEED) === at && x !== 130 && g.m[at + gw] === M[bed],
+        "expected one dormant seed on dry " + bed);
+      // Keep one drop over the seed. Loose ash beside an uncontained drop floats out of the way.
+      h.fill(x - 1, y - 1, 1, 2, "STONE"); h.fill(x + 1, y - 1, 1, 2, "STONE"); h.place(x, y - 1, "WATER");
+      h.step(800);
+      check(g.m[at] === M.PLANT && g.m.includes(M.FLOWER), "the seed on watered " + bed + " failed to flower");
+    });
+  });
+
+  test("plants: seeds from equally high plants land at different distances on both sides", function () {
+    var h = lab(), g = h.g, M = h.mat, xs = [23, 68, 113, 158, 203, 248];
+    h.fill(0, 81, g.gw, 1, "STONE");
+    xs.forEach(function (x) {
+      h.fill(x, 74, 1, 7, "WOOD"); h.place(x, 73, "PLANT");
+      g.aux[73 * g.gw + x] = h.game.PLANT_WILT;
+    });
+    h.step(120);
+    var landed = [];
+    for (var x = 0; x < g.gw; x++) if (g.m[80 * g.gw + x] === M.SEED) landed.push(x);
+    check(landed.length === xs.length, "lost a seed on the open shelf");
+    var dx = landed.map((x, k) => x - xs[k]);
+    check(dx.some(d => d < 0) && dx.some(d => d > 0) && new Set(dx.map(Math.abs)).size >= 3, "landing offsets: " + dx);
+  });
+
+  test("plants: a flower can shed through its top petals; a sealed heart keeps a single seed", function () {
+    var h = lab(), w = h.game, g = h.g, M = h.mat, gw = g.gw;
+    // One head touches the left edge. The other sits in a stone pocket with a roof.
+    [0, 80].forEach(function (x) {
+      h.fill(x - 1, 38, 3, 4, "STONE");
+      h.fill(x, 38, 1, 3, "FLOWER");
+      var i = 40 * gw + x;
+      g.sh[i] = 0; g.aux[i] = w.PLANT_WILT;
+      g.sh[i - gw] = g.sh[i - 2 * gw] = 1;
+    });
+    h.place(80, 37, "STONE");
+    ageLeaves(h, 1);
+    check(g.np === 1 && g.pm[0] === M.SEED && g.ppx[0] === 0.5 && g.ppy[0] === 37.5 && g.pvy[0] < 0,
+      "the seed wrapped the edge, crossed a wall, or missed the open sky");
+    var restored = harness.open({ seed: 91 });
+    restored.load(h.saveDoc({ keyframes: 0 }));
+    ageLeaves(h, 1);
+    check(g.np === 1 && g.m[40 * gw] === M.LITTER && g.m[40 * gw + 80] === M.SEED, "the enclosed heart lost or duplicated its seed");
+    restored.place(80, 37, "EMPTY"); ageLeaves(restored, 1);
+    check(restored.g.np === 2 && restored.g.m[40 * gw + 80] === M.LITTER, "a saved heart failed to release when the roof opened");
+  });
+
+  test("plants: particle capacity leaves a physical seed beside the still-living plant", function () {
+    var h = lab(), g = h.g, M = h.mat, i = 40 * g.gw + 60;
+    h.place(60, 41, "STONE"); h.place(60, 40, "PLANT");
+    g.aux[i] = h.game.PLANT_WILT; g.np = h.game.PMAX;
+    ageLeaves(h, 1);
+    check(g.m[i] === M.PLANT && (g.m[i - 1] === M.SEED || g.m[i + 1] === M.SEED), "full pool swallowed the seed");
+    ageLeaves(h, 2);
+    check(g.m[i] === M.LITTER && g.m.filter(v => v === M.SEED).length === 1, "full pool duplicated the seed");
+  });
+
+  test("plants: scattered seed settles at the bottom of a cleared valley", function () {
+    var h = lab(), g = h.g, floor = (g.gh - 1) * g.gw, parent = floor + 130;
+    h.place(130, g.gh - 1, "PLANT"); g.aux[parent] = h.game.PLANT_WILT;
+    h.step(64);
+    check(g.np === 1 && g.pm[0] === h.mat.SEED, "the plant at the bottom never released its seed");
+    h.step(90);
+    check(!g.np && g.m.slice(floor).includes(h.mat.SEED), "the seed fell through the bottom of the grid");
+  });
+
+  test("plants: felling a spent flower scatters its husk and cannot produce another seed", function () {
+    [false, true].forEach(function (works) {
+      var h = lab(), g = h.g, w = h.game, M = h.mat, i = 40 * g.gw + 80;
+      h.place(80, 41, "WOOD"); h.place(80, 40, "FLOWER");
+      g.sh[i] = 0; g.aux[i] = w.PLANT_WILT;
+      ageLeaves(h, 1);
+      check(g.np === 1 && g.pm[0] === M.SEED, "expected the heart to have shed");
+      h.place(80, 41, "EMPTY"); g.wAny = works;
+      w.pFell(g, { dir: 1, sayT: 100 }, 80, 41);
+      check(g.np === 2 && g.pm[1] === M.LITTER, "the felled heart produced fresh foliage or a second seed");
+    });
+  });
+
+  test("plants: a naturally aging hedge and a dense grove produce a sparse seed bank", function () {
+    [[200, 1], [32, 6]].forEach(function (size) {
+      var h = lab(), g = h.g, M = h.mat, width = size[0], height = size[1];
+      h.fill(0, 91, g.gw, 1, "STONE"); h.fill(30, 91 - height, width, height, "PLANT");
+      ageLeaves(h, 180);
+      var seeds = g.m.filter(v => v === M.SEED).length + g.pm.slice(0, g.np).filter(v => v === M.SEED).length;
+      check(!g.m.includes(M.PLANT) && seeds > 0 && seeds < width * height / 8, size + " stand produced " + seeds + " seeds");
+    });
   });
 
   test("plants: foliage in an old valley save enters the lifecycle and a grove leaves seed at old age", function () {

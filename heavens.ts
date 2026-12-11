@@ -1293,7 +1293,9 @@ function hRoofWither(g: Game, s: Site) {
     if (y > s.R0 - 10 && x >= s.x0 && x <= s.x1) continue;   /* (the roof, and the face either side: not the inside) */
     var j = y * g.gw + x, v = g.m[j];
     /* (at the warmth it was: not the leaf's heat crammed into a pinch of ash) */
-    if (v === MAT.PLANT || v === MAT.FLOWER || v === MAT.SEED) { g.m[j] = MAT.ASH; g.aux[j] = 0; g.lat[j] = 0; heatAccept(g, j); }
+    if (plantFoliage(v) || v === MAT.SEED || (PLANT_SCATTER && v === MAT.LITTER)) {
+      g.m[j] = MAT.ASH; g.aux[j] = 0; g.lat[j] = 0; heatAccept(g, j);
+    }
   }
 }
 function hFoundryStep(g: Game, s: Site) {

@@ -1187,7 +1187,7 @@ Harness.prototype.journalCams = function (rows, origin) {
    11. REPRODUCING: the seed and every hand laid on the world
    ------------------------------------------------------------------- */
 Harness.prototype.scenario = function () {
-  var sc = { version: 8, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
+  var sc = { version: 9, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
   /* a village loaded from a file replays from that file, not from the seed */
   if (this.origin && this.origin.path) sc.from = { path: this.origin.path, keyframe: this.origin.keyframe, atTick: this.origin.ticks };
   return sc;
@@ -1287,6 +1287,8 @@ Harness.prototype.replay = function (sc, opts) {
   var restoreClimate = this._scVersion < 8 ? loader.useOriginalClimate(this._eval, this._scVersion) : null;
   var oldPlants = this._scVersion < 7 && this._eval("typeof PLANT_LIFE !== 'undefined' && PLANT_LIFE");
   if (oldPlants) this._eval("PLANT_LIFE = false");
+  var oldSeeds = this._scVersion < 9 && this._eval("typeof PLANT_SCATTER !== 'undefined' && PLANT_SCATTER");
+  if (oldSeeds) this._eval("PLANT_SCATTER = false");
   try {
     this.setWidth(sc.gw || 272);   /* (a scenario from before there were wide valleys is one screen wide) */
     if (sc.from && sc.from.path) this.load(sc.from.path, { keyframe: sc.from.keyframe, seed: sc.seed });
@@ -1298,6 +1300,7 @@ Harness.prototype.replay = function (sc, opts) {
     var target = opts.ticks == null ? sc.ticks : opts.ticks;
     if (target > this.ticks) this._runTo(target);
   } finally {
+    if (oldSeeds) this._eval("PLANT_SCATTER = true");
     if (oldPlants) this._eval("PLANT_LIFE = true");
     if (restoreClimate) {
       restoreClimate();

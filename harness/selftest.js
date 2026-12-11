@@ -328,6 +328,16 @@ test("a version 7 recording keeps its dry sky and a new recording carries its sh
   eq(loaded.hash(), h.hash(), "loading partway through the shower changed its course");
 });
 
+test("a version 8 recording holds its seed until death and a new recording scatters it", function () {
+  var h = open({ seed: 5, gw: 272 });
+  h.key("c"); h.fill(26, 42, 16, 1, "STONE"); h.place(32, 41, "FLOWER");
+  h.set("g.aux[41 * g.gw + 32]", 232); h.set("g.sh[41 * g.gw + 32]", 0);
+  h.step(100);
+  var sc = h.scenario(), old = Object.assign({}, sc, { version: 8, hash: "7dc9a6ab" });   /* recorded at 84e48ab */
+  check(sc.hash !== old.hash && h.replay(old).matches, "the version 8 flower diverged");
+  check(h.replay(sc).matches, "the new flower diverged after replaying the old one");
+});
+
 test("a crash keeps the run that caused it", function () {
   var h = open({ seed: 2 });
   h.step(5);

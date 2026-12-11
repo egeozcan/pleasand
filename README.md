@@ -20,9 +20,10 @@ it, the hand.
 
 A patch of plants spreads a short way along fresh water. Try snipping the stem of a flower,
 or holding back a deep pond with a hedge. The leaves turn ochre, then drop. Loose leaves
-float on water and crumble away. Even on firm ground the old leaves eventually fall,
-with a seed here and there. Each flower also sheds a seed from its golden middle.
-A seed that lands on wet sand, ash, soil or turf can grow a new stalk.
+float on water and crumble away. Watch a withering flower flick a seed from its golden
+middle before the petals fall. A lone plant does the same in old age, as do scattered
+leaves in a grove. Follow a seed to where it lands. On sand, ash, soil or turf,
+a drop of fresh water touching it can start a new stalk.
 
 Every pixel has a temperature. Heat flows from hot to cold, fast through metal
 and slowly through wood, ash and air; hot air and hot water rise, cold air sinks.

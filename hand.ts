@@ -663,7 +663,8 @@ function handDrop(g: Game, c, k, X0) {
    (g.ph): if it comes down where a grain would be lost, with no room, or goes out of the valley, it is put down in it
    (world.ts partHand) */
 function handGrain(g: Game, c, k, X, Y, vx: number, vy: number) {
-  var v = c[k + 2], q = partAdd(g, PK_DEBRIS, X + 0.5, Y + 0.5, vx, vy, 240, SAND_PAL[v][c[k + 4]], v);
+  var v = plantFragment(c[k + 2], c[k + 3]);
+  var q = partAdd(g, PK_DEBRIS, X + 0.5, Y + 0.5, vx, vy, 240, SAND_PAL[v][c[k + 4]], v);
   if (q < 0) return false;
   g.pt[q] = c[k + 5]; g.ps[q] = c[k + 4]; g.ph[q] = 1;
   return true;

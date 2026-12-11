@@ -110,7 +110,7 @@ var PICK = [
   { m: MAT.WATER,      name: "WATER",     key: "2", desc: "falls and spreads. puts out fire. freezes at 0, boils at 100. cools lava into stone. peasants can swim in it." },
   { m: MAT.OIL,        name: "OIL",       key: "3", desc: "floats on water. burns very happily. nobody has ever been sorry about oil." },
   { m: MAT.WOOD,       name: "WOOD",      key: "4", desc: "does not move. keeps heat out well. at 300 it catches, and burns down to embers." },
-  { m: MAT.PLANT,      name: "PLANT",     key: "5", desc: "spreads by fresh water. cut it loose or pile too much on it and it withers. old leaves drop litter and the odd seed." },
+  { m: MAT.PLANT,      name: "PLANT",     key: "5", desc: "spreads by fresh water. a lone old plant scatters a seed before its leaves fall. cut stems wither." },
   { m: MAT.FIRE,       name: "FIRE",      key: "6", desc: "rises and flickers. eats oil, wood, plants, gunpowder and peasants. dies in water." },
   { m: MAT.LAVA,       name: "LAVA",      key: "7", desc: "1300 degrees of runny stone. thickens as it cools, crusts over below 950. do not bathe in it." },
   { m: MAT.STONE,      name: "STONE",     key: "8", desc: "does not move. does not burn. soaks up heat slowly, glows red, and runs as lava past 1150." },
@@ -120,7 +120,7 @@ var PICK = [
   { m: MAT.SALT,       name: "SALT",      key: "",  desc: "a powder. melts ice, kills plants, dissolves in water. boil the water off and get it back." },
   { m: MAT.SALTWATER,  name: "SALT WATER",key: "",  desc: "heavier than water, so it sinks under it. freezes at -21. boil it: steam goes up, salt stays." },
   { m: MAT.SNOW,       name: "SNOW",      key: "",  desc: "falls softly and piles up. melts above zero. very cold steam comes down as this." },
-  { m: MAT.SEED,       name: "SEED",      key: "",  desc: "sprouts on damp earth, sand or ash. the stalk flowers, then its golden middle drops a new seed." },
+  { m: MAT.SEED,       name: "SEED",      key: "",  desc: "a withering flower scatters one from its golden middle. give it sand, ash or earth and a drop of fresh water." },
   { m: MAT.GLASS,      name: "GLASS",     key: "",  desc: "does not move. acid cannot touch it. hot sand and lightning make it. melts at 1400." },
   { m: MAT.MORTAR,     name: "WET CONCRETE", key: "", desc: "pours like porridge, sets like stone. hurry. it goes off in fifteen seconds, faster warm, and frost ruins it." },
   { m: MAT.METAL,      name: "METAL",     key: "",  desc: "does not move. carries heat end to end, and lightning too. glows when hot, melts at 1500." },
@@ -496,7 +496,8 @@ function partHand(g: Game, q: number, x: number, y: number) {
    rushes in behind it is room air, with no heat of its own to speak of */
 function sandFling(g: Game, j: number, vx: number, vy: number) {
   if (g.m[j] === MAT.INERT) return false;   /* (INERT: stays exactly where it was put) */
-  var v = g.m[j], q = partAdd(g, PK_DEBRIS, (j % g.gw) + 0.5, ((j / g.gw) | 0) + 0.5, vx, vy, 240, SAND_PAL[v][g.sh[j]], v);
+  var v = plantFragment(g.m[j], g.aux[j]);
+  var q = partAdd(g, PK_DEBRIS, (j % g.gw) + 0.5, ((j / g.gw) | 0) + 0.5, vx, vy, 240, SAND_PAL[v][g.sh[j]], v);
   if (q < 0) return false;
   g.pt[q] = heatQ(g, j); g.ps[q] = g.sh[j];
   g.m[j] = MAT.EMPTY; g.aux[j] = 0; g.T[j] = AMBIENT; g.lat[j] = 0;
@@ -546,7 +547,12 @@ function partStep(g: Game) {
     for (s = 0; s < n; s++) {
       var nx = x + vx / n, ny = y + vy / n;
       ix = Math.floor(nx); iy = Math.floor(ny);
-      if (ix < 0 || ix >= gw || iy >= gh) { hit = -2; break; }
+      if (ix < 0 || ix >= gw) { hit = -2; break; }
+      if (iy >= gh) {
+        /* Seed settles on the bare valley floor just as a seed on the grid does. */
+        hit = PLANT_SCATTER && g.pm[q] === MAT.SEED && !g.ph[q] ? (gh - 1) * gw + ix : -2;
+        break;
+      }
       if (iy >= 0) {
         j = iy * gw + ix;
         if (!AIRY[m[j]] || (k === PK_DEBRIS && m[j] === MAT.FIRE && g.pm[q] === MAT.FIRE)) { hit = j; break; }
