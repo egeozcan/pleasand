@@ -737,6 +737,7 @@ function gameTick(g: Game) {
   turfStep(g);
   plantStep(g);
   seasonStep(g);
+  traderStep(g);
   peasantsStep(g);
   ducksStep(g);
 }
@@ -1114,6 +1115,7 @@ function drawWorld(g: Game, all?) {
   hot += wDraw(g);   /* (the great works: wonders.ts) */
   tDraw(g);
   if (g.hand) hot += handDraw(g, X0, X1);   /* (a lump in the hand, or in the air, and anybody on it over it: hand.ts) */
+  traderDraw(g);
   ducksDraw(g);
   peasantsDraw(g);
   mDrawOver(g);
@@ -1186,6 +1188,7 @@ function drawThermal(g: Game, X0: number, X1: number) {
     px[y * g.gw + x] = g.pk[k] === PK_DEBRIS && g.pm[k] !== MAT.FIRE ? thermCol(AMBIENT) : thermCol(900);
   }
   if (g.hand) handDraw(g, X0, X1, true);
+  traderDraw(g);
   ducksDraw(g);
   peasantsDraw(g);
   return 0;
@@ -1595,11 +1598,13 @@ function drawPanel(g: Game, c) {
   var info = hov >= 0 ? PICK[hov] : (mh >= 0 ? PICK[mh] : (overMore && ms >= 0 ? PICK[ms] : curPick(g)));
   var hp = inPlay(g) && !TUI.open ? peasantAt(g, g.cx, g.cy, 2) : null, line, tb = tui && g.down ? tpAt(g.mx, g.my) : null, pk2 = tui ? palAt(g.mx, g.my) : -1;
   var hd = inPlay(g) && !hp ? duckAt(g, g.cx, g.cy, 1) : null, cl;
+  var cart = inPlay(g) && traderAt(g, g.cx, g.cy);
   if (tui && TUI.open) line = pk2 >= 0 && g.down ? PICK[pk2].name + "  " + PICK[pk2].desc : "BRUSHES  tap one to pick it. tap outside to close";
   else if (tb && tpHint(tb.id)) line = tpHint(tb.id);
   else if (tui && TUI.pan && !tpIn(g.mx, g.my)) line = "PAN  drag to look along the valley. DRAW to paint again";
   else if (tui && tpIn(g.mx, g.my)) line = info.name + "  " + info.desc;
   else if ((cl = curBarLine(g))) line = cl;   /* (CURSOR, and its card: cursor.ts) */
+  else if (cart && !hp && !hd) line = "PEDDLER  " + traderMood(cart);
   else if (hp) line = hp.name + "  " + pMood(g, hp);
   else if (hd) line = (hd.baby ? "DUCKLING" : hd.kind.name) + "  " + dMood(hd, g);
   else if (g.my < PLAY_Y && g.mx >= PANEL) line = iSummary(g);   /* over the header: what the village knows */
@@ -1611,7 +1616,7 @@ function drawPanel(g: Game, c) {
   else if (g.mx >= PANEL && ((g.my >= MAP_Y && g.my < BAR_Y) || g.stripDrag)) line = tui ? "THE VALLEY  drag it to look along. or two fingers on the field. VILLAGE goes home" : "THE VALLEY  drag to look along it. swipe sideways, Shift-wheel or \u2190/\u2192. G goes home";
   else line = info.name + "  " + info.desc;
   /* what is under the cursor, and how hot it is, on the right (over the strip: what is along there) */
-  var rd = TUI.open && tui ? "" : inPlay(g) && !hp && !hd ? cellReadout(g, cellAt(g)) : (g.mx >= PANEL && g.my >= MAP_Y && g.my < BAR_Y ? stripReadout(g, stripCol(g, g.mx)) : "");
+  var rd = TUI.open && tui ? "" : inPlay(g) && !hp && !hd && !cart ? cellReadout(g, cellAt(g)) : (g.mx >= PANEL && g.my >= MAP_Y && g.my < BAR_Y ? stripReadout(g, stripCol(g, g.mx)) : "");
   var season = seasonStatus(g);
   uiCached(c, "bar", line + "\u0001" + rd + "\u0001" + season.name + VW, PANEL, BAR_Y, VW - PANEL, BAR_H, function (c) { drawBar(c, line, rd, season); });
 }
@@ -1744,6 +1749,7 @@ function pMood(g: Game, p: Peasant) {
   if (p.warm > 0) return "is too warm";
   if (p.ask > 0) return p.asks ? "is asking the sky for water. arms up" : "is waving at the sky";   /* (hand.ts) */
   if (p.task && p.task.kind === "thank") return "is going to leave something out for the hand";
+  if (p.task && p.task.kind === "trade") return p.task.act ? "is making a bargain" : "is off to the peddler";
   var im = iMood(g, p);
   if (im) return im;
   if (p.task && p.task.kind === "build") {
@@ -2034,6 +2040,7 @@ function drawStrip(g: Game, c) {
     if (p.dead || p.state === "space") continue;
     rct(c, Math.floor(PANEL + p.x * W / gw), MAP_Y + stripRow(p.y - 4), 1, 1, p.fire && blink ? "#ff7a3a" : "#ffd94a");
   }
+  if (g.trader) rct(c, Math.floor(PANEL + g.trader.x * W / gw) - 1, MAP_Y + stripRow(g.trader.y - 5), 3, 2, TRADE_COLOR);
   /* the news, where it happened */
   for (k = 0; k < g.feed.length; k++) {
     var f = g.feed[k], fx = feedX(g, f);
@@ -2053,6 +2060,7 @@ function stripReadout(g: Game, x: number) {
     if (p.dead || p.state === "space") continue;
     if (Math.abs(p.x - x) < bd) { bd = Math.abs(p.x - x); best = p; }
   }
+  if (g.trader && Math.abs(g.trader.x - x) <= 5) return "the peddler";
   if (best) return best.name;
   for (k = 0; k < g.sites.length; k++) { var s = g.sites[k]; if (s.done && s.x0 != null && x >= s.x0 - 1 && x <= s.x1 + 1) return bLabel(s); }
   var xi = clamp(Math.floor(x), 0, g.gw - 1), y;

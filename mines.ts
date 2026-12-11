@@ -116,7 +116,7 @@ P_ACHIEVE.mine = ["THE MINE", "a hole in the ground, with a ladder in it. on pur
 P_ACHIEVE.coal = ["COAL", "black rock that burns. there is more of it down there"];
 P_ACHIEVE.salt = ["ROCK SALT", "an old sea, dried out, deep in the rock. it tastes of fish"];
 P_ACHIEVE.ore = ["IRON ORE", "red rock, and heavy. it must be good for something"];
-P_ACHIEVE.gold = ["GOLD!", "it does nothing at all. everybody wants some"];
+P_ACHIEVE.gold = ["GOLD!", "a little goes a long way with the peddler"];
 P_ACHIEVE.tower = ["THE WATCHTOWER", "you can see the whole valley from up there"];
 P_ACHIEVE.iron = ["THE IRON AGE", "ore and coal in, iron out. iron picks all round"];
 P_ACHIEVE.lift = ["GOING UP", "somebody rode the lift. no climbing at all"];
@@ -1420,7 +1420,7 @@ function mPockets(p: Peasant) {
   if (p.coal >= 1) out.push(p.coal + " coal");
   if (p.ore >= 1) out.push(p.ore + " ore");
   if (p.iron >= 1) out.push(Math.floor(p.iron) + " iron");
-  if (p.gold >= 1) out.push(Math.floor(p.gold) + " gold");
+  if (p.gold > 0.001) out.push(Math.round(p.gold * 100) / 100 + " gold");
   var lp = lPockets(p);   /* (ash, salt, glass, powder, salt fish: leftovers.ts) */
   if (lp) out.push(lp);
   return out.join(", ");

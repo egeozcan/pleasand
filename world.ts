@@ -1684,6 +1684,7 @@ function turfRow(g: Game, y: number) {
       the people who live in them
    ------------------------------------------------------------------- */
 function sandClear(g: Game) {
+  traderReset(g);
   delete g.airMoisture; delete g.shower;
   g.m.fill(0); g.aux.fill(0); g.vy.fill(0); g.np = 0;
   g.T.fill(AMBIENT); g.lat.fill(0); heatAcceptAll(g);

@@ -1,0 +1,267 @@
+/* A visiting peddler and the cart. The wheels follow the ground a column at a time. */
+"use strict";
+
+interface Game { trader?: Trader; traderDue?: number; traderLastSide?: number; }
+interface Peasant { tradedWith?: number; }
+type TradeWare = "fish" | "boards" | "coal" | "glass";
+type TradeMoney = "gold" | "logs" | "boards" | "salt" | "stone";
+interface Trader {
+  id: number; x: number; y: number; dir: number; homeDir: number; stop: number;
+  phase: "arriving" | "open" | "leaving"; closeAt: number; blockedAt: number;
+  stock: Record<TradeWare, number>; takings: Partial<Record<TradeMoney, number>>;
+}
+var TRADER_VISITS = true;   /* the harness replays older recordings with their original visitors */
+var TRADER_FIRST = 3600, TRADER_RETURN = 5400, TRADER_STAY = 2700, TRADER_STRANDED = 900;
+var TRADE_WARES: TradeWare[] = ["fish", "boards", "coal", "glass"];
+var TRADE_BUNDLE = { fish: 1, boards: 2, coal: 1, glass: 1 };
+var TRADE_MONEY: TradeMoney[] = ["gold", "stone", "salt", "boards", "logs"];
+var TRADE_PRICE = { gold: 0.25, logs: 1, boards: B_BOARDS, salt: 4, stone: 8 };
+var TRADE_COLOR = "#72daca";
+
+function traderReset(g: Game) {
+  delete g.trader;
+  delete g.traderLastSide;
+  g.traderDue = g.tick + TRADER_FIRST;
+}
+
+/* A wheel needs firm ground and the load needs headroom. The cart can ford two cells of water.
+   Trees and shrubs are part of the background here, as they are for a walking villager. */
+function cartFloor(g: Game, x: number, near: number, step: number) {
+  for (var y = Math.max(9, near - step); y <= Math.min(g.gh - 2, near + step); y++) {
+    if (!pBody(g, x, y + 1)) continue;
+    if (LIQUID[pCell(g, x, y - 2)]) return -1;
+    for (var h = 0; h <= 8; h++) {
+      if (pBody(g, x, y - h) || pCell(g, x, y - h) === MAT.DOOR) return -1;
+    }
+    return y;
+  }
+  return -1;
+}
+function cartRoad(g: Game, x: number, near: number) {
+  if (x < 0 || x >= g.gw) return -1;
+  var y = cartFloor(g, x, near, 2);
+  if (y < 0) return -1;
+  for (var dx = -3; dx <= 3; dx++) {
+    if (!dx || x + dx < 0 || x + dx >= g.gw) continue;
+    if (cartFloor(g, x + dx, y, 3) < 0) return -1;
+  }
+  return y;
+}
+
+/* Walk each road once when the cart is due. A nearby villager with something to spend makes a better
+   stop, but a trader still visits a poor valley. Equal roads take turns. */
+function traderArrival(g: Game): Trader | null {
+  var people = g.peasants.filter(p => !p.dead && p.state !== "space");
+  if (!people.length) return null;
+  var customers = people.map(p => ({ x: p.x, y: p.y, purse: tradePayment(p, "fish") != null }));
+  var best = null, score = Infinity;
+  var first = -(g.traderLastSide || -1);
+  for (var dir of [first, -first]) {
+    var edge = dir > 0 ? 0 : g.gw - 1, start = -1;
+    for (var row = 9; row < g.gh - 1 && start < 0; row++) {
+      if (pBody(g, edge, row + 1)) start = cartRoad(g, edge, row);
+    }
+    if (start < 0) continue;
+    for (var x = edge, y = start; x >= 0 && x < g.gw; x += dir) {
+      y = cartRoad(g, x, y);
+      if (y < 0) break;
+      for (var p of customers) {
+        var distance = Math.abs(p.x - x) + 2 * Math.abs(p.y - y);
+        var cost = Math.max(0, distance - 8) + (p.purse ? 0 : 42) + Math.abs(x - edge) / (g.gw * 2);
+        if (cost < score) { score = cost; best = { x: edge, y: start, dir: dir, stop: x }; }
+      }
+    }
+  }
+  if (!best) return null;
+  var load = irnd(3);
+  return { ...best, id: g.tick, homeDir: -best.dir, phase: "arriving", closeAt: 0, blockedAt: -1,
+    stock: { fish: 4 + load, boards: (4 - load) * TRADE_BUNDLE.boards, coal: 2 + irnd(4), glass: 2 + irnd(4) }, takings: {} };
+}
+function traderCanExit(g: Game, t: Trader, dir: number) {
+  var y = t.y;
+  for (var x = t.x + dir; x >= 0 && x < g.gw; x += dir) {
+    y = cartRoad(g, x, y);
+    if (y < 0) return false;
+  }
+  return true;
+}
+function traderLeave(t: Trader) {
+  t.phase = "leaving"; t.dir = t.homeDir; t.blockedAt = -1;
+}
+function traderGone(g: Game, stranded: boolean) {
+  feed(g, stranded ? "the road stayed blocked. the peddler has gone" : "the peddler rolled out of the valley", TRADE_COLOR, "trader", g.trader.x);
+  delete g.trader;
+  g.traderDue = g.tick + TRADER_RETURN;
+}
+function traderStep(g: Game) {
+  if (!TRADER_VISITS) return;
+  var t = g.trader;
+  if (!t) {
+    if (g.traderDue == null) g.traderDue = g.tick + TRADER_FIRST;  /* older saves */
+    if (g.tick < g.traderDue) return;
+    t = traderArrival(g);
+    if (!t) { g.traderDue = g.tick + 300; return; }
+    g.trader = t; g.traderLastSide = t.dir;
+    feed(g, "a peddler rolled in from the " + (t.dir > 0 ? "west" : "east"), TRADE_COLOR, "trader", t.x);
+  }
+  if (g.tick % 3) return;
+  var y = cartRoad(g, t.x, t.y);
+  if (y < 0) {
+    /* Ground taken out from under the axle: settle back down as the cart waits. */
+    if (t.y < g.gh - 2 && !pBody(g, t.x, t.y + 1) && !pBody(g, t.x, t.y)) t.y++;
+    if (t.phase !== "leaving") traderLeave(t);
+  } else {
+    t.y = y;
+    if (t.phase === "open") {
+      if (g.tick < t.closeAt && TRADE_WARES.some(r => t.stock[r] >= TRADE_BUNDLE[r])) {
+        if (g.tick % 60 === 0) traderInvite(g);
+        return;
+      }
+      traderLeave(t);
+    }
+    var next = t.x + t.dir, row = cartRoad(g, next, y);
+    if (t.phase === "arriving" && (t.x === t.stop || row < 0)) {
+      t.phase = "open"; t.closeAt = g.tick + TRADER_STAY;
+      feed(g, "the peddler put up the awning. salt fish and supplies for sale", TRADE_COLOR, "trader", t.x);
+      return;
+    }
+    if (next < 0 || next >= g.gw) { traderGone(g, false); return; }
+    if (row >= 0) { t.x = next; t.y = row; t.blockedAt = -1; return; }
+    if ((t.blockedAt < 0 || g.tick % 60 === 0) && traderCanExit(g, t, -t.dir)) {
+      t.dir = -t.dir; t.blockedAt = -1; return;
+    }
+  }
+  if (t.blockedAt < 0) t.blockedAt = g.tick;
+  if (g.tick - t.blockedAt >= TRADER_STRANDED) traderGone(g, true);
+}
+
+function tradePayment(p: Peasant, ware: TradeWare) {
+  for (var r of TRADE_MONEY) {
+    if (r === "stone" && p.rubble) continue;
+    if ((r === "boards" || r === "logs") && (ware === "boards" || p.hlWood || p.hlChop)) continue;
+    if ((p[r] || 0) >= TRADE_PRICE[r]) return r;
+  }
+  return null;
+}
+function tradeQuote(t: Trader, p: Peasant, ware: TradeWare, want: number) {
+  var pay = tradePayment(p, ware);
+  if (!pay) return null;
+  var size = TRADE_BUNDLE[ware];
+  var lots = Math.floor(Math.min(want, t.stock[ware]) / size);
+  lots = Math.min(lots, Math.floor(p[pay] / TRADE_PRICE[pay]), pay === "gold" ? 4 : 1);
+  return lots > 0 ? { ware: ware, count: lots * size, pay: pay, cost: lots * TRADE_PRICE[pay] } : null;
+}
+function traderOffer(g: Game, t: Trader, p: Peasant) {
+  if (p.tradedWith === t.id || !tradePayment(p, "fish")) return null;
+  var fish = p.fish || 0, ration = tradeQuote(t, p, "fish", (p.hunger > P_HUNGRY ? L_POCKET.fish : 1) - fish);
+  if (p.hunger > P_HUNGRY && (ration || p.hunger > P_HUNGRY * 2)) return ration;
+  if (bWood(p) < 1 && bWoodWanted(g, p)) {
+    var boards = tradeQuote(t, p, "boards", 8 - bHas(p, "wood"));
+    if (boards) return boards;
+  }
+  var furnace = mSites(g, "furnace", true)[0];
+  if (furnace) {
+    var glass = tradeQuote(t, p, "glass", Math.min(lGlassShort(g, furnace), L_POCKET.glass - (p.glass || 0)));
+    if (glass) return glass;
+    var coal = tradeQuote(t, p, "coal", 4 - (p.coal || 0) - (furnace.stock?.coal || 0));
+    if (coal) return coal;
+  }
+  return ration;
+}
+/* Villagers already at work finish their jobs. A wanderer can see the awning on the way past. */
+function traderInvite(g: Game) {
+  for (var p of g.peasants) {
+    if (p.task && p.task.kind !== "explore") continue;
+    if (traderShop(g, p)) p.idle = 0;
+  }
+}
+function traderShop(g: Game, p: Peasant) {
+  var t = g.trader;
+  if (!t || t.phase !== "open" || p.dead || p.state !== "walk" || p.sleep || p.fire || p.stun || p.panic ||
+      p.swimming || p.climb || p.rope || p.falling || p.jumping || p.cold >= SHELTER_COLD || Math.abs(t.x - p.x) > 160 || Math.abs(t.y - p.y) > 36 ||
+      pAvoid(g, p, t.x) || !traderOffer(g, t, p)) return false;
+  p.task = { kind: "trade", visit: t.id, x: t.x, y: t.y, act: 0 };
+  return true;
+}
+function traderReach(g: Game, t: Trader, x: number, y: number) {
+  if (Math.abs(t.x - x) > 5 || Math.abs(t.y - y) > 2 || navHazard(g, x, y)) return false;
+  /* Nothing solid between the two hands, even if they are only a cell apart. */
+  for (var col = Math.min(x, t.x); col <= Math.max(x, t.x); col++) {
+    if (pBody(g, col, y - 4) || pCell(g, col, y - 4) === MAT.DOOR) return false;
+  }
+  return true;
+}
+function traderTask(g: Game, p: Peasant, k: Task) {
+  var t = g.trader;
+  if (!t || t.id !== k.visit || t.phase !== "open" || p.fire || p.panic || navHazard(g, t.x, t.y)) return iDone(p, false);
+  var x = Math.floor(p.x), y = Math.floor(p.y);
+  if (!traderReach(g, t, x, y)) {
+    var left = pathGo(g, p, "trade" + t.id, t.x, t.y, (X, Y) => traderReach(g, t, X, Y));
+    if (pStuck(p, k, left > 0 ? left : Math.abs(x - t.x) + Math.abs(y - t.y))) pGiveUp(g, p, t.x);
+    k.act = 0; p.idle = 0;
+    return false;
+  }
+  p.dir = x <= t.x ? 1 : -1;
+  p.pose = "eatA";
+  if (++k.act < 24) return true;
+  var q = traderOffer(g, t, p);
+  if (!q || cartRoad(g, t.x, t.y) !== t.y) return iDone(p, false);
+  p[q.pay] -= q.cost; t.takings[q.pay] = (t.takings[q.pay] || 0) + q.cost;
+  t.stock[q.ware] -= q.count; p[q.ware] = (p[q.ware] || 0) + q.count;
+  p.tradedWith = t.id;
+  var receipt = tradeAmount(q.cost, q.pay) + " for " + tradeAmount(q.count, q.ware);
+  feed(g, p.name + " traded " + receipt, TRADE_COLOR, "bargain", t.x);
+  pSay(g, p, receipt, true);
+  return iDone(p, true);
+}
+function tradeAmount(n: number, r: string) {
+  var name = r === "fish" ? "salt fish" : (r === "logs" && n === 1 ? "log" : r);
+  return (n === 0.25 ? "¼" : n === 0.5 ? "½" : n === 0.75 ? "¾" : n) + " " + name;
+}
+function traderMood(t: Trader) {
+  if (t.phase === "open") return "open for trade";
+  if (t.phase === "arriving") return "rolling into the valley";
+  return t.blockedAt >= 0 ? "waiting for a way out" : "heading out of the valley";
+}
+function traderAt(g: Game, x: number, y: number) {
+  var t = g.trader;
+  return t && Math.abs(x - t.x) <= 6 && y >= t.y - 11 && y <= t.y + 1 ? t : null;
+}
+
+var TRADER_PAL = pPal(["#eab65d", "#8d563a", "#e7b386", "#28232e", "#258e89", "#624634", "#474563", "#3b3234", "#86533b", "#fff4ce"]);
+var TRADER_THERMAL = TRADER_PAL.map((_, i) => thermCol(i === 2 ? 37 : 30));
+var CART_TIMBER = hex32("#ac754b"), CART_RIM = hex32("#4d3532"), CART_STRIPE = hex32(TRADE_COLOR), CART_CANVAS = hex32("#fff0c2");
+var CART_CARGO = { fish: hex32("#83b8d5"), boards: hex32("#e2ad72"), coal: hex32("#454252"), glass: hex32("#a4dfcd") };
+function traderDraw(g: Game) {
+  var t = g.trader;
+  if (!t) return;
+  var x = t.x, y = t.y, d = t.dir, open = t.phase === "open", thermal = g.thermal;
+  var ambient = thermal ? thermCol(g.T[y * g.gw + x]) : 0;
+  function dot(dx: number, dy: number, col: number) { iPut(g, x + dx * d, y + dy, thermal ? ambient : col); }
+  var pal = thermal ? TRADER_THERMAL : TRADER_PAL;
+  pBlit(g, P_BODY.stand, x + 3 * d, y - 6, d < 0, 0, pal, false);
+  pBlit(g, P_HATS[2].spr, x + 3 * d, y - 6, d < 0, 0, pal, false);
+  for (var dx = -5; dx <= 5; dx++) { dot(dx, -3, CART_TIMBER); dot(dx, -2, CART_RIM); }
+  for (var wheel of [-3, 3]) {
+    var col = x + d * wheel;
+    var floor = col >= 0 && col < g.gw ? cartFloor(g, col, y, 3) : -1;
+    var dy = floor < 0 ? 0 : floor - y;
+    for (var h = -2; h <= dy - 1; h++) dot(wheel, h, CART_TIMBER);
+    dot(wheel, dy, CART_RIM); dot(wheel - 1, dy - 1, CART_RIM); dot(wheel + 1, dy - 1, CART_RIM);
+    dot(wheel, dy - 2, CART_RIM); dot(wheel, dy - 1, (x & 1) ? CART_TIMBER : CART_CANVAS);
+  }
+  for (var i = 0; i < TRADE_WARES.length; i++) {
+    var r = TRADE_WARES[i], bundles = t.stock[r] / TRADE_BUNDLE[r];
+    for (var h = 0; h < Math.min(3, Math.ceil(bundles / 2)); h++) {
+      dot(-5 + i * 2, -4 - h, CART_CARGO[r]); dot(-4 + i * 2, -4 - h, CART_CARGO[r]);
+    }
+  }
+  if (Object.keys(t.takings).length) { dot(4, -4, CART_TIMBER); dot(5, -4, CART_CANVAS); }
+  if (open) {
+    for (var h = -9; h <= -4; h++) dot(-5, h, CART_TIMBER);
+    for (var dx = -6; dx <= 1; dx++) {
+      var stripe = ((dx + 6) & 2) ? CART_CANVAS : CART_STRIPE;
+      dot(dx, -9, stripe); dot(dx, -10 + (dx === -6 || dx === 1 ? 1 : 0), stripe);
+    }
+  } else for (var dx = -5; dx <= -2; dx++) dot(dx, -7, (dx & 2) ? CART_STRIPE : CART_CANVAS);
+}

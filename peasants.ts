@@ -2558,6 +2558,7 @@ function pPickTask(g: Game, p: Peasant) {
   if (iUrgent(g, p)) return;
   /* really hungry: food comes before rocket packs and building (pFoodTask again, below, for the merely peckish) */
   if (p.hunger > P_HUNGRY * 2 && pFoodTask(g, p)) return;
+  if (g.trader && traderShop(g, p)) return;
   /* iron in their pocket and oil in a tank: a rocket pack (oil.ts) */
   if (oFirst(g, p)) return;
   /* wood in hand and something to build with it: that comes before lunch */
@@ -2646,6 +2647,7 @@ function pAvoid(g: Game, p: Peasant, x: number) { return p.avoidT > g.tick && Ma
 function pTask(g: Game, p: Peasant) {
   var k = p.task, b: any = bTask(g, p, k);
   if (b !== undefined) return b;
+  if (k.kind === "trade") return traderTask(g, p, k);
   if (k.kind === "digout") return pTaskDigOut(g, p, k);
   var gw = g.gw, fx = Math.floor(p.x), fy = Math.floor(p.y), j = k.y * gw + k.x, c, set, more, ok;
   if (++k.t > (k.want ? 2400 : 900)) { if (k.kind === "eat") pGiveUp(g, p, k.x); else p.task = null; return false; }   /* (food they never got to: let be) */

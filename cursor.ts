@@ -63,6 +63,7 @@ function curGet(g: Game): any {
   if (!c) return null;
   if (c.k === "p") { for (k = 0; k < g.peasants.length; k++) if (g.peasants[k].id === c.id && !g.peasants[k].dead) return g.peasants[k]; return null; }
   if (c.k === "d") { for (k = 0; k < g.ducks.length; k++) if (g.ducks[k].id === c.id && !g.ducks[k].dead) return g.ducks[k]; return null; }
+  if (c.k === "t") return g.trader && g.trader.id === c.id ? g.trader : null;
   return bSite(g, c.id);
 }
 /* what a click at the world's (x, y) would pick: a peasant, a duck, or the smallest of their works near enough to it */
@@ -71,6 +72,8 @@ function curHit(g: Game, x: number, y: number) {
   if (p) return { k: "p", id: p.id };
   var d = duckAt(g, x, y, 2);
   if (d) return { k: "d", id: d.id };
+  var t = traderAt(g, x, y);
+  if (t) return { k: "t", id: t.id };
   var s = curSiteAt(g, Math.floor(x), Math.floor(y));
   return s ? { k: "s", id: s.id } : null;
 }
@@ -94,6 +97,7 @@ function curName(g: Game, c, t) {
   if (!t) return "";
   if (c.k === "p") return t.name;
   if (c.k === "d") return t.baby ? "DUCKLING" : t.kind.name;
+  if (c.k === "t") return "PEDDLER";
   var l = bLabel(t);
   return l.toUpperCase();
 }
@@ -214,7 +218,7 @@ function curDo(g: Game, act: string) {
     if (what === "smite") { curBolt(g, t.x + 0.5, t.y - 2); dDie(g, t, "smite"); curBook(g, "smote", curWitnesses(g, t.x, t.y), -1); }
     else if (what === "burn") { t.fire = 1; dSay(g, t, "quack", true); curBook(g, "burned", [], 0); }
     else if (what === "feed") curFeedDuck(g, t);
-  } else {
+  } else if (c.k === "s") {
     if (curWhyNot(g, c, t, what)) return;
     if (what === "raise") curRaise(g, t);
     else if (what === "stock") curRestock(g, t);
@@ -654,6 +658,7 @@ function curStep(g: Game) {
       for (var k = g.dead.length - 1; k >= 0; k--) if (g.dead[k].name === name || (g.curCard && g.dead[k].name === g.curCard.pname)) { text = g.dead[k].note; break; }
       name = "HERE LIES " + name;
     } else if (c.k === "d") text = "has gone the way of all ducks";
+    else if (c.k === "t") text = "has left the valley";
     g.curGone = { title: name, text: text, t: g.t + (c.k === "p" ? 4 : 3) };
     g.cur = null; g.curFollow = false;
   }
@@ -738,6 +743,7 @@ function curAsks(g: Game, s: Site): boolean {
   return false;
 }
 function curActs(g: Game, c, t) {
+  if (c.k === "t") return [{ what: "follow", label: "FOLLOW", full: "FOLLOW  keep the cart in view" }];
   if (c.k === "s") return [{ what: "raise", label: "FINISH", full: "COMPLETE  put the rest of it up, all at once" },
                            { what: "stock", label: "RESTOCK", full: "RESTOCK  everything it still wants, on its pile" },
                            { what: "prio", label: "PRIORITY", full: t.prio ? "PRIORITY  seen to first. click to let it take its turn" : "PRIORITY  the village sees to it first" },
@@ -767,6 +773,7 @@ function curClutter(g: Game, r) {
 }
 /* the selected thing's box on the screen: [x, y, w, h] */
 function curScrBox(g: Game, c, t) {
+  if (c.k === "t") return [scrX(t.x - 6), scrY(t.y - 11), 13 * CELL, 13 * CELL];
   if (c.k === "p") return [scrX(t.x) - 3.5 * CELL, PLAY_Y + (t.y - 10) * CELL, 14, 22];
   if (c.k === "d") return [scrX(t.x) - 3.5 * CELL, PLAY_Y + (t.y - 5) * CELL, 14, 12];
   return [scrX(t.x0) - CELL / 2 - 1, scrY(t.y0) - 1, (t.x1 - t.x0 + 1) * CELL + 2, (t.y1 - t.y0 + 1) * CELL + 2];
@@ -784,6 +791,7 @@ function curWrap(s: string, n: number, max: number) {
   return out.map(function (l) { return l.length > n ? l.slice(0, n - 3) + "..." : l; });
 }
 function curMood(g: Game, c, t) {
+  if (c.k === "t") return traderMood(t);
   if (c.k === "p") return t.state === "space" ? "is in space. waving, probably" : pMood(g, t);
   if (c.k === "d") return dMood(t, g);
   return curStatus(g, t);
@@ -817,6 +825,13 @@ function curLines(g: Game, c, t, n: number) {
     for (k = 0; k < g.ducks.length; k++) if (!g.ducks[k].dead && g.ducks[k].lead === d) kids++;
     if (d.baby) lab("WITH", d.lead ? "its mother" : "nobody. a duckling alone");
     else if (kids) lab("WITH", kids + (kids > 1 ? " ducklings" : " duckling") + " in tow");
+  } else if (c.k === "t") {
+    text(traderMood(t));
+    lab("FOR SALE", TRADE_WARES.filter(r => t.stock[r] > 0).map(r => tradeAmount(t.stock[r], r)).join(", ") || "sold out");
+    lab("BUNDLE", "1 fish, 2 boards, 1 coal or 1 glass");
+    lab("PRICE", TRADE_MONEY.map(r => tradeAmount(TRADE_PRICE[r], r)).join(" / "));
+    var paid = Object.keys(t.takings).map(r => tradeAmount(t.takings[r], r));
+    if (paid.length) lab("TAKINGS", paid.join(", "));
   } else {
     var s = t;
     text(curStatus(g, s), s.done && !s.repair ? "#a8e08a" : "#ffd94a");
