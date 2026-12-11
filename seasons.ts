@@ -383,12 +383,7 @@ function seasonRestSpot(g: Game, x: number, y: number) {
 /* Radiant warmth reaches eight cells from the chest. Sample the line to the
    actual flame so a wall, a floor or water between them cuts off the heat. */
 function seasonFireClear(g: Game, x: number, y: number, fireX: number, fireY: number) {
-  var dx = fireX - x, dy = fireY - (y - 4), steps = Math.max(Math.abs(dx), Math.abs(dy));
-  if (steps > 8) return false;
-  for (var n = 0; n < steps; n++) {
-    if (!AIRY[pCell(g, x + Math.round(dx * n / steps), y - 4 + Math.round(dy * n / steps))]) return false;
-  }
-  return true;
+  return Math.max(Math.abs(fireX - x), Math.abs(fireY - y + 4)) <= 8 && pClearLine(g, x, y - 4, fireX, fireY);
 }
 
 function seasonFireAt(g: Game, x: number, y: number, standBack: boolean) {
@@ -459,8 +454,18 @@ function seasonCamp(g: Game, p: Peasant, stands: PathStep[]): Task | null {
   var share = seasonFireToShare(g, stands, builders);
   if (share) return share;
   if (p.logs >= 3 || p.coal >= 3) return seasonLayFire(g, p, stands);
-  var tree = pReachFind(g, p, P_WOOD, 80, (world, x, y) => !pAvoid(world, p, x) && pChoppable(world, x, y), 5, 1, 0, true);
-  return tree && { kind: "chop", winterFire: true, x: tree.x, y: tree.y, t: 0, act: 0, n: 0 };
+  /* A reachable foothold is only useful if the axe can reach the wood
+     from it. A tree just outside a sealed wall stays outside. */
+  for (var stand of stands) {
+    for (var x = Math.max(0, stand.x - 5); x <= Math.min(g.gw - 1, stand.x + 5); x++) {
+      if (pAvoid(g, p, x)) continue;
+      for (var y = Math.max(0, stand.y - 10); y <= Math.min(g.gh - 1, stand.y + 1); y++) {
+        if (g.m[y * g.gw + x] === MAT.WOOD && pClearLine(g, stand.x, stand.y - 4, x, y) && pChoppable(g, x, y))
+          return { kind: "chop", winterFire: true, x, y, t: 0, act: 0, n: 0 };
+      }
+    }
+  }
+  return null;
 }
 
 function seasonSeek(g: Game, p: Peasant, rooms = true) {
@@ -499,11 +504,12 @@ function seasonWarm(g: Game, p: Peasant, k: Task) {
   if ((k.t++ % 12) === 0) {
     var flame = seasonFireAt(g, k.standX, k.standY, false);
     if (flame >= 0) { k.builder = null; k.lit = true; k.obscured = 0; }
-    else if (k.builder != null && g.peasants.some(q => q.id === k.builder && !q.dead && q.task && q.task.kind === "camp" && q.task.x === k.x && q.task.y === k.y)) {
-      /* still striking the light */
-    } else {
+    else {
+      var striking = k.builder != null && g.peasants.some(q => q.id === k.builder && !q.dead &&
+        q.task && q.task.kind === "camp" && q.task.x === k.x && q.task.y === k.y);
       var burning = bHotNear(g, k.x, k.y, 2);
-      if (!burning || (k.obscured = (k.obscured || 0) + 12) >= 48) {
+      k.obscured = striking ? 0 : (k.obscured || 0) + 12;
+      if (!striking && (!burning || k.obscured >= 48)) {
         if (k.lit && !burning) pSay(g, p, "fireOut", true);
         iDone(p, true);
         seasonSeek(g, p);

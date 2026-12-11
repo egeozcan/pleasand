@@ -964,13 +964,12 @@ function pHeat(g: Game, p: Peasant, fx: number, fy: number) {
   /* a fire close by warms you through the cold air, the way a fire does (that is the peasant warming, not the room:
      it takes no heat from anything) */
   var sheltered = winter && seasonInside(g, fx, fy), exposed = winter && !sheltered;
-  if (exposed) {
-    p.byFire = seasonByFire(g, p, fx, fy);
-    if (p.byFire) { p.cold = Math.max(0, p.cold - WINTER_FIRE_WARMTH); return false; }
-  }
-  else if (sheltered) p.byFire = false;
+  if (winter) p.byFire = seasonByFire(g, p, fx, fy);
   else if (p.cold > 0 && (p.anim & 7) === 0) p.byFire = bHotNear(g, fx, fy - 4, 8);
-  if (p.cold > 0 && p.byFire) { p.cold = Math.max(0, p.cold - 8); return false; }
+  if (p.byFire && (p.cold > 0 || exposed)) {
+    p.cold = Math.max(0, p.cold - (exposed ? WINTER_FIRE_WARMTH : 8));
+    return false;
+  }
   /* too cold. a fire nearby, or warm air, thaws them out again */
   var loss = exposed ? (p.cold >= SHELTER_COLD ? WINTER_CHILLED_LOSS : WINTER_LOSS) : 0;
   if (!sheltered && lo < P_CHILL) loss = Math.max(loss, Math.min(6, (P_CHILL - lo) / 12));
@@ -2320,9 +2319,9 @@ function pGoCut(g: Game, p: Peasant) {
 function pReachFood(g: Game, p: Peasant, R: number, edible) { return pReachFind(g, p, P_FOOD, R, edible, 3, 2, 90); }
 /* the nearest cell of set (and ok; or, set null, just ok) p can walk to within reach of (rx across, ten up, dn down: pTask's pathNear), no
    further than R columns off. null if there is none; pFind's answer (with far) when there is no telling */
-function pReachFind(g: Game, p: Peasant, set, R: number, ok, rx: number, dn: number, far: number, reachableOnly = false) {
+function pReachFind(g: Game, p: Peasant, set, R: number, ok, rx: number, dn: number, far: number) {
   var h = navHere(g, p), fx = Math.floor(p.x), gw = g.gw, gh = g.gh, m = g.m, found = null;
-  if (!h) return set && !reachableOnly ? pFind(g, p, set, R, ok, far) : null;
+  if (!h) return set ? pFind(g, p, set, R, ok, far) : null;
   var P = navFind(g, h.x, h.y, function (X: number, Y: number) {
     if (Math.abs(X - fx) > R) return false;
     for (var x = Math.max(0, X - rx); x <= Math.min(gw - 1, X + rx); x++)
@@ -2330,7 +2329,7 @@ function pReachFind(g: Game, p: Peasant, set, R: number, ok, rx: number, dn: num
         if ((!set || set[m[y * gw + x]]) && ok(g, x, y)) { found = { x: x, y: y }; return true; }
     return false;
   }, null, null);
-  return P ? found : (NAV_ALL || !set || reachableOnly ? null : pFind(g, p, set, R, ok, far));
+  return P ? found : (NAV_ALL || !set ? null : pFind(g, p, set, R, ok, far));
 }
 /* food is what grows up out of the ground: follow it down, through more of itself, to soil. a roof (it ends in wood)
    and a tree's crown (it ends in air) are not food. and leave a few of every patch, so it can grow back. (not wheat:
@@ -2392,6 +2391,14 @@ function pStackedFuel(g: Game, x: number, y: number) {
     Math.abs(x - q.task.x) <= 1 && y <= q.task.y && y >= q.task.y - 1);
 }
 function pChoppable(g: Game, x: number, y: number) { return !bMarked(g, x, y) && !pBuilt(g, x, y) && !pGrowing(g, x, y) && !pStackedFuel(g, x, y); }
+/* A straight line through air, up to the surface of the target cell. */
+function pClearLine(g: Game, x: number, y: number, tx: number, ty: number) {
+  var dx = tx - x, dy = ty - y, steps = Math.max(Math.abs(dx), Math.abs(dy));
+  for (var n = 0; n < steps; n++) {
+    if (!AIRY[pCell(g, x + Math.round(dx * n / steps), y + Math.round(dy * n / steps))]) return false;
+  }
+  return true;
+}
 /* a tree still growing: its trunk goes up into a live sapling tip. nobody chops one of those (it was planted for later) */
 function pGrowing(g: Game, x: number, y: number) {
   for (var k = 0; k < 16 && y - k >= 0; k++) {
@@ -2696,8 +2703,10 @@ function pTask(g: Game, p: Peasant) {
   } else {
     /* an axe reaches a bit further than a hand. find a way to somewhere they can reach it from */
     var rx = k.kind === "chop" ? 5 : 3;
-    if (Math.abs(dx) > rx + 0.5 || k.y < fy - 10 || k.y > fy + 2) {
-      var left = pathGo(g, p, k.kind + k.x + "," + k.y, k.x, k.y, pathNear(k.x, k.y, rx, 10, 2));
+    var firewood = k.kind === "chop" && (k.winterFire || (isWinter(g) && p.cold >= SHELTER_COLD));
+    if (Math.abs(dx) > rx + 0.5 || k.y < fy - 10 || k.y > fy + 2 || (firewood && !pClearLine(g, fx, fy - 4, k.x, k.y))) {
+      var near = pathNear(k.x, k.y, rx, 10, 2);
+      var left = pathGo(g, p, k.kind + k.x + "," + k.y, k.x, k.y, firewood ? (x, y) => near(x, y) && pClearLine(g, x, y - 4, k.x, k.y) : near);
       if (left < 0) {
         /* no route: walk straight at it, and forget it once close enough to see it is out of reach */
         if (Math.abs(dx) < 6 && (k.y < fy - 10 || k.y > fy + 2)) { pGiveUp(g, p, k.x); return false; }
@@ -2766,22 +2775,26 @@ function pTask(g: Game, p: Peasant) {
     /* stack the logs, then light them, then stand about enjoying it. looking again before each */
     if ((k.act === 20 || k.act === 60) && !pCampOk(g, p, k.x, k.y, k.act === 60, k.winterFire)) { p.task = null; return false; }
     if (k.act === 20) {
-      var stack = [[k.x - 1, k.y], [k.x + 1, k.y], [k.x, k.y], [k.x, k.y - 1]], placed = 0;
+      var slots = [j - 1, j + 1, j, j - gw].filter(i => g.m[i] === MAT.EMPTY);
       var fuel = k.coal ? "coal" : "logs";
-      for (var s = 0; s < stack.length && p[fuel] > 0; s++) {
-        var si = stack[s][1] * gw + stack[s][0];
-        if (g.m[si] === MAT.EMPTY) { sandSet(g, si, k.coal ? MAT.COAL : MAT.WOOD); p[fuel]--; placed++; }
-      }
-      if (!placed) { p.task = null; return false; }
+      var count = Math.min(slots.length, p[fuel] || 0);
+      if (k.winterFire && (count < 3 || !seasonFireClear(g, fx, fy, k.x, k.y))) return iDone(p, true);
+      if (!count) { p.task = null; return false; }
+      for (var s = 0; s < count; s++) { sandSet(g, slots[s], k.coal ? MAT.COAL : MAT.WOOD); p[fuel]--; }
       g.fx.thud++;
     }
     if (k.act > 20 && k.act % 6 === 0) pChips(g, k.x + 0.5, k.y - 1, 1, SPARK_HOT);
     if (k.act === 60) {
-      /* light one of the logs they stacked (not whatever drifted into the gap) */
-      /* The exposed centre of a winter stack can be seen from both sides,
-         even when the coal beside it takes a while to catch. */
-      var log = k.winterFire && pFuel(g.m[j - gw]) ? j - gw : (k.winterFire && pFuel(g.m[j]) ? j : -1);
-      for (var lx = k.x - 1; lx <= k.x + 1 && log < 0; lx++) for (var ly = k.y; ly >= k.y - 1 && log < 0; ly--) if (pFuel(g.m[ly * gw + lx])) log = ly * gw + lx;
+      /* Strike the exposed centre so the fire is visible from both sides.
+         A new wall can cut off the builder's reach after the stack is paid. */
+      var log = -1;
+      if (k.winterFire) {
+        for (var cell of [j - gw, j, j - 1, j + 1]) {
+          if (pFuel(g.m[cell]) && seasonFireClear(g, fx, fy, cell % gw, Math.floor(cell / gw))) { log = cell; break; }
+        }
+      } else {
+        for (var lx = k.x - 1; lx <= k.x + 1 && log < 0; lx++) for (var ly = k.y; ly >= k.y - 1 && log < 0; ly--) if (pFuel(g.m[ly * gw + lx])) log = ly * gw + lx;
+      }
       if (log < 0) { p.task = null; return false; }
       if (k.winterFire && !k.damp && seasonSnowHearth(g, k.x, k.y) && Math.random() < 0.35) {
         k.damp = true; k.act = 21;   /* strike again, with the fuel already on the ground */

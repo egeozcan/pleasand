@@ -317,6 +317,50 @@ module.exports = function (test, check, sim) {
     check(w.P_SAY.fireOut.includes(p.say) && p.task?.kind === "camp", "missed the loss of the fire or failed to seek warmth again");
   });
 
+  test("winter camp: a sealed tree stays out of axe reach even if the wall appears during the swing", function () {
+    var w = winterCamp(5), g = w.g, p = g.peasants[0], M = w.MAT;
+    for (var x = 104; x <= 107; x++) w.sandPlace(g, 110 * g.gw + x, M.WOOD);
+    w.seasonSeek(g, p);
+    check(p.task?.kind === "chop", "no winter woodcutter");
+    for (var y = 0; y <= 110; y++) w.sandPlace(g, y * g.gw + 103, M.INERT);
+    p.task.act = 11;
+    w.pTask(g, p);
+    check(p.logs === 0 && g.m[110 * g.gw + 104] === M.WOOD, "the axe reached through the new wall");
+    p.task = null; w.seasonSeek(g, p);
+    check(!p.task, "a sealed tree was selected for firewood");
+    sim.step(w, 120);
+    check(p.logs === 0 && g.m.filter(v => v === M.WOOD).length === 4, "ordinary work cut the inaccessible firewood");
+  });
+
+  test("winter camp: a blocked stack costs no logs and a wall can interrupt either stroke", function () {
+    for (var obstacle of ["smoke", "wall before stacking", "wall before lighting"]) {
+      var w = winterCamp(5), g = w.g, p = g.peasants[0], M = w.MAT;
+      p.logs = 3; w.seasonSeek(g, p);
+      var k = p.task, j = k.y * g.gw + k.x, paid = obstacle === "wall before lighting";
+      while (k.act < (paid ? 59 : 19)) w.pTask(g, p);
+      if (obstacle === "smoke") {
+        for (var slot of [j - 1, j + 1, j - g.gw]) w.sandPlace(g, slot, M.SMOKE);
+      } else {
+        for (var y = 0; y <= 110; y++) w.sandPlace(g, y * g.gw + 102, M.INERT);
+      }
+      w.pTask(g, p);
+      check(!p.task && p.logs === (paid ? 0 : 3) && g.m.filter(v => v === M.WOOD).length === (paid ? 3 : 0) &&
+        !g.m.includes(M.EMBER), "incorrect payment or ignition with " + obstacle);
+    }
+  });
+
+  test("winter camp: a chilled villager still warms quickly by an indoor fire", function () {
+    var w = sim.load(1), g = w.g, p = g.peasants[0], hut = g.sites.find(s => s.hut);
+    var x = hut.ix0 + 2, y = hut.F - 1;
+    g.tick = w.SEASON_TICKS; w.seasonRooms(g);
+    w.sandPlace(g, (y - 4) * g.gw + x + 3, w.MAT.EMBER);
+    p.anim = 32; p.cold = 85; w.pHeat(g, p, x, y);
+    check(w.seasonInside(g, x, y) && p.cold === 77, "indoor fireside warmth changed");
+    w.sandPlace(g, (y - 4) * g.gw + x + 1, w.MAT.STONE);
+    w.pHeat(g, p, x, y);
+    check(!p.byFire && Math.abs(p.cold - 76.4) < 1e-8, "lost ordinary room warmth or warmed through the wall");
+  });
+
   test("winter camp: an interrupted builder leaves paid fuel and releases the waiting traveller", function () {
     var w = winterCamp(3, 2), g = w.g, [builder, guest] = g.peasants;
     builder.logs = guest.logs = 3;
