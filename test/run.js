@@ -3840,6 +3840,7 @@ require("./traders.js")(test, check, sim);
 require("./heat.js")(test, check, sim);
 require("./seasons.js")(test, check, sim);
 require("./drains.js")(test, check, sim);
+require("./irrigation.js")(test, check, sim);
 /* the WebAssembly step against the JS, a village at a time (wasm.js) */
 require("./wasm.js")(test, check, sim);
 /* liquids and gases sorting themselves out by weight (world.ts) */

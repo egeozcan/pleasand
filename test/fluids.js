@@ -101,6 +101,7 @@ module.exports = function (test, check) {
     var sump = sim.build(w, w.bNew(g, "rain drain", null, [cover], [x - 2, f, x + 2, f + 4]));
     w.sandPlace(g, cover.i + 3 * g.gw, M.WATER);
     var stalks = [75, 76, 77].map(col => w.bE(g, col, f - 1, M.CROP, 1));
+    for (var col of [75, 76, 77]) stalks.push(w.bE(g, col, f, M.SOIL, 0));
     var field = sim.build(w, w.bNew(g, "farm", null, stalks, [75, f - 1, 77, f]));
     var p = w.peasantSpawn(g, x + 0.5, f - 1, true);
     check(w.iGoWater(g, p) && p.task.field === field.id && p.task.w.y === f - 1, "watering job missed the covered water");

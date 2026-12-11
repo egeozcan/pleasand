@@ -1183,7 +1183,8 @@ module.exports = function (test, check, sim) {
     var x = f.x1 + 12, G = w.mGround(g, x), s = cairn(w, p, x, G, 2, function () { return M.STAINED; });
     s.plan[0].a = 2; s.plan[1].a = 2;   /* (both drawn amber) */
     s.plan[1].ph = 0; s.plan[0].ph = 1;   /* (the second of them glazed first) */
-    g.peasants.forEach(function (q) { q.task = null; q.mineCD = 1e9; q.hunger = 0; q.ore = 0; q.gold = 0; q.coal = 0; q.glass = 0; q.stained = 0; });
+    /* Keep the crew on existing work while the one pane is fired and fitted. */
+    g.peasants.forEach(function (q) { q.task = null; q.planCD = q.mineCD = 1e9; q.hunger = 0; q.ore = 0; q.gold = 0; q.coal = 0; q.glass = 0; q.stained = 0; });
     f.stock = { ore: 1, coal: 0, glass: 1 };
     var first = null;
     for (var k = 0; k < 8000 && !first; k++) { sim.step(w, 1); first = s.plan.filter(function (e) { return g.m[e.i] === M.STAINED; })[0] || null; }

@@ -1192,6 +1192,7 @@ Harness.prototype.journalCams = function (rows, origin) {
 Harness.prototype.scenario = function () {
   var thatch = this._eval("typeof HUT_THATCH === 'undefined' || HUT_THATCH");
   var version = this._eval("typeof TRADER_REQUESTS !== 'undefined' && TRADER_REQUESTS") ? 12 : (thatch ? 11 : 10);
+  if (version === 12 && this._eval("typeof IRRIGATION !== 'undefined' && IRRIGATION")) version = 13;
   var sc = { version: version, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
   if (version >= 12 && !thatch) sc.leafRoofs = true;
   /* a village loaded from a file replays from that file, not from the seed */
@@ -1299,6 +1300,8 @@ Harness.prototype.replay = function (sc, opts) {
   if (thatch != null) this._eval("HUT_THATCH = " + (this._scVersion >= 11 && !sc.leafRoofs));
   var requests = this._eval("typeof TRADER_REQUESTS !== 'undefined' ? TRADER_REQUESTS : null");
   if (requests != null) this._eval("TRADER_REQUESTS = " + (this._scVersion >= 12));
+  var irrigation = this._eval("typeof IRRIGATION !== 'undefined' ? IRRIGATION : null");
+  if (irrigation != null) this._eval("IRRIGATION = " + (this._scVersion >= 13));
   var oldRoad = this._scVersion < 10 && this._eval("typeof TRADER_VISITS !== 'undefined' && TRADER_VISITS");
   if (oldRoad) this._eval("TRADER_VISITS = false");
   try {
@@ -1314,6 +1317,7 @@ Harness.prototype.replay = function (sc, opts) {
   } finally {
     if (thatch != null) this._eval("HUT_THATCH = " + thatch);
     if (requests != null) this._eval("TRADER_REQUESTS = " + requests);
+    if (irrigation != null) this._eval("IRRIGATION = " + irrigation);
     if (oldRoad) this._eval("TRADER_VISITS = true");
     if (oldSeeds) this._eval("PLANT_SCATTER = true");
     if (oldPlants) this._eval("PLANT_LIFE = true");

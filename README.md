@@ -158,7 +158,12 @@ think of:
   bored), or once they know about digging and have a field to keep watered, a fire at anything
   of theirs sends everybody who was only doing something for fun to the pond
   with a bucket (on the near side of the fire: they are brave, not daft). On
-  a quiet day they water the wheat. The alarm wakes everybody in a burning
+  a quiet day they walk down the driest rows with a bucket. One drop in
+  the furrow between two stalks gives both a drink. Watch them go back for
+  just enough to do the dry end, even after a shower has done the rest.
+  They need a safe bank and a way back with the water. Hover over the
+  tilled earth to see how many stalks are dry and whether a bucket is on
+  its way. The alarm wakes everybody in a burning
   house and sends them out of the nearer door (not the one with the fire in
   front of it), and nobody runs home to a house that is on fire. A peasant who
   is burning runs for the pond from further off, or for the nearest bucket,
@@ -177,7 +182,10 @@ think of:
   do it, so a pond only goes in where the ground allows (and a pond dug where
   nobody can get to it to finish it is given up, and the next one goes in
   somewhere else).
-  A small puddle outside a house can earn a **rain drain**. A worker fits
+  A small puddle outside a house can earn a **rain drain**. With boards
+  to spare, they can also plan one beside a dry field a long way from
+  water, in time for the next shower. Look for a low spot with open sky.
+  They leave room for a drain by the houses. A worker fits
   slats flush with the ground, lines a pocket with boards and digs it out.
   Peasants and ducks walk across. Water trickles through to the pocket,
   where a bucket can reach it for the wheat or a fire. Hover over the slats
@@ -856,6 +864,8 @@ see `harness/README.md`) say whether the two still agree.
 - Make them a floating island, with flowers on it. Somebody will go up and have a look
 - Paint a meadow of plants for them, and watch for light bulbs
 - Once they know about buckets, set fire to a house. Then build them a pond next to it. Or wait for them to dig one
+- Leave one end of a field dry. Watch a peasant tip a drop at a time
+  between the stalks, then hover over the soil again
 - Once they know buckets and landscaping, leave a small puddle on a flat patch
   of deep sand just outside a hut. Watch for the drain blueprint. Pour water
   over the finished slats, then erase a channel from the bottom side board
@@ -930,6 +940,7 @@ see `harness/README.md`) say whether the two still agree.
 - `ideas.ts`: what a well-fed village thinks of, and what comes of it: fields of wheat, lanterns, the bucket brigade, ponds dug and filled, graves, forestry, jetties and fishing, scarecrows, fireworks shows, the statue
 - `mines.ts`: what is under the sand, and what comes of digging for it: mines and their galleries, coal, iron ore and gold, watchtowers, the furnace and iron, lifts, the bell
 - `oil.ts`: oil in the rock, the derrick that pumps it, and rocket packs
+- `irrigation.ts` finds a bank, measures out a bucket and waters the dry furrows
 - `tidy.ts`: tidying up: puddles bailed to where water does some good, sand swept off roofs and dug away from doors, piles shovelled up, bushes cut back out of doorways, and the village heap
 - `seasons.ts` controls seasonal weather, indoor heating and shelter-seeking.
 - `leftovers.ts`: what is left over (ash, salt, glass, gunpowder, snow, ice) and what they make of it: picking it up, snowball fights, snowmen, skating, salt on the ice and on the fish, potash, black powder (blasting, fishing with it, fireworks), glass and the glasshouse, and frost on the wheat

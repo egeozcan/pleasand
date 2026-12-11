@@ -270,6 +270,7 @@ function ideasReset(g: Game) {
   /* when each idea first could have been thought of (the longer something has been on their minds, the likelier it is
      to be next), and how often somebody has gone for wood and found no tree */
   g.readyT = {}; g.treeless = 0; g.dugSpark = 0; g.noRoom = {}; g.tools = 0;
+  delete g.irrigated;
   g.pondNo = {};   /* (where a pond was lately given up: iPondNo) */
   /* what has come up out of the ground so far, and how much iron they have made of it (mines.ts). rock: how often
      anybody has stood on bare rock, and wondered */
@@ -443,6 +444,7 @@ function iPick(g: Game, p: Peasant) {
     p.planCD = 1800;
     if (g.know.storey) { g.noFieldT = g.tick; sSparkRoof(g, p); }   /* (no room for a field: the roofs, then. storeys.ts) */
   }
+  if (IRRIGATION && K.dig && K.bucket && !hungry && !g.blaze.length && tPlanFieldDrain(g, p)) return true;
   /* a pond wants hands, not wood, either. then filling it, and keeping it full, and planning the next */
   if (K.dig && (s = iFieldWork(g, p, 160, "pond"))) { bJoin(g, p, s); return true; }
   if (K.dig && K.bucket && !hungry && Math.random() < 0.6 && iGoFillPond(g, p)) return true;
@@ -484,7 +486,9 @@ function iPick(g: Game, p: Peasant) {
   /* the oil well, and the rocket pack (oil.ts) */
   if (oPick(g, p, hungry)) return true;
   if (K.fish && (hungry || (p.bored > 700 && Math.random() < 0.3)) && iGoFish(g, p)) return true;
-  if (K.bucket && !hungry && Math.random() < 0.15 && iGoWater(g, p)) return true;
+  /* Keep the old roll in place for villages with no irrigation work.
+     New farmers already looked for a row in bPick, before going exploring. */
+  if (K.bucket && !hungry && Math.random() < 0.15 && !IRRIGATION && iGoWater(g, p)) return true;
   /* the woods running thin: plant some more (no wood, just a sapling, and patience) */
   if (K.forest && !hungry && !p.plantCD && Math.random() < 0.3 && iGoPlant(g, p)) return true;
   /* (what is left hanging of the trees chopped before: cleared, by whoever has nothing much to do. tidy.ts) */
@@ -923,9 +927,10 @@ function iRaided(g: Game, d: Duck, x: number, y: number) {
 /* -------------------------------------------------------------------
    BUCKETS: put the fire out. or, on a quiet day, water the wheat (or fill a pond)
    ------------------------------------------------------------------- */
-/* a field that could do with a drink: stalks still growing, nothing wet about it, nobody already watering it, and
-   fresh water to be had */
+/* A field with growing wheat and nobody already watering it. */
 function iGoWater(g: Game, p: Peasant) {
+  if (IRRIGATION) return irDispatch(g, p);
+  /* Recordings through version 12 used a single throw at a completely dry field. */
   for (var k = 0; k < g.sites.length; k++) {
     var s = g.sites[k], w;
     if (s.kind !== "farm" || !s.done || Math.abs(s.cx - p.x) > 160 || iCrew(g, "bucket", s.id) || !iThirsty(g, s)) continue;
@@ -935,8 +940,12 @@ function iGoWater(g: Game, p: Peasant) {
   }
   return false;
 }
-/* the tops of the stalks still growing in a field, if none of them has water near it. else null */
+/* Dry tips worth throwing a whole bucket at, or null. */
 function iThirsty(g: Game, s: Site) {
+  if (IRRIGATION) {
+    var dry = irDry(g, s);
+    return dry.length >= 3 ? dry : null;   /* a whole bucket thrown from a distance */
+  }
   var tips = [], k, e, x, y, c;
   if (lWetUnderGlass(g, s.x0)) return null;   /* (under glass it keeps its own damp: leftovers.ts) */
   for (k = 0; k < s.plan.length; k++) {
@@ -958,6 +967,7 @@ function iTaskBucket(g: Game, p: Peasant, k: Task) {
   var fx = Math.floor(p.x), fy = Math.floor(p.y), fresh = !!(k.field || k.pond), j;
   var pond = k.pond && bSite(g, k.pond);
   if (!p.pail) {
+    if (k.irrigate) return irFetch(g, p, k);
     /* nothing burning any more (or growing): done */
     if (k.site && !iBlazeOf(g, k.site)) { if (k.threw && p.sayT <= 0) pSay(g, p, "out"); return iDone(p, true); }
     if (k.field && (!bSite(g, k.field) || !iThirsty(g, bSite(g, k.field)))) return iDone(p, true);
@@ -982,11 +992,12 @@ function iTaskBucket(g: Game, p: Peasant, k: Task) {
     if (Math.abs(vic.x - p.x) < 3 && Math.abs(vic.y - p.y) < 6) { iDouse(g, p, vic); k.threw = true; return true; }
     return false;
   }
+  if (k.irrigate && !k.cast) return irPour(g, p, k);
   /* bucket full: off to the fire (the nearest bit of it, looked for again now and then), or the thirstiest stalk */
-  var tgt = k.last && k.aim > g.tick ? k.last : (k.site ? iBlazeTarget(g, k.site, p) : k.src ? tBailTarget(g, k) : (k.pond ? iPondTarget(g, pond) : iWaterTarget(g, k.field)));
+  var tgt = !k.irrigate && k.last && k.aim > g.tick ? k.last : (k.site ? iBlazeTarget(g, k.site, p) : k.src ? tBailTarget(g, k) : (k.pond ? iPondTarget(g, pond) : iWaterTarget(g, k.field)));
   if (tgt !== k.last) k.aim = g.tick + 60;
   /* it went out on the way: thrown on for luck, if they are standing somewhere they could; else never mind */
-  if (!tgt && k.last && iThrowFrom(g, fx, fy, k.last)) tgt = k.last;
+  if (!tgt && !k.irrigate && k.last && iThrowFrom(g, fx, fy, k.last)) tgt = k.last;
   if (!tgt) { iSpill(g, p); if (k.site && p.sayT <= 0) pSay(g, p, "out"); return iDone(p, true); }
   k.last = tgt;
   /* (watering, or a puddle: from somewhere the bucket clears. thrown from indoors, it goes into the wall and comes down
@@ -1151,11 +1162,19 @@ function iDeep(g: Game, x: number, y: number, fresh: boolean) {
 }
 /* fill the bucket: a few cells off the top of the pond, each with its heat, as a thrown grain carries its heat */
 var I_DIP = [[0, 0], [-1, 0], [1, 0], [0, 1], [-2, 0], [2, 0], [-1, 1], [1, 1], [0, 2]];
-function iScoop(g: Game, j0, fresh: boolean) {
+function iScoop(g: Game, j0, fresh: boolean, limit = I_LOAD, bar?: Site[]) {
   var load = [], gw = g.gw, x0 = j0 % gw, y0 = (j0 / gw) | 0, k, j, x, y;
-  for (k = 0; k < I_DIP.length && load.length < I_LOAD; k++) {
+  var taken: number[] = [];
+  for (k = 0; k < I_DIP.length && load.length < limit; k++) {
     x = x0 + I_DIP[k][0]; y = y0 + I_DIP[k][1]; j = y * gw + x;
     if (x < 0 || x >= gw || y >= g.gh || !iDrinkable(g.m[j], fresh) || !iCoolEnough(g, j, fresh)) continue;
+    /* The dip spreads outwards. No reaching across a wall, through a
+       frozen layer or into a barred pool for the second drop. */
+    if (bar) {
+      if (iPondAt(bar, x)) continue;
+      if (k && !taken.some(i => Math.abs(i % gw - x) + Math.abs(((i / gw) | 0) - y) === 1)) continue;
+      taken.push(j);
+    }
     heatSync(g, j);
     load.push({ m: g.m[j], sh: g.sh[j], q: heatQ(g, j) });
     g.m[j] = MAT.EMPTY; g.aux[j] = 0; g.T[j] = AMBIENT; g.lat[j] = 0;
@@ -1177,6 +1196,12 @@ function iThrow(g: Game, p: Peasant, t) {
   }
   g.fx.splash++;
 }
+/* One cell out of the pail, including the heat of the air displaced. */
+function iTipCell(g: Game, j: number, drop) {
+  var qa = heatQ(g, j);
+  g.m[j] = drop.m; g.aux[j] = 0; g.sh[j] = drop.sh; g.vy[j] = 0;
+  heatSetQ(g, j, qa + drop.q);
+}
 /* a bucket emptied where they stand: each cell of it into the nearest bit of air in front of them, with its heat (and
    the heat of the air it pushes out). whatever finds no room stays in the bucket; unless they are dying (buried, say),
    when it goes in the first air above them */
@@ -1190,9 +1215,7 @@ function iSpill(g: Game, p: Peasant, dying?: boolean, cx?: number, cy?: number) 
     /* (dying, buried: the first air straight up from them, however far) */
     for (y = fy - 5; dying && j < 0 && y >= 0; y--) if (AIRY[pCell(g, fx - p.dir, y)]) j = y * g.gw + fx - p.dir;
     if (j < 0) { left.push(load[k]); continue; }
-    var qa = heatQ(g, j);
-    g.m[j] = load[k].m; g.aux[j] = 0; g.sh[j] = load[k].sh; g.vy[j] = 0;
-    heatSetQ(g, j, qa + load[k].q);
+    iTipCell(g, j, load[k]);
   }
   p.pail = left.length ? left : null;
   wSpilt(g, p, fx, fy);   /* (a bucket spilt at the furnace: wonders.ts) */
@@ -1217,6 +1240,7 @@ function iPondFor(g: Game, p: Peasant) {
     for (j = 0, has = false; j < g.sites.length; j++) if (g.sites[j].kind === "pond" && (g.sites[j].serves === s.id || Math.abs(g.sites[j].cx - s.cx) < I_POND_NEAR)) has = true;
     /* (the water to fill it from has to be what a bucket can be filled from, the same as when they come to do it) */
     var at = { x: s.cx, y: s.y1 - 1 };
+    if (IRRIGATION && s.kind === "farm" && g.sites.some(d => d.kind === "rain drain" && d.serves === s.id)) continue;
     if (has || iWaterNear(g, at, I_POND_NEAR, s.kind === "farm") || !iFindWater(g, at, 160, null, true, iBarred(g, true), true)) continue;
     bd = d; best = s;
   }
@@ -2178,6 +2202,7 @@ function iMood(g: Game, p: Peasant) {
     return (s.repair ? "is clearing out " : "is digging ") + bLabel(s) + ". it takes no wood, just a spade";
   if (k.kind === "shoo") return "is chasing a duck out of the wheat";
   if (k.kind === "bucket" && k.pond) return p.pail ? "is carrying water to the pond" : "is fetching water for the pond";
+  if (k.irrigate) return irMood(g, p, k);
   if (k.kind === "bucket" && k.field) return p.pail ? "is watering the wheat" : "is fetching water for the wheat";
   if (k.kind === "bucket" && p.pail && iVictim(g, p)) return "is running at somebody who is on fire with a bucket";
   if (k.kind === "bucket") return p.pail ? "is running at the fire with a bucket of water" : "is fetching water. something is on fire";
@@ -2225,6 +2250,7 @@ function iDrawGear(g: Game, p: Peasant, ox: number, oy: number) {
     var up = p.pose === "hammerA", by = up ? oy - 4 : oy + 1, bx = ox + d * 2;
     iPut(g, bx, by, p.pail ? I_PAIL_WET : I_PAIL_RIM); iPut(g, bx + d, by, p.pail ? I_PAIL_WET : I_PAIL_RIM);
     iPut(g, bx, by + 1, I_PAIL); iPut(g, bx + d, by + 1, I_PAIL);
+    if (k.irrigate && p.pail && k.pour && k.act) irDrawPour(g, by, k);
   } else if (k.kind === "fish" && k.bob) {
     /* the rod, up and out; the line, sagging down to the bobber; the bobber, under when something bites */
     var tx = ox + d * 4, ty = oy - 5;

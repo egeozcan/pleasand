@@ -734,9 +734,9 @@ function tDrainClaimed(g: Game, x: number, top: number, own?: Site) {
   return false;
 }
 
-function tDrainPlot(g: Game, x: number, top: number) {
+function tDrainPlot(g: Game, x: number, top: number, field?: Site) {
   if (x < 7 || x >= g.gw - 7 || top < 10 || top + 5 >= g.gh || tDrainClaimed(g, x, top)) return false;
-  if (!g.sites.some(s => s.kind === "house" && x >= s.x0 - 24 && x <= s.x1 + 24 && Math.abs(s.y1 - top) <= 10)) return false;
+  if (!field && !g.sites.some(s => s.kind === "house" && x >= s.x0 - 24 && x <= s.x1 + 24 && Math.abs(s.y1 - top) <= 10)) return false;
   if (navLethalNear(g, x, top - 1, 4)) return false;
   for (var col = x - 2; col <= x + 2; col++) {
     /* A surface pool, with room above it, on an unclaimed bed of earth. */
@@ -766,21 +766,64 @@ function tPlanDrain(g: Game, p: Peasant, cells: number[]) {
   for (var wet of cells) {
     var x = wet % g.gw, top = (wet / g.gw | 0) + 1;
     if (!tDrainEarth(pCell(g, x, top)) || !tDrainPlot(g, x, top) || !tDrainBank(g, p, x, top)) continue;
-    var plan = [];
-    for (var y = top; y <= top + 4; y++) for (var col = x - 2; col <= x + 2; col++) {
-      var edge = col === x - 2 || col === x + 2;
-      var mat = edge || y === top + 4 ? MAT.PLANK : y === top ? MAT.GRATE : MAT.EMPTY;
-      var e = bE(g, col, y, mat, y === top ? 0 : mat === MAT.EMPTY ? 2 : 1, 0, mat === MAT.GRATE ? (col - x + 1) % 2 : -1);
-      e.drive = mat !== MAT.EMPTY;   /* drive the lining through the loose sand */
-      e.rd = 6; e.rx = 7;            /* every cell within reach from the bank */
-      plan.push(e);
-    }
-    var s = bNew(g, "rain drain", p, plan, [x - 2, top, x + 2, top + 4]);
-    feed(g, p.name + " marked a rain drain under the puddle by the houses", "#9ad0ff", "plan" + s.id);
-    bJoin(g, p, s);
-    return true;
+    return tStartDrain(g, p, x, top);
   }
   return false;
+}
+
+/* Catch runoff near a dry field before the next shower. Keep the last
+   drain for the houses, and leave the timber for work already under way. */
+function tPlanFieldDrain(g: Game, p: Peasant) {
+  if (!RAIN_WORKS || bOpenCount(g) >= B_OPEN || iCount(g, "rain drain") >= 2 || !bHas(p, "wood")) return false;
+  for (var field of g.sites) {
+    if (field.kind !== "farm" || field.roof || field.terrace || field.drainAfter > g.tick ||
+        Math.abs(p.x - field.cx) > 100) continue;
+    var dry = irDry(g, field);
+    if (dry.length < 2) continue;
+    if (g.sites.some(s => (s.kind === "rain drain" || s.kind === "pond") &&
+        (s.serves === field.id || Math.abs(s.cx - field.cx) < I_POND_NEAR))) continue;
+    field.drainAfter = g.tick + 1200;
+    if (irBank(g, p, field, dry, true)) continue;
+    var wood = 0;
+    for (var q of g.peasants) if (!q.dead) wood += bHas(q, "wood");
+    for (var s of g.sites) if (!s.done && !s.free) wood -= Math.max(0, bNeed(g, s, "wood"));
+    if (wood < 16) return false;   /* thirteen boards and three slats */
+    var spots = [];
+    for (var d = 4; d <= 24; d++) for (var dir of [-1, 1]) {
+      var x = dir < 0 ? field.x0 - d : field.x1 + d, top = bGround(g, x, field.y1);
+      if (Math.abs(top - field.y1) > 8 || !tDrainPlot(g, x, top, field)) continue;
+      var west = bGround(g, x - 3, top), east = bGround(g, x + 3, top);
+      if (west < 0 || east < 0 || west > top || east > top) continue;
+      var clear = true;
+      for (var col = x - 1; col <= x + 1 && clear; col++) for (var y = top - 1; y >= 0; y--) {
+        if (!AIRY[pCell(g, col, y)]) { clear = false; break; }
+      }
+      if (clear) spots.push({ x, top, score: d - 8 * Math.min(3, 2 * top - west - east) });
+    }
+    spots.sort((a, b) => a.score - b.score);
+    for (var spot of spots.slice(0, 3)) {
+      if (tDrainBank(g, p, spot.x, spot.top) && mReachable(g, p, Math.floor(field.cx), field.y1 - 1))
+        return tStartDrain(g, p, spot.x, spot.top, field);
+    }
+  }
+  return false;
+}
+
+function tStartDrain(g: Game, p: Peasant, x: number, top: number, field?: Site) {
+  var plan = [];
+  for (var y = top; y <= top + 4; y++) for (var col = x - 2; col <= x + 2; col++) {
+    var edge = col === x - 2 || col === x + 2;
+    var mat = edge || y === top + 4 ? MAT.PLANK : y === top ? MAT.GRATE : MAT.EMPTY;
+    var e = bE(g, col, y, mat, y === top ? 0 : mat === MAT.EMPTY ? 2 : 1, 0, mat === MAT.GRATE ? (col - x + 1) % 2 : -1);
+    e.drive = mat !== MAT.EMPTY;   /* drive the lining through the loose sand */
+    e.rd = 6; e.rx = 7;            /* every cell within reach from the bank */
+    plan.push(e);
+  }
+  var s = bNew(g, "rain drain", p, plan, [x - 2, top, x + 2, top + 4]);
+  if (field) s.serves = field.id;
+  feed(g, p.name + (field ? " is saving the next shower for the wheat" : " marked a rain drain under the puddle by the houses"), "#9ad0ff", "plan" + s.id);
+  bJoin(g, p, s);
+  return true;
 }
 
 /* Someone can paint over a blueprint between the survey and the first stroke.

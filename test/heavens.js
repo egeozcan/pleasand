@@ -1816,9 +1816,13 @@ module.exports = function (test, check, sim) {
     carrier.x = 221.5; carrier.y = 149; carrier.bell = 8 / 9; donor.bell = 1 / 9;
     var e = s.plan.filter(function (e2) { return e2.res === "bell"; })[0];
     w.heatVanish(g, e.i); s.done = false; s.repair = true;
+    /* Try the delivery while the wall still stands. Given other work first,
+       the carrier can dig out and mend the bell without using the spare. */
+    carrier.task = { kind: "haul", site: s.id, t: 0, act: 0 };
     w.pDie(g, donor, "old");
     for (t = 0; t < 8000 && g.m[e.i] !== M.METAL; t++) { carrier.hunger = 0; q.hunger = 0; sim.step(w, 1); }
     check(g.m[e.i] === M.METAL, "the bell's cell was never mended: salvage " + JSON.stringify(g.salvage) + ", carrier " + carrier.bell);
+    check(carrier.bell === 8 / 9 && !(g.salvage && g.salvage.bell), "the repair bypassed the spare");
   });
   test("moon rocket: the best pilot cut off across a cliff is let be after a round, and somebody who can get to it goes", function () {
     var R = rocket(true), w = R.w, g = R.g, s = R.s, M = w.MAT, G = R.G, x, y, t;

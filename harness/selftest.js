@@ -364,6 +364,17 @@ test("the peddler replays the version 11 visit and remembers requests in a new r
   check(h.replay(sc).matches && h.g.peasants.some(p => p.market), "the new visit lost the shopping plans");
 });
 
+test("a version 12 village still uses the old bucket and a new recording waters the row", function () {
+  var h = open({ seed: 6, gw: 272 });
+  h.give(["farm", "dig", "bucket"]);
+  for (var i = 0; i < h.g.peasants.length; i++) h.set("g.peasants[" + i + "].boards", 8);
+  h.step(1700);
+  var sc = h.scenario(), old = Object.assign({}, sc, { version: 12, hash: "1f5d261f" }); /* recorded at a3c13c7 */
+  check(sc.version >= 13 && h.g.irrigated, "the farmer never watered the row");
+  check(h.replay(old).matches && !h.g.irrigated, "the old bucket recording diverged");
+  check(h.replay(sc).matches && h.g.irrigated, "the new watering trip diverged");
+});
+
 test("a crash keeps the run that caused it", function () {
   var h = open({ seed: 2 });
   h.step(5);

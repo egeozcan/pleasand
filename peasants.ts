@@ -2049,7 +2049,8 @@ function pWalk(g: Game, p: Peasant, wading: number) {
     /* (nor is splashing through a puddle or the shallows on the way to work, in a village with great works going on: the
        long way to the furnace crosses the edge of a pond, with the water not up to their middle. P_WADE_ON. other work in
        the water, and a village with none, keeps to its old ways) */
-    var shallows = wading && g.wAny && p.task && P_WADE_ON[p.task.kind] && !p.swimming && !LIQUID[pCell(g, fx, fy - 4)];
+    /* An irrigator has to step over the first wet furrow to get to the next. */
+    var shallows = wading && p.task && (p.task.irrigate || (g.wAny && P_WADE_ON[p.task.kind])) && !p.swimming && !LIQUID[pCell(g, fx, fy - 4)];
     /* (nor is running after their house, carried off over a puddle or the edge of the pond: they splash through after it,
        and give up only once they are swimming. a chase is only ever after a lift: hand.ts) */
     if (!scared && !struggling && (!wading || shallows || p.wadeT > 300 || p.hunger > P_HUNGRY || (p.task && (p.task.src || p.task.winterFire || p.task.kind === "tidy" || p.task.kind === "pfill" || p.task.kind === "chase" || p.task.kind === "shelter" || p.task.kind === "digout" || hlErrand(p.task)) && !p.swimming))) {

@@ -1487,6 +1487,8 @@ function bPick(g: Game, p: Peasant) {
     t = bPlantSpot(g, p, g.know.forest ? 120 : 40, !!g.know.forest);
     if (t) { p.task = { kind: "plant", x: t.x, y: t.y, t: 0, act: 0, loose: !!g.know.forest }; return true; }
   }
+  /* A free pair of hands for the wheat before going for a walk. */
+  if (IRRIGATION && g.know.bucket && p.hunger <= P_HUNGRY && !g.blaze.length && iGoWater(g, p)) return true;
   /* bored, and not yet bored enough for mischief: go and see something (paths.ts) */
   if (p.bored > 600 && !p.exploreCD && Math.random() < 0.25) {
     p.exploreCD = 1500 + irnd(1500);
@@ -1999,6 +2001,7 @@ function bReadout(g: Game, j: number) {
       if (e.i !== j) continue;
       if (s.kind === "rain drain" && s.done) return "RAIN DRAIN " + tDrainReadout(g, s);
       var what = bLabel(s).toUpperCase() + (g.know.storey ? sNote(g, s) : "") + (g.know.deck ? plNote(g, s) : "") + (s.done ? "" : bWhy(g, s)) + (s.note ? ": " + s.note.toUpperCase() : "");
+      if (IRRIGATION && s.kind === "farm" && s.done && g.know.bucket) what += irReadout(g, s);
       if (bOk(g, e)) return what;
       if (e.strip) return "TO TAKE DOWN, FOR " + what;
       if (e.v === MAT.EMPTY) return (e.mine && ROCK[g.m[j]] ? "TO MINE, FOR " : "TO DIG OUT, FOR ") + what;
