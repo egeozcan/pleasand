@@ -20,3 +20,14 @@ Acceptance includes real trades by the second visit in at least two of three unt
 The first time a villager ties up their payment, give them a short line and name them in the ticker. On a boards request, save gold, salt or stone. If only lumber can be earned, switch the villager's private shopping plan to a ration and say so. The peddler remembers what people actually asked for on the immediately preceding trip, even if they later change their minds at home. Old requests expire from the cart's tally after that one return. A missed visit preserves the person's savings and shopping plan.
 
 Play seeds 7, 8 and 9 at the default 1,088-cell width through the third cart. In at least two valleys, see a named peasant save payment and spend it on a later visit. Record the observed receipts. Also check a narrow valley and use a controlled two-visit test for exact accounting and interruptions.
+
+### Untouched valley playtest
+
+The harness ran each valley from its seed through the third departure at normal speed.
+
+| Width | Seed | Payment set aside | What happened at the cart |
+| ---: | ---: | --- | --- |
+| 1,088 | 7 | King Judy saved a log at tick 6,600 | Bought one salt fish with it at tick 22,335 on the third visit. |
+| 1,088 | 8 | — | Hank bartered a loose log for one salt fish on the third visit. |
+| 1,088 | 9 | Ulf saved a log at tick 16,620 | Bought one salt fish with it at tick 23,075 on the third visit. |
+| 272 | 7 | Wolfgang saved eight stone at tick 14,760 | Bought one salt fish with them at tick 22,348. Five other purchases used saved logs. |
