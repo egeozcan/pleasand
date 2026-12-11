@@ -1185,7 +1185,7 @@ Harness.prototype.journalCams = function (rows, origin) {
    11. REPRODUCING: the seed and every hand laid on the world
    ------------------------------------------------------------------- */
 Harness.prototype.scenario = function () {
-  var sc = { version: 7, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
+  var sc = { version: 8, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
   /* a village loaded from a file replays from that file, not from the seed */
   if (this.origin && this.origin.path) sc.from = { path: this.origin.path, keyframe: this.origin.keyframe, atTick: this.origin.ticks };
   return sc;
@@ -1282,7 +1282,7 @@ Harness.prototype.replay = function (sc, opts) {
   }
   /* Pre-season recordings have neither winter nor room heaters. Both would
      change convection and the random draws even before the first winter. */
-  var restoreClimate = this._scVersion < 6 ? loader.useOriginalClimate(this._eval, this._scVersion) : null;
+  var restoreClimate = this._scVersion < 8 ? loader.useOriginalClimate(this._eval, this._scVersion) : null;
   var oldPlants = this._scVersion < 7 && this._eval("typeof PLANT_LIFE !== 'undefined' && PLANT_LIFE");
   if (oldPlants) this._eval("PLANT_LIFE = false");
   try {

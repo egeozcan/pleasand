@@ -198,16 +198,18 @@ function loadGame(opts) {
 }
 
 /* Apply the recording's climate before resetting the valley. Versions 4 and 5
-   exposed air only from above, and version 4 had shorter seasons. */
+   exposed air only from above, version 4 had shorter seasons, and versions
+   through 7 had no showers or rain drains. */
 function useOriginalClimate(evaluate, version) {
   if (!evaluate("typeof SEASON_TICKS !== 'undefined'")) return null;
-  var previous = evaluate("[SEASON_TICKS, ROOM_TEMP, typeof seasonSideBreeze === 'function' && seasonSideBreeze]");
-  var set = evaluate(`(function (period, floor, sideBreeze) {
+  var previous = evaluate("[SEASON_TICKS, ROOM_TEMP, typeof seasonSideBreeze === 'function' && seasonSideBreeze, typeof RAIN_WORKS !== 'undefined' && RAIN_WORKS]");
+  var set = evaluate(`(function (period, floor, sideBreeze, rain) {
     SEASON_TICKS = period; ROOM_TEMP = floor;
     if (typeof seasonSideBreeze === "function") seasonSideBreeze = sideBreeze;
+    if (typeof RAIN_WORKS !== "undefined") RAIN_WORKS = rain;
   })`);
-  var period = version === 5 ? 18000 : version === 4 ? 9000 : Infinity;
-  set(period, version >= 4 ? previous[1] : -Infinity, function () {});
+  var period = version >= 6 ? previous[0] : version === 5 ? 18000 : version === 4 ? 9000 : Infinity;
+  set(period, version >= 4 ? previous[1] : -Infinity, version >= 6 ? previous[2] : function () {}, false);
   return function () { set(...previous); };
 }
 

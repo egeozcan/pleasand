@@ -69,6 +69,7 @@ var B_LIFT = 1;                   /* and in a lift (mines.ts) */
 var B_COST = new Float32Array(NMAT);
 B_COST[MAT.PLANK] = B_COST[MAT.DOOR] = B_COST[MAT.STAIRS] = B_COST[MAT.BED] = B_COST[MAT.WOOD] = 1;
 B_COST[MAT.LADDER] = 1 / 3;
+B_COST[MAT.GRATE] = 1;            /* three slatted boards cover a rain drain */
 B_COST[MAT.LAMP] = 1;             /* a lantern: a board's worth of frame, round a little oil */
 B_COST[MAT.TRESTLE] = 0.5;        /* a cell of a platform's leg: two of them a board (platforms.ts) */
 /* (tilling a field and sowing it cost nothing but the work: SOIL and CROP are free) */
@@ -862,6 +863,9 @@ function bTryBridge(g: Game, p: Peasant, fx: number, fy: number, water: boolean)
   }
   if (plan.length < 3 || (water && wet < (far - 1) / 2) || bPlanClash(g, plan)) return false;
   var xa = fx + dir, xb = fx + dir * (far - 1);
+  /* The intake is already a crossing. Leave the space over its slats open. */
+  if (g.sites.some(drain => drain.kind === "rain drain" && Math.abs(row - drain.y0) <= 2 &&
+      Math.min(xa, xb) < drain.x1 && Math.max(xa, xb) > drain.x0)) return false;
   s = bNew(g, "bridge", p, plan, [Math.min(xa, xb), row, Math.max(xa, xb), row], {});
   feed(g, p.name + " is building a bridge", "#a8e08a", "plan" + s.id);
   pSay(g, p, "planBridge", true);
@@ -929,6 +933,14 @@ function bLaps(g: Game, p: Peasant, s: Site, k: Task) {
 function bTaskBuild(g: Game, p: Peasant, k: Task) {
   var s = bSite(g, k.site);
   if (!s || s.done) { p.task = null; p.taskDone = true; return false; }
+  if (s.kind === "rain drain" && !tDrainWorkSafe(g, s)) {
+    if (s.repair) bFail(g, p, s, 1200, "unsafe");
+    else {
+      feed(g, p.name + " left the rain drain unfinished. the ground has changed", "#c8d0dc", "plan" + s.id);
+      bGiveBack(s, p); bRemove(g, g.sites.indexOf(s));
+    }
+    return false;
+  }
   if (s.kind === "tunnel" && mRetired(g, s)) { p.task = null; p.taskDone = true; return false; }   /* (its shaft written off: mines.ts) */
   if (s.kind === "tunnel" && lChargeOn(g, s.id)) { p.task = null; p.taskCD = 120; return false; }   /* (a lit fuse down there: nobody goes near it. leftovers.ts) */
   /* too cold to hold a hammer: down tools, and go and get warm (see bPick). the site will still be there */
@@ -1270,6 +1282,10 @@ function bFinish(g: Game, s: Site, p: Peasant) {
     }
     if (o) { o.home = s.id; pSay(g, o, s.dug ? "dugout" : "homeDone", true); }
     if (s.deck) { achieve(g, "stilts"); if (o) pSay(g, o, "deckHome", true); }   /* (a house on a platform: platforms.ts) */
+  } else if (s.kind === "rain drain") {
+    /* The lowest board at either end is a plug. Once fitted it can be pulled for an outfall. */
+    for (var plug of s.plan) if ((plug.i / g.gw | 0) === s.y1 - 1 && plug.v === MAT.PLANK) plug.off = Infinity;
+    feed(g, (p ? p.name : "the village") + " fitted the slats. dry feet above, a bucket of rain below", "#9ad0ff", "plan" + s.id);
   } else if (s.kind === "storey") sFinish(g, s, p);   /* (storeys.ts) */
   else if (s.kind === "roofgarden") sRoofFinish(g, s, p);
   else if (s.kind === "deck") plFinish(g, s, p);   /* (platforms.ts) */
@@ -1290,6 +1306,7 @@ function buildStep(g: Game) {
   var S = g.sites, k, s, j;
   for (k = S.length - 1; k >= 0; k--) {
     s = S[k];
+    if (s.kind === "rain drain" && s.done && !s.rainCaught && !s.handH) tDrainCatch(g, s);
     /* the owner is gone. their name stays on it until somebody moves in */
     if (s.owner && !bOwner(g, s)) { s.owner = 0; if (!sDwelling(s) || !s.done) s.who = ""; }
     if (!s.done) bSoak(g, s);   /* (the wait for water to run off goes on with nobody there: bSoak) */
@@ -1968,6 +1985,7 @@ function bReadout(g: Game, j: number) {
     for (var n = 0; n < s.plan.length; n++) {
       var e = s.plan[n];
       if (e.i !== j) continue;
+      if (s.kind === "rain drain" && s.done) return "RAIN DRAIN " + tDrainReadout(g, s);
       var what = bLabel(s).toUpperCase() + (g.know.storey ? sNote(g, s) : "") + (g.know.deck ? plNote(g, s) : "") + (s.done ? "" : bWhy(g, s)) + (s.note ? ": " + s.note.toUpperCase() : "");
       if (bOk(g, e)) return what;
       if (e.strip) return "TO TAKE DOWN, FOR " + what;

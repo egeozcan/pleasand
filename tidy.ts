@@ -279,7 +279,7 @@ function tMood(g: Game, p: Peasant) {
 }
 /* a site whose puddles are its own business: a field drinks them, a pond is meant to have water in, a mine bails its own */
 /* (a field under glass keeps its own damp: leftovers.ts) */
-function tOwnWater(s: Site) { return s.kind === "heap" || s.kind === "rubble" || s.kind === "farm" || s.kind === "pond" || s.mine || s.kind === "tunnel" || s.kind === "glasshouse" || !!s.bath; }   /* (the baths: pleasures.ts) */
+function tOwnWater(s: Site) { return s.kind === "heap" || s.kind === "rubble" || s.kind === "farm" || s.kind === "pond" || s.kind === "rain drain" || s.mine || s.kind === "tunnel" || s.kind === "glasshouse" || !!s.bath; }   /* (the baths: pleasures.ts) */
 /* a site nobody sweeps: sand on a field is tilled, a pond's banks and the collar of a mine are sand on purpose, and a
    grave is let be. (a glasshouse's roof is a roof, and is swept) */
 function tNoSweep(s: Site, g: Game) { return s.kind === "heap" || s.kind === "rubble" || s.kind === "farm" || s.kind === "pond" || s.mine || s.kind === "tunnel" || s.kind === "grave" ||
@@ -436,6 +436,29 @@ function tOwned(g: Game, cells) {
     }
   }
   return false;
+}
+
+interface Site { rainCaught?: boolean; }
+function tDrainCatch(g: Game, s: Site) {
+  for (var x = s.x0 + 1; x < s.x1; x++) {
+    var j = s.y0 * g.gw + x;
+    if (g.m[j] !== MAT.GRATE || !g.aux[j]) continue;
+    s.rainCaught = true;
+    feed(g, "the first water through the slats! there's a bucketful in the making underfoot", "#a8d8ed", "catch" + s.id);
+    return;
+  }
+}
+
+function tDrainReadout(g: Game, s: Site) {
+  var stored = 0, iced = false, open = 0;
+  for (var x = s.x0 + 1; x < s.x1; x++) {
+    var above = pCell(g, x, s.y0 - 1), below = pCell(g, x, s.y0 + 1);
+    if (pCell(g, x, s.y0) === MAT.GRATE && (above === MAT.EMPTY || WET[above]) && below === MAT.EMPTY) open++;
+    if (above === MAT.ICE || below === MAT.ICE) iced = true;
+    for (var y = s.y0 + 1; y < s.y1; y++) if (WET[pCell(g, x, y)]) stored++;
+  }
+  var capacity = (s.x1 - s.x0 - 1) * (s.y1 - s.y0 - 1);
+  return stored + "/" + capacity + (stored === capacity ? " FULL" : open ? " STORED" : iced ? " ICED OVER" : " BLOCKED");
 }
 /* how many are bailing the floor of house s (a job gone on far too long holds nothing up), and how many a floor with
    cells of water on it is worth: one bucket to a puddle, two to a flood */
@@ -682,11 +705,93 @@ function tGoBail(g: Game, p: Peasant) {
       var ft = cand[k].of && cand[k].of.kind === "house" && !cand[k].loose && cand[k].d <= TD_LOOK && tTop(g, cand[k].cells, Math.floor(p.x));
       if (!ft || !tCanGet(g, p, ft.x, ft.y, 5)) continue;
     }
-    c0 = cand[k]; found = c0.cells; of = c0.of; dest = tBailDest(g, found, of);
+    c0 = cand[k]; found = c0.cells; of = c0.of;
+    if (RAIN_WORKS && g.know.bucket && g.know.dig && (!of || c0.loose) && tPlanDrain(g, p, found)) return true;
+    dest = tBailDest(g, found, of);
     if (!dest && !c0.loose) tNowhere(g, of);
   }
   if (!dest) return false;
   tStartBail(g, p, found, c0.loose ? null : of, dest);
+  return true;
+}
+
+/* A small puddle by a door earns a covered sump. The cover goes down first so
+   the lane remains walkable while a worker lines and scoops the pocket below. */
+function tDrainEarth(c: number) { return c === MAT.SAND || c === MAT.TURF || c === MAT.ASH; }
+
+function tDrainClaimed(g: Game, x: number, top: number, own?: Site) {
+  for (var s of g.sites) {
+    if (s === own) continue;
+    if (s.kind === "rain drain" && Math.abs(s.cx - x) < 24 && Math.abs(s.y0 - top) < 12) return true;
+    if (x + 2 >= s.x0 - 1 && x - 2 <= s.x1 + 1 && top + 4 >= s.y0 - 1 && top <= s.y1 + 2) return true;
+  }
+  return false;
+}
+
+function tDrainPlot(g: Game, x: number, top: number) {
+  if (x < 7 || x >= g.gw - 7 || top < 10 || top + 5 >= g.gh || tDrainClaimed(g, x, top)) return false;
+  if (!g.sites.some(s => s.kind === "house" && x >= s.x0 - 24 && x <= s.x1 + 24 && Math.abs(s.y1 - top) <= 10)) return false;
+  if (navLethalNear(g, x, top - 1, 4)) return false;
+  for (var col = x - 2; col <= x + 2; col++) {
+    /* A surface pool, with room above it, on an unclaimed bed of earth. */
+    var above = pCell(g, col, top - 1);
+    if ((above !== MAT.EMPTY && above !== MAT.WATER) || !pSolid(g, col, top + 5)) return false;
+    for (var row = top; row <= top + 4; row++) {
+      var j = row * g.gw + col;
+      if (!tDrainEarth(g.m[j]) || bMarked(g, col, row) || g.T[j] >= 60) return false;
+    }
+  }
+  return true;
+}
+
+/* Somewhere dry and reachable to work from, even before the slats go in. */
+function tDrainBank(g: Game, p: Peasant, x: number, top: number) {
+  var here = navHere(g, p);
+  if (!here) return false;
+  var onBank = (X: number, Y: number) => Math.abs(X - x) >= 3 && Math.abs(X - x) <= 5 && Math.abs(Y - top + 1) <= 1 &&
+    !LIQUID[pCell(g, X, Y)] && navStand(g, X, Y) === 1 && iSafe(g, X, Y);
+  if (onBank(here.x, here.y)) return true;
+  var path = navFind(g, here.x, here.y, onBank, x, top - 1);
+  return !!path && path.every(step => navStand(g, step.x, step.y) === 1);
+}
+
+function tPlanDrain(g: Game, p: Peasant, cells: number[]) {
+  if (cells.length > TD_PUDDLE || bOpenCount(g) >= B_OPEN || iCount(g, "rain drain") >= 3) return false;
+  for (var wet of cells) {
+    var x = wet % g.gw, top = (wet / g.gw | 0) + 1;
+    if (!tDrainEarth(pCell(g, x, top)) || !tDrainPlot(g, x, top) || !tDrainBank(g, p, x, top)) continue;
+    var plan = [];
+    for (var y = top; y <= top + 4; y++) for (var col = x - 2; col <= x + 2; col++) {
+      var edge = col === x - 2 || col === x + 2;
+      var mat = edge || y === top + 4 ? MAT.PLANK : y === top ? MAT.GRATE : MAT.EMPTY;
+      var e = bE(g, col, y, mat, y === top ? 0 : mat === MAT.EMPTY ? 2 : 1, 0, mat === MAT.GRATE ? (col - x + 1) % 2 : -1);
+      e.drive = mat !== MAT.EMPTY;   /* drive the lining through the loose sand */
+      e.rd = 6; e.rx = 7;            /* every cell within reach from the bank */
+      plan.push(e);
+    }
+    var s = bNew(g, "rain drain", p, plan, [x - 2, top, x + 2, top + 4]);
+    feed(g, p.name + " marked a rain drain under the puddle by the houses", "#9ad0ff", "plan" + s.id);
+    bJoin(g, p, s);
+    return true;
+  }
+  return false;
+}
+
+/* Someone can paint over a blueprint between the survey and the first stroke.
+   Never clear a new wall, crop, log or a hotter liquid to finish a drain. */
+function tDrainWorkSafe(g: Game, s: Site) {
+  var x = s.x0 + 2;
+  if (tDrainClaimed(g, x, s.y0, s) || navLethalNear(g, x, s.y0 - 1, 4)) return false;
+  for (var col = s.x0; col <= s.x1; col++) {
+    if (!pSolid(g, col, s.y1 + 1)) return false;
+    /* A lake has come over the work. Nobody excavates the bed from underwater. */
+    if (pCell(g, col, s.y0 - 2) === MAT.WATER && !tPuddleOf(g, col, s.y0 - 2, null, null, TD_LAKE)) return false;
+  }
+  for (var e of s.plan) {
+    if (e.off > g.tick) continue;   /* the outlet belongs to whoever opened it */
+    var c = g.m[e.i];
+    if (g.T[e.i] >= 60 || (c !== e.v && c !== MAT.EMPTY && c !== MAT.WATER && !tDrainEarth(c))) return false;
+  }
   return true;
 }
 /* which columns have fresh water anywhere in rows 1 .. gh - 1, the rows tGoBail looks down (1 if so), the valley

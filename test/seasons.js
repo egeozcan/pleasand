@@ -1,6 +1,72 @@
 "use strict";
 
 module.exports = function (test, check, sim) {
+  test("seasons: a summer shower waters exposed wheat and leaves the roofed room dry", function () {
+    var w = sim.load(7), g = w.g, M = w.MAT, roof = 26, floor = 43, wall = g.gw >> 1;
+    w.sandClear(g); g.peasants = []; g.ducks = [];
+    for (var x = 0; x < g.gw; x++) {
+      w.sandPlace(g, (floor + 1) * g.gw + x, M.INERT);
+      w.sandPlace(g, floor * g.gw + x, x < wall ? M.INERT : M.SOIL);
+      if (x < wall) w.sandPlace(g, roof * g.gw + x, M.INERT);
+      else w.sandPlace(g, (floor - 1) * g.gw + x, M.CROP);
+    }
+    for (var y = roof; y < floor; y++) w.sandPlace(g, y * g.gw + wall, M.INERT);
+    g.tick = 1199;
+    check(!w.seasonShower(g), "the opening was wet");
+    var landed = false, drank = false;
+    for (var t = 0; t < 800; t++) {
+      w.gameTick(g);
+      if (!landed) landed = g.m.subarray((roof - 1) * g.gw, (roof - 1) * g.gw + wall).includes(M.WATER);
+      if (drank) continue;
+      for (y = floor - 6; y < floor; y++) for (x = wall + 1; x < g.gw; x++) {
+        var j = y * g.gw + x;
+        if (g.m[j] !== M.CROP || g.m[j - g.gw] !== M.WATER) continue;
+        w.cropGrow(g, j, x, y, 0.015);  /* a roll that only grows a stalk with rain on its tip */
+        if (g.m[j - g.gw] === M.CROP) drank = true;
+      }
+    }
+    check(landed && drank && !w.seasonShower(g), "the shower never watered the exposed roof and crop, or never cleared");
+    for (y = roof + 1; y < floor; y++)
+      check(!g.m.subarray(y * g.gw, y * g.gw + wall).includes(M.WATER), "rain spawned inside the room");
+  });
+
+  test("seasons: a passing snow cloud leaves a bounded drift that melts in the thaw", function () {
+    var w = sim.load(7), g = w.g, M = w.MAT;
+    w.sandClear(g); g.peasants = []; g.ducks = [];
+    for (var x = 0; x < g.gw; x++) w.sandPlace(g, 50 * g.gw + x, M.STONE);
+    g.tick = w.SEASON_TICKS;
+    while (!w.seasonShower(g)) w.gameTick(g);
+    var start = g.tick, shower = w.seasonShower(g);
+    while (g.tick < start + shower.duration + 120) w.gameTick(g);
+    function count(v) { return g.m.reduce((n, m) => n + (v === m), 0); }
+    var snow = count(M.SNOW);
+    check(snow > g.gw / 3 && snow <= Math.ceil(g.gw / 2), "snow cloud left " + snow + " cells");
+    check(g.m.subarray(48 * g.gw, 50 * g.gw).includes(M.SNOW), "snow never settled");
+    g.tick = w.SEASON_TICKS * 2 - 1;
+    for (var t = 0; t < 1450; t++) w.gameTick(g);
+    check(count(M.SNOW) < snow && count(M.WATER) >= snow - count(M.SNOW), "thaw failed to return melting snow as fresh water");
+  });
+
+  test("seasons: showers over a wet valley recycle exposed water and leave a covered reservoir alone", function () {
+    var w = sim.load(12), g = w.g, M = w.MAT;
+    w.sandClear(g); g.peasants = [];
+    for (var x = 0; x < g.gw; x++) {
+      w.sandPlace(g, 50 * g.gw + x, M.WATER);
+      w.sandPlace(g, 51 * g.gw + x, M.WATER);
+      w.sandPlace(g, 52 * g.gw + x, M.INERT);
+      if (x < g.gw / 2) w.sandPlace(g, 49 * g.gw + x, M.INERT);
+    }
+    g.tick = w.SEASON_TICKS;
+    while (!w.seasonShower(g)) g.tick++;
+    var duration = w.seasonShower(g).duration;
+    for (var t = 0; t <= duration; t++, g.tick++) w.seasonPrecipitate(g, true);
+    var water = g.m.reduce((n, m) => n + (m === M.WATER), 0);
+    var snow = g.m.reduce((n, m) => n + (m === M.SNOW), 0);
+    check(snow > g.gw / 4 && snow + water === 2 * g.gw, "a saturated valley gained water or stopped snowing");
+    check(g.m.subarray(50 * g.gw, 50 * g.gw + g.gw / 2).every(m => m === M.WATER), "the covered reservoir evaporated");
+    check(!g.shower, "spent shower persisted");
+  });
+
   test("seasons: summer, winter and thaw follow simulation time across pause, speed and load", function () {
     var w = sim.load(2), g = w.g, air = 20 * g.gw + 50;
     check(!w.isWinter(g), "a new valley should begin in summer");

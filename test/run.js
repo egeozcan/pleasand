@@ -20,19 +20,26 @@ function test(name, fn) { tests.push({ name: name, fn: fn }); }
 /* Recorded villages and scripted fire spreads depend on the heat grid and
    random draws. Heat-transfer experiments isolate the heat source under test.
    Each test runs synchronously in its own game instances. */
-test.fixedClimate = function (name, fn, originalPlants) {
+function withFixture(name, fn, prepare) {
   test(name, function () {
     var harness = require("../harness"), load = sim.load, open = harness.open;
-    function fixed(w) {
-      require("../harness/loader").useOriginalClimate(expr => w.eval(expr));
-      if (originalPlants) w.eval("PLANT_LIFE = false");
-      w.eval("heatReset(g)");
-      return w;
-    }
+    function fixed(w) { prepare(w); return w; }
     sim.load = (...args) => fixed(load(...args));
     harness.open = (...args) => fixed(open(...args));
     try { fn(); } finally { sim.load = load; harness.open = open; }
   });
+}
+test.fixedClimate = function (name, fn, originalPlants) {
+  withFixture(name, fn, function (w) {
+    require("../harness/loader").useOriginalClimate(expr => w.eval(expr));
+    if (originalPlants) w.eval("PLANT_LIFE = false");
+    w.eval("heatReset(g)");
+  });
+};
+/* Closed water budgets and scripted village comparisons need the same dry
+   ground throughout. Seasons, room heating and peasant jobs still run. */
+test.clearSkies = function (name, fn) {
+  withFixture(name, fn, w => w.eval("seasonShower = function () { return null; }"));
 };
 /* These regressions check events or hashes recorded before wild plants aged. */
 test.recordedVillage = function (name, fn) { test.fixedClimate(name, fn, true); };
@@ -2898,7 +2905,7 @@ test("a bailer whose pond fills up on the way takes the rest of the puddle to re
 });
 
 test("a drop or two is let dry, and a crack outside the hut wall nobody can get a bucket into is not bailed for ever", function () {
-  var w = tidyVillage(2), g = w.g, h = hutPuddle(w, 2), p = g.peasants.filter(function (q) { return !q.dead; })[0], k, jobs = 0, prev = null;
+  var w = tidyVillage(2), g = w.g, h = hutPuddle(w, 2), p = g.peasants.filter(function (q) { return !q.dead; })[0], k, jobs = new Set();
   g.bailT = 0; p.task = null;
   check(!w.tGoBail(g, p), "two cells of water on the floor got a bucket");
   /* a crack a cell wide, just outside the wall, with water in the bottom of it, and a puddle on the floor inside */
@@ -2908,9 +2915,12 @@ test("a drop or two is let dry, and a crack outside the hut wall nobody can get 
   w.sandPlace(g, (gy + 3) * g.gw + cx, w.MAT.WATER);
   for (k = 0; k < 15000; k++) {
     sim.step(w, 1);
-    g.peasants.forEach(function (q) { if (q.task && q.task.src && q.task !== prev) { prev = q.task; jobs++; } });
+    for (var q of g.peasants) {
+      var job = q.task;
+      if (job && job.src && (job.of === h.id || (job.at.x === cx && job.at.y === gy + 3))) jobs.add(job);
+    }
   }
-  check(jobs <= 4, jobs + " bailing jobs, round and round, for a crack and a floor");
+  check(jobs.size <= 4, jobs.size + " bailing jobs, round and round, for a crack and a floor");
 });
 
 test("sweepings are tipped in a hole in the ground, and fill it in", function () {
@@ -3282,7 +3292,7 @@ test("a grain on its way past is not litter; a roof nobody can get onto is let b
   check(h.tidyRest > g.tick, "a roof given up on twice was not let be, because a sweep in between went well");
 });
 
-test("a pile of sand tipped out beside a hut is carried off, onto the village's heap, until the ground is level; the lie of the land is let be", function () {
+test.clearSkies("a pile of sand tipped out beside a hut is carried off, onto the village's heap, until the ground is level; the lie of the land is let be", function () {
   var w = tidyVillage(3), g = w.g, h = sites(g, "house")[0], X = -1, d, sd, x, G, r, dx, put = 0;
   sim.step(w, 600);   /* (the ground as it was, looked at) */
   check(g.tGround, "nobody looked at the ground");
@@ -3751,7 +3761,7 @@ test("a cross waited on a good while, and not a log within a walk of it, goes up
 
 /* the same save: a deck's timbers burned, and their ash came down under its floor, a slope of it over the field there,
    ten deep and more. the ground was under the boards, out of the sky's sight, and the village never saw it */
-test("ash lying deep under a deck is shovelled off, in a village with great works going on; a plain village's is let be", function () {
+test.clearSkies("ash lying deep under a deck is shovelled off, in a village with great works going on; a plain village's is let be", function () {
   function under(wAny) {
     var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], x, y, n0 = 0, n = 0;
     w.sandClear(g); g.peasants = [p]; g.ducks = []; g.sites = [];
@@ -3825,6 +3835,7 @@ require("./cursor.js")(test, check, sim);
 /* the heat step's walk by words, against its walk by cells (heat.ts) */
 require("./heat.js")(test, check, sim);
 require("./seasons.js")(test, check, sim);
+require("./drains.js")(test, check, sim);
 /* the WebAssembly step against the JS, a village at a time (wasm.js) */
 require("./wasm.js")(test, check, sim);
 /* liquids and gases sorting themselves out by weight (world.ts) */

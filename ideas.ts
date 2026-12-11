@@ -1076,6 +1076,16 @@ function iDrinkable(c, fresh: boolean) { return fresh ? c === MAT.WATER : WET[c]
 /* and for the wheat (or a pond), not boiling: nobody waters the wheat out of a hot pond (it would scald it, and a
    bucket of it thrown over somebody's porch light is how fires start). for a fire, anything wet will do */
 function iCoolEnough(g: Game, j: number, fresh: boolean) { return !fresh || g.T[j] < 60; }
+/* Lower the bucket through a slat. A shallow sump is three cells deep.
+   Ice, silt or another board in the way stops the bucket. */
+function iUnderGrate(g: Game, j: number, fresh: boolean, bottom: number) {
+  if (j < g.gw || g.m[j - g.gw] !== MAT.EMPTY) return -1;
+  for (j += g.gw; j <= bottom && j < g.m.length; j += g.gw) {
+    if (g.m[j] === MAT.EMPTY) continue;
+    return iDrinkable(g.m[j], fresh) && iCoolEnough(g, j, fresh) ? j : -1;
+  }
+  return -1;
+}
 /* a cell of water at the top of a pond, a step or two down from feet at (x, y) and no further off than an arm: its index,
    or -1. (not out of any of the ponds in bar) */
 function iScoopAt(g: Game, x: number, y: number, fresh: boolean, bar) {
@@ -1084,6 +1094,10 @@ function iScoopAt(g: Game, x: number, y: number, fresh: boolean, bar) {
     if (bar && iPondAt(bar, cx)) { if (!d) break; continue; }
     for (var yy = y + 1; yy <= y + 4; yy++) {
       var c = pCell(g, cx, yy);
+      if (c === MAT.GRATE) {
+        var dipped = iUnderGrate(g, yy * g.gw + cx, fresh, (y + 4) * g.gw + cx);
+        if (dipped >= 0) return dipped;
+      }
       if (iDrinkable(c, fresh) && yy > 0 && iCoolEnough(g, yy * g.gw + cx, fresh)) return yy * g.gw + cx;
       if (!AIRY[c]) break;
     }
@@ -1102,6 +1116,10 @@ function iFindWater(g: Game, p: Peasant, R: number, b, fresh?: boolean, bar?, de
     if (x < 1 || x > g.gw - 2 || (bar && iPondAt(bar, x)) || (b && ((x >= b0 && x <= b1) || (fx < b0 && x > b1) || (fx > b1 && x < b0)))) continue;
     for (y = Math.max(1, fy - 16); y <= fy + 24 && y < g.gh; y++) {
       c = g.m[y * g.gw + x];
+      if (c === MAT.GRATE) {
+        if (!deep && iUnderGrate(g, y * g.gw + x, fresh, (y + 3) * g.gw + x) >= 0) return { x: x, y: y - 1 };
+        break;
+      }
       if (iDrinkable(c, fresh) && iCoolEnough(g, y * g.gw + x, fresh) && AIRY[g.m[(y - 1) * g.gw + x]] && (!deep || iDeep(g, x, y, fresh))) return { x: x, y: y - 1 };
       if (!AIRY[c] && !P_SOFT[c]) { if (y > fy) break; }
     }
@@ -1117,7 +1135,7 @@ function iBarred(g: Game, pond) {
   var out = [], k, s;
   for (k = 0; k < g.sites.length; k++) {
     s = g.sites[k];
-    if ((s.kind === "pond" && (pond || iPondNeed(g, s) > I_POND_KEEP)) || s.bath) out.push(s);   /* (nobody fills a bucket from the baths: pleasures.ts) */
+    if ((s.kind === "pond" && (pond || iPondNeed(g, s) > I_POND_KEEP)) || (pond && s.kind === "rain drain") || s.bath) out.push(s);
   }
   return out;
 }

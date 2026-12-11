@@ -91,7 +91,7 @@ var MAT = { EMPTY: 0, SAND: 1, WATER: 2, OIL: 3, WOOD: 4, FIRE: 5, LAVA: 6, STON
             /* and what a hill is grassed over with: sand held together by roots (turfStep, below) */
             TURF: 55,
             /* and what lets steam out of a pot before the pot goes (pressure.ts): a safety valve */
-            VALVE: 56, RUBBLE: 57, LITTER: 58, RIMESTONE: 59 };
+            VALVE: 56, RUBBLE: 57, LITTER: 58, RIMESTONE: 59, GRATE: 60 };
 /* how many kinds of thing there may ever be: the size of every per-thing table */
 var NMAT = 64;
 
@@ -179,6 +179,7 @@ SAND_DENS[MAT.RUBBLE] = 9; SAND_FREE[MAT.RUBBLE] = 1; SAND_POUR[MAT.RUBBLE] = 0.
 
 SAND_DENS[MAT.LITTER] = 1.5; SAND_FREE[MAT.LITTER] = 1;
 SAND_DENS[MAT.RIMESTONE] = 9; SAND_FREE[MAT.RIMESTONE] = 0; SAND_POUR[MAT.RIMESTONE] = 0;
+SAND_DENS[MAT.GRATE] = 9; SAND_FREE[MAT.GRATE] = 0; SAND_POUR[MAT.GRATE] = 0;
 
 /* colours. several shades per thing; each grain is dealt one and keeps it */
 var SAND_SHADES = [
@@ -253,7 +254,8 @@ var SAND_SHADES = [
   ["#b8903a", "#a8822f", "#c89c44", "#7e7a72"],
   ["#807c74", "#6f7072", "#98918a", "#646469"],  /* broken stone */
   ["#c49741", "#a46e35", "#cdab58", "#936334"], /* withering foliage and fallen leaves */
-  ["#175762", "#20505d", "#36757c", "#a6f2e4"]  /* rimestone, with a pale vein */
+  ["#175762", "#20505d", "#36757c", "#a6f2e4"], /* rimestone, with a pale vein */
+  ["#d9b786", "#5a493a"]  /* the light timber slats and gaps of a rain drain */
 ];
 
 /* every (thing, shade) pair is worked out once, up here, not sixty times a second */
@@ -281,13 +283,13 @@ var SOLID = new Uint8Array(NMAT), LIQUID = new Uint8Array(NMAT), HOT = new Uint8
  MAT.GLASS, MAT.SALT, MAT.CLONER, MAT.TORCH, MAT.SEED, MAT.FLOWER, MAT.FIREWORK, MAT.NUKE, MAT.METAL, MAT.SNOW, MAT.INERT,
  MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.SAPLING, MAT.SOIL, MAT.CROP, MAT.WHEAT, MAT.LAMP,
  MAT.COAL, MAT.ORE, MAT.GOLD, MAT.BRICK, MAT.GIRDER, MAT.PACKSNOW, MAT.ROCKSALT,
- MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE, MAT.TURF, MAT.VALVE, MAT.RUBBLE, MAT.RIMESTONE].forEach(function (v) { SOLID[v] = 1; });
+ MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE, MAT.TURF, MAT.VALVE, MAT.RUBBLE, MAT.RIMESTONE, MAT.GRATE].forEach(function (v) { SOLID[v] = 1; });
 /* rock: what a pick is for (mines.ts). it all stays where it is, whatever is dug out from under it */
 var ROCK = new Uint8Array(NMAT);
 [MAT.STONE, MAT.COAL, MAT.ORE, MAT.GOLD, MAT.ROCKSALT].forEach(function (v) { ROCK[v] = 1; });
 /* wood, and everything a peasant has made out of wood: it all burns the same way, down to embers */
 var WOODY = new Uint8Array(NMAT);
-[MAT.WOOD, MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.TRESTLE].forEach(function (v) { WOODY[v] = 1; });
+[MAT.WOOD, MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.TRESTLE, MAT.GRATE].forEach(function (v) { WOODY[v] = 1; });
 /* things that burn up like a plant does: in flames, not embers */
 var LEAFY = new Uint8Array(NMAT);
 [MAT.PLANT, MAT.FLOWER, MAT.LITTER, MAT.SEED, MAT.BED, MAT.SAPLING, MAT.CROP, MAT.WHEAT].forEach(function (v) { LEAFY[v] = 1; });
@@ -1382,6 +1384,12 @@ function sandStatic(g: Game, i: number, x: number, y: number) {
   } else if (v === MAT.FAUCET) {
     j = i + g.gw;
     if (y + 1 < g.gh && m[j] === MAT.EMPTY && Math.random() < 0.5) sandPlace(g, j, MAT.WATER);
+  } else if (v === MAT.GRATE) {
+    /* A drop through the slats. A full sump backs up at the surface. */
+    if (y > 0 && y + 1 < g.gh && WET[m[i - g.gw]] && m[i + g.gw] === MAT.EMPTY) {
+      sandSwap(g, i - g.gw, i + g.gw);
+      g.aux[i] = 1;  /* the first catch, for the village news */
+    }
   } else if (v === MAT.DRAIN) {
     for (k = 0; k < 4; k++) {
       j = sandNb(g, x, y, k);
@@ -1770,6 +1778,7 @@ function sandLandscape(g: Game) {
   sandClear(g);
   g.seasonStart = g.tick;
   g.seasonTicks = SEASON_TICKS;
+  delete g.shower;
   ideasReset(g);   /* a new village has had no ideas yet */
   var hgt = [];
   /* (the rock goes a good way down: somebody may want to dig in it, one day. and in a wide valley a long slow swell

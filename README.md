@@ -61,7 +61,12 @@ lets it out, whistling, at the pot's own note: a big pot hoots and a small one s
 it is only iron.
 
 The valley starts in summer and changes season every five minutes at normal
-speed. The status bar shows a sun in summer and a snowflake in winter.
+speed. After twenty seconds of clear sky, the first rain cloud crosses the
+valley. The status bar follows the weather. Summer showers water the wheat
+and leave puddles at the eaves. In winter the cloud drops snow. Flakes pile
+up on roofs and paths, and melt into fresh water when it warms up.
+Once the valley is wet enough, showers draw on exposed water or loose snow.
+Water under the slats of a drain stays there for a bucket.
 In winter the open air cools towards −6°C. Cold air can enter from the side
 under bridges and overhangs, and through an open passage into a cave. A warm peasant can
 work outdoors for about 53 seconds before looking for a warm room. Anyone can
@@ -151,6 +156,12 @@ think of:
   do it, so a pond only goes in where the ground allows (and a pond dug where
   nobody can get to it to finish it is given up, and the next one goes in
   somewhere else).
+  A small puddle outside a house can earn a **rain drain**. A worker fits
+  slats flush with the ground, lines a pocket with boards and digs it out.
+  Peasants and ducks walk across. Water trickles through to the pocket,
+  where a bucket can reach it for the wheat or a fire. Hover over the slats
+  to see how much they caught. Nine cells fill the sump. Ice or sand can
+  block the intake, and the next shower pools on top.
 - **Tidying**: once they know landscaping, the rest of the valley starts to
   look untidy. A puddle lying about the village (a spilt bucket, a melted
   snowman) is bailed out and carried to a pond that is short of water, or a
@@ -490,9 +501,9 @@ great work wants iron, new tools wait. What they build:
   deck has ducklings twice as often, and they hatch there. The eldest duck
   wears a crown. Throw a duck at it, and the ducks will not go near it for a
   while
-- **The ice palace**: there is no weather in the valley, so this one is yours.
-  Freeze the village (a snowman, and somebody skating, first), with snow lying
-  about the houses, and they build a palace out of it, quick, before it thaws:
+- **The ice palace**: once they've made a snowman and somebody has been
+  skating, a freeze with enough snow lying about the houses sets them
+  building a palace out of it, quick, before it thaws:
   packed-snow walls, a crenellated tower and a gatehouse, ice windows, an ice
   floor, and a lantern hanging from the skylight. Anybody free lends a hand,
   whatever else is going up. They skate in it, they throw snowballs round it,
@@ -569,8 +580,7 @@ great work wants iron, new tools wait. What they build:
   statue. They wear the helmets for good after that, and will tell you about
   it
 
-Two of them are yours: there is no weather in the valley, and no lake big
-enough, unless you make one. The rest a valley gets as it has room for them.
+The lighthouse needs a lake big enough to earn one. You can dig it yourself.
 
 And the valley fills up. One screen of it has level ground for four or five
 houses, the two old huts among them, and eight people to put in them: three or
@@ -818,6 +828,10 @@ see `harness/README.md`) say whether the two still agree.
 - Make them a floating island, with flowers on it. Somebody will go up and have a look
 - Paint a meadow of plants for them, and watch for light bulbs
 - Once they know about buckets, set fire to a house. Then build them a pond next to it. Or wait for them to dig one
+- Once they know buckets and landscaping, leave a small puddle on a flat patch
+  of deep sand just outside a hut. Watch for the drain blueprint. Pour water
+  over the finished slats, then erase a channel from the bottom side board
+  to lower ground and watch the water come out
 - Sink a mine, then set fire to the oil pooled at the foot of their new well. Stand back
 - Wait for a peasant to build a rocket pack, then watch them go up. Try it from a tower
 - Leave the ducks near the wheat for a while. Watch who runs at them

@@ -106,6 +106,7 @@ const VALVE: u8 = 56;
 const RUBBLE: u8 = 57;
 const LITTER: u8 = 58;
 const RIMESTONE: u8 = 59;
+const GRATE: u8 = 60;
 /* plants.ts: an ordinary leaf's age, and the ochre stage */
 const PLANT_MATURE: u8 = 64;
 const PLANT_WILT: u8 = 232;
@@ -115,7 +116,7 @@ fn plant_tip(a: u8) -> bool {
 }
 
 /* how many kinds of thing this port knows the rules of */
-const KNOWN_MATS: i32 = RIMESTONE as i32 + 1;
+const KNOWN_MATS: i32 = GRATE as i32 + 1;
 const ABI: i32 = 7;
 const FIRE_CAP: usize = 4096;
 static mut FIRE_BUF: [i32; FIRE_CAP] = [0; FIRE_CAP];
@@ -805,7 +806,7 @@ fn heat_up(g: &G, i: i32, v: u8) -> f64 {
             score(C_SCORE);
             0.0
         }
-        WOOD | PLANK | DOOR | LADDER | STAIRS | TRESTLE => {
+        WOOD | PLANK | DOOR | LADDER | STAIRS | TRESTLE | GRATE => {
             m.s(i, EMBER);
             g.aux.s(i, 0);
             0.0
@@ -3806,6 +3807,11 @@ fn statics(g: &G, i: i32, x: i32, y: i32, v: u8) {
         if y + 1 < g.gh && m.g(j) == EMPTY && rnd() < 0.5 {
             sand_place(g, j, WATER);
         }
+    } else if v == GRATE {
+        if y > 0 && y + 1 < g.gh && tb(unsafe { &WET }, m.g(i - gw)) && m.g(i + gw) == EMPTY {
+            swap(g, i - gw, i + gw);
+            g.aux.s(i, 1);
+        }
     } else if v == DRAIN {
         for k in 0..4 {
             let j = nb(g, x, y, k);
@@ -3849,7 +3855,7 @@ fn turn(g: &G, i: i32, x: i32, y: i32, v: u8) {
         SAND | ASH | GUNPOWDER | SALT | SEED | SNOW | LITTER => powder(g, i, x, y),
         FIREWORK | NUKE => unsafe { js_turn(i, x, y, v as i32) },
         _ if tb(unsafe { &LIQ }, v) => liquid(g, i, x, y),
-        PLANT | EMBER | TORCH | SOIL | FAUCET | DRAIN => statics(g, i, x, y, v),
+        PLANT | EMBER | TORCH | SOIL | FAUCET | DRAIN | GRATE => statics(g, i, x, y, v),
         ICE => {}
         SAPLING => {
             if rnd() <= 0.007 {

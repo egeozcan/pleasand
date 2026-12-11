@@ -315,6 +315,19 @@ test("a version 6 recording plays its original wet plant wall, then the wall sta
   check(h.g.m[20 * h.g.gw + 25] !== h.mat.PLANT, "old plant rules persisted after replay");
 });
 
+test("a version 7 recording keeps its dry sky and a new recording carries its shower", function () {
+  var h = open({ seed: 4 });
+  h.set("g.tick", 1199);
+  h.step(180);
+  var wet = h.scenario(), dry = Object.assign({}, wet, { version: 7, hash: "0a3e19d8" });
+  check(wet.hash !== dry.hash && h.replay(dry).matches, "the original dry village diverged");
+  check(h.replay(wet).matches, "the new shower diverged after replaying the old climate");
+  var loaded = open({ seed: 7 });
+  loaded.load(JSON.parse(JSON.stringify(h.saveDoc())));
+  h.step(230); loaded.step(230);
+  eq(loaded.hash(), h.hash(), "loading partway through the shower changed its course");
+});
+
 test("a crash keeps the run that caused it", function () {
   var h = open({ seed: 2 });
   h.step(5);

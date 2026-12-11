@@ -2,7 +2,10 @@
    open air. Buildings heat their rooms in either season. */
 "use strict";
 
-interface Game { seasonStart?: number; seasonTicks?: number; indoor?: Uint8Array; }
+interface Game {
+  seasonStart?: number; seasonTicks?: number; indoor?: Uint8Array;
+  shower?: { start: number; imports: number; spoken: boolean };
+}
 interface Peasant { shelterRetry?: number; }
 
 var SEASON_TICKS = 5 * 60 * 60, WINTER_AIR = -6, ROOM_TEMP = 21;
@@ -12,6 +15,95 @@ var SHELTER_COLD = 80;
 var WINTER_LOSS = 0.025, WINTER_CHILLED_LOSS = 0.2;
 
 function isWinter(g: Game) { return Math.floor((g.tick - g.seasonStart) / SEASON_TICKS) % 2 === 1; }
+
+/* A squall crosses from one edge to the other twice a season. The clock
+   locates it even just after a load. The first twenty seconds are clear. */
+var RAIN_WORKS = true, SHOWER_WIDTH = 80, SHOWER_BASE_Y = 14;
+function seasonShower(g: Game) {
+  if (!RAIN_WORKS) return null;
+  var elapsed = g.tick - g.seasonStart, interval = SEASON_TICKS / 2;
+  var pass = Math.floor(elapsed / interval);
+  var age = elapsed % interval - 1200 - (pass * 397) % 1200;
+  var travel = g.gw + SHOWER_WIDTH, duration = Math.min(1800, travel * 2);
+  if (age < 0 || age > duration) return null;
+  var front = Math.floor(age * travel / duration), reverse = pass % 2 !== 0;
+  var center = front - SHOWER_WIDTH / 2;
+  return { age, duration, front, reverse, center: reverse ? g.gw - 1 - center : center };
+}
+
+P_SAY.rainShower = ["there goes the washing", "the wheat needed that", "straight down my collar!"];
+P_SAY.snowShower = ["hold out your mitten", "that's snowball weather", "look at the roof!"];
+
+/* Four bands of drops behind the front. Each takes a DIFFERENT pair of
+   columns out of every eight (the offsets are multiples of eight). Thus a
+   whole crossing delivers at most one cell per pair, even in a wide valley. */
+var SHOWER_BANDS = [8, 24, 48, 64];
+/* Count once when the cloud arrives. Above two rows' worth of moisture it
+   can only redistribute the valley's surface water. A sealed tank still
+   counts towards the budget, even though its roof keeps that water in. */
+function showerAllowance(g: Game) {
+  var left = 2 * g.gw;
+  for (var j = 0; j < g.m.length && left > 0; j++) {
+    var m = g.m[j];
+    if (WET[m] || m === MAT.STEAM || m === MAT.ICE || m === MAT.SNOW || m === MAT.PACKSNOW) left--;
+  }
+  return left;
+}
+
+/* The air picks up a drop from the open surface. Limit the search even
+   over a valley of sealed cisterns. A drop in free fall stays in flight. */
+function showerEvaporate(g: Game) {
+  for (var probe = 0; probe < 8; probe++) {
+    for (var j = irnd(g.gw); j < g.m.length; j += g.gw) {
+      var m = g.m[j];
+      if (m === MAT.EMPTY) continue;
+      if ((m === MAT.WATER || m === MAT.SNOW) && (j + g.gw >= g.m.length || !AIRY[g.m[j + g.gw]])) {
+        heatVanish(g, j);
+        return true;
+      }
+      break;
+    }
+  }
+  return false;
+}
+
+function seasonPrecipitate(g: Game, winter: boolean) {
+  var shower = seasonShower(g);
+  if (!shower) return;
+  var color = winter ? "#d4e5fa" : "#8eb6da";
+  if (shower.age === 0)
+    feed(g, (winter ? "a snow cloud" : "a rain cloud") + " is rolling in from the " + (shower.reverse ? "east" : "west"), color, "weather");
+  if (shower.age === shower.duration) {
+    feed(g, winter ? "the last flakes are falling. the sky is clear" : "the shower is over. the eaves are dripping", color, "weather");
+    delete g.shower;
+    return;
+  }
+  var start = g.tick - shower.age;
+  if (!g.shower || g.shower.start !== start) g.shower = { start, imports: showerAllowance(g), spoken: false };
+  var previous = Math.floor((shower.age - 1) * (g.gw + SHOWER_WIDTH) / shower.duration);
+  for (var pair = Math.floor(previous / 2) + 1; pair <= Math.floor(shower.front / 2); pair++) {
+    var left = pair * 2 - SHOWER_BANDS[pair % 4];
+    if (left < 0 || left >= g.gw) continue;
+    var x = left + irnd(2);
+    if (shower.reverse) x = g.gw - 1 - x;
+    if (g.m[x] !== MAT.EMPTY) continue;
+    /* Rain forms low in the cloud. A roof that high intercepts the drop
+       at its upper surface, including one painted just below the ceiling. */
+    var j = x;
+    for (var y = 0; y + 1 < g.gh && y < SHOWER_BASE_Y && g.m[j + g.gw] === MAT.EMPTY; y++) j += g.gw;
+    if (g.shower.imports > 0) g.shower.imports--;
+    else if (!showerEvaporate(g)) continue;
+    sandPlace(g, j, winter ? MAT.SNOW : MAT.WATER);
+  }
+  if (shower.age % 30 || g.shower.spoken) return;
+  for (var p of g.peasants) {
+    if (p.dead || p.state !== "walk" || p.sayT > 0 || p.sleep || p.fire || p.panic > 0 || Math.abs(p.x - shower.center) > 24) continue;
+    if (!pHasSky(g, Math.floor(p.x), Math.floor(p.y))) continue;
+    pSay(g, p, winter ? "snowShower" : "rainShower");
+    if (p.sayT > 0) g.shower.spoken = true;
+    break;
+  }
+}
 
 /* Preserve the current season and the fraction elapsed when loading a valley
    made with a different season length. The first seasonal saves used 9000 ticks. */
@@ -28,6 +120,7 @@ function seasonStep(g: Game) {
     feed(g, winter ? "winter is here. come in and get warm" : "summer is here. the valley is thawing", winter ? "#bfe9ff" : "#ffd94a");
 
   if (g.tick - g.seasonStart >= SEASON_TICKS) seasonBreeze(g, target);
+  seasonPrecipitate(g, winter);
   seasonRooms(g);
 }
 

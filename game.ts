@@ -134,6 +134,11 @@ var WINTER_STATUS = { name: "WINTER", color: "#bfe9ff", icon: iconCanvas([
   ".....c.....", "...b.c.b...", "....cic....", ".c...i...c.", ".bb..i..bb.",
   "...iiwii...", ".bb..i..bb.", ".c...i...c.", "....cic....", "...b.c.b...", ".....c....."
 ], { b: "#79b8df", c: "#a8daf2", i: "#d0efff", w: "#f0fbff" }) };
+var RAIN_STATUS = { name: "SUMMER RAIN", color: "#a4c9ef", icon: iconCanvas([
+  "....ccc....", "...clllcc..", ".cccllllcc.", "cllllllllld", ".ddddddddd.",
+  "...........", "...r...r...", "..r...r....", ".........r.", ".....r..r..", "....r......"
+], { c: "#8491ae", l: "#a4aec5", d: "#68758f", r: "#82b7f2" }) };
+var SNOW_STATUS = { name: "WINTER SNOW", color: WINTER_STATUS.color, icon: WINTER_STATUS.icon };
 var ICONS = {
   /* an arrow, the pointer of any screen: the one tool that looks, and touches nothing it is not asked to (cursor.ts) */
   cursor: iconCanvas(["w.......", "ww......", "wkw.....", "wkkw....", "wkkkw...", "wkkww...", "ww.kw...", "....w..."],
@@ -505,6 +510,7 @@ MAT_NAME[MAT.PACKSNOW] = "PACKED SNOW"; MAT_NAME[MAT.ROCKSALT] = "ROCK SALT";
 /* the things only peasants make */
 MAT_NAME[MAT.PLANK] = "PLANKS"; MAT_NAME[MAT.DOOR] = "DOOR"; MAT_NAME[MAT.LADDER] = "LADDER"; MAT_NAME[MAT.STAIRS] = "STAIRS";
 MAT_NAME[MAT.BED] = "BED"; MAT_NAME[MAT.SAPLING] = "SAPLING";
+MAT_NAME[MAT.GRATE] = "DRAIN GRATE";
 MAT_NAME[MAT.SOIL] = "TILLED EARTH"; MAT_NAME[MAT.CROP] = "YOUNG WHEAT"; MAT_NAME[MAT.WHEAT] = "RIPE WHEAT"; MAT_NAME[MAT.LAMP] = "LANTERN";
 MAT_NAME[MAT.COAL] = "COAL"; MAT_NAME[MAT.ORE] = "IRON ORE"; MAT_NAME[MAT.GOLD] = "GOLD"; MAT_NAME[MAT.BRICK] = "STONEWORK"; MAT_NAME[MAT.GIRDER] = "IRON GIRDER"; MAT_NAME[MAT.VALVE] = "SAFETY VALVE";
 MAT_NAME[MAT.LINEN] = "WASHING";   /* (on a line, between the flats: storeys.ts. theirs, not the picker's) */
@@ -1068,6 +1074,7 @@ function drawWorld(g: Game, all?) {
     }
     }
   }
+  drawShower(g, X0, X1);
   /* electrified water, for a moment */
   if (g.zt > 0) {
     var zc = [hex32("#ffffff"), hex32("#a0e0ff"), hex32("#60b0ff")];
@@ -1109,6 +1116,39 @@ function drawWorld(g: Game, all?) {
   }
 }
 var WIN_DARK = hex32("#1e2638"), DOOR_KNOB = hex32("#e8c050");
+
+/* The lobes of the cloud, in silhouette, by the column. Draw it behind
+   the falling drops and in front of the stars. */
+var SHOWER_CLOUD = Array.from({ length: SHOWER_WIDTH }, function (_, col) {
+  var x = col - SHOWER_WIDTH / 2, top = SHOWER_BASE_Y, bottom = SHOWER_BASE_Y;
+  for (var [cx, cy, rx, ry] of [[-31, 14, 9, 3], [-21, 12, 10, 5], [-8, 10, 12, 9], [5, 12, 10, 6], [17, 11, 11, 7], [29, 14, 11, 4]]) {
+    var dx = (x - cx) / rx;
+    if (Math.abs(dx) >= 1) continue;
+    var height = ry * Math.sqrt(1 - dx * dx);
+    top = Math.min(top, Math.round(cy - height)); bottom = Math.max(bottom, Math.round(cy + height));
+  }
+  return { top, bottom };
+});
+var CLOUD_RIM = hex32("#8591a8"), CLOUD_LIGHT = hex32("#596781"), CLOUD_BASE = hex32("#353e56"), RAIN_GLINT = hex32("#84acd5");
+function drawShower(g: Game, x0: number, x1: number) {
+  var shower = seasonShower(g);
+  if (!shower) return;
+  var center = shower.center, half = SHOWER_WIDTH / 2, snow = isWinter(g);
+  for (var x = Math.max(x0, center - half); x < Math.min(x1, center + half); x++) {
+    var profile = SHOWER_CLOUD[x - center + half];
+    for (var y = 0, j = x; y < (snow ? profile.bottom : g.gh); y++, j += g.gw) {
+      if (g.m[j] === MAT.EMPTY) {
+        if (y < profile.top || y >= profile.bottom) continue;
+        var tint = y === profile.top ? CLOUD_RIM : y + 3 >= profile.bottom ? CLOUD_BASE : CLOUD_LIGHT;
+        g.px[j] = blend32(g.px[j], tint, 0.9);
+      } else if (g.m[j] === MAT.WATER && g.vy[j] >= 4) {
+        /* A streak only on a real falling drop. Roofs break the streak. */
+        for (var d = 1; d <= 3 && d <= y && g.m[j - d * g.gw] === MAT.EMPTY; d++)
+          g.px[j - d * g.gw] = blend32(g.px[j - d * g.gw], RAIN_GLINT, 0.85 - d * 0.2);
+      } else if (g.m[j] !== MAT.SNOW) break;
+    }
+  }
+}
 
 /* molten things by temperature. a little flicker comes from the lava palette */
 var LAVA_GLASS = hex32("#ffe2a8"), LAVA_METAL = hex32("#fff6e8");
@@ -1562,7 +1602,8 @@ function drawPanel(g: Game, c) {
   else line = info.name + "  " + info.desc;
   /* what is under the cursor, and how hot it is, on the right (over the strip: what is along there) */
   var rd = TUI.open && tui ? "" : inPlay(g) && !hp && !hd ? cellReadout(g, cellAt(g)) : (g.mx >= PANEL && g.my >= MAP_Y && g.my < BAR_Y ? stripReadout(g, stripCol(g, g.mx)) : "");
-  var season = isWinter(g) ? WINTER_STATUS : SUMMER_STATUS;
+  var shower = seasonShower(g);
+  var season = isWinter(g) ? (shower ? SNOW_STATUS : WINTER_STATUS) : (shower ? RAIN_STATUS : SUMMER_STATUS);
   uiCached(c, "bar", line + "\u0001" + rd + "\u0001" + season.name + VW, PANEL, BAR_Y, VW - PANEL, BAR_H, function (c) { drawBar(c, line, rd, season); });
 }
 function drawPanelPicker(g: Game, c, hov: number, overMore: boolean) {
