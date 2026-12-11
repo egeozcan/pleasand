@@ -14,10 +14,14 @@ function plantAge(g: Game, i: number) { return g.aux[i] || PLANT_MATURE + (g.sh[
 /* Saplings and timber carry a crown. Earth or rock under the foot of a stalk
    holds it up. Water feeds foliage but cannot anchor it. */
 function plantRoot(g: Game, i: number, x: number) {
-  var m = g.m, gw = g.gw, below = m[i + gw];
-  return i + gw >= m.length || below === MAT.SAND || below === MAT.ASH || below === MAT.SOIL ||
-    below === MAT.TURF || ROCK[below] || WOODY[below] || below === MAT.BRICK || below === MAT.CONCRETE ||
-    below === MAT.SAPLING ||
+  var m = g.m, gw = g.gw, foot = i + gw, below = m[foot];
+  if (below === MAT.SAND || below === MAT.ASH) {
+    // A pocket of sand inside a floating hedge cannot hold that hedge up.
+    while (foot < m.length && SOLID[m[foot]] && SAND_FREE[m[foot]]) foot += gw;
+    if (foot >= m.length || (SOLID[m[foot]] && !LEAFY[m[foot]])) return true;
+  }
+  return i + gw >= m.length || below === MAT.SOIL || below === MAT.TURF || ROCK[below] ||
+    WOODY[below] || below === MAT.BRICK || below === MAT.CONCRETE || below === MAT.SAPLING ||
     (x > 0 && m[i - 1] === MAT.WOOD) || (x + 1 < gw && m[i + 1] === MAT.WOOD) || m[i - gw] === MAT.WOOD;
 }
 

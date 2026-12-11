@@ -689,13 +689,14 @@ Harness.prototype.profiler = function (on) {
     this._profTotals = {};
     this._profStart = this.host.cpu();
     for (i = 0; i < PHASES.length; i++) {
+      if (this._eval("typeof " + PHASES[i]) !== "function") continue;   /* profiling an older checkout */
       this.host.orig[PHASES[i]] = this._eval(PHASES[i]);
       this._eval(PHASES[i] + " = __h.profWrap(" + PHASES[i] + ", " + JSON.stringify(PHASES[i]) + ");");
     }
     this._profOn = true;
   } else {
     for (i = 0; i < PHASES.length; i++) {
-      this._eval(PHASES[i] + " = __h.orig[" + JSON.stringify(PHASES[i]) + "];");
+      if (this.host.orig[PHASES[i]]) this._eval(PHASES[i] + " = __h.orig[" + JSON.stringify(PHASES[i]) + "];");
     }
     this._profOn = false;
   }

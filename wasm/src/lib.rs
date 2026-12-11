@@ -4033,7 +4033,10 @@ fn rest_plant_word(g: &G, i0: i32, q: i32, tk: u32, not_wet_mask: u64) -> bool {
         if !word_unstamped(g, i0, tk) {
             return false;
         }
-        if u32_load_p(g.aux, q as usize) != 0 {
+        let ages = u32_load_p(g.aux, q as usize);
+        // All fresh (zero) or all mature (bit 6 or 7 in every byte).
+        // Mixed words, including any stalk tips, get the single-cell check.
+        if ages != 0 && ((ages | (ages << 1)) & 0x8080_8080) != 0x8080_8080 {
             return false;
         }
         if !word_in_mask(g.m32.g((i0 - gw) >> 2), not_wet_mask)

@@ -1052,7 +1052,9 @@ module.exports = function (test, check, sim) {
     var free = g.peasants.filter(function (p) { return w.handFree(g, p) && Math.abs(p.x - C.cx) < 70; });
     check(free.length, "(the test wants somebody about, near the house)");
     lift(h, C.cx, C.cy + 1, 10);
-    check(g.hand.wT === g.tick && free.every(function (p) { return p.handSeen === g.hand.lifts && p.idle >= 60; }), "the house went up, and " + free.filter(function (p) { return p.handSeen !== g.hand.lifts; }).map(function (p) { return p.name; }) + " did not stop to look");
+    /* Whoever went up with the house, or set off after their own house, is no longer a bystander. */
+    free = free.filter(function (p) { return !p.ride && !(p.task && p.task.kind === "chase"); });
+    check(free.length && g.hand.wT === g.tick && free.every(function (p) { return p.handSeen === g.hand.lifts && p.idle >= 60; }), "the house went up, and " + free.filter(function (p) { return p.handSeen !== g.hand.lifts; }).map(function (p) { return p.name; }) + " did not stop to look");
   });
   /* ---- phase 5: the sky answers ---- */
   /* a house on fire: embers along its roof, and the books saying so (ideas.ts sees it within twenty ticks) */

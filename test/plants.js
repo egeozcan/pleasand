@@ -11,7 +11,7 @@ module.exports = function (test, check) {
   }
 
   // Advance only the slow lifecycle clock for the long natural-age checks.
-  function seasonLeaves(h, looks) {
+  function ageLeaves(h, looks) {
     for (var k = 0; k < looks; k++) {
       h.g.tick += h.game.PLANT_EVERY - h.g.tick % h.game.PLANT_EVERY;
       h.game.plantStep(h.g);
@@ -74,6 +74,19 @@ module.exports = function (test, check) {
     check(g.m[52 * g.gw + 76] === M.SAND, "the heap never fell through the branch");
   });
 
+  test("plants: an airborne pocket of sand and ash cannot anchor the leaves holding it up", function () {
+    var h = lab(), g = h.g, M = h.mat;
+    h.fill(30, 40, 9, 6, "PLANT");
+    h.fill(33, 42, 3, 1, "SAND");
+    h.fill(33, 43, 3, 1, "ASH");
+    h.fill(60, 40, 3, 1, "PLANT");
+    h.fill(59, 41, 5, 2, "SAND");
+    h.fill(58, 43, 7, 1, "STONE");
+    h.step(384);
+    check(g.m[40 * g.gw + 34] === M.EMPTY, "the floating hedge rooted in its own load");
+    check(g.m[40 * g.gw + 61] === M.PLANT, "sand resting on rock failed to anchor a leaf");
+  });
+
   test("plants: a severed diagonal stem withers, drops real litter, and resumes mid-wilt from a save", function () {
     var h = lab(), g = h.g, w = h.game, M = h.mat, x = 80, y = 40, tip = y * g.gw + x;
     h.fill(x - 15, y + 22, 32, 1, "STONE");
@@ -111,7 +124,7 @@ module.exports = function (test, check) {
       g.aux[i] = w.PLANT_WILT;
     }
     // Stop immediately after release so the seeds cannot be eaten or germinate.
-    seasonLeaves(h, 3);
+    ageLeaves(h, 3);
     check(hearts > 0 && g.m.filter(v => v === M.SEED).length === hearts, "flower heads failed to give one seed each");
     var pot = 80 * g.gw + 160;
     h.fill(159, 81, 3, 1, "PLANT");
@@ -127,7 +140,7 @@ module.exports = function (test, check) {
     var g = h.g, w = h.game, M = h.mat;
     var oldLeaves = g.m.filter(v => v === M.PLANT).length;
     check(oldLeaves > 100, "expected the old valley's foliage");
-    seasonLeaves(h, 180);
+    ageLeaves(h, 180);
     check(!g.m.includes(M.PLANT) && g.m.includes(M.SEED), "old foliage failed to shed and leave seeds");
     var wood = g.m.filter(v => v === M.WOOD).length;
     h.step(300);
