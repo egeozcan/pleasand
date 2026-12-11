@@ -294,6 +294,17 @@ test("a version 4 recording enters winter on its original clock and keeps that w
   eq(h.g.tick - h.g.seasonStart, 18000 + 118, "lost the elapsed fraction of winter");
 });
 
+test("a version 5 recording keeps its roof shadow and resumes with open-sided weather", function () {
+  var h = open({ seed: 2 });
+  h.fill(70, 45, 121, 1, "INERT");
+  h.set("g.tick", 17999);
+  var sc = h.scenario();
+  sc.version = 5; sc.ticks = 640; sc.hash = "d5bd338f";   /* recorded with weather from above */
+  check(h.replay(sc).matches, "the covered valley diverged during replay");
+  h.step(640);
+  check(h.g.T[60 * h.g.gw + 130] < 0, "the old weather persisted after replay");
+});
+
 test("a crash keeps the run that caused it", function () {
   var h = open({ seed: 2 });
   h.step(5);

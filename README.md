@@ -48,7 +48,8 @@ it is only iron.
 
 The valley starts in summer and changes season every five minutes at normal
 speed. The status bar shows a sun in summer and a snowflake in winter.
-In winter the open air cools towards −6°C. A warm peasant can
+In winter the open air cools towards −6°C. Cold air can enter from the side
+under bridges and overhangs, and through an open passage into a cave. A warm peasant can
 work outdoors for about 53 seconds before looking for a warm room. Anyone can
 use a roofed village building, including the old huts and somebody else's house.
 They stay until warm and go back to work. About two minutes of uninterrupted

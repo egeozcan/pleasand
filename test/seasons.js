@@ -32,6 +32,40 @@ module.exports = function (test, check, sim) {
     check(g.seasonStart === g.tick && !w.isWinter(g), "a pre-season save did not get a full first summer");
   });
 
+  test("seasons: winter reaches the middle of a wide open-sided roof", function () {
+    var w = sim.load(2), g = w.g;
+    for (var x = 70; x <= 190; x++) w.sandPlace(g, 45 * g.gw + x, w.MAT.INERT);
+    g.tick = w.SEASON_TICKS - 1;
+    sim.step(w, 640);
+    var under = g.T[60 * g.gw + 130], beside = g.T[60 * g.gw + 55];
+    check(under < 5 && Math.abs(under - beside) < 6, "air under the roof " + under + "°C, beside it " + beside + "°C");
+  });
+
+  test("seasons: a side opening admits weather around a bend until it is sealed", function () {
+    var w = sim.load(2), g = w.g, M = w.MAT;
+    w.sandClear(g);
+    function wall(x, y) { w.sandPlace(g, y * g.gw + x, M.INERT); }
+    for (var x = 0; x < g.gw; x++) wall(x, 20);   /* only the valley's side edges are open below this roof */
+    for (x = 50; x <= 150; x++) { wall(x, 35); wall(x, 70); }
+    for (var y = 35; y <= 70; y++) { wall(50, y); wall(150, y); }
+    for (y = 35; y < 65; y++) wall(100, y);
+    var probe = 45 * g.gw + 65, vent = 48 * g.gw + 150;
+    function weather() { for (var t = 0; t < 480; t++, g.tick++) w.seasonStep(g); }
+    g.tick = w.SEASON_TICKS;
+    weather();
+    check(g.T[probe] === w.AMBIENT, "winter blew through a sealed wall");
+    w.sandPlace(g, vent, M.EMPTY);
+    weather();
+    check(g.T[probe] === w.WINTER_AIR, "the open side did not cool the far side of the partition");
+    wall(150, 48);
+    g.tick = 2 * w.SEASON_TICKS;
+    weather();
+    check(g.T[probe] === w.WINTER_AIR, "the thaw blew through the repaired wall");
+    w.sandPlace(g, vent, M.EMPTY);
+    weather();
+    check(g.T[probe] === w.AMBIENT, "the reopened side did not admit summer air");
+  });
+
   test("seasons: roofed rooms heat to 21, hotter air stays hot and the roof itself is outside", function () {
     var w = sim.load(1), g = w.g, h = g.sites.find(s => s.hut), x = h.ix0 + 3;
     var inside = (h.F - 5) * g.gw + x, outside = (h.y0 - 1) * g.gw + x;
@@ -75,17 +109,20 @@ module.exports = function (test, check, sim) {
 
   test("seasons: a village works, warms up and gets back to work through a whole winter", function () {
     var w = sim.load(5), g = w.g, villagers = g.peasants.slice();
-    var rested = new Set(), backAtWork = new Set();
+    var chilly = new Set(), warmAgain = new Set(), backAtWork = new Set(), tookBreak = false;
     g.tick = w.SEASON_TICKS;
     for (var t = 0; t < w.SEASON_TICKS; t++) {
       sim.step(w, 1);
       for (var p of villagers) {
-        if (p.task && p.task.kind === "shelter" && p.task.resting) rested.add(p.id);
-        else if (rested.has(p.id) && p.task && p.task.kind !== "shelter" && p.task.kind !== "sleep" &&
-                 !w.seasonInside(g, Math.floor(p.x), Math.floor(p.y))) backAtWork.add(p.id);
+        var inside = w.seasonInside(g, Math.floor(p.x), Math.floor(p.y));
+        if (p.cold > 0) chilly.add(p.id);
+        else if (inside && chilly.has(p.id)) warmAgain.add(p.id);
+        if (p.task && p.task.kind === "shelter" && p.task.resting) tookBreak = true;
+        if (!inside && warmAgain.has(p.id) && p.task && p.task.kind !== "shelter" && p.task.kind !== "sleep") backAtWork.add(p.id);
       }
     }
-    check(!g.causes.freeze && backAtWork.size === villagers.length, backAtWork.size + " of " + villagers.length + " worked outside after a warming break");
+    check(tookBreak, "nobody sought shelter through a whole winter");
+    check(!g.causes.freeze && backAtWork.size === villagers.length, backAtWork.size + " of " + villagers.length + " worked outside after warming indoors");
   });
 
   test("seasons: an unsheltered peasant has a work interval and can freeze before the thaw", function () {

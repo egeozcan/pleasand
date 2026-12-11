@@ -31,15 +31,56 @@ function seasonStep(g: Game) {
   seasonRooms(g);
 }
 
-/* Once the first cold front arrives, exchange heat with a few columns of
-   open air each tick. Leaves admit the breeze, roofs and ground stop it. */
+/* Exchange heat once per 32 ticks. Stagger the open sky across columns. */
+var BREEZE_TICKS = 32;
 function seasonBreeze(g: Game, target: number) {
-  for (var x = g.tick % 32; x < g.gw; x += 32) {
+  var offset = g.tick % BREEZE_TICKS;
+  for (var x = offset; x < g.gw; x += BREEZE_TICKS) {
     for (var j = x; j < g.m.length; j += g.gw) {
       var m = g.m[j];
       if (m === MAT.EMPTY) g.T[j] += clamp(target - g.T[j], -2, 2);
       else if (!AIRY[m] && !P_LEAF[m]) break;
     }
+  }
+  if (offset === 0) seasonSideBreeze(g, target);
+}
+
+/* Find outdoor air below the first obstruction in each column. An opening
+   into any sky column or either map edge admits the breeze. Follow connected
+   air from those openings, so it can turn corners but cannot cross a wall. */
+var SEASON_SKY: Int32Array, SEASON_SEEN: Uint8Array, SEASON_QUEUE: Int32Array;
+function seasonSideBreeze(g: Game, target: number) {
+  var gw = g.gw, gh = g.gh, m = g.m;
+  if (!SEASON_SKY || SEASON_SKY.length !== gw) SEASON_SKY = new Int32Array(gw);
+  if (!SEASON_SEEN || SEASON_SEEN.length !== m.length) {
+    SEASON_SEEN = new Uint8Array(m.length);
+    SEASON_QUEUE = new Int32Array(m.length);
+  } else SEASON_SEEN.fill(0);
+  var sky = SEASON_SKY, seen = SEASON_SEEN, queue = SEASON_QUEUE, tail = 0;
+  for (var x = 0; x < gw; x++) {
+    var y = 0;
+    for (var j = x; j < m.length && (AIRY[m[j]] || P_LEAF[m[j]]); j += gw) {
+      seen[j] = 1;   /* the sky already gets its share in seasonBreeze */
+      y++;
+    }
+    sky[x] = y;
+  }
+  function visit(i: number) {
+    if (seen[i] || (!AIRY[m[i]] && !P_LEAF[m[i]])) return;
+    seen[i] = 1;
+    queue[tail++] = i;
+  }
+  for (x = 0; x < gw; x++) {
+    var depth = x === 0 || x === gw - 1 ? gh : Math.max(sky[x - 1], sky[x + 1]);
+    for (y = sky[x] + 1; y < depth; y++) visit(y * gw + x);
+  }
+  for (var head = 0; head < tail; head++) {
+    j = queue[head]; x = j % gw;
+    if (m[j] === MAT.EMPTY) g.T[j] += clamp(target - g.T[j], -2, 2);
+    if (x > 0) visit(j - 1);
+    if (x + 1 < gw) visit(j + 1);
+    if (j >= gw) visit(j - gw);
+    if (j + gw < m.length) visit(j + gw);
   }
 }
 

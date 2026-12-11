@@ -197,15 +197,18 @@ function loadGame(opts) {
   };
 }
 
-/* Apply the recording's climate before resetting the valley so its initial
-   temperatures match. Version 4 used 9000-tick seasons; earlier games had none. */
+/* Apply the recording's climate before resetting the valley. Versions 4 and 5
+   exposed air only from above, and version 4 had shorter seasons. */
 function useOriginalClimate(evaluate, version) {
   if (!evaluate("typeof SEASON_TICKS !== 'undefined'")) return null;
-  var previous = evaluate("[SEASON_TICKS, ROOM_TEMP]");
-  var set = evaluate("(function (period, floor) { SEASON_TICKS = period; ROOM_TEMP = floor; })");
-  if (version === 4) set(9000, previous[1]);
-  else set(Infinity, -Infinity);
-  return function () { set(previous[0], previous[1]); };
+  var previous = evaluate("[SEASON_TICKS, ROOM_TEMP, typeof seasonSideBreeze === 'function' && seasonSideBreeze]");
+  var set = evaluate(`(function (period, floor, sideBreeze) {
+    SEASON_TICKS = period; ROOM_TEMP = floor;
+    if (typeof seasonSideBreeze === "function") seasonSideBreeze = sideBreeze;
+  })`);
+  var period = version === 5 ? 18000 : version === 4 ? 9000 : Infinity;
+  set(period, version >= 4 ? previous[1] : -Infinity, function () {});
+  return function () { set(...previous); };
 }
 
 module.exports = { useOriginalClimate: useOriginalClimate, loadGame: loadGame, gameFiles: gameFiles, gameSource: gameSource, stripTypes: stripTypes, makeRng: makeRng, stubCanvas: stubCanvas, stubCtx: stubCtx, ROOT: ROOT };
