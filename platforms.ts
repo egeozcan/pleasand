@@ -297,7 +297,7 @@ function plFindJoin(g: Game, fx: number, tops?) {
   tops = tops || {};
   for (var k = 0; k < g.sites.length; k++) {
     var D = g.sites[k];
-    if (D.kind !== "deck" || Math.abs(D.cx - fx) > PL_NEAR + 31) continue;
+    if (D.kind !== "deck" || D.below || Math.abs(D.cx - fx) > PL_NEAR + 31) continue;
     for (var jj = 0; jj < PL_WIDTHS.length; jj++) {
       var rj = plJoin(g, D, PL_WIDTHS[jj], tops);
       if (!rj) continue;
@@ -307,8 +307,9 @@ function plFindJoin(g: Game, fx: number, tops?) {
   }
   return best;
 }
-function plFind(g: Game, fx: number) {
+function plFind(g: Game, fx: number, resident?: Peasant) {
   var tops = {}, best = plFindJoin(g, fx, tops), bs = 1e9;
+  if (!best && resident) best = loftHome(g, resident);
   if (best) return best;
   for (var xa = fx - PL_NEAR - 31; xa <= fx + PL_NEAR; xa++) for (var d = -1; d <= 1; d += 2) for (var j = 0; j < PL_WIDTHS.length; j++) for (var n = 0; n < 2; n++) {
     var r = plPlan(g, xa, PL_WIDTHS[j], d, n === 1, tops);
@@ -373,7 +374,7 @@ function plTry(g: Game, p: Peasant, cd0: number) {
      and the others bring the boards. a house is planned on less) */
   var poor = bWood(p) < 2;
   if (poor && g.plJoinNo != null && g.tick - g.plJoinNo < 300) return false;
-  var r = poor ? plFindJoin(g, Math.floor(p.x)) : plFind(g, Math.floor(p.x));
+  var r = poor ? plFindJoin(g, Math.floor(p.x)) : plFind(g, Math.floor(p.x), p);
   if (!r && poor) { g.plJoinNo = g.tick; return false; }   /* (looked for, for anybody, once in a while: their own planCD is their house's) */
   if (!r) { g.noDeckT = g.tick; p.planCD = 2400; return false; }
   plCommit(g, p, r);
@@ -415,23 +416,29 @@ function plCommit(g: Game, p: Peasant, r) {
     for (k = 0; k < r.rise.length; k++) plan.push(bE(g, r.xn, r.rise[k], W, PL_PH_DECK));   /* (each goes in once the one by it has) */
   }
   for (k = 0; k < cells.length; k++) plan.push(bE(g, cells[k], r.P, W, PL_PH_DECK));
+  if (r.below) loftFrame(g, r, plan, W);
   var s = bNew(g, "deck", p, plan, r.box, { P: r.P, F: r.P, xa: r.xa, xb: r.xb, hx0: r.hx0, lad: r.lad, fy: r.fy, d: r.d,
                                             inside: r.inside, joins: r.join ? [r.join] : [], grow: r.grow || 0, house: 0,
                                             stone: W === MAT.BRICK });
   s.cx = (r.xa + r.xb + 1) / 2;
-  feed(g, p.name + (r.join ? " is running the high street on, with another platform" : " is building a platform"), "#a8e08a", "plan" + s.id);
-  pSay(g, p, "planDeck", true);
-  bJoin(g, p, s);
+  if (r.below) loftInit(g, s, r);
+  var who = p ? p.name : "the sky";
+  if (r.below) feed(g, who + " planned a " + LOFT_NAMES[r.room] + " on floor " + r.level, "#a8e08a", "plan" + s.id, s);
+  else feed(g, who + (r.join ? " is running the high street on, with another platform" : " is building a platform"), "#a8e08a", "plan" + s.id);
+  if (p) { pSay(g, p, r.below ? "loftUp" : "planDeck", true); bJoin(g, p, s); }
+  else s.commissioned = true;
   return s;
 }
 /* finished: a house goes up on it, for whoever planned it (or whoever has no home) */
 function plFinish(g: Game, s: Site, p: Peasant) {
-  feed(g, (p ? p.name : "the village") + " finished the platform", "#a8e08a", "plan" + s.id);
+  if (s.below) loftFinish(g, s);
+  else feed(g, (p ? p.name : "the village") + " finished the platform", "#a8e08a", "plan" + s.id);
   if (s.joins.length) achieve(g, "highstreet");
   plHouseOn(g, s);
 }
 function plHouseOn(g: Game, s: Site) {
-  if (s.house && bSite(g, s.house)) return null;
+  if (s.loft || (s.house && bSite(g, s.house))) return null;
+  if ((s.below || s.commissioned) && !loftRun(g, s)) return null;
   var q = bOwner(g, s);
   if (!q || q.dead || bHome(g, q) || bOwnsSite(g, q)) {
     q = null;
@@ -439,6 +446,7 @@ function plHouseOn(g: Game, s: Site) {
     for (var k = 0; k < g.peasants.length; k++) {
       var c = g.peasants[k];
       if (c.dead || c.state === "space" || bHome(g, c) || bOwnsSite(g, c)) continue;
+      if (c.fire || c.panic || c.task?.kind === "bucket" || c.task?.kind === "digout" || c === g.held || c.ride) continue;
       var d = Math.abs(c.x - s.cx);
       if (d < bd) { bd = d; q = c; }
     }
@@ -455,9 +463,15 @@ function plHouseOn(g: Game, s: Site) {
 function plStep(g: Game) {
   if (!g.know.deck) return;
   plChatter(g);
+  loftExpand(g);
   for (var k = g.sites.length - 1; k >= 0; k--) {
     var s = g.sites[k];
     if (s.handH || s.handD) continue;   /* (in the hand, or in the lake and not yet out: looked at when it comes down. hand.ts) */
+    if (s.below && !loftBase(g, s)) {
+      bGiveBack(s, bNearestLiving(g, s));
+      bRemove(g, k);
+      continue;
+    }
     /* a house on a deck that is gone: gone with it */
     if (s.kind === "house" && s.deck && !bSite(g, s.deck)) {
       var o = bOwner(g, s);
@@ -471,7 +485,7 @@ function plStep(g: Game) {
        top of the heap. nobody reaches down into it for the old rungs */
     if (s.kind === "deck" && s.lad >= 0 && g.tick % 300 === 0) plTrim(g, s);
     /* a finished deck with nothing on it (its house given up, or nobody to plan one when it was done): somebody's, now */
-    if (s.kind === "deck" && s.done && !(s.house && bSite(g, s.house)) && g.tick % 600 === 0) plHouseOn(g, s);
+    if (s.kind === "deck" && !s.loft && s.done && !(s.house && bSite(g, s.house)) && g.tick % 600 === 0) plHouseOn(g, s);
   }
 }
 var PL_DIG = 10;   /* how far down a builder stood on a heap digs for a buried rung */
@@ -508,18 +522,17 @@ function plTrim(g: Game, s: Site) {
 function plAnyHome(g: Game) {
   for (var k = 0; k < g.sites.length; k++) {
     var s = g.sites[k];
-    if (s.kind === "deck" && (!s.done || !(s.house && bSite(g, s.house)))) return true;
+    if (s.kind === "deck" && !s.loft && (!s.done || !(s.house && bSite(g, s.house)))) return true;
   }
   return false;
 }
 /* a deck carries a house: it is mended, never given up (build.ts bInspect) */
 function plCarries(g: Game, s: Site) {
   if (s.kind !== "deck") return false;
-  /* (and a deck the street runs on from carries the houses further along: their only way up is its ladder) */
-  for (var b = s, n = 0; b && n++ < 30; b = plNext(g, b)) if (b.house && bSite(g, b.house)) return true;
-  return false;
+  /* The first flight or street link must stay even when only a store stands beyond it. */
+  return !!((s.house && bSite(g, s.house)) || loftAbove(g, s) || plNext(g, s));
 }
-function plLabel(s: Site) { return s.who ? pTitle(s.who) + "'s platform" : "the platform"; }
+function plLabel(s: Site) { if (s.loft) return "the " + LOFT_NAMES[s.loft]; return s.who ? pTitle(s.who) + "'s platform" : "the platform"; }
 /* the decks of the street deck s is in, from its ladder's end (s itself, alone, if it meets no other) */
 function plStreet(g: Game, s: Site) {
   var out = [s], b = s, n = 0, nx;
@@ -530,6 +543,7 @@ function plStreet(g: Game, s: Site) {
 /* (the hover) */
 function plNote(g: Game, s: Site) {
   if (s.kind !== "deck") return "";
+  if (s.below) return " (FLOOR " + s.level + (s.loft ? ", " + loftCount(s).toUpperCase() : "") + ")";
   var st = plStreet(g, s);
   if (st.length < 2) return "";
   var houses = st.filter(function (d) { return d.house && bSite(g, d.house); }).length;

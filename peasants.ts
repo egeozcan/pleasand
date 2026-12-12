@@ -563,6 +563,10 @@ function achieve(g: Game, k) {
 function pDie(g: Game, p: Peasant, cause: string) {
   if (p.dead) return;
   p.dead = 1;
+  if (p.sheaves) {
+    var heir = pOther(g, p, g.gw);
+    if (heir) { heir.sheaves = (heir.sheaves || 0) + p.sheaves; p.sheaves = 0; }
+  }
   if (cause === "splat" && p.fromSpace > 0) cause = "reentry";
   g.rip++;
   if (g.causes) g.causes[cause] = (g.causes[cause] || 0) + 1;
@@ -751,6 +755,7 @@ function peasantsStep(g: Game) {
   }
   P_BURNERS = burning;
   if (burning >= 3) achieve(g, "roast");
+  if (g.know.deck) loftRain(g);
   buildStep(g);
   ideasStep(g);
   wStep(g);   /* (the great works: wonders.ts) */
@@ -2110,7 +2115,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
     if (!scared && !struggling && (!wading || shallows || p.wadeT > 300 || p.hunger > P_HUNGRY || (p.task && (p.task.src || p.task.winterFire || p.task.kind === "tidy" || p.task.kind === "pfill" || p.task.kind === "chase" || p.task.kind === "shelter" || p.task.kind === "digout" || hlErrand(p.task)) && !p.swimming))) {
       /* (starving, and busy with something else: down tools, and look for food first. once: if there is none to be had,
          eatCD keeps them at the job) */
-      if (p.task && p.task.kind !== "eat" && p.task.kind !== "digout" && p.hunger > P_HUNGRY * 4 && !p.eatCD && !p.climb && !p.rope && (p.anim % 60) === 0) {
+      if (p.task && p.task.kind !== "eat" && p.task.job !== "meal" && p.task.kind !== "digout" && p.hunger > P_HUNGRY * 4 && !p.eatCD && !p.climb && !p.rope && (p.anim % 60) === 0) {
         pFoodTask(g, p);
       }
       if (!p.task && p.caveT >= P_CAVE_WAIT && !(p.caveCD > g.tick) && !p.climb && !p.rope && !p.jumping) {
@@ -2621,6 +2626,7 @@ function pCampGround(g: Game, p: Peasant, x: number, fy: number, stacked = false
    for food and found none gets on with other things for a while. really hungry: further, and further up and down, out
    of a mine to the fields, ripe wheat first. starving: anywhere at all) */
 function pFoodTask(g: Game, p: Peasant) {
+  if (p.sheaves && p.hunger > P_HUNGRY) { p.sheaves--; loftEat(g, p); return true; }
   if (lSnack(g, p)) return true;   /* (a salt fish out of their pocket: leftovers.ts) */
   var t = null, edible = function (g2, x: number, y: number) { return !pAvoid(g2, p, x) && pEdible(g2, x, y) && !pNoField(g2, p, x, y); };
   if (p.hunger > P_HUNGRY && !p.eatCD) {
@@ -2629,6 +2635,7 @@ function pFoodTask(g: Game, p: Peasant) {
     /* (really hungry, and looking further than they can see: the nearest they can walk to, not the nearest across a gorge
        they cannot get over, given up on and the next one across it tried, until they starve. pReachFood) */
     t = (vh && pFieldFood(g, p)) || (vh ? pReachFood(g, p, R, edible) : pFind(g, p, P_FOOD, R, edible, 40));
+    if (g.know.deck && loftMeal(g, p, t)) return true;
     if (g.hill && hlGrainFor(g, p, t)) return true;   /* (nothing near: the granary in the hill. hill.ts) */
     if (!t) p.eatCD = vh ? 400 : 900;
   }
@@ -2707,7 +2714,7 @@ function pStuck(p: Peasant, k: Task, d: number) {
   return ++k.since > 320;
 }
 /* jobs a puddle on the way does not end (pWalk): the furnace's errands, walked a long way in a valley four screens wide */
-var P_WADE_ON = { kiln: 1, glassblow: 1, smelt: 1, forge: 1, store: 1, brine: 1, plant: 1 };   /* (and a sapling for the woods, walked a long way to somewhere with room for it: a puddle on the way ended it, nearly every time) */
+var P_WADE_ON = { loft: 1, kiln: 1, glassblow: 1, smelt: 1, forge: 1, store: 1, brine: 1, plant: 1 };   /* (and a sapling for the woods, walked a long way to somewhere with room for it: a puddle on the way ended it, nearly every time) */
 /* a job walked in legs (for sand, then to the furnace; to a pile, then to the furnace, then to the site): each leg's
    closest yet starts afresh, or the next leg, never closer than the last one got, reads as stuck and is given up partway */
 function pLeg(k: Task, leg: string) { if (k.leg !== leg) { k.leg = leg; k.best = null; k.since = 0; k.detours = 0; } }

@@ -1937,6 +1937,7 @@ function pMood(g: Game, p: Peasant) {
   if (p.chute) return "is parachuting";
   if (p.jumping) return "is jumping";
   if (p.swimming) return "is swimming";
+  if (p.task?.loft) return loftMood(p.task);
   if (p.task && p.task.kind === "shelter") return p.task.resting ? "is warming up indoors" : "is heading inside to warm up";
   if (p.task && p.task.kind === "forage") return p.task.crop === MAT.MATCHRUSH ? "is cutting rushes for a winter fire" :
     p.task.crop === MAT.BALM ? "is picking balm" : "is cutting framecane for boards";

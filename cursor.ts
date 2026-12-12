@@ -85,6 +85,7 @@ function curSiteAt(g: Game, x: number, y: number) {
     var s = g.sites[k];
     if (s.x0 == null || x < s.x0 - 1 || x > s.x1 + 1 || y < s.y0 - 1 || y > s.y1 + 1 || !s.plan) continue;
     var area = (s.x1 - s.x0 + 1) * (s.y1 - s.y0 + 1);
+    if (s.loft && x >= s.hx0 && x <= s.hx0 + 10 && y >= s.P - 11 && y < s.P) return s;
     if (area >= ba) continue;
     for (n = 0; n < s.plan.length; n++) {
       var i = s.plan[n].i, ex = i % gw, ey = (i / gw) | 0;
@@ -225,6 +226,7 @@ function curDo(g: Game, act: string) {
     else if (what === "prio") curPrio(g, t);
     else if (what === "burn") curBurnS(g, t);
     else if (what === "raze") curRaze(g, t);
+    else loftOrder(g, t, what);
   }
 }
 function curGetC(g: Game, c): any { var was = g.cur; g.cur = c; var t = curGet(g); g.cur = was; return t; }
@@ -285,11 +287,11 @@ function curWhyNot(g: Game, c, t, what: string) {
     if (s.melts) return "it is melting. give it time";
     if (s.hill || s.kind === "rubble") return "it is the hill. it will be a hill";
     if (s.kind === "roofgarden" || (s.kind === "farm" && s.roof)) return "it is the roof. the house comes down with it";
-    if (plCarries(g, s)) return "houses stand on it. those first";
+    if (plCarries(g, s)) return loftAbove(g, s) || plNext(g, s) ? "take down the other platforms first" : "houses stand on it. those first";
     if (!curStanding(g, s).length && s.done) return "nothing standing to knock down";   /* (one going up, with nothing up yet: called off) */
     return null;
   }
-  return null;
+  return loftWhy(g, s, what);
 }
 function curWhole(g: Game, s: Site) { for (var k = 0; k < s.plan.length; k++) if (!curOk(g, s.plan[k]) && !(s.plan[k].letBe > g.tick)) return false; return true; }
 /* as planned, as the sky sees it: a crop gone to ripe wheat is a crop, too */
@@ -621,7 +623,7 @@ function curRaze(g: Game, s: Site, under?: boolean) {
 
 /* what was brought to a site going up, with nobody left alive to take it back: on the ground, as what it was, kicked out
    of the middle with the rest (as many grains as the air has room for) */
-var CUR_SPILL = { oil: MAT.OIL, wood: MAT.WOOD, stone: MAT.RUBBLE, coal: MAT.COAL, glass: MAT.GLASS, iron: MAT.METAL, gold: MAT.GOLD, firebrick: MAT.RUBBLE };
+var CUR_SPILL = { grain: MAT.WHEAT, oil: MAT.OIL, wood: MAT.WOOD, stone: MAT.RUBBLE, coal: MAT.COAL, glass: MAT.GLASS, iron: MAT.METAL, gold: MAT.GOLD, firebrick: MAT.RUBBLE };
 function curSpill(g: Game, s: Site, stock) {
   if (!stock) return;
   /* (the open cells in and round it, nearest the middle of its top first: room for all of it, as a rule) */
@@ -749,7 +751,7 @@ function curActs(g: Game, c, t) {
                            { what: "stock", label: "RESTOCK", full: "RESTOCK  everything it still wants, on its pile" },
                            { what: "prio", label: "PRIORITY", full: t.prio ? "PRIORITY  seen to first. click to let it take its turn" : "PRIORITY  the village sees to it first" },
                            { what: "burn", label: "BURN", full: "SET ON FIRE", bad: 1 },
-                           { what: "raze", label: "DESTROY", full: "DESTROY  knock it down", bad: 1 }];
+                           { what: "raze", label: "DESTROY", full: "DESTROY  knock it down", bad: 1 }, ...loftActs(g, t)];
   return [{ what: "feed", label: "FEED", full: c.k === "p" ? "FEED & HEAL  fed, warmed, put out, mended" : "FEED  a handful of seeds" },
           { what: "burn", label: "BURN", full: "SET ON FIRE", bad: 1 },
           { what: "smite", label: "SMITE", full: "SMITE  struck down from above", bad: 1 },
@@ -890,6 +892,7 @@ function curKind(g: Game, s: Site) {
     for (k = 0; k < s.plan.length; k++) { var v = g.m[s.plan[k].i]; if (v === MAT.CROP) young++; else if (v === MAT.WHEAT) ripe++; }
     out.push(["WHEAT", young + ripe ? Math.round(ripe / (young + ripe) * 100) + "% ripe" : "none up yet"]);
   }
+  loftCard(g, s, out);
   if (s.mine) out.push(["DEPTH", (s.y1 - s.y0 + 1) + " cells"]);
   if (s.tank != null) out.push(["TANK", Math.round(s.tank) + (s.dry ? ". run dry" : "")]);
   return out;

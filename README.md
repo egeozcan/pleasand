@@ -706,6 +706,25 @@ the third), whoever wakes on the ground next thinks of making more ground (`docs
 - **Under the boards**: somebody with no home, going to sleep, goes and lies down under a platform if there is one
   near: out of the weather, no backache, and no idea about sleeping rough in the morning ("slept like a plank")
 
+**To build all the way up**, press Q for CURSOR, click the starting hut or a finished house on the ground and
+choose **PLATFORM**. The village will build the blue plan. In a hurry, press **FINISH**. If a neighbour claims
+the plot, **HOUSE** takes you to their plan. Once the builders are done, click the boards or the house and
+choose what goes upstairs. **UP** and **DOWN** take you from floor to floor.
+
+- **+ HOME** leaves space for a house and its next tenant, even if you keep building above it.
+- **+ STONE** has bins for 24 stone and 6 iron. **+ TIMBER** holds 32 boards. The builders put away what
+  they can spare, then crank some back down in a basket when a job runs short.
+- **+ PANTRY** takes 12 sheaves. Leave a good stand of ripe wheat for a neighbour to cut. A hungry walker
+  can call down lunch. Ring **SUPPER** to invite up to three neighbours to eat on the first landing.
+- **+ CISTERN** catches 20 drops of fresh water for the fire brigade. Rain or a dab of WATER on the roof
+  will fill it. Once the village has buckets, they can top up a covered tank from a deep pond. Press
+  **SHOWER** to see how far the water falls.
+
+The ladders turn back on themselves. Keep adding floors until the last roof touches the sky and the wind
+wheel spins. Now the baskets run twice as fast and supper moves to the very top. Mend a broken flight to
+get the winch going again. Take the rooms down from the top. Left to themselves, a crowded village can
+build upwards for a bed, and neighbours with a surplus can put up their own stores.
+
 And there is the hand. They have always said it looked like one. Pick HAND (under MORE, or press Y) and press:
 whatever is under the brush comes up, ground and all, and anybody standing on it comes too, and sits down (a duck
 too, feet tucked, as if it were on the pond, until you throw it, when it flaps, for all the good it does). Nothing
@@ -1019,6 +1038,7 @@ see `harness/README.md`) say whether the two still agree.
 - `heavens.ts`: the observatory and its falling stars, the lighthouse, the foundry, and the moon rocket
 - `storeys.ts`: a crowded valley: flats on top of the houses, their ladders, neighbours, gardyloo and fire, word getting round, going over the hills, roof gardens and washing lines
 - `platforms.ts`: when the roofs will take no more: decks on trestle legs over the village, a house on each, the high street, and sleeping under the boards
+- `lofts.ts` adds upper decks, working storerooms, basket deliveries, the wind wheel and supper on the roof
 - `hill.ts`: the stone has to go somewhere: the rubble a full-pocketed miner lets go, a heap of it at the mine head, and THE HILL built out of it, a stone step with a gate through it, a crown, and a storey on top as the mine goes deeper, every ledge turf; and living on it: rooms in its cells, the stone store, the terrace's granary, the hall to sleep in, the view from the top and rolling down the back
 - `ducks.ts`: the ducks
 - `hand.ts`: the hand: a lump of the valley lifted, held, carried and let go, set down whole or come down in pieces, with whoever was standing on it; a house set down whole is their house there, and its owner runs after it; and what the village makes of it: who thinks well of it, who hides, the fire it put out and the coal left out for it

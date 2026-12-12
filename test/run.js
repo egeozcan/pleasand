@@ -3892,6 +3892,7 @@ require("./heavens.js")(test, check, sim);
 require("./storeys.js")(test, check, sim);
 /* and when the roofs will take no more: platforms on trestle legs (platforms.ts) */
 require("./platforms.js")(test, check, sim);
+require("./lofts.js")(test, check, sim);
 /* turf: sand held together by roots (world.ts turfStep, docs/hill-plan.md section 2) */
 require("./turf.js")(test, check, sim);
 require("./plants.js")(test, check);

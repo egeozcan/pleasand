@@ -104,7 +104,7 @@ function meadowPlant(v: number) { return v >= MAT.BREADBERRY && v <= MAT.RAINCUP
 /* the picker's keyboard order. the fun ones first, then the classics with their digit
    keys. STEAM, SMOKE, EMBER and FLOWER are not in it: you do not pour those, you earn them. */
 var PICK = [
-  { tool: "cursor",    name: "CURSOR",    key: "Q", desc: "click anybody or anything to see how they are doing, and do something about it. drag to look along the valley." },
+  { tool: "cursor",    name: "CURSOR",    key: "Q", desc: "click anybody or anything to see how they are doing. pick a hut for PLATFORM, then build upstairs. drag to look along the valley." },
   { tool: "peasant",   name: "PEASANT",   key: "V", desc: "click to make one, or grab one. drag and let go to throw. they have names. and feelings." },
   { tool: "duck",      name: "DUCK",      key: "D", desc: "click to make a duck, or grab one and throw it. they love water and seeds. some bring ducklings." },
   { m: MAT.FIREWORK,   name: "FIREWORK",  key: "F", desc: "a rocket with a short fuse. goes up, goes bang, peasants go ooooh." },

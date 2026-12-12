@@ -196,6 +196,7 @@ function bRemove(g: Game, idx) {
   var s = g.sites[idx];
   /* (knocked down by the sky, its ruin waiting on a fire to go out meanwhile: what came to it since, back. cursor.ts) */
   if (s.curBy === "raze" && s.stock) { var gb = bNearestLiving(g, s); if (gb) bGiveBack(s, gb); }
+  if (s.bins) loftLost(g, s);
   if (s.ceded) hlUncede(g, s);   /* (the hill's cells under a field on its tread, given back: hill.ts) */
   g.sites.splice(idx, 1);
   if (s.kind === "storey" && !s.done) sUnplan(g, s);   /* (a flat given up: the roof it was to replace is the house's again. storeys.ts) */
@@ -569,7 +570,9 @@ function bNearestSite(g: Game, p: Peasant, R: number, left?: boolean) {
     if (left && (!bStocked(s) || bBusy(g, s))) continue;
     if (s.wonder && wFull(g, s, p)) continue;   /* (a great work has a crew, and only so many in it: wonders.ts) */
     if (!bUseful(g, p, s)) continue;
-    d = Math.abs(s.cx - p.x) + Math.abs(s.cy - p.y) * 2 - (s.owner === p.id ? 100 : 0) - (bHouseWaits(g, s) ? 250 : 0) - (s.prio ? B_PRIO : 0);
+    /* A stair from their street keeps even the highest work in reach. */
+    var vertical = s.below || (s.kind === "house" && s.deck) ? 0.35 : 2;
+    d = Math.abs(s.cx - p.x) + Math.abs(s.cy - p.y) * vertical - (s.owner === p.id ? 100 : 0) - (bHouseWaits(g, s) ? 250 : 0) - (s.prio ? B_PRIO : 0);
     if (d < bd) { bd = d; best = s; }
   }
   return best;
@@ -1485,6 +1488,7 @@ function bPick(g: Game, p: Peasant) {
     if (g.know.deck && plTry(g, p, cd0)) return true;             /* (no roof will take a floor: make some ground. platforms.ts) */
     if (tried) p.planCD = 2400;
   }
+  if (g.know.deck && loftPick(g, p)) return true;
   if (p.wantPlant) {
     p.wantPlant = false;
     t = bPlantSpot(g, p, g.know.forest ? 120 : 40, !!g.know.forest);
@@ -1501,6 +1505,7 @@ function bPick(g: Game, p: Peasant) {
 }
 /* one tick of one of the jobs in here, or undefined if it is not one of ours */
 function bTask(g: Game, p: Peasant, k: Task) {
+  if (k.loft) return loftTask(g, p, k);
   if (k.kind === "shelter") return seasonShelter(g, p, k);
   if (p.hlsand && hlCarryNow(g, p, k)) return false;   /* (a pocketful of sand for the hill: carried first. hill.ts) */
   if (k.kind === "build") return bTaskBuild(g, p, k);
@@ -1521,7 +1526,7 @@ function bTaskSleep(g: Game, p: Peasant, k: Task) {
   var h = bHome(g, p);
   if (!h && g.know.deck) { var u = plUnder(g, p, k); if (u !== undefined) return u; }   /* (no home: under a platform, then. platforms.ts) */
   if (!h && g.hill) { var uh = hlUnder(g, p, k); if (uh !== undefined) return uh; }   /* (or the hall, in the hill: hill.ts) */
-  if (++k.t > 1500 || !h || !h.bed || pCell(g, h.bed.x, h.bed.y) !== MAT.BED) { bNap(g, p); return true; }
+  if (++k.t > (h && h.deck ? 3600 : 1500) || !h || !h.bed || pCell(g, h.bed.x, h.bed.y) !== MAT.BED) { bNap(g, p); return true; }
   var bx = h.bed.x + 0.5, dx = bx - p.x, fy = Math.floor(p.y);
   if (Math.abs(dx) < 0.7 && Math.abs(fy - (h.bed.y - 1)) <= 1) {
     p.x = bx; p.sleep = B_SLEEP + irnd(500); p.tired = 0; p.inBed = true;
@@ -1783,7 +1788,12 @@ function bLadderNear(g: Game, fx: number, fy: number) {
   return -1;
 }
 /* could they step off the ladder (middle column cx) onto the ground beside it, side s, with their feet at fy */
-function bStepOff(g: Game, cx: number, fy: number, s: number) { var x = cx + 2 * s; return pRoom(g, x, fy) && pGround(g, x, fy) && !pSolid(g, cx + s, fy); }
+function bStepOff(g: Game, cx: number, fy: number, s: number) {
+  /* The roof below can offer a toe-hold two rows short of the landing.
+     Check the whole climber before stepping sideways through a deck. */
+  var x = cx + 2 * s;
+  return pRoom(g, x, fy) && pGround(g, x, fy) && !pSolid(g, cx + s, fy) && (!g.know.deck || !pBlocked(g, x, fy));
+}
 /* is this ladder one of the ones this site is putting up? then it is theirs to climb,
    however far up it currently reaches */
 function bLadderOurs(g: Game, s: Site, cx: number) {
@@ -1819,7 +1829,7 @@ function bClimbStart(g: Game, p: Peasant, cx: number, dir: number) {
      a plain village climbs as it always has) */
   if (g.wAny) for (var d = 0; d <= 8; d++) if (pBody(g, cx, Math.floor(p.y) - d)) return false;
   /* (down a flat's ladder with a fire at it: no. out past it: storeys.ts) */
-  if (dir > 0 && g.know.storey && sOnLadder(g, cx, Math.floor(p.y)) && sLadderHot(g, cx)) return sLeapOff(g, p, cx);
+  if (dir > 0 && (g.know.storey || g.know.deck) && sLadderHot(g, cx, Math.floor(p.y))) return sLeapOff(g, p, cx);
   p.climb = { x: cx, dir: dir, t: 0, y0: p.y, stuck: 0 };
   p.x = cx + 0.5; p.jumping = false; p.falling = false; p.idle = 0;
   /* a ladder with a lift on it: into the cage, if nobody else is in it (mines.ts) */
@@ -1971,6 +1981,7 @@ function bDraw(g: Game) {
     }
   }
   if (g.hill) hlDraw(g);   /* (the granary, in the hall: hill.ts) */
+  if (g.know.deck) loftDraw(g);
   return lit;
 }
 /* why an unfinished site is not going up, in a few words, for the readout */

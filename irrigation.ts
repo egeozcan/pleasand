@@ -76,9 +76,9 @@ function irBarred(g: Game) {
   for (var s of g.sites) if (s.kind === "farm") bar.push(s);
   return bar;
 }
-function irDip(g: Game, x: number, y: number, bar: Site[]) {
+function irDip(g: Game, x: number, y: number, bar: Site[], deep = false) {
   if (LIQUID[pCell(g, x, y)] || navStand(g, x, y) !== 1) return -1;
-  var j = iScoopAt(g, x, y, true, bar);
+  var j = iScoopAt(g, x, y, true, bar, deep);
   if (j < 0 || !iSafe(g, x, y)) return -1;
   for (var col = Math.min(x, j % g.gw); col <= Math.max(x, j % g.gw); col++)
     if (!AIRY[pCell(g, col, y)] && !P_LEAF[pCell(g, col, y)]) return -1;

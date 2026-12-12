@@ -527,6 +527,7 @@ function iUrgent(g: Game, p: Peasant) {
   if (!best || p.dryT > g.tick) return false;
   /* no water this side of the fire: nothing they can do but watch (and they will not be asked again for a bit) */
   var w = p.pail ? null : iFindWater(g, p, 160, iBlazeOf(g, best.id));
+  if (!p.pail && g.know.deck && loftFire(g, p, best, w)) return true;
   if (!w && !p.pail) {
     p.dryT = g.tick + 600; if (p.sayT <= 0 && Math.random() < 0.5) pSay(g, p, "nowater");
     if (g.hand) handWish(g, p, best);   /* (or ask the sky for some: hand.ts) */
@@ -578,7 +579,7 @@ function iWalk(g: Game, p: Peasant, k: Task, key: string, x: number, y: number, 
 /* what somebody will drop to go and watch the fireworks */
 var I_FUN = { explore: 1, chop: 1, plant: 1, fish: 1, visit: 1, light: 1, lookout: 1, admire: 1, gather: 1, snowball: 1, snowman: 1, skate: 1 };
 /* once a third of a second or so: what is on fire */
-var I_IDLE = { trade: 1, explore: 1, chop: 1, plant: 1, fish: 1, visit: 1, watch: 1, light: 1, festival: 1, build: 1, camp: 1, shoo: 1, lookout: 1, smelt: 1, forge: 1, pump: 1, pack: 1, refuel: 1, launch: 1, admire: 1,
+var I_IDLE = { loft: 1, trade: 1, explore: 1, chop: 1, plant: 1, fish: 1, visit: 1, watch: 1, light: 1, festival: 1, build: 1, camp: 1, shoo: 1, lookout: 1, smelt: 1, forge: 1, pump: 1, pack: 1, refuel: 1, launch: 1, admire: 1,
   gather: 1, snowball: 1, snowman: 1, skate: 1, grit: 1, potash: 1, grind: 1, bombfish: 1, glassblow: 1, store: 1, brine: 1, tidy: 1,
   audience: 1, act: 1, bathe: 1, haul: 1, quarry: 1, kiln: 1, stoke: 1, chase: 1, thank: 1 };   /* (wonders.ts. chase, thank: hand.ts) */
 /* what somebody will drop when the alarm goes up: anything they are only doing for fun, or that can wait (a snack, a
@@ -1059,7 +1060,7 @@ function iThrowFrom(g: Game, x: number, y: number, t) {
 }
 /* a full bucket and no bucket job (they waded, or something better came up): they put it down. where they stand */
 function iPail(g: Game, p: Peasant) {
-  if (p.pail && !(p.task && (p.task.kind === "bucket" || p.task.kind === "pfill" || p.task.kind === "mix" || p.task.kind === "cbail"))) iSpill(g, p);   /* (pfill: a wonder's pool, or tank. pleasures.ts. mix: for wet concrete, wonders.ts. cbail: out of the crypt, monuments.ts) */
+  if (p.pail && !(p.task && (p.task.kind === "bucket" || p.task.job === "fill" || p.task.kind === "pfill" || p.task.kind === "mix" || p.task.kind === "cbail"))) iSpill(g, p);   /* (pfill: a wonder's pool, or tank. pleasures.ts. mix: for wet concrete, wonders.ts. cbail: out of the crypt, monuments.ts) */
 }
 /* somewhere to stand by a fire: nothing hot in it, under it or either side of it. the brigade is brave, not daft */
 function iSafe(g: Game, x: number, y: number) {
@@ -1103,17 +1104,17 @@ function iUnderGrate(g: Game, j: number, fresh: boolean, bottom: number) {
 }
 /* a cell of water at the top of a pond, a step or two down from feet at (x, y) and no further off than an arm: its index,
    or -1. (not out of any of the ponds in bar) */
-function iScoopAt(g: Game, x: number, y: number, fresh: boolean, bar) {
+function iScoopAt(g: Game, x: number, y: number, fresh: boolean, bar, deep = false) {
   for (var d = 0; d <= 3; d++) for (var s = -1; s <= 1; s += 2) {
     var cx = x + d * s;
     if (bar && iPondAt(bar, cx)) { if (!d) break; continue; }
     for (var yy = y + 1; yy <= y + 4; yy++) {
       var c = pCell(g, cx, yy);
-      if (c === MAT.GRATE) {
+      if (!deep && c === MAT.GRATE) {
         var dipped = iUnderGrate(g, yy * g.gw + cx, fresh, (y + 4) * g.gw + cx);
         if (dipped >= 0) return dipped;
       }
-      if (iDrinkable(c, fresh) && yy > 0 && iCoolEnough(g, yy * g.gw + cx, fresh)) return yy * g.gw + cx;
+      if (iDrinkable(c, fresh) && yy > 0 && iCoolEnough(g, yy * g.gw + cx, fresh) && (!deep || iDeep(g, cx, yy, fresh))) return yy * g.gw + cx;
       if (!AIRY[c]) break;
     }
     if (!d) break;

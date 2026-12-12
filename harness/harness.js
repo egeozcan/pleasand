@@ -157,13 +157,19 @@ Harness.prototype.hash = function () {
     mix(p.id); mix(p.dead ? -1 : 1); mix(Math.round(p.x * 4096)); mix(Math.round(p.y * 4096));
     mixStr(String(p.state)); mix(p.task ? 1 : 0); if (p.task) mixStr(String(p.task.kind));
     if (p.market) mixStr(JSON.stringify(p.market));
+    if (p.task && p.task.loft) mixStr(JSON.stringify(p.task));
+    if (p.sheaves || p.loftRest) { mix(p.sheaves); mix(p.loftRest); }
     if (p.stingUntil || p.thornSafe || p.kindling) { mix(p.stingUntil); mix(p.thornSafe); mix(p.kindling); }
     if (p.honeyUntil || p.honeyBiteT || p.fizzHopT) { mix(p.honeyUntil); mix(p.honeyBiteT); mix(p.fizzHopT); }
   });
   (g.ducks || []).forEach(function (d) {
     mix(d.id); mix(d.dead ? -1 : 1); mix(Math.round(d.x * 4096)); mix(Math.round(d.y * 4096)); mixStr(String(d.state));
   });
-  (g.sites || []).forEach(function (s) { mix(s.id); mix(s.done ? 1 : 0); mix(s.repair ? 1 : 0); });
+  (g.sites || []).forEach(function (s) {
+    mix(s.id); mix(s.done ? 1 : 0); mix(s.repair ? 1 : 0);
+    if (s.below) { mix(s.below); mix(s.level); mix(s.summit ? 1 : 0); }
+    if (s.bins) { mixStr(s.loft); mixStr(JSON.stringify(s.bins)); mix(s.pouring); mix(s.fillAfter); }
+  });
   mix(g.np); mix(g.rip); mix((g.peasants || []).length); mix((g.ducks || []).length);
   /* (the hand, once there is one: a lump in it or in the air, off the grid and as much the world as what is on it, and
      what it remembers. all of it, as it saves: hand.ts) */

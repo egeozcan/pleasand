@@ -144,6 +144,7 @@ var S_WHY = "";   /* (why the last storey planned would not do: for whoever is d
 function sWhy(w: string) { S_WHY = w; return null; }
 function sPlan(g: Game, H, T, d: number, n: number) {
   var gw = g.gw, x0 = H.x0, x1 = H.x0 + 10, Fs = T.F - S_ROWS, x, y, k, c, e, i;
+  if (H.deck && g.sites.some(t => t.below === H.deck)) return sWhy("platform overhead");
   if (Fs - 15 < 10) return sWhy("1");
   /* what of T comes off: its gable, over its ceiling */
   var gable = {}, strip = [];
@@ -228,10 +229,11 @@ function sPane(g: Game) {
 function sTry(g: Game, p: Peasant) {
   if (!g.know.storey || p.planCD || bHome(g, p) || bOwnsSite(g, p) || !sCrowded(g)) return false;
   if (bWood(p) < 2 || sGoingUp(g) >= S_UP || bOpenCount(g) >= B_OPEN) return false;   /* (logs or boards: the rest, the others bring) */
-  var H = [], k, s;
+  var H = [], k, s, upstairs = g.know.deck && !sGoingUp(g) && !plGoingUp(g) && loftHome(g, p);
   for (k = 0; k < g.sites.length; k++) {
     s = g.sites[k];
     if (s.kind !== "house" || s.hut || sBelled(g, s)) continue;
+    if (upstairs && s.deck === upstairs.below) continue;   /* leave the way up for another deck */
     H.push({ h: s, d: Math.abs(s.cx - p.x), n: sStack(g, s).length });
   }
   H.sort(function (a, b) { return a.d - b.d || a.n - b.n; });
@@ -488,19 +490,27 @@ function sGardyloo(g: Game, p: Peasant, k: Task) {
 }
 /* nobody climbs a storey's ladder into a fire: fire or embers within two cells of it, anywhere up it (paths.ts) */
 var S_HOT: { t: any; g: Game; v: any } = { t: -1, g: null, v: null };
-function sLadderHot(g: Game, cx: number) {
+function sLadderHot(g: Game, cx: number, fy?: number) {
+  if (!sIsLadder(g, cx)) return false;
   var key = g.tick + ":" + g.sid + ":" + g.sites.length;
   if (S_HOT.t !== key || S_HOT.g !== g) { S_HOT.t = key; S_HOT.g = g; S_HOT.v = {}; }
   var L = S_HOT.v;
-  if (L[cx]) return L[cx].v;
-  var v = false;
-  for (var k = 0; k < g.sites.length && !v; k++) {
+  /* A switchback uses the same column again two floors up. Smoke up
+     there must not send a climber jumping off a safe lower flight. */
+  for (var k = 0; k < g.sites.length; k++) {
     var s = g.sites[k];
     if ((s.kind !== "storey" && s.kind !== "deck") || s.lad !== cx) continue;
-    for (var y = s.F - 2; y <= s.fy + 1 && !v; y++) for (var x = cx - 3; x <= cx + 3; x++) { var c = pCell(g, x, y); if (c === MAT.FIRE || c === MAT.EMBER) { v = true; break; } }
+    if (fy != null && (fy < s.F - 3 || fy > s.fy + 1)) continue;
+    if (L[s.id] == null) {
+      L[s.id] = false;
+      for (var y = s.F - 2; y <= s.fy + 1 && !L[s.id]; y++) for (var x = cx - 3; x <= cx + 3; x++) {
+        var c = pCell(g, x, y);
+        if (c === MAT.FIRE || c === MAT.EMBER) { L[s.id] = true; break; }
+      }
+    }
+    if (L[s.id]) return true;
   }
-  L[cx] = { t: g.tick, v: v };
-  return v;
+  return false;
 }
 /* (the middle columns of the flats' ladders, worked out once a tick: the pather asks for every step it looks at) */
 var S_LADS: { t: any; g: Game; on: any } = { t: -1, g: null, on: null };
@@ -525,7 +535,7 @@ P_ACHIEVE.topdoor = ["OUT THE TOP DOOR", "a peasant jumped out of a burning flat
 function sLeapOff(g: Game, p: Peasant, cx: number) {
   for (var k = 0; k < g.sites.length; k++) {
     var s = g.sites[k];
-    if ((s.kind !== "storey" && s.kind !== "deck") || s.lad !== cx) continue;
+    if ((s.kind !== "storey" && s.kind !== "deck") || s.lad !== cx || p.y < s.F - 3 || p.y >= s.fy + 2) continue;
     pLeap(p, 0.9, s.d * 1.1);
     p.dir = s.d;
     pSay(g, p, "leap", true);
@@ -621,7 +631,7 @@ function sLeave(g: Game, p: Peasant) {
   /* (what is the village's goes to whoever is nearest, to put to use: nothing goes over the hills but them) */
   var o0 = pOther(g, p, 9999);
   if (o0 && p.stained) bTints(p, o0, p.stained);   /* (coloured panes go with their colours) */
-  ["stone", "iron", "gold", "coal", "glass", "boards", "logs", "ore", "salt", "ash", "sand", "powder", "fish", "stained"].forEach(function (r) {
+  ["stone", "iron", "gold", "coal", "glass", "boards", "logs", "ore", "salt", "ash", "sand", "powder", "fish", "sheaves", "stained"].forEach(function (r) {
     if (!p[r]) return;
     if (o0) o0[r] = (o0[r] || 0) + p[r];
     p[r] = 0;

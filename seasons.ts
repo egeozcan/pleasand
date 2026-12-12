@@ -44,6 +44,7 @@ var SHOWER_BANDS = [8, 24, 48, 64];
    (including what has already evaporated), only the vapor can come back. */
 function showerAllowance(g: Game) {
   var left = Math.max(0, 2 * g.gw - (g.airMoisture || 0));
+  if (g.know.deck) for (var s of g.sites) if (s.loft === "cistern") left = Math.max(0, left - s.bins.drops.length);
   for (var j = 0; j < g.m.length && left > 0; j++) {
     var m = g.m[j];
     if (WET[m] || m === MAT.STEAM || m === MAT.ICE || m === MAT.SNOW || m === MAT.PACKSNOW) left--;
