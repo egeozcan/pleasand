@@ -1497,8 +1497,8 @@ module.exports = function (test, check) {
         globalThis.HTMLCanvasElement = function () {};
         var ev = new Function("window", "document", "requestAnimationFrame", "performance", "Math", "location",
           '"use strict";\n' + src + "\n;return function (expr) { return eval(expr); };")(
-          { addEventListener: function () {}, devicePixelRatio: 1, PLEASAND_GW: 16 },
-          { readyState: "complete", createElement: stubCan, getElementById: stubCan, addEventListener: function () {} },
+          { addEventListener: function () {}, matchMedia: function () { return { matches: false }; }, devicePixelRatio: 1, PLEASAND_GW: 16 },
+          { readyState: "complete", createElement: stubCan, getElementById: stubCan, querySelector: stubCan, addEventListener: function () {} },
           function () {}, { now: function () { return 0; } }, globalThis.Math, { search: "" });
         check(ev("RNG !== null && globalThis.Math.random === RNG.random"), "browser startup did not install seeded RNG");
         globalThis.Math.random = origRand;
