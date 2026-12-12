@@ -156,6 +156,7 @@ Harness.prototype.hash = function () {
     mix(p.id); mix(p.dead ? -1 : 1); mix(Math.round(p.x * 4096)); mix(Math.round(p.y * 4096));
     mixStr(String(p.state)); mix(p.task ? 1 : 0); if (p.task) mixStr(String(p.task.kind));
     if (p.market) mixStr(JSON.stringify(p.market));
+    if (p.honeyUntil || p.honeyBiteT || p.fizzHopT) { mix(p.honeyUntil); mix(p.honeyBiteT); mix(p.fizzHopT); }
   });
   (g.ducks || []).forEach(function (d) {
     mix(d.id); mix(d.dead ? -1 : 1); mix(Math.round(d.x * 4096)); mix(Math.round(d.y * 4096)); mixStr(String(d.state));
@@ -1255,7 +1256,9 @@ Harness.prototype.replay = function (sc, opts) {
   this._replaying = true;
   var wasPicks = this._scPicks, wasLayout = this._scLayout, wasVersion = this._scVersion;
   this._scVersion = sc.version || 1;
-  this._scPicks = sc.picks || this.pick.filter(function (q) { return !q.more; }).map(function (q) { return q.name; }).filter(function (n) { return n !== "WET CONCRETE" && n !== "CURSOR"; });
+  this._scPicks = sc.picks || this.pick.filter(function (q) { return !q.more; }).map(function (q) { return q.name; }).filter(function (n) {
+    return n !== "WET CONCRETE" && n !== "CURSOR" && n !== "HONEY" && n !== "FIZZ";
+  });
   /* (a list recorded with MORE's brushes in it: the panel's rows are the ones before them, and MORE's row is under) */
   var more = this.pick.filter(function (q) { return q.more; }).map(function (q) { return q.name; });
   var rows = sc.picks ? sc.picks.filter(function (n) { return more.indexOf(n) < 0; }).length : 0;
@@ -1289,6 +1292,19 @@ Harness.prototype.replay = function (sc, opts) {
       MR.length = 0; recordedRows.forEach(function (r) { MR.push(r); });
     }
   }
+  /* The other flyouts also cover the field. Keep the old edges and padding
+     so a wheel over bare ground doesn't become a brush selection. */
+  var groups = this._eval("typeof BRUSH_GROUPS !== 'undefined' && BRUSH_GROUPS"), restoredGroups = [];
+  if (groups && sc.picks) {
+    for (var index = 2; index < groups.length; index++) {
+      var gr = groups[index], picks = gr.picks.filter(k => sc.picks.includes(this.pick[k].name));
+      if (picks.length === gr.picks.length) continue;
+      restoredGroups.push([index, gr]);
+      var height = gr.h - (gr.picks.length - picks.length) * gr.step;
+      groups[index] = { ...gr, picks, h: height, top: Math.min(gr.tab, this.game.PLAY_B - height),
+        rows: picks.map((k, i) => ({ k, y: gr.rows[i].y })) };
+    }
+  }
   /* Pre-season recordings have neither winter nor room heaters. Both would
      change convection and the random draws even before the first winter. */
   var restoreClimate = this._scVersion < 8 ? loader.useOriginalClimate(this._eval, this._scVersion) : null;
@@ -1315,6 +1331,7 @@ Harness.prototype.replay = function (sc, opts) {
     var target = opts.ticks == null ? sc.ticks : opts.ticks;
     if (target > this.ticks) this._runTo(target);
   } finally {
+    for (var [index, gr] of restoredGroups) groups[index] = gr;
     if (thatch != null) this._eval("HUT_THATCH = " + thatch);
     if (requests != null) this._eval("TRADER_REQUESTS = " + requests);
     if (irrigation != null) this._eval("IRRIGATION = " + irrigation);

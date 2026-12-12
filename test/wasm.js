@@ -2825,7 +2825,7 @@ module.exports = function (test, check) {
         "L_GROW=0.2 diverged on unpotashed crop: js=" + JSON.stringify(lgj) + " wasm=" + JSON.stringify(lgw));
     })();
 
-    /* Case AI4: short SAND_PAL row clears stale shades AND >4 SAND_DEEP rows match JS */
+    /* Case AI4: short SAND_PAL row clears stale shades AND >6 SAND_DEEP rows match JS */
     (function () {
       var runShortPal = function (useWasm) {
         var w = sim.load(1, { gw: 16 }), g = w.g, M = w.MAT;
@@ -2840,7 +2840,7 @@ module.exports = function (test, check) {
       check(spj.px0 === 0xff112233 && spj.px1 === 0 && spw.px0 === spj.px0 && spw.px1 === spj.px1,
         "short SAND_PAL row retained stale shade in WASM: js=" + JSON.stringify(spj) + " wasm=" + JSON.stringify(spw));
 
-      var runFiveDeep = function (useWasm) {
+      var runExtraDeep = function (useWasm) {
         var w = sim.load(1, { gw: 16 }), g = w.g, M = w.MAT;
         g.m.fill(M.STONE); g.m[2 * g.gw + 4] = M.SALTWATER; g.sh.fill(0); g.T.fill(20); g.hm.set(g.m);
         w.eval("SIM_WASM = " + useWasm + "; GLR = null;");
@@ -2849,9 +2849,9 @@ module.exports = function (test, check) {
         w.drawWorld(g, true);
         return { saltPx: g.px[2 * g.gw + 4], stonePx: g.px[2 * g.gw + 5] };
       };
-      var fdj = runFiveDeep(false), fdw = runFiveDeep(true);
+      var fdj = runExtraDeep(false), fdw = runExtraDeep(true);
       check(fdw.saltPx === fdj.saltPx && fdw.stonePx === fdj.stonePx && fdj.stonePx === 0xff123456,
-        "5th SAND_DEEP row diverged: js=" + JSON.stringify(fdj) + " wasm=" + JSON.stringify(fdw));
+        "7th SAND_DEEP row diverged: js=" + JSON.stringify(fdj) + " wasm=" + JSON.stringify(fdw));
     })();
 
     /* Case AI5: GLOW_STEP = 0 post-bind uses ToInt32(Infinity) === 0 in both JS and WASM */

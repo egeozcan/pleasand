@@ -18,7 +18,7 @@
 /* (what this file keeps in g) */
 interface Game {
   pid?: number; rip?: number; astronauts?: number; burnt?: boolean; hadPeasants?: boolean; sTalk?: number;
-  emptyNoted?: boolean; slips?: any; slipT?: number;
+  emptyNoted?: boolean; slips?: any; slipT?: number; bootFizz?: boolean;
 }
 
 /* a villager: a little bag of numbers (peasantSpawn makes one). each file says here what it keeps on one */
@@ -36,7 +36,7 @@ interface Peasant {
   shoved?: number; lava?: number; fireTo?: any; ropeTries?: number; ropeTry?: number; roamT?: number; roamLo?: number; roamHi?: number; catchCD?: number; chuteCD?: number;
   chopCD?: number; eatCD?: number; sinkT?: number; buried?: number; swimT?: any; byFire?: boolean; airDir?: number;
   airX?: number; airStuck?: number; airNo?: number; jx?: number; wet?: number; pins?: number; born?: number;
-  roll?: number; brushT?: number;
+  roll?: number; brushT?: number; honeyUntil?: number; honeyBiteT?: number; fizzHopT?: number;
   wadeT?: any; handOut?: any; chat?: number; noField?: any; noFood?: any; landT?: number; overJ?: any; seed?: number; caveT?: number; caveCD?: number;
 }
 /* what a villager is doing: kind says what, the rest is that job's own */
@@ -121,6 +121,9 @@ var P_SAY: Record<string, string[]> = {
   nope: ["nope", "nope nope", "not today", "i'm not going there", "uh oh", "hot!", "no thank you", "FIRE!", "MY HOUSE!",
          "call the fire brigade", "we don't have a fire brigade", "that's not good"],
   wade: ["ooh, chilly", "wet feet", "splish splash", "my socks!", "it's only water", "refreshing"],
+  honey: ["honey!", "breakfast in my boots", "saved a bit on my sock"],
+  rinse: ["there goes the honey", "clean boots again", "i was saving that"],
+  fizz: ["MY BOOTS!", "who shook the pond?", "it tickles!"],
   fall: ["WAAAAH", "oh no", "AAAAAA", "wheeee", "this is fine", "MUMMY"],
   buried: ["mmmph", "mmf mmf", "help", "it's dark", "sand in my ears"],
   mourn: ["NOOO {n}!", "{n}?!", "rip {n}", "i'll take their hat", "{n} owed me money", "not {n}!", "they were so young",
@@ -250,6 +253,7 @@ var P_CHAR = pPal(["#2a2622", "#1e1a18", "#3a3430", "#ffffff", "#2e2a26", "#1e1a
 var P_FIRE = SAND_PAL[MAT.FIRE];
 var P_SKIN32 = hex32("#f1c7a0");
 var P_WHITE = hex32("#f4f8ff"), P_GHOSTEYE = hex32("#202a40"), P_FROST = hex32("#cfeaff");
+var P_HONEY_GOLD = hex32("#ffcf34");
 
 /* -------------------------------------------------------------------
    THE WORLD, AS A PEASANT SEES IT
@@ -821,6 +825,10 @@ function pStep(g: Game, p: Peasant) {
      there are great works) */
   if (g.wAny && !liquid && (P_LEAF[cm] || P_LEAF[cf])) liquid = pWeed(g, fx, fy - 4) || pWeed(g, fx, fy) ? 1 : 0;
   if (g.wAny && !sub && P_LEAF[ch]) sub = pWeed(g, fx, fy - 7);
+  if (WET[cf] && p.honeyUntil > g.tick) {
+    p.honeyUntil = 0;
+    if (!sub && !p.fire && !p.panic && !p.sleep && !p.stun) pSay(g, p, "rinse", true);
+  }
   if (p.fire && (WET[cm] || WET[cf] || WET[ch] || WET[cb])) {
     p.fire = 0; p.fireTo = null; g.fx.hiss++;
     pSay(g, p, "phew", true);
@@ -903,15 +911,54 @@ function pStep(g: Game, p: Peasant) {
      to the bank, and a chase still on there would walk them straight back in after it, for as long as it is held: its
      clock, hand.ts handTask, does not go round while they swim) */
   if (p.swimming && p.task && p.task.kind === "chase") iDone(p, true);
+  if ((cf === MAT.HONEY || cf === MAT.FIZZ) && pBoots(g, p, fx, fy, cf)) return;
   if (p.swimming) { pSwim(g, p, sub); return; }
   if (!ground) { pFall(g, p); return; }
   if (p.falling) pLand(g, p);
   p.vy = 0; p.fallY = p.y;
-  /* With their feet on the ground, a raindrop at chest height or water
+  /* With their feet on the ground, spray at chest height or a puddle
      only a pixel deep at their boots needn't interrupt a stroke of work. */
-  if (RAIN_WORKS && liquid && (WET[cf] || WET[cm]) && (!LIQUID[cf] || WET[cf]) && (!LIQUID[cm] || WET[cm]) &&
+  if (RAIN_WORKS && liquid && (pWorkDrop(cf) || pWorkDrop(cm)) && (!LIQUID[cf] || pWorkDrop(cf)) && (!LIQUID[cm] || pWorkDrop(cm)) &&
       !LIQUID[pCell(g, fx, fy - 1)] && !sub) liquid = 0;
   pWalk(g, p, liquid);
+}
+
+function pWorkDrop(c: number) { return WET[c] || c === MAT.HONEY || c === MAT.FIZZ; }
+
+/* A trace on the boots travels. The bite costs a whole drop, and the same coating
+   feeds them only once, however long they stand in it. True if they hopped. */
+function pBoots(g: Game, p: Peasant, x: number, y: number, c: number) {
+  var j = y * g.gw + x, sticky = p.honeyUntil > g.tick, k = p.task;
+  var urgent = k && (k.winterFire || k.kind === "shelter" || k.kind === "chase" || (k.kind === "bucket" && k.site));
+  var steady = !urgent && !p.swimming && !p.falling && !p.fire && !p.panic && !p.stun &&
+    !p.slip && !p.sleep && !p.roll && !p.acid && p.cold <= 400;
+  if (c === MAT.HONEY) {
+    if (g.aux[j]) return false;   /* still on the way up */
+    p.honeyUntil = g.tick + 480;
+    if (!sticky && steady && p.hunger >= I_FED && !(p.honeyBiteT > g.tick) && g.T[j] >= 0 && g.T[j] <= P_SWEAT) {
+      heatVanish(g, j);
+      p.hunger -= 700; p.honeyBiteT = p.honeyUntil;
+      pSay(g, p, "honey", true);
+    }
+    return false;
+  }
+  if (sticky && sandPrimeFizz(g, j)) {
+    p.honeyUntil = 0;
+    if (!g.bootFizz) {
+      g.bootFizz = true;
+      feed(g, p.name + " set off the fizz with honey on their boots", "#ffb2da", "bootFizz", p);
+    }
+  }
+  /* Only the white ripple startles them. Leave a full five cells above the hat,
+     go straight up and let the usual jump land them back on the same road. */
+  if (!steady || g.aux[j] <= FIZZ_RISE || g.tick - p.fizzHopT < 120 || y < 14) return false;
+  for (var rise = 1; rise <= 5; rise++) if (navHazard(g, x, y - rise)) return false;
+  for (var h = 9; h <= 14; h++)
+    if (pBody(g, x, y - h) || navBad(pCell(g, x, y - h)) || pHotAt(g, x, y - h)) return false;
+  p.fizzHopT = g.tick;
+  pLeap(p, 0.9, 0);
+  pSay(g, p, "fizz", true);
+  return true;
 }
 
 /* how warm it is where they are standing, and what they do about it. true if it killed them */
@@ -2206,7 +2253,7 @@ function pSlide(g: Game, p: Peasant) {
 var P_FOOD = new Uint8Array(NMAT); P_FOOD[MAT.PLANT] = P_FOOD[MAT.FLOWER] = P_FOOD[MAT.SEED] = P_FOOD[MAT.WHEAT] = 1;
 var P_WOOD = new Uint8Array(NMAT); P_WOOD[MAT.WOOD] = 1;
 var P_FLAM = new Uint8Array(NMAT);
-[MAT.WOOD, MAT.PLANT, MAT.FLOWER, MAT.SEED, MAT.OIL, MAT.GAS, MAT.GUNPOWDER, MAT.FIREWORK, MAT.NUKE, MAT.EMBER,
+[MAT.WOOD, MAT.PLANT, MAT.FLOWER, MAT.SEED, MAT.OIL, MAT.HONEY, MAT.GAS, MAT.GUNPOWDER, MAT.FIREWORK, MAT.NUKE, MAT.EMBER,
  MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.SAPLING, MAT.CROP, MAT.WHEAT, MAT.LAMP, MAT.COAL, MAT.TRESTLE].forEach(function (v) { P_FLAM[v] = 1; });
 var P_BANG = new Uint8Array(NMAT); P_BANG[MAT.GAS] = P_BANG[MAT.GUNPOWDER] = P_BANG[MAT.FIREWORK] = P_BANG[MAT.NUKE] = 1;
 var P_TINDER = new Uint8Array(NMAT); P_TINDER[MAT.WOOD] = P_TINDER[MAT.PLANT] = P_TINDER[MAT.FLOWER] = P_TINDER[MAT.SEED] = P_TINDER[MAT.OIL] = 1;
@@ -3338,7 +3385,7 @@ function pTaskDigOut(g: Game, p: Peasant, k: Task) {
    DRAWING: straight into the pixel buffer
    ------------------------------------------------------------------- */
 var P_TMP = new Uint32Array(10);
-function pBlit(g: Game, spr, ox: number, oy: number, flip: boolean, rot: number, pal: Uint32Array, glow: boolean, light?: boolean) {
+function pBlit(g: Game, spr, ox: number, oy: number, flip: boolean, rot: number, pal: Uint32Array, glow: boolean, light?: boolean, sticky?: boolean) {
   var px = g.px, gp = g.gpx, m = g.m, gw = g.gw, gh = g.gh;
   for (var k = 0; k < spr.length; k += 3) {
     var sx = spr[k], sy = spr[k + 1], dx = (flip ? 4 - sx : sx) - 2, dy = sy - 4, rx, ry;
@@ -3349,6 +3396,7 @@ function pBlit(g: Game, spr, ox: number, oy: number, flip: boolean, rot: number,
     var X = ox + rx, Y = oy + ry;
     if (X < 0 || Y < 0 || X >= gw || Y >= gh) continue;
     var i = Y * gw + X, slot = spr[k + 2], col = pal[slot];
+    if (sticky && slot === P_KEY.f && sy === 8) col = P_HONEY_GOLD;   /* the boots only, not the head of the hammer */
     /* A glint on the hat and the shoulder facing the light. Keep it on
        the same side when the villager turns. */
     if (light && ((slot === P_KEY.h && sy <= 1 && rx <= 0) || (slot === P_KEY.c && rx < 0)))
@@ -3374,7 +3422,7 @@ function peasantsDraw(g: Game) {
     else if (p.climb && !p.climb.lift) body = ((p.y * 2) | 0) & 2 ? P_BODY.panicA : P_BODY.panicB;   /* hand over hand (in a lift: standing) */
     else if (p.chute) body = p.chute.fail ? (fast ? P_BODY.panicA : P_BODY.panicB) : P_BODY.stand;
     else if (p.fire || p.panic > 0 || p.breath < P_BREATH - 30) body = fast ? P_BODY.panicA : P_BODY.panicB;
-    else if (p.jumping) body = P_BODY.walkA;
+    else if (p.jumping) body = g.tick - p.fizzHopT < 25 ? P_BODY.panicA : P_BODY.walkA;
     else if (p.pose && P_BODY[p.pose]) body = P_BODY[p.pose];   /* (a pose from a ladder they have just stepped off is not one) */
     else if (p.idle > 0) body = P_BODY.stand;
     else body = ((p.anim / 7) | 0) & 1 ? P_BODY.walkA : P_BODY.walkB;
@@ -3408,7 +3456,8 @@ function peasantsDraw(g: Game) {
     if (p.chute && p.state === "walk") pDrawChute(g, p, ox);
     var light = rot === 0 && !g.thermal && !p.fire && src === p.pal;
     pBlit(g, p.hat.spr, ox, oy, flip, rot, pal, p.fire > 0, light);
-    pBlit(g, body, ox, oy, flip, rot, pal, p.fire > 0, light);
+    var honey = p.honeyUntil - g.tick;
+    pBlit(g, body, ox, oy, flip, rot, pal, p.fire > 0, light, !g.thermal && honey > 0 && (honey > 60 || !!(honey & 8)));
     if (rot === 0 && !g.thermal) iDrawGear(g, p, ox, oy);   /* a bucket, a fishing rod, a bright idea (ideas.ts) */
     if (p.task && p.task.kind === "leave" && rot === 0 && !g.thermal) sDrawBundle(g, p, ox, oy);   /* (over the hills: storeys.ts) */
     if (p.pack && rot === 0 && !g.thermal) pDrawPack(g, p, ox, oy);   /* (oil.ts) */

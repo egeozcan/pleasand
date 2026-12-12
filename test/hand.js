@@ -383,10 +383,11 @@ module.exports = function (test, check, sim) {
     check(h.pick[g.sel].name === "HAND", "down from RIMESTONE is " + h.pick[g.sel].name);
     h.select("CURSOR"); h.key("arrowup");
     check(h.pick[g.sel].name === "HAND", "up from CURSOR, the top of the list, is " + h.pick[g.sel].name);
-    /* (recorded with the list before HAND, by place, from before the arrows kept their brush's name. and before TURF, and
-       CURSOR) */
-    var picks = h.pick.map(function (q) { return q.name; }).filter(function (n) { return n !== "CURSOR"; });
-    picks = picks.slice(0, picks.indexOf("TRESTLE") + 1);
+    /* The original recording used positions, before the arrows kept their brush's name. */
+    var picks = ["PEASANT", "DUCK", "FIREWORK", "NUKE", "LIGHTNING", "HEAT", "COOL", "SAND", "WATER", "OIL",
+      "WOOD", "PLANT", "FIRE", "LAVA", "STONE", "ICE", "GUNPOWDER", "ASH", "SALT", "SALT WATER", "SNOW",
+      "SEED", "GLASS", "WET CONCRETE", "METAL", "ACID", "GAS", "TORCH", "FAUCET", "DRAIN", "CLONER", "INERT",
+      "ERASE", "COAL", "IRON ORE", "GOLD", "ROCK SALT", "STONEWORK", "CONCRETE", "FIREBRICK", "STAINED GLASS", "TRESTLE"];
     check(picks.length === 42, "(the list before HAND has 42: " + picks.length + ")");
     var sc = { version: 2, seed: 5, gw: 272, ticks: 2, picks: picks, ops: [{ at: 0, op: "select", args: { sel: "TRESTLE" } }, { at: 1, op: "key", args: { k: "arrowdown" } }] };
     var r = H.open({ seed: 5 }); r.replay(sc);

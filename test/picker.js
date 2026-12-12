@@ -72,6 +72,21 @@ module.exports = function (test, check) {
     check(replay.replay(sc).matches && replay.g.sel === h.idx("LAVA"), "the group choice replayed differently");
   });
 
+  test("picker: old recordings still hit the padding and field below the original five Fluids rows", function () {
+    for (var wheel of [false, true]) {
+      var h = H.open({ seed: 7, gw: 272 }), sc = h.scenario();
+      sc.picks = sc.picks.filter(n => n !== "HONEY" && n !== "FIZZ");
+      sc.ops = [{ at: 0, op: "tap", args: { x: -38.5, y: 123, act: "group:FLUIDS" } }];
+      if (wheel) sc.ops.push({ at: 0, op: "mouse", args: { x: 10, y: 172 } }, { at: 0, op: "wheel", args: { d: 1 } });
+      else sc.ops.push({ at: 0, op: "tap", args: { x: 10, y: 164, act: "more:eat" } });
+      sc.ops.push({ at: 0, op: "tap", args: { x: 100, y: 50, act: "" } });
+      h.replay(sc);
+      check(h.pick[h.g.sel].name === "SAND" && h.g.size === (wheel ? 4 : 5), "the taller flyout changed an old " + (wheel ? "wheel" : "tap"));
+      var fluids = h.game.BRUSH_GROUPS.find(gr => gr && gr.title === "FLUIDS");
+      check(fluids.picks.length === 7 && fluids.rows.length === 7 && fluids.h === 117, "the current flyout wasn't restored");
+    }
+  });
+
   test("picker: touch groups have a way back, reopen at the root and put the selection in recent brushes", function () {
     var h = open(), g = h.g, w = h.game, ui = w.TUI;
     h._eval("TOUCH_UI = true; layoutFit(390, 844)");
@@ -95,6 +110,53 @@ module.exports = function (test, check) {
     toggle(); check(ui.open && !ui.group, "palette reopened in a group");
     tap(t => t.group === 1); tap(t => t.k === h.idx("HAND"));
     check(!ui.open && w.moreSlot(g) === h.idx("HAND"), "touch MORE lost the hand");
+    for (var name of ["HONEY", "FIZZ"]) {
+      toggle(); tap(t => t.group && w.brushSelected(t, h.idx("OIL")));
+      tap(t => t.k === h.idx(name));
+      check(!ui.open && g.sel === h.idx(name) && w.tpSlots(g).includes(g.sel), name + " missing from recent touch brushes");
+    }
+  });
+
+  test("picker: the Fluids flyout pours honey and fizz and records both brushes by name", function () {
+    var h = open(), w = h.game, g = h.g;
+    h.key("c");
+    for (var name of ["HONEY", "FIZZ"]) {
+      h.tapScreen(20, w.rowY(h.idx("OIL")) + 5);
+      var group = w.BRUSH_GROUPS[g.moreOpen], row = group.rows.find(r => r.k === h.idx(name));
+      check(group.title === "FLUIDS" && row && w.BRUSH_ICONS.has[h.mat[name]], "missing Fluids icon or row for " + name);
+      h.tapScreen(w.MORE_X + 20, group.top + row.y + group.step / 2);
+      check(!g.moreOpen && g.sel === row.k && !g.m.includes(h.mat[name]), "the flyout painted or missed " + name);
+      var x = name === "HONEY" ? 65 : 110;
+      h.drag(x, 20, x, 26, { ticks: 4 });
+      check(g.m.includes(h.mat[name]), "no " + name + " poured");
+    }
+    var sc = h.scenario();
+    check(["HONEY", "FIZZ"].every(name => sc.ops.some(o => o.args.act === "sel:" + name)) && open().replay(sc).matches,
+          "the Fluids choices did not replay by name");
+  });
+
+  test("picker: honey and fizz show the ripple, lift and pause in the readout and both renderers (wasm)", function () {
+    var h = open(), w = h.game, g = h.g, j = 20 * g.gw + 60;
+    h.key("c");
+    h.fill(60, 20, 4, 1, "HONEY"); h.fill(64, 20, 32, 3, "FIZZ");
+    g.T[j] = 0; g.T[j + 1] = 60;
+    g.aux.set([w.FIZZ_RISE, 1, w.FIZZ_RISE + 1, w.FIZZ_RISE, 1], j + 2);
+    g.lat[j + 7] = -250;
+    ["thick", "runny", "rising", "hanging", "ripple", "rising", "hanging", "freezing"].forEach((word, i) => {
+      check(w.cellReadout(g, j + i).includes(word), "drop missing " + word + " in its readout");
+    });
+    var last;
+    for (var t of [0, 0.125]) {
+      g.t = t; h.eval("SIM_WASM = false"); w.drawWorld(g, true);
+      var px = g.px.slice(j, j + 36), gp = g.gpx.slice(j, j + 36), bubbles = g.px.slice(j + g.gw + 4, j + g.gw + 36);
+      check(px[4] === 0xffffffff && gp[4] === px[4] && px[2] !== px[3] && px[5] !== px[6], "no bright front or fading lift");
+      if (last) check(last.some((c, i) => c !== bubbles[i]), "the bubbles in still fizz never moved");
+      last = bubbles;
+      h.eval("SIM_WASM = true");
+      check(w.simDraw(g, 60, 96, t, t * 8) >= 0, "WebAssembly could not draw both new palettes");
+      check(px.every((c, i) => c === g.px[j + i] && gp[i] === g.gpx[j + i]) &&
+            bubbles.every((c, i) => c === g.px[j + g.gw + 4 + i]), "the renderers disagree on the spray or bubbles");
+    }
   });
 
   test("village menus: Needs counts people in the valley and materials still owed on site", function () {

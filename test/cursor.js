@@ -256,9 +256,9 @@ module.exports = function (test, check, sim) {
 
   test("cursor: an old save, from before CURSOR, loads with the brush it had", function () {
     var w = H.open({ seed: 1 }).game;
-    var names = w.PICK.filter(function (q) { return !q.more; }).map(function (q) { return q.name; }).filter(function (n) { return n !== "CURSOR"; });
-    var k = names.indexOf("SAND");
-    check(w.PICK[w.saveSelOf({}, { sel: k, tales: 1 }, false)].name === "SAND", "an old save's brush, by its place in the old list, is not the same brush");
+    check(w.PICK[w.saveSelOf({}, { sel: 7, tales: 1 }, false)].name === "SAND", "an old save's SAND shifted");
+    check(w.PICK[w.saveSelOf({}, { sel: 32, tales: 1 }, false)].name === "ERASE", "an old save's ERASE shifted");
+    check(w.PICK[w.saveSelOf({}, { sel: 31 }, false)].name === "ERASE", "ERASE shifted in a save from before wet concrete");
   });
 
   test("cursor: Q in a recording from before CURSOR picked nothing, and replays so", function () {

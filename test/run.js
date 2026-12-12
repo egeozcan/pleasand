@@ -3915,6 +3915,8 @@ require("./irrigation.js")(test, check, sim);
 require("./wasm.js")(test, check, sim);
 /* liquids and gases sorting themselves out by weight (world.ts) */
 require("./fluids.js")(test, check, sim);
+require("./fizz.js")(test, check);
+require("./honey-boots.js")(test, check, sim);
 require("./pressure.js")(test, check, sim);
 /* escaping caves with an axe (peasants.ts) */
 require("./tunnel.js")(test, check, sim);

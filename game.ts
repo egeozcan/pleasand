@@ -193,6 +193,10 @@ var BRUSH_ICONS = (function () {
   tile(MAT.OIL, "#b18ecf", "#694558", "#432e44", "#ffcb91", drop);
   tile(MAT.SALTWATER, "#a9fced", "#32b5bc", "#126886", "#ffffff", drop);
   tile(MAT.ACID, "#e1ff89", "#8adc32", "#42932a", "#ffffff", drop);
+  tile(MAT.HONEY, "#ffde67", "#f7a117", "#b9500d", "#fff6b0",
+       ["hhhhhhhh", "bhbbbhbs", ".bs.bbs.", ".s..hb..", "....hb..", "...habs.", "...hbbs.", "....ss.."]);
+  tile(MAT.FIZZ, "#ffafd5", "#ff559d", "#b12e78", "#ffffff",
+       [".....hh.", ".a..h..b", ".....bs.", "...a....", ".hh...h.", "ha.b....", "b..s.hhb", ".bs.hbbs"]);
   tile(MAT.WOOD, "#ffce79", "#ba6c3e", "#764332", "#804123",
        [".....bb.", "...bbhbs", ".bbhhbbs", "hhbbbbbs", "bbhbbss.", "hahbss..", "hbhss...", "sbs....."]);
   tile(MAT.PLANT, "#bcef70", "#60b94e", "#288650", "#325c3a",
@@ -559,10 +563,10 @@ MAT_NAME[MAT.LINEN] = "WASHING";   /* (on a line, between the flats: storeys.ts.
 MAT_NAME[MAT.CONCRETE] = "CONCRETE"; MAT_NAME[MAT.STAINED] = "STAINED GLASS"; MAT_NAME[MAT.FIREBRICK] = "FIREBRICK"; MAT_NAME[MAT.MOONROCK] = "MOON ROCK";
 /* a cell partway through melting, boiling or setting says so */
 var MAT_UP = [], MAT_DOWN = [];
-MAT_UP[MAT.WATER] = MAT_UP[MAT.SALTWATER] = "boiling"; MAT_UP[MAT.ICE] = MAT_UP[MAT.SNOW] = MAT_UP[MAT.PACKSNOW] = "melting";
+MAT_UP[MAT.WATER] = MAT_UP[MAT.SALTWATER] = MAT_UP[MAT.FIZZ] = "boiling"; MAT_UP[MAT.ICE] = MAT_UP[MAT.SNOW] = MAT_UP[MAT.PACKSNOW] = "melting";
 MAT_UP[MAT.RUBBLE] = MAT_UP[MAT.STONE] = MAT_UP[MAT.GLASS] = MAT_UP[MAT.METAL] = MAT_UP[MAT.ORE] = MAT_UP[MAT.BRICK] = MAT_UP[MAT.GIRDER] = MAT_UP[MAT.VALVE] = "melting";
 MAT_UP[MAT.CONCRETE] = MAT_UP[MAT.STAINED] = MAT_UP[MAT.FIREBRICK] = MAT_UP[MAT.MOONROCK] = "melting"; MAT_UP[MAT.SAND] = MAT_UP[MAT.SOIL] = "fusing"; MAT_UP[MAT.ACID] = "boiling";
-MAT_DOWN[MAT.WATER] = MAT_DOWN[MAT.SALTWATER] = "freezing"; MAT_DOWN[MAT.STEAM] = "condensing"; MAT_DOWN[MAT.LAVA] = "setting";
+MAT_DOWN[MAT.WATER] = MAT_DOWN[MAT.SALTWATER] = MAT_DOWN[MAT.FIZZ] = "freezing"; MAT_DOWN[MAT.STEAM] = "condensing"; MAT_DOWN[MAT.LAVA] = "setting";
 function cellReadout(g: Game, j: number) {
   var v = g.m[j], e = g.lat[j], name = MAT_NAME[v] || "", s;
   if (v === MAT.LAVA && g.aux[j] === MAT.GLASS) name = "MOLTEN GLASS";
@@ -574,6 +578,11 @@ function cellReadout(g: Game, j: number) {
   var site = bReadout(g, j);
   if (site) name = name + " · " + site;
   s = name + "  " + heatLabel(g.T[j]);
+  if (v === MAT.HONEY || v === MAT.FIZZ) {
+    var lift = g.aux[j];
+    if (lift) s += lift > FIZZ_RISE ? "  ripple" : lift > FIZZ_PAUSE ? "  rising" : "  hanging";
+    else if (v === MAT.HONEY) s += g.T[j] >= 60 ? "  runny" : "  thick";
+  }
   /* (wet concrete going off: wonders.ts) */
   if (v === MAT.MORTAR) s += "  " + (g.aux[j] & 128 ? "in its form, " : "") + "setting " + Math.min(99, Math.round((g.aux[j] & 127) / W_SET * 100)) + "%";
   /* (a wall with steam shut in behind it: pressure.ts) */
@@ -717,7 +726,7 @@ var BRUSH_MENU: BrushRow[] = (function () {
   heading("MATERIALS");
   add("SAND"); add("WATER"); add("WOOD"); add("PLANT"); add("SEED"); add("STONE"); add("GLASS"); add("METAL");
   add("POWDERS", ["GUNPOWDER", "ASH", "SALT"]);
-  add("FLUIDS", ["OIL", "SALT WATER", "ACID", "GAS", "WET CONCRETE"]);
+  add("FLUIDS", ["OIL", "SALT WATER", "HONEY", "FIZZ", "ACID", "GAS", "WET CONCRETE"]);
   heading("UTILITIES");
   add("FAUCET"); add("DRAIN"); add("CLONER"); add("INERT"); add("ERASE");
   /* Divide the remaining height between individual brushes, so another row can fit without moving the controls. */
@@ -1045,8 +1054,18 @@ function drawWorld(g: Game, all?) {
         dep[x] = d;
         /* boiling water seethes: bits of it catch the light at random */
         px[i] = SAND_DEEP[v][(((d === 0 && (wave[x] & 1)) || (g.lat[i] > 0 && Math.random() < 0.3)) ? 16 << 8 : d << 8) | sh[i]];
+        /* Fine bubbles rise through still fizz. A white ripple runs ahead of the spray.
+           At the top the light fades, leaving water blue and honey amber. */
+        if (v === MAT.FIZZ || v === MAT.HONEY) {
+          a = g.aux[i];
+          if (a > FIZZ_RISE) { px[i] = gp[i] = 0xffffffff; hot++; }
+          else if (a) {
+            f = blend32(SAND_PAL[v][sh[i]], v === MAT.FIZZ ? 0xffffe8ff : 0xffbbffff, 0.62);
+            px[i] = a > FIZZ_PAUSE ? f : blend32(SAND_PAL[v === MAT.FIZZ ? W : v][sh[i]], f, a / FIZZ_PAUSE);
+          } else if (v === MAT.FIZZ && ((x * 13 + (x * x >> 2) + y + flick) & 31) === 0) px[i] = blend32(px[i], 0xffffffff, 0.68);
+        }
         /* crystals show through the water as it gives up the heat that keeps it liquid */
-        if ((v === MAT.WATER || v === MAT.SALTWATER) && g.lat[i] < 0)
+        if ((v === MAT.WATER || v === MAT.SALTWATER || v === MAT.FIZZ) && g.lat[i] < 0)
           px[i] = blend32(px[i], SAND_PAL[MAT.ICE][sh[i]], Math.min(0.7, -g.lat[i] * 0.001));
         if (v === MAT.ACID && d < 2) gp[i] = px[i];
       } else if (v === MAT.STONE) {

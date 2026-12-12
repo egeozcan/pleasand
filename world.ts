@@ -91,7 +91,8 @@ var MAT = { EMPTY: 0, SAND: 1, WATER: 2, OIL: 3, WOOD: 4, FIRE: 5, LAVA: 6, STON
             /* and what a hill is grassed over with: sand held together by roots (turfStep, below) */
             TURF: 55,
             /* and what lets steam out of a pot before the pot goes (pressure.ts): a safety valve */
-            VALVE: 56, RUBBLE: 57, LITTER: 58, RIMESTONE: 59, GRATE: 60, THATCH: 61 };
+            VALVE: 56, RUBBLE: 57, LITTER: 58, RIMESTONE: 59, GRATE: 60, THATCH: 61,
+            HONEY: 62, FIZZ: 63 };
 /* how many kinds of thing there may ever be: the size of every per-thing table */
 var NMAT = 64;
 
@@ -131,6 +132,8 @@ var PICK = [
   { m: MAT.DRAIN,      name: "DRAIN",     key: "",  desc: "does not move. swallows whatever touches it. peasants included. they hate that." },
   { m: MAT.CLONER,     name: "CLONER",    key: "",  desc: "does not move. remembers the first thing it touches, then makes it forever. try a nuke." },
   { m: MAT.INERT,      name: "INERT",     key: "",  desc: "magic. stays exactly where you put it. does not burn, melt, dissolve, conduct or care. only erase moves it." },
+  { m: MAT.HONEY,      name: "HONEY",     key: "",  desc: "runs faster warm. peasants have a taste. try walking from here to FIZZ without washing your boots." },
+  { m: MAT.FIZZ,       name: "FIZZ",      key: "",  desc: "add SALT for a shower of water. add HONEY for a shower of honey. try a short roof over the pool." },
   { m: MAT.EMPTY,      name: "ERASE",     key: "E", desc: "removes whatever it touches. right-drag erases from anywhere, too." },
   /* and MORE, under ERASE (game.ts): a row that opens onto these, the rock the mines find and the stone the great works
      are built of. (saves and recordings keep the brush by its name, and the list they were made with: a brush may go in
@@ -182,6 +185,8 @@ SAND_DENS[MAT.RIMESTONE] = 9; SAND_FREE[MAT.RIMESTONE] = 0; SAND_POUR[MAT.RIMEST
 SAND_DENS[MAT.GRATE] = 9; SAND_FREE[MAT.GRATE] = 0; SAND_POUR[MAT.GRATE] = 0;
 
 SAND_DENS[MAT.THATCH] = 9; SAND_FREE[MAT.THATCH] = 0; SAND_POUR[MAT.THATCH] = 0;
+SAND_DENS[MAT.HONEY] = 2.7; SAND_FREE[MAT.HONEY] = 1; SAND_POUR[MAT.HONEY] = 0.25;
+SAND_DENS[MAT.FIZZ] = 1.9; SAND_FREE[MAT.FIZZ] = 1; SAND_POUR[MAT.FIZZ] = 0.35;
 
 /* colours. several shades per thing; each grain is dealt one and keeps it */
 var SAND_SHADES = [
@@ -258,7 +263,9 @@ var SAND_SHADES = [
   ["#c49741", "#a46e35", "#cdab58", "#936334"], /* withering foliage and fallen leaves */
   ["#175762", "#20505d", "#36757c", "#a6f2e4"], /* rimestone, with a pale vein */
   ["#d9b786", "#5a493a"], /* the light timber slats and gaps of a rain drain */
-  ["#cc8244", "#de9b48", "#efb959", "#cc8740"]  /* bundles of dry straw */
+  ["#cc8244", "#de9b48", "#efb959", "#cc8740"], /* bundles of dry straw */
+  ["#ed8c13", "#ffa915", "#df7209", "#ffba32"],
+  ["#ed558c", "#e8478c", "#f968a1", "#ff88b2"]
 ];
 
 /* every (thing, shade) pair is worked out once, up here, not sixty times a second */
@@ -316,6 +323,8 @@ function sandWater(v: number, surface: string, shallow: string, middle: string, 
 }
 sandWater(MAT.WATER, "#67d6f5", "#349fe1", "#2255b2", "#192958", "#ddffff");
 sandWater(MAT.SALTWATER, "#6fe6d6", "#269eac", "#136685", "#12334c", "#d4ffee");
+sandWater(MAT.HONEY, "#ffbc24", "#ee8b09", "#bc5107", "#722605", "#fff085");
+sandWater(MAT.FIZZ, "#ff8fc1", "#eb4c94", "#bb2d84", "#701864", "#ffe4f9");
 
 /* what peasants (and particles) may stand on: anything that is not air, gas, fire or liquid */
 var SOLID = new Uint8Array(NMAT), LIQUID = new Uint8Array(NMAT), HOT = new Uint8Array(NMAT), AIRY = new Uint8Array(NMAT);
@@ -342,7 +351,7 @@ var STILL = new Uint8Array(NMAT);
  MAT.COAL, MAT.ORE, MAT.GOLD, MAT.BRICK, MAT.GIRDER, MAT.PACKSNOW, MAT.ROCKSALT,
  MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE, MAT.TURF, MAT.VALVE, MAT.RIMESTONE, MAT.THATCH].forEach(function (v) { STILL[v] = 1; });
 /* (wet concrete is a liquid, but not a fluid: nothing sinks into it, it sinks into nothing but water. sand sits on it) */
-[MAT.WATER, MAT.OIL, MAT.ACID, MAT.LAVA, MAT.SALTWATER, MAT.MORTAR].forEach(function (v) { LIQUID[v] = 1; });
+[MAT.WATER, MAT.OIL, MAT.ACID, MAT.LAVA, MAT.SALTWATER, MAT.MORTAR, MAT.HONEY, MAT.FIZZ].forEach(function (v) { LIQUID[v] = 1; });
 /* water, as far as fire, plants, peasants and lightning are concerned */
 var WET = new Uint8Array(NMAT); WET[MAT.WATER] = WET[MAT.SALTWATER] = 1;
 [MAT.FIRE, MAT.LAVA, MAT.EMBER, MAT.TORCH].forEach(function (v) { HOT[v] = 1; });
@@ -350,7 +359,7 @@ var WET = new Uint8Array(NMAT); WET[MAT.WATER] = WET[MAT.SALTWATER] = 1;
 /* things that flow out of the way: liquids and gases. a grain can sink through these, or float up through
    them. two piles of grains never trade places, whatever they weigh: gunpowder poured on sand sits on it */
 var FLUID = new Uint8Array(NMAT);
-[MAT.WATER, MAT.OIL, MAT.ACID, MAT.LAVA, MAT.SALTWATER, MAT.STEAM, MAT.SMOKE, MAT.GAS, MAT.FIRE].forEach(function (v) { FLUID[v] = 1; });
+[MAT.WATER, MAT.OIL, MAT.ACID, MAT.LAVA, MAT.SALTWATER, MAT.STEAM, MAT.SMOKE, MAT.GAS, MAT.FIRE, MAT.HONEY, MAT.FIZZ].forEach(function (v) { FLUID[v] = 1; });
 /* the same rules, worked out once for every pair, so a thing at rest can see it is at rest without asking (indexed
    (v << 6) | t, v the thing and t its neighbour: NMAT is 64). CANT: v cannot go into t, whatever has had its turn or is
    held (sandCan). NOFLOAT: t over v does not float up past it (sandFloat), before any die. NOFLOW: a liquid v does not
@@ -396,11 +405,16 @@ function sandHotNb(g: Game, x: number, y: number) {
 function sandCan(g: Game, src: number, j: number) {
   var t = g.m[j];
   return t === MAT.EMPTY ||
-         (g.stamp[j] !== g.tick && SAND_FREE[t] === 1 && SAND_DENS[t] < SAND_DENS[src] && (FLUID[t] || FLUID[src]) && !sandHeld(g, j));
+         (g.stamp[j] !== g.tick && SAND_FREE[t] === 1 && SAND_DENS[t] < SAND_DENS[src] && (FLUID[t] || FLUID[src]) && !sandBusy(g, j));
 }
 /* wet concrete poured into its form (the top bit of aux: wonders.ts) is held where it was put, while it sets: nothing
    pushes it out of the way, floats up past it or bubbles through it */
 function sandHeld(g: Game, j: number) { return g.m[j] === MAT.MORTAR && (g.aux[j] & 128) !== 0; }
+/* A rising drop also gets its own turn, even under a heavier liquid. It doesn't obstruct the hand. */
+function sandBusy(g: Game, j: number) {
+  var v = g.m[j];
+  return ((v === MAT.FIZZ || v === MAT.HONEY) && g.aux[j] !== 0) || sandHeld(g, j);
+}
 /* index of a touching cell holding water of either kind, or -1 */
 function sandWet(g: Game, x: number, y: number) {
   for (var k = 0; k < 4; k++) {
@@ -455,6 +469,10 @@ function sandFall(g: Game, i: number, x: number, y: number, v: number) {
   var gw = g.gw, m = g.m, sp = g.vy[i], n = 1 + (sp >> 2), cur = i, s, j, moved = 0, t;
   for (s = 0; s < n && y + s + 1 < g.gh; s++) {
     j = cur + gw;
+    /* A fast pour meets the surface even halfway through its fall. */
+    if (m[j] === MAT.FIZZ && (v === MAT.HONEY || v === MAT.SALT || v === MAT.SALTWATER)) {
+      sandPrimeFizz(g, j); g.vy[cur] = 0; return true;
+    }
     if (!sandCan(g, v, j)) break;
     t = m[j];
     sandSwap(g, cur, j); cur = j; moved++;
@@ -532,11 +550,15 @@ function partDrop(g: Game, q: number, x: number, y: number) {
 function partHand(g: Game, q: number, x: number, y: number) {
   return handLand(g, g.pm[q], 0, g.ps[q], g.pt[q], Math.floor(x), y);
 }
+/* Loose grains have no aux byte. Bursting a bubble spends it, so it can't rise twice. */
+function sandFragment(v: number, aux: number) {
+  return v === MAT.FIZZ && aux ? MAT.WATER : plantFragment(v, aux);
+}
 /* turn a cell into a flying grain of itself. it takes all its heat with it, and its shade; the air that
    rushes in behind it is room air, with no heat of its own to speak of */
 function sandFling(g: Game, j: number, vx: number, vy: number) {
   if (g.m[j] === MAT.INERT) return false;   /* (INERT: stays exactly where it was put) */
-  var v = plantFragment(g.m[j], g.aux[j]);
+  var v = sandFragment(g.m[j], g.aux[j]);
   var q = partAdd(g, PK_DEBRIS, (j % g.gw) + 0.5, ((j / g.gw) | 0) + 0.5, vx, vy, 240, SAND_PAL[v][g.sh[j]], v);
   if (q < 0) return false;
   g.pt[q] = heatQ(g, j); g.ps[q] = g.sh[j];
@@ -689,7 +711,7 @@ function sandBoom(g: Game, i: number, R?: number, P?: number) {
     }
     if (t === MAT.RUBBLE) continue;
     if (t === MAT.GLASS || t === MAT.STAINED) { if (r < 0.5) m[j] = MAT.SAND; }
-    else if (t === MAT.WATER) heatForce(g, j, MAT.STEAM);
+    else if (t === MAT.WATER || t === MAT.FIZZ) heatForce(g, j, MAT.STEAM);
     else if (t === MAT.SALTWATER) heatForce(g, j, MAT.SALT);
     else if (t === MAT.ICE || t === MAT.SNOW || t === MAT.PACKSNOW) heatForce(g, j, MAT.WATER);
     else if (t === MAT.SMOKE || t === MAT.STEAM || t === MAT.GAS) { m[j] = t === MAT.GAS ? MAT.FIRE : t; }
@@ -899,13 +921,13 @@ function sandFire(g: Game, i: number, x: number, y: number) {
 function sandBubble(g: Game, i: number, x: number, y: number) {
   var m = g.m, gw = g.gw, j = i - gw, dd, k, nx;
   if (y === 0) return false;
-  if (LIQUID[m[j]] && g.stamp[j] !== g.tick && !sandHeld(g, j)) { sandSwap(g, i, j); return true; }
+  if (LIQUID[m[j]] && g.stamp[j] !== g.tick && !sandBusy(g, j)) { sandSwap(g, i, j); return true; }
   dd = Math.random() < 0.5 ? -1 : 1;
   for (k = 0; k < 2; k++, dd = -dd) {
     nx = x + dd;
     if (nx < 0 || nx >= gw) continue;
     j = i - gw + dd;
-    if (LIQUID[m[j]] && LIQUID[m[i - gw]] && g.stamp[j] !== g.tick && !sandHeld(g, j) && !sandHeld(g, i - gw)) { sandSwap(g, i, j); return true; }
+    if (LIQUID[m[j]] && LIQUID[m[i - gw]] && g.stamp[j] !== g.tick && !sandBusy(g, j) && !sandBusy(g, i - gw)) { sandSwap(g, i, j); return true; }
   }
   return false;
 }
@@ -1135,7 +1157,7 @@ function sandPressure(g: Game, i: number) {
 function sandFloat(g: Game, i: number, x: number, y: number) {
   var j = sandNb(g, x, y, 0), v = g.m[i];
   if (j >= 0 && g.stamp[j] !== g.tick && SAND_FREE[g.m[j]] === 1 && SAND_DENS[g.m[j]] > SAND_DENS[v] &&
-      (FLUID[g.m[j]] || FLUID[v]) && !sandHeld(g, j) && Math.random() < 0.5) {
+      (FLUID[g.m[j]] || FLUID[v]) && !sandBusy(g, j) && Math.random() < 0.5) {
     sandSwap(g, i, j); return true;
   }
   return false;
@@ -1168,6 +1190,7 @@ function sandPowder(g: Game, i: number, x: number, y: number) {
     if (sp >= 6 && y + 1 < g.gh && !AIRY[m[i + g.gw]] && g.aux[i] < 200) g.aux[i] = 200;   /* it landed hard: hurry up */
     return;
   } else if (v === MAT.SALT) {
+    sandSaltFizz(g, x, y);
     /* salt on ice: the ice turns to brine, which stays runny down to -21. it does not
        warm up to do it, either: the brine is as cold as the ice was */
     j = sandHas(g, x, y, MAT.ICE);
@@ -1199,9 +1222,90 @@ function sandPowder(g: Game, i: number, x: number, y: number) {
   }
 }
 
-/* water, oil, acid, lava: fall, float, then spread sideways into empty air, or a lighter liquid. lava does it slowly */
+/* Three ticks to pass the ripple on. Then 32 steps up and ten ticks hanging in the air.
+   The clock is on the drop, so it travels through a swap, a save or a lift in the hand. */
+const FIZZ_RISE = 42, FIZZ_PAUSE = 10;
+function sandPrimeFizz(g: Game, j: number) {
+  if (g.m[j] !== MAT.FIZZ || g.aux[j]) return false;
+  g.aux[j] = FIZZ_RISE + 3; g.vy[j] = 0; g.stamp[j] = g.tick;
+  return true;
+}
+/* Look from the salt's side too, before it can dissolve or swap with the fizz
+   and use up both turns. A confined pair could trade places forever. */
+function sandSaltFizz(g: Game, x: number, y: number) {
+  for (var k = 0; k < 4; k++) {
+    var j = sandNb(g, x, y, k);
+    if (j >= 0 && g.m[j] === MAT.FIZZ) sandPrimeFizz(g, j);
+  }
+}
+function sandFizzRoom(g: Game, j: number) {
+  var v = g.m[j];
+  return v === MAT.EMPTY || ((WET[v] || v === MAT.OIL || (v === MAT.HONEY && !g.aux[j])) && g.stamp[j] !== g.tick);
+}
+/* A short overhang leads the spray to its nearest open end. Look along the underside,
+   but only move one place. A long ceiling or a closed jar catches the drops. */
+function sandFizzRise(g: Game, i: number, x: number) {
+  var gw = g.gw, up = i - gw;
+  if (up < 0) return;
+  if (sandFizzRoom(g, up)) { sandSwap(g, i, up); return; }
+  if (AIRY[g.m[up]] || LIQUID[g.m[up]]) return;
+  var left = x, right = gw - x - 1;
+  for (var n = 1; n <= 12 && (left >= n || right >= n); n++) {
+    if (left >= n) {
+      if (!sandFizzRoom(g, i - n)) left = 0;
+      else if (sandFizzRoom(g, up - n)) { sandSwap(g, i, i - 1); return; }
+    }
+    if (right >= n) {
+      if (!sandFizzRoom(g, i + n)) right = 0;
+      else if (sandFizzRoom(g, up + n)) { sandSwap(g, i, i + 1); return; }
+    }
+  }
+}
+/* Fizz and water have identical heat books, including any melting or boiling already paid for. */
+function sandFlat(g: Game, i: number) {
+  g.m[i] = MAT.WATER; g.aux[i] = 0; heatAccept(g, i);
+}
+function sandFizzTurn(g: Game, i: number, x: number, y: number, v: number) {
+  var a = g.aux[i], m = g.m, k, j, t;
+  if (!a) {
+    for (k = 0; k < 4; k++) {
+      j = sandNb(g, x, y, k);
+      if (j < 0) continue;
+      t = m[j];
+      if (v === MAT.HONEY) {
+        /* Don't sink through the ripple while waiting to be picked up. */
+        if (t === MAT.FIZZ && (!g.aux[j] || g.aux[j] > FIZZ_RISE)) {
+          sandPrimeFizz(g, j); g.vy[i] = 0; return true;
+        }
+      } else if (t === MAT.SALT || t === MAT.SALTWATER || (t === MAT.HONEY && !g.aux[j])) {
+        return sandPrimeFizz(g, i);
+      }
+    }
+    return false;
+  }
+  g.aux[i] = a - 1;
+  if (a === FIZZ_RISE + 1 && v === MAT.FIZZ) {
+    g.fx.pop++;
+    var honey = -1;
+    for (k = 0; k < 4; k++) {
+      j = sandNb(g, x, y, k);
+      if (j < 0) continue;
+      if (m[j] === MAT.FIZZ) sandPrimeFizz(g, j);
+      else if (m[j] === MAT.HONEY && !g.aux[j] && honey < 0) honey = j;
+    }
+    if (honey >= 0) {
+      g.aux[honey] = FIZZ_RISE; g.vy[honey] = 0; g.stamp[honey] = g.tick;
+      sandFlat(g, i);
+    }
+  } else if (a <= FIZZ_RISE && a > FIZZ_PAUSE) sandFizzRise(g, i, x);
+  else if (a === 1 && v === MAT.FIZZ) sandFlat(g, i);
+  return true;
+}
+
+/* fall, float, then spread sideways into empty air, or a lighter liquid */
 function sandLiquid(g: Game, i: number, x: number, y: number) {
   var m = g.m, v = m[i], j, k, t, r, p, gone = false, gw;
+  if ((v === MAT.FIZZ || v === MAT.HONEY) && sandFizzTurn(g, i, x, y, v)) return;
   /* a pond at rest: nothing it can sink into, nothing floating up through it, nowhere to slide or spread. it rolls
      what it would have rolled finding that out (the slide's side, the spread's side and reach), and may feel for pressure */
   if ((v === MAT.WATER || v === MAT.OIL) && y + 1 < g.gh) {
@@ -1216,6 +1320,7 @@ function sandLiquid(g: Game, i: number, x: number, y: number) {
   }
   /* water freezing, boiling, and melting ice is all heat now: see heat.ts */
   if (v === MAT.SALTWATER) {
+    sandSaltFizz(g, x, y);
     /* salt spreads through fresh water, slowly, a swap at a time */
     if (Math.random() < 0.03) {
       j = sandNb(g, x, y, irnd(4));
@@ -1284,10 +1389,11 @@ function sandLiquid(g: Game, i: number, x: number, y: number) {
   /* lava is thick, and gets thicker as it cools: at 1300 it creeps, near setting it barely moves. (wet concrete is about as
      thick as oil, which is thick enough) */
   if (v === MAT.LAVA && Math.random() > clamp((g.T[i] - LAVA_LO[g.aux[i] & 31]) / 1000, 0.04, 0.45)) return;
+  if (v === MAT.HONEY && Math.random() > clamp((g.T[i] + 4) / 100, 0.02, 0.85)) return;
   if (sandSlide(g, i, x, y)) return;
-  if (sandSpread(g, i, x, y, v === MAT.LAVA ? 1 : (WET[v] ? 7 : 4))) return;
+  if (sandSpread(g, i, x, y, v === MAT.LAVA || (v === MAT.HONEY && g.T[i] < 60) ? 1 : (WET[v] ? 7 : 4))) return;
   /* nowhere to go. if it is on top, it may be under pressure from a higher pool. lava is too thick to care */
-  if (v !== MAT.LAVA && v !== MAT.MORTAR && y > 0 && g.m[i - g.gw] === MAT.EMPTY) sandPressureCandidate(g, i);
+  if (v !== MAT.LAVA && v !== MAT.MORTAR && v !== MAT.HONEY && y > 0 && g.m[i - g.gw] === MAT.EMPTY) sandPressureCandidate(g, i);
 }
 
 /* a growing stalk: the tip carries a number, puts a new tip above itself (or a
@@ -1414,7 +1520,7 @@ function sandStatic(g: Game, i: number, x: number, y: number) {
         t = m[j];
         if (t !== MAT.EMPTY && t !== MAT.CLONER && t !== MAT.FAUCET && t !== MAT.DRAIN && t !== MAT.STONE &&
             t !== MAT.WOOD && t !== MAT.GLASS && t !== MAT.EMBER && t !== MAT.TORCH && t !== MAT.FLOWER && t !== MAT.METAL &&
-            t !== MAT.INERT && t < MAT.PLANK) { g.aux[i] = t; break; }
+            t !== MAT.INERT && (t < MAT.PLANK || t === MAT.HONEY || t === MAT.FIZZ)) { g.aux[i] = t; break; }
       }
     } else if (Math.random() < (a === MAT.NUKE ? 0.004 : 0.35)) {
       j = sandNb(g, x, y, irnd(4));
@@ -1572,7 +1678,7 @@ function sandStepJs(g: Game) {
      or changed since it was picked, so check it is still a liquid on top */
   for (k = Math.min(g.pressN, PRESS_TRIES) - 1; k >= 0; k--) {
     i = g.pressList[k]; v = m[i];
-    if (LIQUID[v] && v !== MAT.LAVA && i >= gw && m[i - gw] === MAT.EMPTY) sandPressure(g, i);
+    if (LIQUID[v] && v !== MAT.LAVA && v !== MAT.HONEY && !(v === MAT.FIZZ && aux[i]) && i >= gw && m[i - gw] === MAT.EMPTY) sandPressure(g, i);
   }
   /* steam shut in pushes (pressure.ts) */
   prStep(g);
@@ -1725,7 +1831,7 @@ function turfRow(g: Game, y: number) {
    ------------------------------------------------------------------- */
 function sandClear(g: Game) {
   traderReset(g);
-  delete g.airMoisture; delete g.shower;
+  delete g.airMoisture; delete g.shower; delete g.bootFizz;
   g.m.fill(0); g.aux.fill(0); g.vy.fill(0); g.np = 0;
   g.T.fill(AMBIENT); g.lat.fill(0); heatAcceptAll(g);
   /* and the bangs still in the air */

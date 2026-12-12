@@ -108,6 +108,10 @@ const LITTER: u8 = 58;
 const RIMESTONE: u8 = 59;
 const GRATE: u8 = 60;
 const THATCH: u8 = 61;
+const HONEY: u8 = 62;
+const FIZZ: u8 = 63;
+const FIZZ_RISE: u8 = 42;
+const FIZZ_PAUSE: u8 = 10;
 /* plants.ts: an ordinary leaf's age, and the ochre stage */
 const PLANT_MATURE: u8 = 64;
 const PLANT_WILT: u8 = 232;
@@ -117,8 +121,8 @@ fn plant_tip(a: u8) -> bool {
 }
 
 /* how many kinds of thing this port knows the rules of */
-const KNOWN_MATS: i32 = THATCH as i32 + 1;
-const ABI: i32 = 8;
+const KNOWN_MATS: i32 = FIZZ as i32 + 1;
+const ABI: i32 = 9;
 const FIRE_CAP: usize = 4096;
 static mut FIRE_BUF: [i32; FIRE_CAP] = [0; FIRE_CAP];
 
@@ -183,7 +187,7 @@ static mut BAND_HI32: u32 = 0;
 static mut AIRW: bool = false;
 static mut AMB32: u32 = 0;
 static mut AMB64: u64 = 0;
-/* 64-bit register bitmasks derived from STILL/AQ2/IQ2/BQ2/CANT/NOFLOAT (all KNOWN_MATS < 64) */
+/* 64-bit register bitmasks derived from STILL/AQ2/IQ2/BQ2/CANT/NOFLOAT (all material IDs < 64) */
 static mut STILL_MASK: u64 = 0;
 static mut STILL_MASK_OK: bool = false;
 static mut AQ_MASK: u64 = 0;
@@ -288,11 +292,11 @@ static mut W_DRAUGHT: f64 = 1800.0;
 static mut CROP_FROST: f64 = 1.0;
 static mut CROP_MAX_FAST: f64 = 3.0;
 
-/* the dice, and what the step counts up for JS (score, fx.hiss, fx.whoosh).
+/* the dice, and what the step counts up for JS (score, fx.hiss, fx.whoosh, pressList length, fx.pop).
    RNG_MODE: 0 = custom js_rnd(), 1 = mulberry32 (browser & harness), 2 = LCG (test/sim.js), 3 = native pure js_rnd() */
 static mut RNG_STATE: u32 = 0;
 static mut RNG_MODE: u8 = 0;
-static mut CNT: [i32; 4] = [0; 4];
+static mut CNT: [i32; 5] = [0; 5];
 /* the pressure step's scratch: g.pressN and g.pgen, while the step runs */
 static mut PRESS_N: i32 = 0;
 static mut PGEN: u32 = 0;
@@ -586,6 +590,7 @@ fn score(k: usize) {
 const C_SCORE: usize = 0;
 const C_HISS: usize = 1;
 const C_WHOOSH: usize = 2;
+const C_POP: usize = 4;
 
 /* -------------------------------------------------------------------
    THE BOOKS (heat.ts)
@@ -739,7 +744,7 @@ fn heat_up(g: &G, i: i32, v: u8) -> f64 {
     let m = g.m;
     g.lat.s(i, 0.0);
     match v {
-        WATER => {
+        WATER | FIZZ => {
             m.s(i, STEAM);
             g.aux.s(i, 0);
             if rnd() < 0.05 {
@@ -851,7 +856,7 @@ fn heat_down(g: &G, i: i32, v: u8) -> f64 {
     let gw = g.gw;
     let mut paid = 0.0;
     g.lat.s(i, 0.0);
-    if v == WATER {
+    if v == WATER || v == FIZZ {
         m.s(i, if i + gw < g.n && m.g(i + gw) == EMPTY { SNOW } else { ICE });
         g.aux.s(i, 0);
         g.vy.s(i, 0);
@@ -2741,7 +2746,8 @@ fn heat_step(g: &G) {
    ------------------------------------------------------------------- */
 #[inline(always)]
 fn held(g: &G, j: i32) -> bool {
-    g.m.g(j) == MORTAR && (g.aux.g(j) & 128) != 0
+    let v = g.m.g(j);
+    ((v == FIZZ || v == HONEY) && g.aux.g(j) != 0) || (v == MORTAR && (g.aux.g(j) & 128) != 0)
 }
 #[inline(always)]
 fn can(g: &G, src: u8, j: i32) -> bool {
@@ -2843,6 +2849,11 @@ fn fall(g: &G, i: i32, _x: i32, y: i32, v: u8) -> bool {
     let mut s = 0;
     while s < n && y + s + 1 < g.gh {
         let j = cur + gw;
+        if m.g(j) == FIZZ && (v == HONEY || v == SALT || v == SALTWATER) {
+            prime_fizz(g, j);
+            g.vy.s(cur, 0);
+            return true;
+        }
         if !can(g, v, j) {
             break;
         }
@@ -3435,6 +3446,7 @@ fn powder(g: &G, i: i32, x: i32, y: i32) {
             return;
         }
     } else if v == SALT {
+        salt_fizz(g, x, y);
         let mut j = has(g, x, y, ICE);
         if j < 0 {
             j = has(g, x, y, SNOW);
@@ -3494,10 +3506,127 @@ fn powder(g: &G, i: i32, x: i32, y: i32) {
     }
 }
 
+/* The ripple and the ride (world.ts sandPrimeFizz through sandFizzTurn). */
+fn prime_fizz(g: &G, j: i32) -> bool {
+    if g.m.g(j) != FIZZ || g.aux.g(j) != 0 {
+        return false;
+    }
+    g.aux.s(j, FIZZ_RISE + 3);
+    g.vy.s(j, 0);
+    g.stamp.s(j, g.tick);
+    true
+}
+fn salt_fizz(g: &G, x: i32, y: i32) {
+    for k in 0..4 {
+        let j = nb(g, x, y, k);
+        if j >= 0 && g.m.g(j) == FIZZ {
+            prime_fizz(g, j);
+        }
+    }
+}
+fn fizz_room(g: &G, j: i32) -> bool {
+    let v = g.m.g(j);
+    v == EMPTY || ((tb(unsafe { &WET }, v) || v == OIL || (v == HONEY && g.aux.g(j) == 0)) && g.stamp.g(j) != g.tick)
+}
+fn fizz_rise(g: &G, i: i32, x: i32) {
+    let up = i - g.gw;
+    if up < 0 {
+        return;
+    }
+    if fizz_room(g, up) {
+        swap(g, i, up);
+        return;
+    }
+    if tb(unsafe { &AIRY }, g.m.g(up)) || tb(unsafe { &LIQ }, g.m.g(up)) {
+        return;
+    }
+    let mut left = x;
+    let mut right = g.gw - x - 1;
+    for n in 1..=12 {
+        if left < n && right < n {
+            break;
+        }
+        if left >= n {
+            if !fizz_room(g, i - n) {
+                left = 0;
+            } else if fizz_room(g, up - n) {
+                swap(g, i, i - 1);
+                return;
+            }
+        }
+        if right >= n {
+            if !fizz_room(g, i + n) {
+                right = 0;
+            } else if fizz_room(g, up + n) {
+                swap(g, i, i + 1);
+                return;
+            }
+        }
+    }
+}
+fn flat(g: &G, i: i32) {
+    g.m.s(i, WATER);
+    g.aux.s(i, 0);
+    heat_accept(g, i);
+}
+fn fizz_turn(g: &G, i: i32, x: i32, y: i32, v: u8) -> bool {
+    let a = g.aux.g(i);
+    let m = g.m;
+    if a == 0 {
+        for k in 0..4 {
+            let j = nb(g, x, y, k);
+            if j < 0 {
+                continue;
+            }
+            let t = m.g(j);
+            if v == HONEY {
+                if t == FIZZ && (g.aux.g(j) == 0 || g.aux.g(j) > FIZZ_RISE) {
+                    prime_fizz(g, j);
+                    g.vy.s(i, 0);
+                    return true;
+                }
+            } else if t == SALT || t == SALTWATER || (t == HONEY && g.aux.g(j) == 0) {
+                return prime_fizz(g, i);
+            }
+        }
+        return false;
+    }
+    g.aux.s(i, a - 1);
+    if a == FIZZ_RISE + 1 && v == FIZZ {
+        score(C_POP);
+        let mut honey = -1;
+        for k in 0..4 {
+            let j = nb(g, x, y, k);
+            if j < 0 {
+                continue;
+            }
+            if m.g(j) == FIZZ {
+                prime_fizz(g, j);
+            } else if m.g(j) == HONEY && g.aux.g(j) == 0 && honey < 0 {
+                honey = j;
+            }
+        }
+        if honey >= 0 {
+            g.aux.s(honey, FIZZ_RISE);
+            g.vy.s(honey, 0);
+            g.stamp.s(honey, g.tick);
+            flat(g, i);
+        }
+    } else if a <= FIZZ_RISE && a > FIZZ_PAUSE {
+        fizz_rise(g, i, x);
+    } else if a == 1 && v == FIZZ {
+        flat(g, i);
+    }
+    true
+}
+
 fn liquid(g: &G, i: i32, x: i32, y: i32) {
     let m = g.m;
     let v = m.g(i);
     let gw = g.gw;
+    if (v == FIZZ || v == HONEY) && fizz_turn(g, i, x, y, v) {
+        return;
+    }
     if (v == WATER || v == OIL) && y + 1 < g.gh {
         let j = i + gw;
         if t64(unsafe { &CANT }, v, m.g(j))
@@ -3516,6 +3645,7 @@ fn liquid(g: &G, i: i32, x: i32, y: i32) {
         }
     }
     if v == SALTWATER {
+        salt_fizz(g, x, y);
         if rnd() < 0.03 {
             let j = nb(g, x, y, irnd(4));
             if j >= 0 && m.g(j) == WATER && g.stamp.g(j) != g.tick {
@@ -3634,13 +3764,16 @@ fn liquid(g: &G, i: i32, x: i32, y: i32) {
             return;
         }
     }
+    if v == HONEY && rnd() > ((g.t.g(i) as f64 + 4.0) / 100.0).clamp(0.02, 0.85) {
+        return;
+    }
     if slide(g, i, x, y) {
         return;
     }
-    if spread(g, i, x, y, if v == LAVA { 1 } else if tb(unsafe { &WET }, v) { 7 } else { 4 }) {
+    if spread(g, i, x, y, if v == LAVA || (v == HONEY && g.t.g(i) < 60.0) { 1 } else if tb(unsafe { &WET }, v) { 7 } else { 4 }) {
         return;
     }
-    if v != LAVA && v != MORTAR && y > 0 && g.m.g(i - g.gw) == EMPTY {
+    if v != LAVA && v != MORTAR && v != HONEY && y > 0 && g.m.g(i - g.gw) == EMPTY {
         press_candidate(g, i);
     }
 }
@@ -4283,7 +4416,7 @@ fn sand_step(g: &G, parity: i32) {
         if kf == (ki as f64) && ki < g.n {
             let i = g.plist.g(ki);
             let v = m.g(i);
-            if tb(unsafe { &LIQ }, v) && v != LAVA && i >= gw && m.g(i - gw) == EMPTY {
+            if tb(unsafe { &LIQ }, v) && v != LAVA && v != HONEY && !(v == FIZZ && g.aux.g(i) != 0) && i >= gw && m.g(i - gw) == EMPTY {
                 pressure(g, i, i / gw);
             }
         }
@@ -4302,7 +4435,7 @@ fn sand_step(g: &G, parity: i32) {
 static mut PAL: [u32; 16384] = [0; 16384];
 static mut LIT: [u32; 16384] = [0; 16384];
 static mut WETS: [u32; 256] = [0; 256];
-static mut DEEP: [u32; 4 * 17 * 256] = [0; 4 * 17 * 256];
+static mut DEEP: [u32; 6 * 17 * 256] = [0; 6 * 17 * 256];
 static mut DEEP_SLOT: [u8; 256] = [0; 256];
 static mut MUSH: [u32; 256] = [0; 256];
 static mut GLOWP: [u32; 1024] = [0; 1024];
@@ -4497,9 +4630,24 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                 d.dep.s(x, dd as u8);
                 let glint = (dd == 0 && (d.wave.g(x) & 1) != 0) || (g.lat.g(i) as f64 > 0.0 && rnd() < 0.3);
                 let k = (if glint { 16 << 8 } else { dd << 8 }) | s;
-                let c = unsafe { *DEEP.get_unchecked((slot as usize - 1) * 17 * 256 + k as usize) };   /* (slot 1 to 4, k under 17 * 256) */
+                let mut c = unsafe { *DEEP.get_unchecked((slot as usize - 1) * 17 * 256 + k as usize) };   /* (slot 1 to 6, k under 17 * 256) */
+                if v == FIZZ || v == HONEY {
+                    let a = aux.g(i);
+                    if a > FIZZ_RISE {
+                        c = 0xffffffff;
+                        gp.s(i, c);
+                        hot += 1;
+                    } else if a != 0 {
+                        let f = blend32(pal(v, s), if v == FIZZ { 0xffffe8ff } else { 0xffbbffff }, 0.62);
+                        c = if a > FIZZ_PAUSE { f } else {
+                            blend32(pal(if v == FIZZ { WATER } else { v }, s), f, a as f64 / FIZZ_PAUSE as f64)
+                        };
+                    } else if v == FIZZ && ((x * 13 + (x * x >> 2) + y + flick) & 31) == 0 {
+                        c = blend32(c, 0xffffffff, 0.68);
+                    }
+                }
                 let latent = g.lat.g(i);
-                if (v == WATER || v == SALTWATER) && latent < 0.0 {
+                if (v == WATER || v == SALTWATER || v == FIZZ) && latent < 0.0 {
                     px.s(i, blend32(c, pal(ICE, s), (-(latent as f64) * 0.001).min(0.7)));
                 } else {
                     px.s(i, c);

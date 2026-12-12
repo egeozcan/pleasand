@@ -381,7 +381,7 @@ function curFeedDuck(g: Game, d: Duck) {
 /* what of it burns, as the heat says: whatever catches by 400 degrees */
 var CUR_BURNS = new Uint8Array(NMAT);
 [MAT.WOOD, MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.SAPLING, MAT.LINEN, MAT.TRESTLE, MAT.CROP, MAT.WHEAT,
- MAT.LAMP, MAT.OIL, MAT.THATCH, MAT.PLANT, MAT.FLOWER, MAT.SEED, MAT.COAL].forEach(function (v) { CUR_BURNS[v] = 1; });
+ MAT.LAMP, MAT.OIL, MAT.HONEY, MAT.THATCH, MAT.PLANT, MAT.FLOWER, MAT.SEED, MAT.COAL].forEach(function (v) { CUR_BURNS[v] = 1; });
 var CUR_EMBERS = new Uint8Array(NMAT);
 [MAT.WOOD, MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.TRESTLE, MAT.COAL].forEach(function (v) { CUR_EMBERS[v] = 1; });
 function curBurnable(g: Game, s: Site) {
@@ -808,6 +808,7 @@ function curLines(g: Game, c, t, n: number) {
   if (c.k === "p") {
     var p = t;
     text(curMood(g, c, p));
+    if (p.honeyUntil > g.tick) lab("BOOTS", "sticky with honey. " + Math.ceil((p.honeyUntil - g.tick) / 60) + "s left");
     var all = g.curAll, bars = curBars(g, p);
     for (k = 0; k < bars.length; k++) if (all || bars[k].bad) L.push(bars[k]);
     lab("WANTS", curWants(g, p));

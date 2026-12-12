@@ -4,7 +4,7 @@ A falling sand game, with peasants in it. The valley is four screens wide, and y
 along it: swipe sideways, Shift-wheel, the arrow keys, or drag the strip of the whole
 valley under the field.
 
-Twenty-odd kinds of pixel (sand, water, salt water, oil, wood, plant, fire,
+Twenty-odd kinds of pixel (sand, water, salt water, oil, honey, fizz, wood, plant, fire,
 lava, stone, metal, ice, snow, gunpowder, ash, salt, seed, glass, acid, gas,
 torch, faucet, drain, cloner, wet concrete, and inert: a magic block that stays where you put
 it, carries no heat and ignores everything but the eraser), plus fireworks, a
@@ -24,6 +24,19 @@ float on water and crumble away. Watch a withering flower flick a seed from its 
 middle before the petals fall. A lone plant does the same in old age, as do scattered
 leaves in a grove. Follow a seed to where it lands. On sand, ash, soil or turf,
 a drop of fresh water touching it can start a new stalk.
+
+Open **Fluids** and pour some pink **Fizz**. It floats on water, under oil.
+Drop a pinch of **Salt** in at one end. Follow the white ripple round the
+corners. The drops go up, hang for a moment and come down as fresh water.
+Brine sets it off too. Freeze it or boil it and the bubbles are gone for good.
+
+Try **Honey** instead of salt. Each drop of fizz can take one drop of honey
+for a ride. Watch for the pale gold in the spray. Honey on its own sinks
+through water and even brine. A cold spoonful heaps up, a warm one runs,
+and past 200°C it burns. A peckish villager who steps in cool honey will
+eat a drop. Even a well-fed one comes away with golden boots. They last
+eight seconds, or until a rinse in water or a step in fizz, whichever comes
+first. Pick the villager with CURSOR to see how long they have left.
 
 Every pixel has a temperature. Heat flows from hot to cold, fast through metal
 and slowly through wood, ash and air; hot air and hot water rise, cold air sinks.
@@ -810,7 +823,7 @@ see `harness/README.md`) say whether the two still agree.
   or localhost. Saves still live in your own files.
 - **Brush groups** have an arrow beside their name. Open **Disasters** for lightning, fireworks and nukes,
   **Heat & Cold** for temperature tools, fire, lava, torches, ice and snow, **Powders** for gunpowder, ash and salt,
-  and **Fluids** for oil, salt water, acid, gas and wet concrete. **More** holds the mined materials, building
+  and **Fluids** for oil, salt water, honey, fizz, acid, gas and wet concrete. **More** holds the mined materials, building
   brushes and Hand. On desktop, hover over a group to see its contents in the bottom bar. Click to open,
   then pick a brush or press **Esc** to close. Keyboard shortcuts work with the groups closed.
 - **Looking along the valley** (it is four screens wide): swipe sideways on a trackpad,
@@ -858,6 +871,21 @@ see `harness/README.md`) say whether the two still agree.
 
 ## Things to try
 
+- **Make it rain twice.** Pause, use the smallest brush and Shift-drag a
+  glass trough with a divider in it. Leave six cells inside on the left,
+  eleven on the right. Put three rows of fizz in each. Give the left pool
+  a roof about fourteen cells above the floor, extending two cells past the
+  divider. Leave a gap of five cells above the divider for the spray. Dab
+  honey under the roof, then play at quarter speed. Follow the gold drops
+  along the ceiling and over into the second pool. Try again without the roof.
+- **Watch the boots.** On a busy path, make two puddles four cells wide
+  and one deep, about twenty steps apart. Put honey in the first, fizz in
+  the second. Watch a worker hop and get back to work. Put a puddle of
+  water between them and watch what happens to the gold.
+- **Let the road crew water the garden.** In a village that knows about salt,
+  set a trough of fizz beside a slippery patch of ice. A villager gritting
+  the ice can start a shower. Give it a short overhang with the open end
+  above a dry furrow or an empty pond. A bucket can draw the water that lands there.
 - Throw a peasant into a line of peasants
 - Pour some seeds near a duck. Please don't strike the duck pond with lightning
 - Put a cloner under a peasant's feet

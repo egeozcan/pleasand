@@ -18,7 +18,8 @@ var GLYPH = {
   SMOKE: "k", EMBER: "e", GLASS: "G", SALT: "n", CLONER: "C", GAS: "`", TORCH: "t", SEED: ",",
   FLOWER: "F", FIREWORK: "w", NUKE: "N", SALTWATER: "S", METAL: "M", SNOW: "z", INERT: "I",
   PLANK: "=", DOOR: "D", LADDER: "H", STAIRS: "L", BED: "b", SAPLING: "y", SOIL: "_",
-  CROP: "p", WHEAT: "u", LAMP: "l", COAL: "c", ORE: "R", GOLD: "$", BRICK: "B", GIRDER: "E", TRESTLE: "X", TURF: "\"", VALVE: "&", RUBBLE: "r", LITTER: ",", RIMESTONE: "+", GRATE: "=", THATCH: "^"
+  CROP: "p", WHEAT: "u", LAMP: "l", COAL: "c", ORE: "R", GOLD: "$", BRICK: "B", GIRDER: "E", TRESTLE: "X", TURF: "\"", VALVE: "&", RUBBLE: "r", LITTER: ",", RIMESTONE: "+", GRATE: "=", THATCH: "^",
+  HONEY: "h", FIZZ: "!"
 };
 var HEAT_RAMP = " .:-=+*#%@";
 

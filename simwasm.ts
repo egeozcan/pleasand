@@ -86,7 +86,7 @@ var SIM_WASM = !(typeof location !== "undefined" && location && /[?&]js(&|=|$)/.
 /* (the module, compiled once; the instance and its views, made at the first step that wants them) */
 var SIM_MOD: WebAssembly.Module = null, SIM: Sim = null, SIM_DEAD = false, SIM_BUSY = false;
 /* how many kinds of thing the Rust knows the rules of: a MAT it does not know, and the JS plays the world */
-var SIM_ABI = 8;
+var SIM_ABI = 9;
 var SIM_FIRE_BUF: Int32Array = null;
 
 function simBytes(s: string) {
@@ -154,7 +154,7 @@ function simViews(S: Sim) {
   var buf = S.mem.buffer;
   S.u32 = new Uint32Array(buf);
   S.rngAt = S.ex.sim_tab(40) >> 2;
-  S.cnt = new Int32Array(buf, S.ex.sim_tab(41), 4);
+  S.cnt = new Int32Array(buf, S.ex.sim_tab(41), 5);
   S.fire = new Int32Array(buf, S.ex.sim_tab(42), 4096);
 }
 function simPushConsts(S: Sim) {
@@ -304,11 +304,11 @@ function simSyncSandTables(S: Sim) {
 }
 function simPushDrawPalettes(S: Sim): boolean {
   if (!SAND_PAL || !SAND_LIT || !SAND_WET || !SAND_DEEP || !MUSH_PAL || !GLOW_PAL || GLOW_PAL.length < 1 || GLOW_PAL.length > 1024) return false;
-  var ex = S.ex, buf = S.mem.buffer, k, v, deepCnt = 0;
+  var ex = S.ex, buf = S.mem.buffer, k, v, deepCnt = 0, deepSlots = 6;   /* DEEP in wasm/src/lib.rs */
   for (v = 0; v < SAND_DEEP.length; v++) {
     if (!SAND_DEEP[v]) continue;
     deepCnt++;
-    if (deepCnt > 4 || SAND_DEEP[v].length !== 17 * 256) return false;
+    if (deepCnt > deepSlots || SAND_DEEP[v].length !== 17 * 256) return false;
   }
   var pal = new Uint32Array(buf, ex.sim_tab(50), 64 * 256), lit = new Uint32Array(buf, ex.sim_tab(51), 64 * 256);
   pal.fill(0); lit.fill(0);
@@ -329,7 +329,7 @@ function simPushDrawPalettes(S: Sim): boolean {
   wet.fill(0);
   var wlen = Math.min(256, SAND_WET.length);
   for (k = 0; k < wlen; k++) wet[k] = SAND_WET[k] >>> 0;
-  var deep = new Uint32Array(buf, ex.sim_tab(53), 4 * 17 * 256), slot = new Uint8Array(buf, ex.sim_tab(54), 256), ns = 0;
+  var deep = new Uint32Array(buf, ex.sim_tab(53), deepSlots * 17 * 256), slot = new Uint8Array(buf, ex.sim_tab(54), 256), ns = 0;
   slot.fill(0);
   for (v = 0; v < SAND_DEEP.length; v++) if (SAND_DEEP[v]) { deep.set(SAND_DEEP[v], ns * 17 * 256); slot[v] = ++ns; }
   var mush = new Uint32Array(buf, ex.sim_tab(55), 256);
@@ -545,9 +545,9 @@ function simPureRng(): boolean { return simRngEntry() !== null || Math.random ==
 /* what the step counted up, onto g */
 function simFlush(S: Sim, g: Game) {
   var c = S.cnt;
-  if ((c[0] | c[1] | c[2]) === 0) return;
-  g.score += c[0]; g.fx.hiss += c[1]; g.fx.whoosh += c[2];
-  c[0] = 0; c[1] = 0; c[2] = 0;
+  if ((c[0] | c[1] | c[2] | c[4]) === 0) return;
+  g.score += c[0]; g.fx.hiss += c[1]; g.fx.whoosh += c[2]; g.fx.pop += c[4];
+  c[0] = 0; c[1] = 0; c[2] = 0; c[4] = 0;
 }
 /* out to JS in the middle of a step, and back */
 function simOut(S: Sim) { if (S.R !== null) S.R.state = S.u32[S.rngAt]; simFlush(S, S.g); }

@@ -63,6 +63,8 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
   def(MAT.EMPTY, 0.5, 0.004);
   def(MAT.SAND, 1.0, 0.08);
   def(MAT.WATER, 4.0, 0.25);
+  def(MAT.FIZZ, 4.0, 0.25);
+  def(MAT.HONEY, 2.0, 0.08);
   def(MAT.SALTWATER, 3.8, 0.27);
   def(MAT.OIL, 2.0, 0.06);
   def(MAT.ACID, 3.0, 0.2);
@@ -115,6 +117,8 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
   function lo(v: number, t: number, l: number) { HEAT_LO[v] = t; HEAT_LO_L[v] = l; }
   /* water: freezes at 0, boils at 100. boiling takes a lot more than warming up did */
   lo(MAT.WATER, 0, 640); hi(MAT.WATER, 100, 1200);
+  lo(MAT.FIZZ, 0, 640); hi(MAT.FIZZ, 100, 1200);
+  hi(MAT.HONEY, 200, 0);
   /* salt water freezes colder and boils hotter, and leaves its salt behind either way */
   lo(MAT.SALTWATER, -21, 640); hi(MAT.SALTWATER, 103, 1200);
   hi(MAT.ICE, 0, 640); hi(MAT.SNOW, 0, 640); hi(MAT.PACKSNOW, 0, 640);
@@ -168,7 +172,7 @@ function heatTables() {
   }
   /* water on anything very hot does not just conduct: it boils against it, violently, and
      the bubbles carry the heat off far faster. so water quenches lava, and a hot plate hisses */
-  [MAT.WATER, MAT.SALTWATER].forEach(function (w) {
+  [MAT.WATER, MAT.SALTWATER, MAT.FIZZ].forEach(function (w) {
     [MAT.LAVA, MAT.METAL, MAT.STONE, MAT.RUBBLE, MAT.TORCH, MAT.EMBER].forEach(function (h) {
       HEAT_KP[w * NMAT + h] = HEAT_KP[h * NMAT + w] = Math.max(HEAT_KP[w * NMAT + h], LAVA_QUENCH);
     });
@@ -211,6 +215,8 @@ var HEAT_HS = new Float32Array(NMAT), HEAT_HLAT = new Float32Array(NMAT);
   /* ice is the zero of its family. water holds the heat that melted it; steam that, and what boiled it */
   HEAT_HS[MAT.WATER] = (C[MAT.ICE] - C[MAT.WATER]) * (HEAT_HI[MAT.ICE] - A);
   HEAT_HLAT[MAT.WATER] = HEAT_HI_L[MAT.ICE];
+  /* The bubbles lift the drop. When they pop it is the very same water, even partway through a freeze. */
+  HEAT_HS[MAT.FIZZ] = HEAT_HS[MAT.WATER]; HEAT_HLAT[MAT.FIZZ] = HEAT_HLAT[MAT.WATER];
   HEAT_HS[MAT.STEAM] = HEAT_HS[MAT.WATER] + (C[MAT.WATER] - C[MAT.STEAM]) * (HEAT_HI[MAT.WATER] - A);
   HEAT_HLAT[MAT.STEAM] = HEAT_HLAT[MAT.WATER] + HEAT_HI_L[MAT.WATER];
   HEAT_HS[MAT.SNOW] = (C[MAT.ICE] - C[MAT.SNOW]) * (HEAT_HI[MAT.ICE] - A);
@@ -307,7 +313,7 @@ function heatUp(g: Game, i: number, v: number) {
   var m = g.m, j, paid = 0;
   g.lat[i] = 0;
   switch (v) {
-    case MAT.WATER: m[i] = MAT.STEAM; g.aux[i] = 0; if (Math.random() < 0.05) g.fx.hiss++; return 0;
+    case MAT.FIZZ: case MAT.WATER: m[i] = MAT.STEAM; g.aux[i] = 0; if (Math.random() < 0.05) g.fx.hiss++; return 0;
     case MAT.SALTWATER:
       /* the water goes up as steam, the salt stays where it was */
       j = heatRoom(g, i);
@@ -340,7 +346,7 @@ function heatDown(g: Game, i: number, v: number) {
   var m = g.m, j, paid = 0, gw = g.gw;
   g.lat[i] = 0;
   /* water freezes. falling water, with nothing under it, freezes as it falls: snow */
-  if (v === MAT.WATER) { m[i] = i + gw < m.length && m[i + gw] === MAT.EMPTY ? MAT.SNOW : MAT.ICE; g.aux[i] = 0; g.vy[i] = 0; }
+  if (v === MAT.WATER || v === MAT.FIZZ) { m[i] = i + gw < m.length && m[i + gw] === MAT.EMPTY ? MAT.SNOW : MAT.ICE; g.aux[i] = 0; g.vy[i] = 0; }
   else if (v === MAT.STEAM) { m[i] = MAT.WATER; g.aux[i] = 0; g.vy[i] = 0; }
   else if (v === MAT.MORTAR) { m[i] = MAT.SAND; g.aux[i] = 0; g.vy[i] = 0; }   /* (frost in wet concrete: it never sets) */
   else if (v === MAT.LAVA) { j = g.aux[i]; m[i] = j === MAT.GLASS || j === MAT.METAL ? j : MAT.STONE; g.aux[i] = 0; g.vy[i] = 0; }
