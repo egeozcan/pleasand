@@ -921,7 +921,7 @@ function pStep(g: Game, p: Peasant) {
   if (p.swimming) { pSwim(g, p, sub); return; }
   if (!ground) { pFall(g, p); return; }
   if (p.falling) pLand(g, p);
-  if (cf === MAT.BRIAR || cb === MAT.BRIAR || pCell(g, fx, fy - 2) === MAT.BRIAR) meadowSting(g, p, fx, fy);
+  if (MEADOWS) meadowSting(g, p, fx, fy);
   p.vy = 0; p.fallY = p.y;
   /* With their feet on the ground, spray at chest height or a puddle
      only a pixel deep at their boots needn't interrupt a stroke of work. */

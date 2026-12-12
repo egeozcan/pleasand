@@ -305,7 +305,7 @@ function sStrip(g: Game, s: Site, e, p: Peasant) {
   if (AIRY[c]) { e.gone = true; return; }   /* (out already: burnt, say) */
   if (c === MAT.FIRE || c === MAT.EMBER) return;
   if (c === MAT.BRICK) p.stone = (p.stone || 0) + 0.5;
-  else if (WOODY[c] || c === MAT.LAMP) p.boards = (p.boards || 0) + 1;
+  else if ((WOODY[c] && c !== MAT.KINDLING) || c === MAT.LAMP) p.boards = (p.boards || 0) + 1;
   else if (c === MAT.GLASS) p.glass = (p.glass || 0) + 1;
   else if (c === MAT.GOLD) p.gold = (p.gold || 0) + 0.2;
   heatVacate(g, e.i);

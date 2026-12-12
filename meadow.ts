@@ -48,24 +48,29 @@ function meadowStart(g: Game, i: number, v: number) {
 
 /* Find the bank inside the brush, centre first, leaving water, soil and
    buildings alone. Two strokes along the same bank can interleave. */
+function meadowOffset(d: number) { return d & 1 ? -(d + 1) / 2 : d / 2; }
 function meadowDab(g: Game, x: number, y: number, r: number, v: number) {
   var bank = false, gap = v === MAT.HONEYBELL || v === MAT.BREADBERRY ? 6 : 3;
   for (var d = 0; d <= 2 * r; d++) {
-    var dx = d & 1 ? -(d + 1) / 2 : d / 2;
+    var dx = meadowOffset(d);
     if (x + dx < 0 || x + dx >= g.gw) continue;
-    for (var dy = -r; dy <= r; dy++) {
-      if (y + dy < 0 || y + dy >= g.gh || dx * dx + dy * dy > r * (r + 1)) continue;
+    for (var e = 0; e <= 2 * r; e++) {
+      var dy = meadowOffset(e);
+      if (dx * dx + dy * dy > r * (r + 1)) break;
+      if (y + dy < 0 || y + dy >= g.gh) continue;
       var i = (y + dy) * g.gw + x + dx;
       if (!meadowGround(g, i)) continue;
       bank = true;
-      if (g.m[i] === MAT.EMPTY && !g.bmark?.[i] && meadowRoom(g, i, v, gap)) {
+      /* A stationary stroke dabs twice. Stop at the start it already planted. */
+      if (meadowPlant(g.m[i]) && g.aux[i] < MEADOW_STEM) break;
+      if (meadowOpen(g, i) && meadowRoom(g, i, v, gap)) {
         meadowStart(g, i, v);
         break;
       }
     }
   }
   var j = y * g.gw + x;
-  if (!bank && x >= 0 && x < g.gw && y >= 0 && y < g.gh && g.m[j] === MAT.EMPTY && !g.bmark?.[j])
+  if (!bank && x >= 0 && x < g.gw && y >= 0 && y < g.gh && meadowOpen(g, j))
     meadowStart(g, j, v);
 }
 
@@ -91,7 +96,7 @@ function meadowWild(g: Game, top: number[], left: number, right: number, trees: 
     kinds.forEach((v, k) => {
       var x = at + k * 3, i = (top[x] - 1) * g.gw + x;
       meadowStart(g, i, v);
-      g.aux[i] = meadowGrow(g, i, (MEADOW_SHAPE[v].length - 1) * 4);
+      g.aux[i] = meadowGrow(g, i, meadowHeight(v) * 4);
     });
   }
   var orchard = [MAT.HONEYBELL, MAT.BREADBERRY, MAT.HONEYBELL, MAT.BALM];
@@ -125,8 +130,13 @@ function meadowRoot(g: Game, j: number) {
   }
   return i;
 }
-function meadowStands(g: Game, i: number, v: number, h: number) {
-  return g.m[i] === v && meadowGround(g, i) && meadowRoot(g, i - h * g.gw) === i;
+function meadowHeight(v: number) { return MEADOW_SHAPE[v].length - 1; }
+function meadowStands(g: Game, i: number, v: number) {
+  if (g.m[i] !== v || !meadowGround(g, i)) return false;
+  var head = i - meadowHeight(v) * g.gw;
+  /* The centre of a cup is a space for water. Trace the stem from the bowl. */
+  if (v === MAT.RAINCUP) return meadowCradled(g, head) && meadowRoot(g, head + g.gw) === i;
+  return meadowRoot(g, head) === i;
 }
 function meadowOpen(g: Game, i: number) { return g.m[i] === MAT.EMPTY && !g.bmark?.[i]; }
 
@@ -173,7 +183,7 @@ function meadowGrow(g: Game, i: number, age: number) {
   var v = g.m[i], rows = MEADOW_SHAPE[v], x = i % g.gw;
   var height = Math.min(rows.length - 1, age >> 2), spent = v === MAT.HONEYBELL && age > BELL_READY;
   /* A soaked sheaf still stands at full height while it dries. */
-  if (v === MAT.MATCHRUSH && meadowStands(g, i, v, 5)) height = 5;
+  if (v === MAT.MATCHRUSH && meadowStands(g, i, v)) height = meadowHeight(v);
   for (var h = 1; h <= height; h++) {
     var j = i - h * g.gw, row = rows[h];
     if (j < 0) return h * 4 - 1;
@@ -202,7 +212,7 @@ function meadowGrow(g: Game, i: number, age: number) {
    to this stalk alone. Keep the root and its lower leaves for next time. */
 function meadowCut(g: Game, i: number, keep: number) {
   var v = g.m[i], x = i % g.gw;
-  for (var h = MEADOW_SHAPE[v].length - 1; h > keep; h--) {
+  for (var h = meadowHeight(v); h > keep; h--) {
     for (var dx = -1; dx <= 1; dx++) {
       var j = i - h * g.gw + dx;
       if (x + dx >= 0 && x + dx < g.gw && g.m[j] === v && g.aux[j] === meadowPart(h, dx)) heatVacate(g, j);
@@ -272,9 +282,9 @@ function meadowEcho(g: Game, i: number, hops: number) {
     for (var col = Math.max(0, x - 7); col <= Math.min(gw - 1, x + 7); col++) {
       var j = row * gw + col, v = g.m[j], a = g.aux[j];
       if (v !== MAT.HONEYBELL && v !== MAT.BREADBERRY) continue;
-      var h = v === MAT.BREADBERRY ? BERRY_HIGH : 4;
+      var h = meadowHeight(v);
       if ((col - x) ** 2 + (row - y) ** 2 > 49 || a < 16 || a >= BERRY_RIPE || g.T[j] <= 0 ||
-          !meadowStands(g, j, v, h) || !meadowClear(g, head, j - h * gw)) continue;
+          !meadowStands(g, j, v) || !meadowClear(g, head, j - h * gw)) continue;
       if (v === MAT.BREADBERRY) {
         g.aux[j] = BERRY_RIPE; meadowGrow(g, j, BERRY_RIPE);
       } else if (a === BELL_READY && hops > 0) meadowRing(g, j, hops - 1);
@@ -294,7 +304,7 @@ function meadowHeat(g: Game, from: number, radius: number, threshold: number) {
 
 /* Water can arrive or a stem can break between growth beats. */
 function meadowDryRush(g: Game, i: number) {
-  return g.aux[i] === RUSH_DRY && meadowStands(g, i, MAT.MATCHRUSH, 5) && meadowWater(g, i) < 0;
+  return g.aux[i] === RUSH_DRY && meadowStands(g, i, MAT.MATCHRUSH) && meadowWater(g, i) < 0;
 }
 
 /* Measure from the root, just as a sheaf does when looking for a spark.
@@ -319,7 +329,7 @@ function meadowBurn(g: Game, rushes: number[]) {
   }
   for (var i of light) {
     heatBecome(g, i, MAT.EMBER);
-    for (var h = 1; h <= 5; h++) {
+    for (var h = 1; h <= meadowHeight(MAT.MATCHRUSH); h++) {
       var j = i - h * g.gw;
       heatBecome(g, j, MAT.FIRE);
       g.sh[j] &= 127;
@@ -383,17 +393,17 @@ function meadowStep(g: Game) {
     var water = meadowWater(g, i);
     if (v === MAT.HONEYBELL) {
       if (age >= BELL_RING) {
-        if (meadowStands(g, i, v, 4)) echoes.push(i, age - BELL_RING);
+        if (meadowStands(g, i, v)) echoes.push(i, age - BELL_RING);
         age = BELL_SPENT;
       } else if (age > BELL_READY) {
         if (water < 0) age--;
-      } else if (age === BELL_READY && water >= 0 && meadowStands(g, i, v, 4)) {
+      } else if (age === BELL_READY && water >= 0 && meadowStands(g, i, v)) {
         meadowRing(g, i, 16);
         continue;
       } else age = Math.min(BELL_READY, age + 1);
     } else if (v === MAT.BREADBERRY) {
       age = Math.min(BERRY_DROP, age + (water >= 0 && age < BERRY_RIPE ? 2 : 1));
-      if (age >= BERRY_DROP && meadowStands(g, i, v, BERRY_HIGH)) { meadowDrop(g, i); continue; }
+      if (age >= BERRY_DROP && meadowStands(g, i, v)) { meadowDrop(g, i); continue; }
     } else if (v === MAT.BALM) age = Math.min(BALM_OPEN, age + (water >= 0 ? 2 : 1));
     else if (v === MAT.FRAMECANE) age = Math.min(CANE_TALL, age + (water >= 0 ? 3 : 1));
     else if (v === MAT.MATCHRUSH) age = Math.min(water >= 0 ? 20 : RUSH_DRY, age + 1);
@@ -412,6 +422,7 @@ function meadowReadout(g: Game, j: number) {
   var i = meadowRoot(g, j), v = g.m[j], age = g.aux[i];
   if (i < 0 || !meadowGround(g, i)) return "withering";
   if (g.T[i] <= 0) return "frozen";
+  if (age >= 4 * meadowHeight(v) && !meadowStands(g, i, v)) return "regrowing";
   if (v === MAT.HONEYBELL) return age >= BELL_RING ? "ringing!" : age > BELL_READY ?
     "spent · needs " + Math.ceil((age - BELL_READY) / 4) + "s dry" : age === BELL_READY ? "ready · water to ring" : "budding";
   if (v === MAT.BREADBERRY) return age >= BERRY_RIPE ? "ripe · a meal or a pip" :
@@ -427,10 +438,10 @@ function meadowReadout(g: Game, j: number) {
 /* Each harvest has exactly one target, the last joint of an intact stem.
    There is no reservation. Two villagers may set off for the same fruit. */
 function meadowHarvestRoot(g: Game, j: number, v: number) {
-  var h = MEADOW_SHAPE[v].length - 1;
+  var h = meadowHeight(v);
   if (g.m[j] !== v || g.aux[j] !== MEADOW_STEM + h || g.T[j] > P_SWEAT) return -1;
-  var i = meadowRoot(g, j);
-  if (i < 0 || !meadowGround(g, i)) return -1;
+  var i = j + h * g.gw;
+  if (!meadowStands(g, i, v)) return -1;
   var a = g.aux[i];
   if (v === MAT.MATCHRUSH && !meadowDryRush(g, i)) return -1;
   if (v === MAT.FRAMECANE && a !== CANE_TALL) return -1;

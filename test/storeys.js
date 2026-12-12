@@ -55,6 +55,19 @@ module.exports = function (test, check, sim) {
     check(g.got.upstairs, "nobody noticed the first flat");
   });
 
+  test("storeys: taking off the gable salvages planks but no boards from rush kindling", function () {
+    var { w, g, q } = crowded(1);
+    check(w.sTry(g, q), "no storey was planned");
+    var s = sites(g, "storey")[0], [stick, plank] = s.plan.filter(e => e.strip);
+    var boards = q.boards || 0;
+    w.sandSet(g, stick.i, w.MAT.KINDLING);
+    w.bDig(g, s, stick, q);
+    check(stick.gone && !g.m[stick.i] && (q.boards || 0) === boards, "a rush stick was redeemed for a board");
+    w.sandSet(g, plank.i, w.MAT.PLANK);
+    w.bDig(g, s, plank, q);
+    check(plank.gone && q.boards === boards + 1, "the builder lost the old plank");
+  });
+
   test("storeys: a plank house bears one storey and no more; stone and stone bear a second, up the other end", function () {
     var C = crowded(1), w = C.w, g = C.g, h = C.h, q = C.q;
     check(w.sBears(g, h), "a plank house will not take a storey");

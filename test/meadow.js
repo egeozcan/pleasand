@@ -46,6 +46,13 @@ module.exports = function (test, check) {
     }
   });
 
+  test("meadow: a dab under a low ledge prefers the ground under the pointer", function () {
+    var h = garden();
+    h.place(100, 107, "STONE");
+    h.select("BALM"); h.tap(99.5, 109.5);   /* sandDab rounds the cursor to 100,110 */
+    check(h.g.m[at(h, 100)] === h.mat.BALM && !h.g.m[at(h, 100, 106)], "the cutting went on top of the ledge");
+  });
+
   test("meadow: a bell spends its flower once, rings one hop a beat and stops at walls and gaps", function () {
     var h = garden(), g = h.g, w = h.game;
     for (var x of [30, 36, 42, 48, 60, 66, 72]) h.place(x, 110, "HONEYBELL");
@@ -82,6 +89,19 @@ module.exports = function (test, check) {
     check(g.m[j] === M.LITTER && g.aux[i] < w.CANE_TALL, "a broken cane repaired itself instantly");
     g.bmark[at(h, 80, 108)] = 0; g.T[at(h, 90)] = 10;
     beat(h, 20); check(g.aux[at(h, 80)] === w.BALM_OPEN && g.aux[at(h, 90)] === w.BELL_READY, "the plants did not resume growing");
+  });
+
+  test("meadow: a cut changes the readout immediately, even while paused", function () {
+    var h = garden(), g = h.g, w = h.game;
+    var names = ["BREADBERRY", "BALM", "FRAMECANE", "HONEYBELL", "MATCHRUSH", "RAINCUP", "BRIAR"];
+    names.forEach((name, k) => h.place(60 + k * 6, 110, name));
+    beat(h, 50); g.paused = 1;
+    names.forEach(function (name, k) {
+      var x = 60 + k * 6, i = at(h, x);
+      check(!w.cellReadout(g, i).includes("regrowing"), name + " did not grow");
+      h.place(x, 108, "EMPTY");
+      check(w.cellReadout(g, i).includes("regrowing"), name + " still offers its missing head");
+    });
   });
 
   test.clearSkies("meadow: a ripe fruit flies off as a pip and roots only after a drink on soil", function () {
@@ -156,6 +176,14 @@ module.exports = function (test, check) {
     p.thornSafe = 0; w.meadowSting(g, p, 100, 110);
     h.place(115, 110, "EMPTY"); h.step(610);
     check(p.stingUntil <= g.tick && !p.dead, "a sting away from balm lasted forever");
+  });
+
+  test("meadow: the outer thorn can catch an ankle before the walker reaches the stem", function () {
+    var h = garden();
+    h.place(100, 110, "BRIAR"); beat(h, 12);
+    var p = visitor(h, 99);
+    h.step(1);
+    check(p.stingUntil > h.g.tick && p.x < 100, "the thorn against the walker's ankle did nothing");
   });
 
   test("meadow: a wall stops a peasant reaching balm for an acid burn until the way opens", function () {
