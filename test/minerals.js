@@ -42,6 +42,20 @@ module.exports = function (test, check, sim) {
   test("minerals: a worked-out mine supplies a lift from empty pockets and an empty furnace", () => buildLift(272));
   test.clearSkies("minerals: the lift gets its iron in a wide valley when the shaft stays dry", () => buildLift(1088));
 
+  test.clearSkies("minerals: delivery attempts from beyond a wall cannot keep restarting the wait for an active mine", function () {
+    var { w, g, m, lift } = depleted();
+    m.out = {};
+    for (var y = 0; y < g.gh; y++) w.sandSet(g, y * g.gw + 93, w.MAT.INERT);
+    var far = g.peasants.filter(q => q.x > 93), tried = false;
+    for (var q of far) q.ore = q.coal = 3;
+    for (var i = 0; i < 18000 && !lift.done; i++) {
+      sim.step(w, 1);
+      if (far.some(q => q.task?.kind === "smelt")) tried = true;
+    }
+    check(tried && far.every(q => q.ore === 3 && q.coal === 3), "the far side did not try or got through");
+    check(g.iron >= 25 && lift.done, "failed deliveries kept the auger waiting");
+  });
+
   function ready() {
     var v = depleted(), { g, w, p, m, f } = v;
     Object.assign(p, { x: m.col + 0.5, y: m.B, hunger: 0, cold: 0, idle: 0 });
@@ -50,7 +64,7 @@ module.exports = function (test, check, sim) {
     return v;
   }
   test("minerals: discoveries, an ordinary gallery, the pile, incoming deliveries and iron to spare come first", function () {
-    var { w, g, p, m, f } = ready(), q = g.peasants[1];
+    var { w, g, p, m, f, lift } = ready(), q = g.peasants[1];
     delete g.know.smelt; w.mStep(g);
     check(!w.mPick(g, p, false) || p.task?.kind !== "auger", "bypassed smelting discovery");
     p.task = null; g.know.smelt = "TEST"; w.mStep(g);
@@ -66,6 +80,10 @@ module.exports = function (test, check, sim) {
     check(!w.mGoAuger(g, p), "ignored the pile");
     f.stock = {}; p.iron = w.I_POST_IRON;
     check(!w.mGoAuger(g, p), "already enough iron");
+    w.bFail(g, p, lift, 1500, "walk");
+    check(w.mCoreOrder(g, f).ore && w.tradeNeeds(g, q).ore, "counted bars nobody could bring to the lift");
+    lift.unreached = 0;
+    check(!w.mCoreOrder(g, f).ore, "kept discounting bars after work resumed");
     p.iron = 0; p.ore = p.coal = 12;
     check(!w.mGoAuger(g, p), "took full pockets down");
     p.ore = p.coal = 0; p.hunger = w.P_HUNGRY + 1;
@@ -121,6 +139,8 @@ module.exports = function (test, check, sim) {
     check(p.task.kind === "smelt" && p.ore === 3 && p.coal === 3 && g.found.ore === 39 && g.found.coal === 48, "missed the last turn");
     check(w.pMood(g, p).includes("3 iron ore and 3 coal") && g.feed.some(l => l.key === "auger" && l.pid === p.id && l.text.includes("3 coal")), "unclear haul");
     var after = w.saveDocument(g);
+    w.iChipIn(g, "coal", 2);
+    check(w.pMood(g, p).includes("3 iron ore and 1 coal"), "still reporting fuel someone else has used");
     w.saveLoad(g, after); p = g.peasants[0]; f = w.bSite(g, f.id);
     f.handH = 1; p.x = f.sx + 0.5; p.y = f.sy; w.pTask(g, p);
     check(!p.task && p.ore === 3 && p.coal === 3 && !f.stock.ore, "delivered to a furnace held in the hand");

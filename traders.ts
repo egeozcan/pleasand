@@ -218,7 +218,7 @@ function tradeNeeds(g: Game, p: Peasant) {
     /* Buy the other half of a bar before topping up fuel. A customer
        only gets one turn, and another customer's ore counts too. */
     var ore = 0;
-    if (MINERAL_SUPPLY && g.know.smelt && mWorkingFurnace(furnace)) {
+    if (MINERAL_SUPPLY && g.know.smelt && mWorkingFurnace(furnace) && mFurnaceTrip(g, furnace, p)) {
       var supply = mFurnaceSupply(g, furnace, true);
       ore = Math.min(M_POCKET.ore - (p.ore || 0), mBarShort(g) - supply.ore);
       if (ore >= 1 && supply.coal >= 1) needs.ore = ore;

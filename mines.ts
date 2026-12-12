@@ -1106,9 +1106,20 @@ function mWorkingFurnace(f: Site) {
   return f?.kind === "furnace" && f.done && !f.repair && !f.handH && !f.handD;
 }
 /* A small batch at a time, up to the iron reserve for street lamps.
-   Bars a founder cannot get hold of don't count against the next batch. */
+   Leave out bars stranded away from a foundry or building site. A failed
+   walk counts until somebody gets a cell in (bFail and bTask). */
 function mBarShort(g: Game) {
-  return clamp(Math.ceil(I_POST_IRON - wPocketedSure(g, "iron") - 1e-6), 0, M_CORE);
+  var bars = 0;
+  for (var p of g.peasants) {
+    if (p.dead || !p.iron || wStranded(g, p, "iron")) continue;
+    var s = p.failSite && bSite(g, p.failSite);
+    if (s && !s.done && s.unreached && bNeed(g, s, "iron") > 1e-6) continue;
+    bars += p.iron;
+  }
+  return clamp(Math.ceil(I_POST_IRON - bars - 1e-6), 0, M_CORE);
+}
+function mFurnaceTrip(g: Game, f: Site, p: Peasant) {
+  return !mFurnaceFar(g, f, p, 220) && (!MINERAL_SUPPLY || (!pAvoid(g, p, f.sx) && !wNoGo(g, p, f.id)));
 }
 /* At the cart a neighbour who can bring a lump is reason to save a log.
    After a long shortage the auger only counts what is actually on its way. */
@@ -1117,7 +1128,7 @@ function mFurnaceSupply(g: Game, f: Site, includeLoose: boolean) {
   for (var p of g.peasants) {
     if (p.dead || p.state !== "walk" || !(p.ore || p.coal)) continue;
     if (p.task?.kind !== "smelt" || p.task.site !== f.id) {
-      if (!includeLoose || pAvoid(g, p, f.sx) || wNoGo(g, p, f.id) || mFurnaceFar(g, f, p, 220)) continue;
+      if (!includeLoose || !mFurnaceTrip(g, f, p)) continue;
     }
     ore += p.ore || 0;
     coal += mCoalLoad(f, p);
@@ -1126,8 +1137,8 @@ function mFurnaceSupply(g: Game, f: Site, includeLoose: boolean) {
 }
 /* THE DEEP AUGER. A narrow sample from below the floor, worked by hand.
    The ladder and the rock it stands on stay put. One handle in the village. */
-function mCoreOrder(g: Game, f: Site) {
-  var { ore, coal } = mFurnaceSupply(g, f, false);
+function mCoreOrder(g: Game, f: Site, supply = mFurnaceSupply(g, f, false)) {
+  var ore = supply.ore || 0, coal = supply.coal || 0;
   var kiln = g.wAny ? hKilnCoal(g.kiln) : 0, fuel = kiln - coal;
   /* The foundry can take coal straight from pockets. Its hold on the furnace
      can be unlimited, but the order is only for the rest of one cast. */
@@ -1145,7 +1156,9 @@ function mCoreOrder(g: Game, f: Site) {
   return { ore: Math.max(0, bars - ore), coal: Math.max(0, Math.min(M_CORE, Math.max(fuel, kiln + bars - coal))) };
 }
 function mCoreClock(g: Game, f: Site) {
-  var need = mWorkingFurnace(f) && g.know.mine && g.know.smelt && mCoreOrder(g, f);
+  /* A delivery can fall through. Count it before going down and on the
+     last stroke, but only reset the clock for goods that made it here. */
+  var need = mWorkingFurnace(f) && g.know.mine && g.know.smelt && mCoreOrder(g, f, f.stock || {});
   if (!need || !(need.ore || need.coal)) delete f.shortSince;
   else if (f.shortSince == null) f.shortSince = g.tick;
 }
@@ -1247,8 +1260,8 @@ function mToFurnace(g: Game, p: Peasant, s: Site) {
 }
 function mGoSmelt(g: Game, p: Peasant) {
   var s = mSites(g, "furnace", true)[0], st;
-  if (!s || mFurnaceFar(g, s, p, 220) || mCrew(g, "smelt", s.id) >= 2) return false;
-  if (MINERAL_SUPPLY && (!mWorkingFurnace(s) || pAvoid(g, p, s.sx))) return false;
+  if (!s || !mFurnaceTrip(g, s, p) || mCrew(g, "smelt", s.id) >= 2) return false;
+  if (MINERAL_SUPPLY && !mWorkingFurnace(s)) return false;
   st = s.stock || {};
   var ore = p.ore || 0, coal = mCoalLoad(s, p);
   /* The peddler sells single lumps. Two customers can make a bar between them. */
@@ -1570,7 +1583,10 @@ function mPockets(p: Peasant) {
 function mMood(g: Game, p: Peasant) {
   var k = p.task, s = k && (k.kind === "build" || k.kind === "smelt" || k.kind === "lookout") ? bSite(g, k.site) : null, pk = mPockets(p);
   if (k?.kind === "auger") return k.act ? "is boring for " + mCoreName(k.ore, k.coal) + ". " + Math.floor(100 * k.act / M_AUGER) + "%" : "is taking the auger down the mine";
-  if (k?.kind === "smelt" && k.coreCoal != null) return "is taking " + mCoreName(p.ore, k.coreCoal) + " to the furnace";
+  if (k?.kind === "smelt" && k.coreCoal != null && s) {
+    var haul = mCoreName(p.ore, mCoalLoad(s, p));
+    return haul ? "is taking " + haul + " to the furnace" : "is going to the furnace";
+  }
   if (k && k.kind === "forge") return "is forging iron tools at the furnace";
   if (k && k.kind === "smelt") return s && s.hot > g.tick ? "is working the bellows at the furnace" : "is taking " + (pk || "rocks") + " to the furnace";
   if (k && k.kind === "lookout") return s && Math.floor(p.y) === s.T - 1 ? "is up the watchtower, looking out" : "is going up the watchtower";

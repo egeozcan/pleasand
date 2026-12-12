@@ -294,6 +294,7 @@ module.exports = function (test, check, sim) {
     check(!w.tradeNeeds(g, q).ore, "ignored the neighbour's ore");
     w.pGiveUp(g, p, f.sx);
     check(!w.mGoSmelt(g, p) && w.tradeNeeds(g, q).ore, "counted a neighbour who couldn't get to the furnace");
+    check(!w.tradeNeeds(g, p).ore, "the stranded neighbour asked to buy even more");
   });
 
   test("traders: a road reopened on the final tick of the grace period still saves the cart", function () {
