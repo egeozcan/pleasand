@@ -1060,7 +1060,7 @@ function iThrowFrom(g: Game, x: number, y: number, t) {
 }
 /* a full bucket and no bucket job (they waded, or something better came up): they put it down. where they stand */
 function iPail(g: Game, p: Peasant) {
-  if (p.pail && !(p.task && (p.task.kind === "bucket" || p.task.job === "fill" || p.task.kind === "pfill" || p.task.kind === "mix" || p.task.kind === "cbail"))) iSpill(g, p);   /* (pfill: a wonder's pool, or tank. pleasures.ts. mix: for wet concrete, wonders.ts. cbail: out of the crypt, monuments.ts) */
+  if (p.pail && !(p.task && (p.task.kind === "bucket" || (p.task.loft && p.task.job === "fill") || p.task.kind === "pfill" || p.task.kind === "mix" || p.task.kind === "cbail"))) iSpill(g, p);   /* (pfill: a wonder's pool, or tank. pleasures.ts. mix: for wet concrete, wonders.ts. cbail: out of the crypt, monuments.ts) */
 }
 /* somewhere to stand by a fire: nothing hot in it, under it or either side of it. the brigade is brave, not daft */
 function iSafe(g: Game, x: number, y: number) {
@@ -2260,7 +2260,7 @@ function iDrawGear(g: Game, p: Peasant, ox: number, oy: number) {
     if (n > 3) iPut(g, ax - d, ay, SAND_PAL[c0.m][(c0.sh + 200) & 255]);
   }
   if (!k) return;
-  if (k.kind === "bucket") {
+  if (k.kind === "bucket" || (k.loft && k.job === "fill")) {
     var up = p.pose === "hammerA", by = up ? oy - 4 : oy + 1, bx = ox + d * 2;
     iPut(g, bx, by, p.pail ? I_PAIL_WET : I_PAIL_RIM); iPut(g, bx + d, by, p.pail ? I_PAIL_WET : I_PAIL_RIM);
     iPut(g, bx, by + 1, I_PAIL); iPut(g, bx + d, by + 1, I_PAIL);

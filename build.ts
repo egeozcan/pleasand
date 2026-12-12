@@ -203,6 +203,10 @@ function bRemove(g: Game, idx) {
   /* (and whoever was on their way to it, or at it, stops: there is nothing there to do now) */
   for (var q = 0; q < g.peasants.length; q++) {
     var t = g.peasants[q].task;
+    if (t?.loft && (t.loft === s.id || t.stop === s.id || t.work === s.id || t.farm === s.id)) {
+      loftEnd(g, g.peasants[q], false);
+      continue;
+    }
     if (t && ((t.site === s.id && t.kind !== "sow" && t.kind !== "till" && t.kind !== "water" && t.kind !== "shoo" && t.kind !== "hlreap") || t.field === s.id || t.pond === s.id)) {
       if (t.kind === "cbail" && g.peasants[q].pail) mTipOut(g, g.peasants[q], t, true);   /* (a pail of the crypt's water, carried: tipped out, not lost. monuments.ts) */
       g.peasants[q].task = null;
@@ -210,6 +214,7 @@ function bRemove(g: Game, idx) {
   }
   bMark(g, s, 0);
   for (var k = 0; k < g.sites.length; k++) bMark(g, g.sites[k], 1);   /* (where two plans shared a cell) */
+  if (s.below && s.curBy !== "raze") loftCrumble(g, s);
   lMarkMen(g);   /* (and the snowmen, which are nobody's to dig up: leftovers.ts) */
   if (s.whole) hlRuined(g, s);   /* (the hill gone: hill.ts) */
 }

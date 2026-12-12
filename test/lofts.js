@@ -184,6 +184,17 @@ module.exports = function (test, check, sim) {
     check(!w.sLadderHot(g, low.lad, low.fy) && !w.sLadderHot(g, low.lad, low.P - 1), "safe ladder was closed");
   });
 
+  test("sky street: when builders give up, the abandoned rungs fall and the landing below stays put", () => {
+    let { w, g, M, base, p } = town();
+    let next = above(w, base, "pantry", false);
+    for (let e of next.plan.slice(0, 15)) w.sandPlace(g, e.i, e.v);
+    let foreign = next.plan[15].i;
+    w.sandPlace(g, foreign, M.INERT);
+    for (let i = 0; i < 25; i++) w.bFail(g, p, next, 300, "walk");
+    check(!w.loftAbove(g, base) && w.loftSound(g, base), "abandonment broke the landing");
+    check(!next.plan.some(e => g.m[e.i] === M.LADDER) && g.m[foreign] === M.INERT, "left an orphan ladder or erased a wall");
+  });
+
   test.clearSkies("sky street: spare stone, iron and boards go upstairs, then back down into real work", () => {
     let { w, g, M, p, base } = town();
     let yard = above(w, base, "stone"), loft = above(w, yard, "timber");
@@ -275,7 +286,7 @@ module.exports = function (test, check, sim) {
   });
 
   test("sky street: rain, a hot drop, brine, overflow, the brigade, a blocked spout and a last spill", () => {
-    let { w, g, M, p, base, house } = town();
+    let { w, g, M, p, base } = town();
     let s = above(w, base, "cistern"), j = (s.P - 12) * g.gw + s.hx0 + 5;
     let original = w.showerAllowance(g);
     w.sandPlace(g, j, M.SALTWATER); w.loftRain(g);
@@ -287,8 +298,11 @@ module.exports = function (test, check, sim) {
     check(s.bins.drops.length === 20 && g.m[j] === M.WATER && w.showerAllowance(g) === original - 21, "water gained or lost");
     check(s.bins.drops[0].q === heat, "lost heat");
     w.sandPlace(g, j, M.EMPTY);
-    stand(p, 86, 99); g.know.bucket = "TEST"; g.blaze = [{ site: house.id, cells: [house.plan[0].i] }];
-    check(w.iUrgent(g, p) && p.task.job === "fire", "no water source for fire");
+    stand(p, 86, 99); g.know.bucket = "TEST";
+    let bridge = sim.build(w, w.bNew(g, "bridge", null, [w.bE(g, 65, 110, M.PLANK, 1)], [65, 110, 65, 110]));
+    w.sandPlace(g, bridge.plan[0].i, M.FIRE);
+    g.tick = 20; w.ideasStep(g);
+    check(p.task?.job === "fire" && p.task.site === bridge.id, "no water source for fire");
     for (let k = 0; k < 100 && !p.pail; k++) w.bTask(g, p, p.task);
     check(p.pail?.length === 5 && p.pail[0].q === heat && s.bins.drops.length === 15 && p.task.kind === "bucket", "bad fire pail");
     let spout = (s.P - 3) * g.gw + s.xa - 1, other = spout + 20;
@@ -297,6 +311,8 @@ module.exports = function (test, check, sim) {
     w.sandPlace(g, spout, M.EMPTY);
     act(w, s, "shower");
     check(g.m[spout] === M.WATER && g.m[other] === M.INERT && s.bins.drops.length === 14, "bad shower");
+    g.tick = 240; w.loftRain(g);
+    check(!s.pouring && s.bins.drops.length === 14, "the blocked shower kept the brigade out");
     w.bRemove(g, g.sites.indexOf(s));
     check(g.m.filter(c => c === M.WATER).length === 15 && !s.bins.drops.length, "a drop was lost with the tank");
   });

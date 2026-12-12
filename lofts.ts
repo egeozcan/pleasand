@@ -13,7 +13,7 @@ interface LoftStock {
 }
 interface Site {
   below?: number; level?: number; loft?: Loft; bins?: LoftStock; summit?: boolean;
-  loftAfter?: number; commissioned?: boolean; pouring?: number; fillAfter?: number;
+  loftAfter?: number; commissioned?: boolean; pouring?: number; pourUntil?: number; fillAfter?: number;
 }
 interface Peasant { loftRest?: number; sheaves?: number; }
 var LOFT_NAMES = { home: "house plot", pantry: "pantry", cistern: "cistern", stone: "stone yard", timber: "timber loft" };
@@ -248,6 +248,7 @@ function loftRain(g: Game) {
   }
 }
 function loftPour(g: Game, s: Site) {
+  if (s.pourUntil < g.tick) { s.pouring = 0; return; }
   for (var x of [s.xa - 1, s.xb + 1]) {
     if (!s.pouring || !s.bins.drops.length) break;
     var i = (s.P - 3) * g.gw + x;
@@ -260,6 +261,7 @@ function loftPour(g: Game, s: Site) {
 function loftShower(g: Game, s: Site) {
   var n = s.bins.drops.length;
   s.pouring = n;
+  s.pourUntil = g.tick + 180;   /* A blocked spout cannot tie up the fire brigade forever. */
   loftPour(g, s);
   if (s.pouring === n) {
     s.pouring = 0;
@@ -268,6 +270,13 @@ function loftShower(g: Game, s: Site) {
     g.fx.splash++;
     feed(g, "look out below! somebody pulled the plug", "#9ad0ff", "spout", s);
   }
+}
+/* If a flight is lost to fire or abandoned partway up, the rungs
+   cannot hang there when the plan has gone. Other sites and anything
+   the sky has put in their place stay exactly where they are. */
+function loftCrumble(g: Game, s: Site) {
+  for (var e of s.plan) if (!g.bmark[e.i] && e.v === g.m[e.i])
+    sandSet(g, e.i, curCrumble(CUR_FALLS[e.v]));
 }
 /* A repair keeps the bins. Only removal empties them. Salvage follows
    building stock back to a neighbour. Water comes out at the wreck. */
@@ -399,7 +408,7 @@ function loftFire(g: Game, p: Peasant, fire: Site, pond) {
 function loftNeed(g: Game, p: Peasant, t: Site, s: Site, r: LoftMaterial) {
   if (!t || t.done || t.free || t.hill || t.burning || t.handH || t.handD || t.handX || (p.failSite === t.id && p.failT > g.tick)) return 0;
   var want = bNeed(g, t, r) - bHas(p, r);
-  if (want < 1e-6 || (t.wonder && wSetAside(g, t))) return 0;
+  if (want < 1e-6 || (t.wonder && (wSetAside(g, t) || wFull(g, t, p)))) return 0;
   return Math.min(Math.ceil(want - 1e-6), s.bins[r], r === "iron" ? 2 : 8);
 }
 function loftPick(g: Game, p: Peasant) {
@@ -499,6 +508,7 @@ function loftServe(g: Game, p: Peasant, s: Site, k: Task) {
     b.grain--;
     var picnic = k.job === "supper";
     if (picnic) { b.supper.diners.push(p.id); p.bored = 0; }
+    if (!b.grain && b.supper) b.supper.until = g.tick;
     loftEat(g, p);
     pSay(g, p, picnic && bSite(g, k.stop).summit ? "loftSupper" : "loftEat", true);
     return loftEnd(g, p, true);
