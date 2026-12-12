@@ -434,7 +434,7 @@ function navCanLeap(g: Game, x: number, y: number) { for (var k = 0; k <= 8; k++
 
 /* A*, from (sx, sy) to anywhere goal(x, y) likes, guided towards (tx, ty). a list of {x, y, m} (m: the move that gets
    there) not including the start, or null */
-function navFind(g: Game, sx: number, sy: number, goal, tx: number, ty: number, cap?: number) {
+function navFind(g: Game, sx: number, sy: number, goal, tx: number, ty: number, cap?: number, wadeOnly = false) {
   var sink = P_SINK, sg = NAV_SG, sgg = NAV_SGG, shot = NAV_SHOT, n = g.gw * g.gh, r;
   P_SINK = false;   /* (the map is of the world as it stands, not as it is for somebody sinking through it) */
   /* (a fresh memory of where they could stand, for this search alone: navStand. the next one may come after somebody
@@ -446,12 +446,12 @@ function navFind(g: Game, sx: number, sy: number, goal, tx: number, ty: number, 
   }
   if (++NAV_SN >= 0x40000000) { NAV_SN = 1; NAV_SM.fill(0); NAV_CG.fill(0); }
   NAV_SG = NAV_SN; NAV_SGG = g; NAV_SHOT = NAV_HOTOK; NAV_LIFTS = null;   /* (and of the lifts: navLift) */
-  try { r = navFind1(g, sx, sy, goal, tx, ty, cap); }
+  try { r = navFind1(g, sx, sy, goal, tx, ty, cap, wadeOnly); }
   finally { NAV_SG = sg; NAV_SGG = sgg; NAV_SHOT = shot; NAV_LIFTS = null; }
   P_SINK = sink;
   return r;
 }
-function navFind1(g: Game, sx: number, sy: number, goal, tx: number, ty: number, cap: number) {
+function navFind1(g: Game, sx: number, sy: number, goal, tx: number, ty: number, cap: number, wadeOnly: boolean) {
   cap = cap || NAV_CAP;
   var n = g.gw * g.gh, gw = g.gw, gh = g.gh, far = tx == null;
   if (!g.navSeen || g.navSeen.length !== n) {
@@ -490,6 +490,9 @@ function navFind1(g: Game, sx: number, sy: number, goal, tx: number, ty: number,
     var i = y * gw + x, nc = base + c;
     if (shut[i] === gen) return;
     if (seen[i] === gen && cost[i] <= nc) return;
+    /* A bailer has to keep working on the way out. Swimming suspends
+       the job, even on a level floor if their head would be under. */
+    if (wadeOnly && (navStand(g, x, y) !== 1 || pWater(g, x, y - 7))) return;
     seen[i] = gen; cost[i] = nc; from[i] = cur; how[i] = m;
     if (lad) lad[i] = lc == null ? -1 : lc;   /* (which ladder it is, for a ladder: pathGo climbs that one) */
     /* (push, with f = nc + h(x, y)) */
@@ -602,10 +605,11 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
     /* (burning, too: no rope, no hook, no leap. pTryHook, pTryLeap) */
     NAV_NOROPE = p.ropeCD > 0 || !!p.fire; NAV_NOLEAP = !!p.fire; NAV_LADNO = p.ladNo || null;
     if (here && here.wet) { NAV_WETX = here.x; NAV_WETY = here.y; }
-    var path = here ? navFind(g, here.x, here.y, goal, tx, ty) : null, part = null, all = false;
+    var bailing = !!(p.task && p.task.kind === "bucket" && p.task.src);
+    var path = here ? navFind(g, here.x, here.y, goal, tx, ty, NAV_CAP, bailing) : null, part = null, all = false;
     NAV_NOROPE = NAV_NOLEAP = false;
     /* (no way without one: the way with one, then, and they wait at the foot of it until they can) */
-    if (!path && here && p.ropeCD > 0 && !p.fire) path = navFind(g, here.x, here.y, goal, tx, ty);
+    if (!path && here && p.ropeCD > 0 && !p.fire) path = navFind(g, here.x, here.y, goal, tx, ty, NAV_CAP, bailing);
     NAV_WETX = -1;
     NAV_LADNO = null;
     if (!path && here) {

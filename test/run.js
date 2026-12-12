@@ -3188,7 +3188,7 @@ test("a sweep that swept nothing does not count the roof as clean", function () 
   check(!rest && !clean, "two empty sweeps put the roof to rest as if sand kept coming back to it");
 });
 
-test("a flooded floor with a drop or two outside the door is a floor, not the lake come in", function () {
+test("a flooded floor is separate from water outside until the lake actually comes through the door", function () {
   var w = tidyVillage(2), g = w.g, h = sites(g, "house")[0], x, y, n = 0;
   var cx = Math.floor(h.cx), fl = h.y1 - 2;
   for (; fl > h.y0 && !w.AIRY[g.m[fl * g.gw + cx]]; fl--);
@@ -3199,9 +3199,70 @@ test("a flooded floor with a drop or two outside the door is a floor, not the la
   w.sandPlace(g, (G - 1) * g.gw + h.x1 + 1, w.MAT.WATER); w.sandPlace(g, (G - 1) * g.gw + h.x1 + 2, w.MAT.WATER);
   var c = w.tHousePuddle(g, h);
   check(c && c.length >= n - 2, "a flooded floor with two drops outside it was taken for the lake come in: " + (c && c.length) + " of " + n);
-  /* and the lake itself, at the door, is the lake */
+  /* Even a lake cannot refill the room through an intact door. */
   for (x = h.x1 + 1; x <= h.x1 + 16; x++) for (y = fl - 3; y <= G + 1; y++) w.sandPlace(g, y * g.gw + x, y <= fl ? w.MAT.WATER : w.MAT.STONE);
+  check(w.tHousePuddle(g, h)?.length === c.length, "the lake outside a closed door hid the flooded floor");
+  w.sandPlace(g, fl * g.gw + h.x1, w.MAT.WATER);
   check(!w.tHousePuddle(g, h), "the lake come in at the door was bailed");
+});
+
+test("indoor flooding: a dropped bucket on a wet doorstep stays outside, and a throw cannot cross the last door", function () {
+  var w = tidyVillage(1), g = w.g, h = sites(g, "house")[0], p = g.peasants[0], y = h.F - 1;
+  for (var x = h.x1 + 1; x <= h.x1 + 4; x++) for (var dy = 0; dy < 4; dy++)
+    w.sandPlace(g, (y - dy) * g.gw + x, w.MAT.WATER);
+  p.x = h.x1 + 1.5; p.y = y; p.dir = -1;
+  p.pail = [{ m: w.MAT.WATER, sh: 0, q: 0 }];
+  w.iSpill(g, p);
+  check(!w.tHousePuddle(g, h, true), "water was spilled through the door");
+  check(!p.pail && w.pCell(g, h.x1 + 1, y - 4) === w.MAT.WATER, "the drop was lost instead of landing on the water");
+  check(!w.iClearArc(g, h.x0 + 13, y, { x: h.x0 - 2, y: y - 2 }, true), "the last part of the throw went through the door");
+});
+
+test("indoor flooding: rain trapped when the hut doors go in is carried out of the hollow", function () {
+  var w = sim.load(38), g = w.g, h = sites(g, "house")[1];
+  sim.step(w, 3000);
+  function water() {
+    var n = 0;
+    for (var y = h.iy0; y < h.F; y++) for (var x = h.x0 + 1; x < h.x1; x++) if (w.pCell(g, x, y) === w.MAT.WATER) n++;
+    return n;
+  }
+  check(h.done && water() > w.TD_FLOOD, "the summer shower missed the hut");
+  var scooped = false;
+  for (var t = 0; t < 14000 && water() > 2; t += 10) {
+    sim.step(w, 10);
+    if (g.peasants.some(p => p.task?.of === h.id && p.pail)) scooped = true;
+  }
+  check(scooped && water() <= 2, water() + " cells left in the hut after the rain, scooped " + scooped);
+});
+
+test("indoor flooding: bailers go round a head-deep hut with their full buckets", function () {
+  var w = tidyVillage(1), g = w.g, h = sites(g, "house")[0], cells = [];
+  for (var y = h.F - 1; y >= h.F - 11; y--) for (var x = h.x0 + 1; x < h.x1; x++) {
+    var j = y * g.gw + x;
+    if (g.m[j] === w.MAT.EMPTY) { w.sandPlace(g, j, w.MAT.WATER); cells.push(j); }
+  }
+  function wet() { return cells.filter(j => g.m[j] === w.MAT.WATER).length; }
+  check(wet() > 200, "the hut should be flooded above head height");
+  for (var t = 0; t < 15000 && wet() > 2; t += 10) sim.step(w, 10);
+  check(wet() <= 2 && !g.rip, wet() + " cells still on the floor, " + g.rip + " deaths");
+});
+
+test("indoor flooding: a watchtower is bailed from beside the ladder", function () {
+  var w = sim.load(1), g = w.g;
+  know(g, ["farm", "masonry", "bucket", "dig"]);
+  check(w.mPlanTower(g, g.peasants[0]), "nowhere for a tower");
+  var s = sim.build(w, sites(g, "tower")[0]), cells = [];
+  for (var y = s.F - 12; y < s.F; y++) for (var x = s.x0 + 4; x <= s.x0 + 5; x++) {
+    var j = y * g.gw + x;
+    w.sandPlace(g, j, w.MAT.WATER); cells.push(j);
+  }
+  function wet() { return cells.filter(j => g.m[j] === w.MAT.WATER).length; }
+  var scooped = false;
+  for (var t = 0; t < 6000 && wet() > 2; t += 10) {
+    sim.step(w, 10);
+    if (g.peasants.some(p => p.task?.of === s.id && p.pail)) scooped = true;
+  }
+  check(scooped && wet() <= 2 && !g.rip, wet() + " cells left in the tower, scooped " + scooped);
 });
 
 test("a bailer who ends up swimming gives it up, and water uphill of a puddle is not where it goes", function () {
@@ -3238,7 +3299,7 @@ test("a bailer is not sent across the lake, water on a roof is bailed too, and a
   check(!sent || w.tCanGet(g, p, p.task.src.x, p.task.src.y, 5), "somebody at the far end of the valley was sent to bail a floor at the other, with no dry way there");
   p.task = null;
   /* water on the roof of the far house: a puddle in its way */
-  var x, y, top = w.tInsideTop(g, far), done = 0;
+  var x, y, top = far.iy0, done = 0;
   for (x = far.x0 + 2; x <= far.x1 - 2 && done < 5; x++) {
     for (y = far.y0 - 10; y < top && w.AIRY[w.pCell(g, x, y)]; y++);
     if (y < top && w.AIRY[w.pCell(g, x, y - 1)]) { w.sandPlace(g, (y - 1) * g.gw + x, w.MAT.WATER); done++; }
@@ -3279,7 +3340,7 @@ test("water poured out of a house goes nowhere near anybody's site, and a pond t
 test("a flood on a hut floor is bailed out in a few minutes, not a quarter of an hour", function () {
   var w = tidyVillage(1), g = w.g, h = hutPuddle(w, 1), k, n0;
   /* (the whole floor, a few cells deep) */
-  var top = w.tInsideTop(g, h), fl = w.tFloor(g, h);
+  var top = h.iy0, fl = w.tFloor(g, h);
   for (var y = fl - 1; y >= fl - 4 && y >= top; y--) for (var x = h.x0 + 1; x <= h.x1 - 1; x++) if (w.AIRY[g.m[y * g.gw + x]] && !w.bMarked(g, x, y)) w.sandPlace(g, y * g.gw + x, w.MAT.WATER);
   n0 = (w.tHousePuddle(g, h, true) || []).length;
   check(n0 >= 40, "(the test wants a flood: " + n0 + ")");

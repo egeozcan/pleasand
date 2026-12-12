@@ -195,13 +195,14 @@ think of:
 - **Tidying**: once they know landscaping, the rest of the valley starts to
   look untidy. A puddle lying about the village (a spilt bucket, a melted
   snowman) is bailed out and carried to a pond that is short of water, or a
-  field that is thirsty. Water on somebody's floor, on the bridge or at the
-  foot of the tower is in the way: all of it is bailed, however much was spilt
-  (they paddle in it to get the last of it, filling the bucket as they go),
-  and goes in whatever real water is a short walk off, or else out of the door
-  and over the nearest bush, which can do with a drink (somewhere lower than
-  the floor, so it does not run back in). Whoever lives there sees to their
-  own floor, and their own roof, before the graves, the mine or the rest of
+  field that is thirsty. Once they know buckets, up to two peasants at a
+  time will bail out a flooded house, upstairs flat or watchtower. They'll
+  also clear water trapped between ladders on a platform or bridge. When
+  it's too deep to wade through, they bail from the doorway or the edge.
+  The water goes into a pond or stream a short walk off, or over a bush
+  downhill. If the house sits in a hollow and the doors still hold, they'll
+  settle for open ground well away from the houses. Whoever lives there sees
+  to their own floor and roof before the graves, the mine or the rest of
   the valley's tidying. A drop or two is left to dry, one bucket goes to a
   puddle, nobody throws a bucket through a wall (it only comes back down on
   the floor), and a puddle in a field, a pond or a mine is that place's own

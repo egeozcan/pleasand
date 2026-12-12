@@ -144,6 +144,19 @@ module.exports = function (test, check, sim) {
     check(g.got.gardyloo, "nobody threw it out of the door");
   });
 
+  test("indoor flooding: a flat full to the ceiling is bailed from its own ladder", function () {
+    var C = stack(1), w = C.w, g = C.g, s = C.s, cells = [];
+    know(g, ["bucket", "dig"]);
+    for (var y = s.F - 1; y >= s.iy0; y--) for (var x = s.ix0; x <= s.ix1; x++) {
+      var j = y * g.gw + x;
+      if (g.m[j] === w.MAT.EMPTY) { w.sandPlace(g, j, w.MAT.WATER); cells.push(j); }
+    }
+    function wet() { return cells.filter(j => g.m[j] === w.MAT.WATER).length; }
+    check(wet() > w.TD_LAKE, "the flat should hold more than a pond");
+    for (var t = 0; t < 8000 && wet() > 2; t += 10) sim.step(w, 10);
+    check(g.got.gardyloo && wet() <= 2 && !g.rip, wet() + " cells left in the flat, " + g.rip + " deaths");
+  });
+
   test("storeys: a fire in the house at night wakes the flats over it, and they get out by their ladders", function () {
     var C = stack(1, true), w = C.w, g = C.g, h = C.h, gw = g.gw;
     know(g, ["bucket"]);

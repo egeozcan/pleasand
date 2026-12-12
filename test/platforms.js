@@ -37,6 +37,54 @@ module.exports = function (test, check, sim) {
   /* the row of the first thing under (x, y) a peasant's feet would stop on */
   function ground(w, g, x, y) { while (y < g.gh - 1 && !w.pSolid(g, x, y + 1)) y++; return y; }
 
+  test("indoor flooding: water trapped between two ladders on a platform gets a bucket", function () {
+    var C = planned(1), w = C.w, g = C.g, s = C.s, floor = s.P, M = w.MAT;
+    sim.build(w, s);
+    delete g.know.deck;   /* leave the walk bare, without a new house being built in the water */
+    know(g, ["bucket", "dig"]);
+    /* A walk between ladder feet. Deep enough to swim, too much to
+       pass for a puddle, and completely separate from the ground below. */
+    var left = s.xa + 3, right = s.xb - 3;
+    for (var edge of [left - 3, right + 1]) {
+      var plan = [];
+      for (var y = floor - 12; y < floor; y++) for (var u = 0; u < 3; u++)
+        plan.push(w.bE(g, edge + u, y, M.LADDER, 1, u));
+      sim.build(w, w.bNew(g, "ladder", null, plan, [edge, floor - 12, edge + 2, floor - 1]));
+    }
+    var cells = [];
+    for (var x = left; x <= right; x++) for (y = floor - 9; y < floor; y++) {
+      var j = y * g.gw + x;
+      w.sandPlace(g, j, M.WATER); cells.push(j);
+    }
+    check(w.tHousePuddle(g, s, true)?.length === cells.length, "the walk's flood was treated as a lake");
+    /* A spill further away must not be sent back to the flooded walk. */
+    var spill = [(floor - 1) * g.gw + s.xb + 31];
+    var dest = w.tBailDest(g, spill, sites(g, "house")[0]);
+    check(!dest || dest.dump.x < left || dest.dump.x > right || dest.dump.y >= floor, "another puddle was tipped onto the walk");
+    var scooped = false;
+    function wet() { return cells.filter(j => g.m[j] === M.WATER).length; }
+    for (var t = 0; t < 15000 && wet() > 2; t += 10) {
+      sim.step(w, 10);
+      if (g.peasants.some(p => p.task?.of === s.id && p.pail)) scooped = true;
+    }
+    check(scooped && wet() <= 2 && !g.rip, wet() + " cells left between the ladders, scooped " + scooped);
+  });
+
+  test("indoor flooding: a lake under a bridge or over its sides is left alone", function () {
+    var w = sim.load(1), g = w.g, M = w.MAT, plan = [], floor = 60;
+    for (var x = 70; x <= 80; x++) {
+      plan.push(w.bE(g, x, floor, M.PLANK, 1));
+      for (var y = floor + 1; y <= floor + 6; y++) w.sandPlace(g, y * g.gw + x, M.WATER);
+    }
+    var s = sim.build(w, w.bNew(g, "bridge", null, plan, [70, floor, 80, floor]));
+    for (y = floor - 6; y < floor; y++) {
+      for (x = 70; x <= 80; x++) w.sandPlace(g, y * g.gw + x, x === 70 || x === 80 ? M.TRESTLE : M.WATER);
+    }
+    check(w.tHousePuddle(g, s, true)?.length === 54, "the water under the boards was mixed with the flood");
+    for (x = 69; x <= 81; x++) w.sandPlace(g, (floor - 7) * g.gw + x, M.WATER);
+    check(!w.tHousePuddle(g, s, true), "a lake over the sides of the bridge was bailed");
+  });
+
   test("platforms: TRESTLE holds sand and water up, is walked through, burns, and is in MORE under BUILDING", function () {
     var w = sim.load(2), g = w.g, M = w.MAT, x0 = 60, y = 40, x;
     for (x = x0; x < x0 + 12; x++) for (var yy = y; yy < y + 2; yy++) { w.sandPlace(g, yy * g.gw + x, M.EMPTY); w.sandSet(g, yy * g.gw + x, M.TRESTLE); }

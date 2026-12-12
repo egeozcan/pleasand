@@ -1041,9 +1041,13 @@ function iClearArc(g: Game, x: number, y: number, t, leafy: boolean) {
   for (up = 0; up <= (leafy ? 2 : 0); up++) {
     var sx = x + 0.5 + d * 1.5, sy = y - 8 - up, dx = t.x + 0.5 - sx, dy = t.y + 0.5 - sy;
     var tf = clamp(Math.abs(dx) / 0.8, 10, 28), vx = dx / tf * 1.04, vy = Math.max(-3.4, (dy - 0.055 * tf * tf) / tf);
-    for (k = 0; k < tf - 3; k++) {
+    for (k = 0; k < tf; k++) {
       X = Math.floor(sx + vx * k); Y = Math.floor(sy + vy * k + 0.055 * k * k);
-      if (Y >= 0 && !clear(pCell(g, X, Y))) return false;
+      if (Y < 0) continue;
+      c = pCell(g, X, Y);
+      /* It can land a little short on the bank, but a door just before
+         the bank still stops the whole bucket on the wrong side. */
+      if (!clear(c) && (k < tf - 3 || (X !== t.x && bMarked(g, X, Y)))) return false;
     }
   }
   return true;
@@ -1208,9 +1212,18 @@ function iTipCell(g: Game, j: number, drop) {
 function iSpill(g: Game, p: Peasant, dying?: boolean, cx?: number, cy?: number) {
   var load = p.pail, fx = cx == null ? Math.floor(p.x) + p.dir : cx, fy = cy == null ? Math.floor(p.y) - 1 : cy, k, r, j, x, y, left = [];
   if (!load) return;
+  /* At a wet doorstep the nearest air may be inside the house. Look
+     up out of the puddle and across from the carrier, stopping at walls. */
+  var origin = Math.floor(p.x);
+  function reachable(x: number, y: number) {
+    if (cx != null || dying) return true;   /* sweepings, dousing somebody, or a last spill */
+    for (var row = fy; row > y; row--) if (SOLID[pCell(g, origin, row)]) return false;
+    for (var col = Math.min(origin, x) + 1; col < Math.max(origin, x); col++) if (SOLID[pCell(g, col, y)]) return false;
+    return true;
+  }
   for (k = 0; k < load.length; k++) {
     for (r = 0, j = -1; r < 5 && j < 0; r++) for (y = fy - r; y <= fy && j < 0; y++) for (x = fx - r; x <= fx + r && j < 0; x++) {
-      if (x >= 0 && y >= 0 && x < g.gw && y < g.gh && AIRY[g.m[y * g.gw + x]]) j = y * g.gw + x;
+      if (x >= 0 && y >= 0 && x < g.gw && y < g.gh && AIRY[g.m[y * g.gw + x]] && reachable(x, y)) j = y * g.gw + x;
     }
     /* (dying, buried: the first air straight up from them, however far) */
     for (y = fy - 5; dying && j < 0 && y >= 0; y--) if (AIRY[pCell(g, fx - p.dir, y)]) j = y * g.gw + fx - p.dir;
