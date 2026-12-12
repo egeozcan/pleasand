@@ -110,6 +110,27 @@ module.exports = function (test, check) {
     }
   });
 
+  test("rescue: drop the line before stepping down onto a submerged hazard", function () {
+    for (const drop of [1, 2]) {
+      const { h, g, w, p, q } = launch();
+      h.step(121);
+      const x = Math.floor(q.x) - 1, y = Math.floor(q.y);
+      h.place(x, y + drop + 1, "TORCH");
+      check(q.rescue?.pulled && !w.navHazard(g, x, y) && w.navHazard(g, x, y + drop), "expected a hazard below the next stroke");
+      h.step(1);
+      check(Math.floor(q.x) > x && !q.rescue && !p.task, "towed a swimmer down onto a torch");
+    }
+  });
+
+  test("rescue: a stung neighbour waits until the limp wears off", function () {
+    const { h, g, p, q } = launch();
+    p.stingUntil = 84;
+    h.step(80);
+    check(q.swimming && !q.rescue && p.task?.kind !== "rescue", "a limping neighbour cast the ring");
+    h.step(8);
+    check(g.tick > p.stingUntil && q.rescue?.from === p.id, "still limping after recovery");
+  });
+
   test("rescue: one available pair, never a busy neighbour, broken sightline or a casual dip", function () {
     const { h, w, g } = bank();
     function onBank(x) { const p = w.peasantSpawn(g, x, 79, true); p.idle = 200; return p; }
@@ -231,14 +252,15 @@ module.exports = function (test, check) {
     check(!q.snugUntil && q.soakedUntil > g.tick, "re-wetting kept the warmth");
   });
 
-  test("rescue: a lost flame, blocked hearth or urgent hunger interrupts drying", function () {
-    for (const change of ["fire", "wall", "hungry", "rescue"]) {
+  test("rescue: a lost flame, blocked hearth, hunger or injury interrupts drying", function () {
+    for (const change of ["fire", "wall", "hungry", "sting", "rescue"]) {
       const { h, w, g, p } = road();
       dunk(h, p); h.place(54, 79, "TORCH"); h.step(28);
       check(p.task?.kind === "toast" && p.task.act, "not drying before " + change);
       if (change === "fire") h.fill(40, 45, 20, 35, "EMPTY");
       if (change === "wall") h.fill(58, 60, 1, 20, "GLASS");
       if (change === "hungry") p.hunger = w.P_HUNGRY * 4;
+      if (change === "sting") p.stingUntil = g.tick + 600;
       if (change === "rescue") { const q = w.peasantSpawn(g, 74, 79, true); w.pIgnite(g, q); q.roll = 1; }
       h.step(6);
       check(p.task?.kind !== "toast" && !p.snugUntil && p.soakedUntil > g.tick, "dried despite " + change);

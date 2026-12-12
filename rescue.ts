@@ -41,7 +41,7 @@ function rescueWrap(g: Game, p: Peasant, q: Peasant) {
 
 function rescueFree(g: Game, p: Peasant) {
   if (p.dead || p.state !== "walk" || p.fire || p.rope || p.climb || p.chute || p.jumping || p.falling || p.swimming ||
-      p.panic || p.stun || p.slip || p.ivx || p.sleep || p.acid || p.roll || p.buried || p.sink || p.zap ||
+      p.panic || p.stun || p.slip || p.ivx || p.sleep || p.acid || p.stingUntil > g.tick || p.roll || p.buried || p.sink || p.zap ||
       p.hunger > P_HUNGRY || p.cold >= SHELTER_COLD || p.pail || p.sweep?.length || p.mortar || p.ride || p.rescue) return false;
   var k = p.task;
   if (k && !(k.kind === "rescue" || k.kind === "toast" || k.kind === "explore" || k.kind === "watch" ||
@@ -182,7 +182,9 @@ function rescuePull(g: Game, q: Peasant, speed: number) {
   var x = Math.floor(q.x + q.dir * speed), y = Math.floor(q.y), r = q.rescue;
   if (x !== Math.floor(q.x)) {
     var rise = pStepUp(g, x, y), stand = y - rise;
-    if (rise > 3 || navHazard(g, x, stand)) { r.snag = true; return; }
+    if (rise > 3) { r.snag = true; return; }
+    stand += pStepDown(g, x, stand);
+    if (navHazard(g, x, stand)) { r.snag = true; return; }
     if (WET[pCell(g, x, stand)]) {
       for (var h = stand; h >= stand - 8; h--) {
         var c = pCell(g, x, h);

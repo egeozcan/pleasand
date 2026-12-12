@@ -1977,6 +1977,11 @@ function pDuckUnder(g: Game, x: number, y: number) {
   for (var d = 1; d <= 2; d++) if (pRoom(g, x, y + d) && pGround(g, x, y + d) && !navHazard(g, x, y + d)) return d;   /* (not onto a drain, or into a fire) */
   return 0;
 }
+/* The swimmer on a line needs to check where this step will put their feet. */
+function pStepDown(g: Game, x: number, y: number) {
+  if (!pGround(g, x, y)) for (var d = 1; d <= 2; d++) if (pGround(g, x, y + d) && pRoom(g, x, y + d)) return d;
+  return 0;
+}
 function pStepX(g: Game, p: Peasant, sp: number, swim?: boolean) {
   var nx = p.x + p.dir * sp, nfx = Math.floor(nx), fx = Math.floor(p.x), fy = Math.floor(p.y), k;
   if (nx < 1 || nx > g.gw - 1) { p.dir = -p.dir; return false; }
@@ -2000,7 +2005,7 @@ function pStepX(g: Game, p: Peasant, sp: number, swim?: boolean) {
       p.dir = -p.dir; return false;
     }
     fy -= k;
-    if (!pGround(g, nfx, fy)) for (k = 1; k <= 2; k++) if (pGround(g, nfx, fy + k) && pRoom(g, nfx, fy + k)) { fy += k; break; }
+    fy += pStepDown(g, nfx, fy);
     /* (onto the top of a ladder: down it. unless the route says otherwise: it may only be going across the top of it) */
     if (!swim && !p.fire && !pGround(g, nfx, fy) && (!p.navMove || p.navMove === "ladder") && bLadderDown(g, p, nfx, Math.floor(p.y))) return false;
     if (!swim && !pGround(g, nfx, fy)) {
