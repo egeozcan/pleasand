@@ -210,11 +210,12 @@ think of:
   snowman) is bailed out and carried to a pond that is short of water, or a
   field that is thirsty. Once they know buckets, up to two peasants at a
   time will bail out a flooded house, upstairs flat or watchtower. They'll
-  also clear water trapped between ladders on a platform or bridge. When
-  it's too deep to wade through, they bail from the doorway or the edge.
+  also clear water trapped between ladders on a platform or bridge.
+  Water under the boards doesn't count. When it's too deep to wade
+  through, they bail from the doorway or the edge.
   The water goes into a pond or stream a short walk off, or over a bush
-  downhill. If the house sits in a hollow and the doors still hold, they'll
-  settle for open ground well away from the houses. Whoever lives there sees
+  downhill. If doors or ladder posts keep the water from running back in,
+  open ground away from the houses will do too. Each villager sees
   to their own floor and roof before the graves, the mine or the rest of
   the valley's tidying. A drop or two is left to dry, one bucket goes to a
   puddle, nobody throws a bucket through a wall (it only comes back down on

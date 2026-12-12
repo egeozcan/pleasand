@@ -461,7 +461,9 @@ function tInTheWay(g: Game, cells) {
     var x = cells[k] % g.gw, y = (cells[k] / g.gw) | 0;
     for (var q = 0; q < g.sites.length; q++) {
       var s = g.sites[q];
-      if (!tOwnWater(s) && x >= s.x0 - 1 && x <= s.x1 + 1 && y >= s.y0 - 1 && y <= s.y1 + 1) return s;
+      if (x < s.x0 - 1 || x > s.x1 + 1 || y < s.y0 - 1 || y > s.y1 + 1) continue;
+      /* Water beside or under the boards is not in the way of the walk. */
+      if (!tOwnWater(s) && !(tWalkway(s) && y >= tFloor(g, s))) return s;
     }
   }
   return null;
@@ -566,7 +568,11 @@ function tBailDest(g: Game, cells, of) {
   if (dump) dump = { x: dump.x, y: dump.y + 1 };
   /* (on somebody's floor, and no water near enough to tip it in: out of the door with it, over the nearest bush, which
      can do with a drink. or, with no bush about, on the ground well away from the houses, where it is in nobody's way) */
-  if (!dump && of && (dump = tOutside(g, of, null, indoor))) into = dump.bush ? "the bushes" : "the yard";
+  if (!dump && of) {
+    var trapped = indoor || (tWalkway(of) && tWalkwayWater(g, of, true)?.includes(cells[0]));
+    dump = tOutside(g, of, null, trapped);
+    if (dump) into = dump.bush ? "the bushes" : "the yard";
+  }
   /* (a puddle in nobody's way, and nobody who wants it: it is let be. one in the way goes wherever there is) */
   if (!dump || (!best && !of)) return null;
   best = best || {};
@@ -574,18 +580,22 @@ function tBailDest(g: Game, cells, of) {
   best.into = into;
   return best;
 }
-/* somewhere outside site s to pour a puddle out of it: the top of the nearest bush (or flower, or sapling) with the sky
-   over it, nobody's, not in or by anybody's site; or else open ground well away from all of them. {x, y, bush} or null */
-function tOutside(g: Game, s: Site, bad?: number[], indoor = false): { x: number; y: number; bush: boolean } {
-  /* At the bottom of a hollow there may be no lower ground. Only a
-     complete set of doors can keep runoff out of a room there. */
-  var doors = indoor && tDoors(g, s);
-  var sealed = doors && doors.length && doors.every(d => {
+/* A pocket on a walk already has uprights on both sides (tWalkwayWater).
+   For a room, check that its doors still keep runoff out. */
+function tHoldsWater(g: Game, s: Site) {
+  if (tWalkway(s)) return true;
+  var doors = tDoors(g, s);
+  return doors.length > 0 && doors.every(d => {
     for (var y = d.top; y <= d.bot; y++) if (pCell(g, d.x, y) !== MAT.DOOR) return false;
     return true;
   });
+}
+/* somewhere outside site s to pour a puddle out of it: the top of the nearest bush (or flower, or sapling) with the sky
+   over it, nobody's, not in or by anybody's site; or else open ground well away from all of them. {x, y, bush} or null */
+function tOutside(g: Game, s: Site, bad?: number[], trapped = false): { x: number; y: number; bush: boolean } {
+  var sealed = trapped && tHoldsWater(g, s);
   /* (worked out once in a while, not every time anybody looks: it is a long look) */
-  var key = (sealed ? "indoors" : "") + (bad || []).join(",");
+  var key = (sealed ? "sealed" : "") + (bad || []).join(",");
   if (s.pourC && s.pourC.key === key && g.tick - s.pourC.t < TD_POUR_KEEP) return s.pourC.at;
   var d, sd, x, y, c, G, sc, fy = Math.floor(s.y1), floor = tFloor(g, s), cand = [], bushes = 0;
   /* (no higher than the floor, and not right at the door: water runs downhill, and in at the door if that is downhill.
@@ -597,25 +607,18 @@ function tOutside(g: Game, s: Site, bad?: number[], indoor = false): { x: number
     rise[q] = r;
     if ((Gq = tPourAt(g, q, fy)) >= 0 && !LIQUID[pCell(g, q, Gq)]) r = Math.min(r, Gq);
   }
-  function low(x: number) {
-    var G = tPourAt(g, x, fy);
-    return G >= 0 && (G >= floor + (LIQUID[pCell(g, x, G)] ? 1 : 0) || rise[x] < G - 2) ? G : -1;
-  }
   for (d = 8; d <= 60; d++) for (sd = -1; sd <= 1; sd += 2) {
     x = Math.floor(sd < 0 ? s.x0 - d : s.x1 + d);
     if (x < 6 || x > g.gw - 7 || tBad(bad, x) || tNo(g, x, true)) continue;
-    if ((G = low(x)) < 0) {
-      /* Last resort for an indoor spill only. Give it open ground
-         well away from every building, never another room. */
-      if (sealed && d >= 12 && (G = tPourAt(g, x, fy)) >= 0 && !LIQUID[pCell(g, x, G)] && tPourOk(g, x, G, 6))
-        cand.push({ x, y: G - 1, bush: false, r: 4, sc: G - d * 0.25 });
-      continue;
-    }
+    G = tPourAt(g, x, fy);
+    if (G < 0) continue;
+    var wet = LIQUID[pCell(g, x, G)], low = G >= floor + (wet ? 1 : 0) || rise[x] < G - 2;
+    if (!low && !sealed) continue;
     /* (the lowest ground about, not just the nearest: a dip just out of the door fills up to the door, and in it comes.
        a bit further to carry it is worth it for a good drop) */
     sc = (G - floor) * 3 - d * 0.25;
     /* (a bush close by, and it gets a drink: further off than that, the ground out of the door will do) */
-    if (d <= 20 && bushes < 3) for (y = Math.max(1, fy - 30); y < Math.min(g.gh - 1, fy + 12); y++) {
+    if (low && d <= 20 && bushes < 3) for (y = Math.max(1, fy - 30); y < Math.min(g.gh - 1, fy + 12); y++) {
       c = pCell(g, x, y);
       if (AIRY[c]) continue;
       if ((c === MAT.PLANT || c === MAT.FLOWER || c === MAT.SAPLING) && !bMarked(g, x, y) && !bSiteAround(g, x, y, null, 3)) { cand.push({ x: x, y: y, bush: true, r: 0, sc: -d }); bushes++; }
@@ -627,17 +630,16 @@ function tOutside(g: Game, s: Site, bad?: number[], indoor = false): { x: number
     var rank = tPourOk(g, x, G, 6) ? 1 : tPourOk(g, x, G, 2) ? 2 : G > floor && tPourOk(g, x, G, 1) ? 3 : -1;
     /* (and room there for a floor's worth of water, below the floor, or below the rise in between: a little hollow by
        the door fills up, and the pool is on the doorstep, in the way of the next one in) */
-    if (rank > 0 && tPourRoom(g, x, G - 1, Math.min(floor, rise[x]), TD_POUR_ROOM) >= TD_POUR_ROOM) cand.push({ x: x, y: G - 1, bush: false, r: rank, sc: sc });
+    if (low && rank > 0 && tPourRoom(g, x, G - 1, Math.min(floor, rise[x]), TD_POUR_ROOM) >= TD_POUR_ROOM)
+      cand.push({ x, y: G - 1, bush: false, r: rank, sc });
+    /* A flat bank has no space below floor level either. As a last
+       resort, carry trapped water well away from every building. */
+    else if (sealed && rank === 1 && d >= 12 && !wet)
+      cand.push({ x, y: G - 1, bush: false, r: 4, sc: G - d * 0.25 });
   }
   cand.sort(function (a, b) { return a.r - b.r || b.sc - a.sc; });
-  /* (and somewhere they can get to, to throw it from: a bucket goes no more than a few cells down, and not through the
-     hill. the first few that look best, looked at properly) */
-  var at = null;
-  for (var k = 0, n = 0; k < cand.length && !at && n < 5; k++) {
-    if (k && cand[k].r === cand[k - 1].r && Math.abs(cand[k].x - cand[k - 1].x) < 4) continue;   /* (the next column over: same again) */
-    n++;
-    if (tThrowable(g, s, cand[k])) at = { x: cand[k].x, y: cand[k].y, bush: cand[k].bush };
-  }
+  var target = cand.length && tReachablePour(g, s, cand);
+  var at = target ? { x: target.x, y: target.y, bush: target.bush } : null;
   s.pourC = { key: key, t: g.tick, at: at };
   return at;
 }
@@ -657,13 +659,30 @@ function tPourRoom(g: Game, x: number, y: number, lim: number, max: number) {
   }
   return n;
 }
-/* could somebody walk from the floor of house s to somewhere they could throw a bucket at t from */
-function tThrowable(g: Game, s: Site, t) {
-  var fy = tFloor(g, s) - 1, x, o, sx = -1;
-  /* (from somewhere on the floor, the middle first: 0, -1, +1, -2 ...) */
-  for (o = 0; o < 24 && sx < 0; o++) { x = Math.floor(s.cx) + (o & 1 ? -((o + 1) >> 1) : o >> 1); if (x > s.x0 && x < s.x1 && navStand(g, x, fy) === 1) sx = x; }
-  if (sx < 0) return true;   /* (nowhere to stand on that floor just now, to look from: it will have to do) */
-  return !!navFind(g, sx, fy, function (X, Y) { return navStand(g, X, Y) === 1 && iThrowFrom(g, X, Y, t) && iClearArc(g, X, Y, t, true); }, t.x, t.y);
+/* Try all the banks from each place a bailer can reach. A row of good
+   hollows behind a wall mustn't use up the search. Stop as soon as the
+   first choice is in range, otherwise keep the best clear throw seen. */
+function tReachablePour(g: Game, s: Site, cand) {
+  var fy = tFloor(g, s) - 1, left = -1, right = -1, best = cand.length;
+  /* A head-deep flood can separate the two doorways or ends of a walk.
+     Check from the other end too if the first search couldn't reach it. */
+  for (var x = s.x0; x <= s.x1; x++) {
+    if (navStand(g, x, fy) !== 1 || pWater(g, x, fy - 7)) continue;
+    if (left < 0) left = x;
+    right = x;
+  }
+  if (left < 0) return cand[0];   /* (nowhere to stand on that floor just now, to look from: it will have to do) */
+  var reachedRight = false;
+  function look(X: number, Y: number) {
+    if (X === right && Y === fy) reachedRight = true;
+    for (var k = 0; k < best; k++) {
+      if (iThrowFrom(g, X, Y, cand[k]) && iClearArc(g, X, Y, cand[k], true)) best = k;
+    }
+    return best === 0;
+  }
+  navFind(g, left, fy, look, cand[0].x, cand[0].y, NAV_CAP, true);
+  if (best && !reachedRight) navFind(g, right, fy, look, cand[0].x, cand[0].y, NAV_CAP, true);
+  return cand[best];
 }
 /* the row of the first thing a bucket thrown down column x (about row fy) lands on: the ground, or water lying on it
    (not anything hot, and not anything anybody built). -1 if nothing like that */
@@ -692,13 +711,12 @@ function tFloor(g: Game, s: Site) {
   for (var k = 0; k < ds.length; k++) f = Math.max(f, ds[k].bot + 1);
   return f >= 0 ? f : Math.floor(s.y1);
 }
-/* water on a floor with nowhere at all to put it (uphill all round, and no water near): the village says so, and the
-   floor is let be a while */
+/* No safe outlet or no way to it. Leave the floor a while and try again. */
 function tNowhere(g: Game, s: Site) {
   if (!s || !tBailFloor(s)) return;
   /* (a while: it may only be the flood sloshing about, or a pool outside that has not run off yet. the news, once) */
   s.bailRest = g.tick + TD_NO;
-  if (g.tick - (s.nowhereT || -1e9) > TD_LETBE) feed(g, "nowhere to put the water on the floor of " + bLabel(s) + ". it is all uphill from there", "#c8d0dc", "bail" + s.id);
+  if (g.tick - (s.nowhereT ?? -1e9) > TD_LETBE) feed(g, "no safe place to empty a bucket from " + bLabel(s) + ". they'll try again later", "#c8d0dc", "bail" + s.id);
   s.nowhereT = g.tick;
 }
 /* is column x within a few of any in bad (places they could not throw at from anywhere) */
@@ -709,7 +727,7 @@ function tRetarget(g: Game, k: Task, tgt) {
   var s = k.of && bSite(g, k.of), o;
   (k.bad = k.bad || []).push(tgt.x);
   tNoGo(g, tgt.x, true);   /* (and nobody else is sent there with a bucket a while, either) */
-  if (!s || k.bad.length > 3 || !(o = tOutside(g, s, k.bad, !!tRoom(s)))) return false;
+  if (!s || k.bad.length > 3 || !(o = tOutside(g, s, k.bad, tBailFloor(s)))) return false;
   k.dump = o; k.into = o.bush ? "the bushes" : "the yard"; k.pond = k.field = 0;
   k.last = null; k.aim = 0; k.best = null; k.since = 0;
   return true;
@@ -756,9 +774,7 @@ function tGoBail(g: Game, p: Peasant) {
          or two is left to dry: it is never still long enough to get a bucket under) */
       /* (on a roof, or a deck, or a stair, in its way: that puddle, by itself. a house's floor is seen to above) */
       var of0 = tInTheWay(g, c), all = c;
-      /* A splash on top is a separate job. Keep water under the
-         boards out of the search for loose drops on the walk. */
-      var loose = of0 && (tWalkway(of0) ? y < tFloor(g, of0) : !!tRoom(of0));
+      var loose = of0 && tBailFloor(of0);
       if (all.length < TD_PUDDLE_MIN || tBailing(g, x, y, loose ? null : of0) || (of0 && of0.bailRest > g.tick)) continue;
       cand.push({ d: Math.abs(x - p.x) + Math.abs(y - p.y), cells: all, of: of0, loose: loose });
     }
@@ -777,7 +793,7 @@ function tGoBail(g: Game, p: Peasant) {
     c0 = cand[k]; found = c0.cells; of = c0.of;
     if (RAIN_WORKS && g.know.bucket && g.know.dig && (!of || c0.loose) && tPlanDrain(g, p, found)) return true;
     dest = tBailDest(g, found, of);
-    if (!dest && !c0.loose) tNowhere(g, of);
+    if (!dest && c0.floor) tNowhere(g, of);
   }
   if (!dest) return false;
   tStartBail(g, p, found, c0.loose ? null : of, dest);

@@ -70,6 +70,76 @@ module.exports = function (test, check, sim) {
     check(scooped && wet() <= 2 && !g.rip, wet() + " cells left between the ladders, scooped " + scooped);
   });
 
+  /* A short bridge with open banks, far above any ponds in the valley. */
+  function bridgeWithBanks(rise) {
+    var w = sim.load(1), g = w.g, p = g.peasants[0], floor = 60, plan = [];
+    know(g, ["bucket", "dig"]);
+    for (var x = 28; x <= 162; x++) {
+      if (x >= 90 && x <= 100) plan.push(w.bE(g, x, floor, w.MAT.PLANK, 1));
+      else if (rise != null) w.sandPlace(g, (floor - rise) * g.gw + x, w.MAT.STONE);
+    }
+    var s = sim.build(w, w.bNew(g, "bridge", null, plan, [90, floor, 100, floor]));
+    p.x = 95.5; p.y = floor - 1; p.task = null;
+    return { w, g, p, floor, s };
+  }
+
+  function floodedBridge(rise) {
+    var bridge = bridgeWithBanks(rise), { w, g, floor, s } = bridge;
+    for (var edge of [s.x0, s.x1]) for (var y = floor - 6; y < floor; y++)
+      w.sandPlace(g, y * g.gw + edge, w.MAT.TRESTLE);
+    for (var x = s.x0 + 1; x < s.x1; x++) w.sandPlace(g, (floor - 1) * g.gw + x, w.MAT.WATER);
+    return bridge;
+  }
+
+  test("indoor flooding: a puddle under a dry bridge never calls for a floor bailer", function () {
+    var { w, g, p, floor, s } = bridgeWithBanks(0);
+    /* One exposed cell beside the bridge lets the outdoor survey see the pool. */
+    w.sandPlace(g, floor * g.gw + 89, w.MAT.EMPTY);
+    for (var x = 89; x <= 93; x++) {
+      w.sandPlace(g, (floor + 1) * g.gw + x, w.MAT.WATER);
+      w.sandPlace(g, (floor + 2) * g.gw + x, w.MAT.STONE);
+    }
+    w.tGoBail(g, p);
+    check(!s.bailRest && !g.feed.some(f => f.key === "bail" + s.id), "a dry bridge reported a flood");
+    check(p.task?.of !== s.id, "a bucket went to the dry boards for water below them");
+  });
+
+  test("indoor flooding: a blocked bank cannot hide a reachable place to pour on the other side", function () {
+    var { w, g, p, floor, s } = floodedBridge(0), M = w.MAT;
+    /* The ground to the left has several hollows, all behind a wall. */
+    for (var x = 28; x < s.x0; x++) {
+      w.sandPlace(g, floor * g.gw + x, M.EMPTY);
+      w.sandPlace(g, (floor + 5 + x % 7) * g.gw + x, M.STONE);
+    }
+    for (var y = 1; y < g.gh; y++) w.sandPlace(g, y * g.gw + 88, M.STONE);
+    check(w.tGoBail(g, p) && p.task.of === s.id && p.task.dump.x > s.x1, "the open right bank was missed");
+  });
+
+  test("indoor flooding: with no safe bank, the water stays put until a fresh survey", function () {
+    var { w, g, p, floor, s } = floodedBridge();
+    check(!w.tGoBail(g, p) && s.bailRest > g.tick && w.tHousePuddle(g, s, true)?.length === 9,
+      "the crew took a bucket with nowhere to empty it");
+    for (var x = s.x1 + 1; x <= s.x1 + 25; x++) w.sandPlace(g, floor * g.gw + x, w.MAT.STONE);
+    g.tick = s.bailRest;
+    check(w.tGoBail(g, p) && p.task.of === s.id, "the village never tried the new bank");
+  });
+
+  test.clearSkies("indoor flooding: a bridge with level or uphill banks is bailed onto open ground", function () {
+    for (var rise of [0, 2]) {
+      var { w, g, p, floor, s } = floodedBridge(rise);
+      check(w.tGoBail(g, p) && p.task.of === s.id, "nobody bailed the bridge with a rise of " + rise);
+      var job = p.task, target = job.dump;
+      check(target && !w.bSiteAround(g, target.x, target.y + 1, null, 6), "the bucket was aimed at a building");
+      for (var t = 0; t < 1000 && p.task === job; t++) sim.step(w, 1);
+      sim.step(w, 20);
+      var delivered = 0;
+      for (var x = 28; x <= 162; x++) if ((x < s.x0 || x > s.x1) && w.pCell(g, x, floor - rise - 1) === w.MAT.WATER) delivered++;
+      check(delivered === 9, "only " + delivered + " of the nine drops landed on the banks");
+      sim.step(w, 80);
+      check(job.threw && !p.pail && !w.tHousePuddle(g, s, true), "the water stayed on the bridge or ran back");
+    }
+  });
+
   test("indoor flooding: a lake under a bridge or over its sides is left alone", function () {
     var w = sim.load(1), g = w.g, M = w.MAT, plan = [], floor = 60;
     for (var x = 70; x <= 80; x++) {
