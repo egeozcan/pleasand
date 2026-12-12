@@ -1204,6 +1204,9 @@ Harness.prototype.scenario = function () {
   if (version === 12 && this._eval("typeof IRRIGATION !== 'undefined' && IRRIGATION")) version = 13;
   if (version === 13 && this._eval("typeof MEADOWS !== 'undefined' && MEADOWS")) version = 14;
   var sc = { version: version, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
+  /* Flyouts cover part of the field. Keep their positions separate from the simulation version. */
+  var groups = this._eval("typeof BRUSH_GROUPS !== 'undefined' && BRUSH_GROUPS");
+  if (groups) sc.flyoutTabs = Object.fromEntries(groups.slice(2).map(gr => [gr.title, gr.tab]));
   if (version >= 12 && !thatch) sc.leafRoofs = true;
   /* a village loaded from a file replays from that file, not from the seed */
   if (this.origin && this.origin.path) sc.from = { path: this.origin.path, keyframe: this.origin.keyframe, atTick: this.origin.ticks };
@@ -1305,12 +1308,14 @@ Harness.prototype.replay = function (sc, opts) {
      so a wheel over bare ground doesn't become a brush selection. */
   var groups = this._eval("typeof BRUSH_GROUPS !== 'undefined' && BRUSH_GROUPS"), restoredGroups = [];
   if (groups && sc.picks) {
+    var tabs = sc.flyoutTabs || { DISASTERS: 74, "HEAT & COLD": 92, PLANTS: 168, POWDERS: 238, FLUIDS: 256 };
     for (var index = 2; index < groups.length; index++) {
       var gr = groups[index], picks = gr.picks.filter(k => sc.picks.includes(this.pick[k].name));
-      if (picks.length === gr.picks.length) continue;
+      var tab = tabs[gr.title] ?? gr.tab;
+      if (tab === gr.tab && picks.length === gr.picks.length) continue;
       restoredGroups.push([index, gr]);
       var height = gr.h - (gr.picks.length - picks.length) * gr.step;
-      groups[index] = { ...gr, picks, h: height, top: Math.min(gr.tab, this.game.PLAY_B - height),
+      groups[index] = { ...gr, picks, tab, h: height, top: Math.min(tab, this.game.PLAY_B - height),
         rows: picks.map((k, i) => ({ k, y: gr.rows[i].y })) };
     }
   }

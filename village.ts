@@ -185,7 +185,7 @@ function buildingRows(g: Game): VillageRow[] {
   }
   group("houses", "Houses", homes.filter(s => !s.hut), "Finished houses have a roof, doors and room for their owner to sleep.");
   if (homes.some(s => s.hut)) group("huts", "Old huts", homes.filter(s => !!s.hut), "These early shelters can be improved with doors.");
-  group("occupied", "Lived in", homes.filter(s => !!bOwner(g, s)), "Completed homes whose owner is still alive.", true);
+  if (homes.length) group("occupied", "Lived in", homes.filter(s => !!bOwner(g, s)), "Completed homes whose owner is still alive.", true);
   if (homes.some(s => s.stone)) group("stone", "Rebuilt in stone", homes.filter(s => !!s.stone), "Masons have rebuilt these homes with stonework.", true);
   var rising = g.sites.filter(s => s.kind === "house" && !s.done);
   if (rising.length) group("building", "Going up", rising, "These houses have plans on the ground and still need work.");
@@ -283,7 +283,7 @@ function villageInit() {
   villageNav.addEventListener("click", e => {
     var button = (e.target as HTMLElement).closest("button");
     if (!button) return;
-    if (villageOpener === button && g.pop) { villageClose(true); return; }
+    if (g.pop === button.dataset.page) { villageClose(true); return; }
     villageOpener = button;
     moreClose(g); TUI.open = false;
     g.pop = button.dataset.page;
@@ -335,39 +335,41 @@ function villageHeader(g: Game, segs: string[][], left: number, right: number) {
   villageNav.style.height = "calc(" + PLAY_Y / VH * 100 + "% + var(--menu-room, 0px))";
   villagePanel.style.top = "calc(" + PLAY_Y / VH * 100 + "% + 5px)";
   villagePanel.style.maxHeight = "calc(" + PLAY_H / VH * 100 + "% - 10px)";
-  var buttons = new Map(Array.from(villageNav.querySelectorAll("button"), b => [b.dataset.tab, b] as const));
+  /* All seven pages have a permanent place, even before the first house or duck.
+     Change the values in place so live counts never replace a focused button. */
   for (var [i, [page, label]] of segs.entries()) {
-    var tab = label.startsWith("IN SPACE") ? "space" : page;
-    var button = buttons.get(tab);
+    var button = villageNav.children[i] as HTMLButtonElement;
     if (!button) {
       button = document.createElement("button");
-      button.type = "button"; button.setAttribute("aria-controls", "village-panel");
-      button.dataset.tab = tab;
+      button.type = "button"; button.dataset.page = page;
+      button.setAttribute("aria-controls", "village-panel");
+      button.setAttribute("aria-expanded", "false");
       button.append(document.createElement("span"), document.createElement("span"));
+      villageNav.append(button);
     }
-    buttons.delete(tab);
-    if (villageNav.children[i] !== button) villageNav.insertBefore(button, villageNav.children[i] || null);
-    button.dataset.page = page;
-    if (button.getAttribute("aria-label") !== label) {
-      var split = label.search(/ \d/);
-      button.firstElementChild.textContent = split < 0 ? label : label.slice(0, split);
-      button.lastElementChild.textContent = split < 0 ? "" : label.slice(split);
-      button.setAttribute("aria-label", label);
+    var accessible = label.replace(" ↑", ", IN SPACE ");
+    if (button.getAttribute("aria-label") !== accessible) {
+      var split = label.indexOf(" ");
+      villageText(button.firstElementChild, split < 0 ? label : label.slice(0, split));
+      villageText(button.lastElementChild, split < 0 ? "" : label.slice(split));
+      button.setAttribute("aria-label", accessible);
+      if (page === "peasants") button.title = label.includes("↑") ? accessible : "";
     }
-    button.setAttribute("aria-expanded", String(button === villageOpener && !!g.pop));
-  }
-  for (var stale of buttons.values()) stale.remove();
-  if (g.pop && !villageOpener?.isConnected) {
-    var root = g.pop === "ducks" ? "peasants" : g.pop;
-    villageOpener = villageNav.querySelector('button[data-page="' + root + '"]');
-    if (villageOpener) villageOpener.setAttribute("aria-expanded", "true");
-    else g.pop = null;
   }
   if (g.pop) villagePosition();
 }
+/* The highlighted page can differ from the button that gets focus back when
+   the player follows the Ducks link inside Peasants. */
+function villageExpanded(page: string) {
+  for (var button of villageNav.querySelectorAll("button")) {
+    button.setAttribute("aria-expanded", String(button.dataset.page === page));
+  }
+}
 function villagePosition() {
-  if (!villageOpener?.isConnected || villagePanel.hidden) return;
-  var stage = villageNav.parentElement.getBoundingClientRect(), anchor = villageOpener.getBoundingClientRect();
+  if (villagePanel.hidden) return;
+  var active = villageNav.querySelector('[aria-expanded="true"]');
+  if (!active) return;
+  var stage = villageNav.parentElement.getBoundingClientRect(), anchor = active.getBoundingClientRect();
   var x = anchor.left - stage.left + anchor.width / 2 - villagePanel.offsetWidth / 2;
   villagePanel.style.left = clamp(x, 4, stage.width - villagePanel.offsetWidth - 4) + "px";
 }
@@ -411,7 +413,7 @@ function villageRefresh(g: Game) {
   if (!g.pop) {
     if (villagePage) {
       villagePanel.hidden = true; villagePage = null; villageItems.clear();
-      villageOpener?.setAttribute("aria-expanded", "false");
+      villageExpanded(null);
     }
     return;
   }
@@ -422,9 +424,9 @@ function villageRefresh(g: Game) {
     villagePage = g.pop;
     villagePanel.hidden = false;
     villageTitle.textContent = VILLAGE_TITLES[g.pop];
-    villageBack.hidden = g.pop !== "ducks";
+    villageBack.hidden = g.pop !== "ducks" || villageOpener?.dataset.page !== "peasants";
     villageList.replaceChildren();
-    villageOpener?.setAttribute("aria-expanded", "true");
+    villageExpanded(g.pop);
   }
   var rows = popRows(g, g.pop);
   var nodes = new Map(Array.from(villageList.children, (node: HTMLElement) => [node.dataset.key, node] as const));

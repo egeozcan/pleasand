@@ -117,6 +117,40 @@ function cdpConnect(wsUrl) {
 
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
+/* Run inside the built page after each resize. The headless game harness has no DOM menus. */
+async function checkVillageMenus() {
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  var nav = document.getElementById("village-nav"), panel = document.getElementById("village-panel");
+  var back = document.getElementById("village-back"), stage = document.getElementById("stage").getBoundingClientRect();
+  var tabs = Array.from(nav.querySelectorAll("button"));
+  if (tabs.map(t => t.dataset.page).join() !== "peasants,ducks,rip,needs,houses,ideas,wonders") throw Error("missing village page");
+  if (nav.scrollWidth > nav.clientWidth || nav.scrollHeight > nav.clientHeight) throw Error("village counts overflow");
+  function expectPage(page) {
+    var active = nav.querySelectorAll('[aria-expanded="true"]');
+    if (panel.hidden || active.length !== 1 || active[0].dataset.page !== page || PLEASAND.game().pop !== page)
+      throw Error("wrong active page for " + page);
+    var r = panel.getBoundingClientRect();
+    if (r.x < stage.x || r.right > stage.right || r.y < nav.getBoundingClientRect().bottom || r.bottom > stage.bottom)
+      throw Error("panel outside play area for " + page);
+  }
+  for (var tab of tabs) {
+    var b = tab.getBoundingClientRect();
+    if (document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest("button") !== tab) throw Error("covered village tab");
+    tab.click(); expectPage(tab.dataset.page);
+    if (!back.hidden) throw Error("unexpected Back on a top-level page");
+  }
+  var peasants = tabs[0];
+  peasants.click();
+  panel.querySelector('[data-key="ducks"]').click(); expectPage("ducks");
+  if (back.hidden) throw Error("no way back to Peasants");
+  back.click(); expectPage("peasants");
+  if (document.activeElement.dataset.key !== "ducks") throw Error("lost focus on Back");
+  panel.querySelector('[data-key="ducks"]').click();
+  peasants.click(); expectPage("peasants");
+  document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  if (!panel.hidden || nav.querySelector('[aria-expanded="true"]') || document.activeElement !== peasants) throw Error("Escape lost focus");
+}
+
 async function runMode(cdp, url, modeName, expect) {
   var t = await cdp.send("Target.createTarget", { url: "about:blank" });
   var att = await cdp.send("Target.attachToTarget", { targetId: t.targetId, flatten: true });
@@ -178,6 +212,12 @@ async function runMode(cdp, url, modeName, expect) {
     }, sid);
     probe = r.result && r.result.value;
     if (probe && probe.tick >= (expect.load ? 605 : 5) && (probe.nzPx || probe.nzImg)) break;
+  }
+  var sizes = expect.load ? [[320, 568], [390, 844], [844, 390]] : modeName === "default" ? [[1280, 820], [720, 500]] : [];
+  for (var [width, height] of sizes) {
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sid);
+    var menus = await cdp.send("Runtime.evaluate", { expression: "(" + checkVillageMenus + ")()", awaitPromise: true }, sid);
+    if (menus.exceptionDetails) throw Error("village menus " + width + "x" + height + ": " + menus.exceptionDetails.exception.description);
   }
   await cdp.send("Target.closeTarget", { targetId: t.targetId });
   if (errors.length) throw new Error(modeName + ": browser errors: " + errors.join("; "));

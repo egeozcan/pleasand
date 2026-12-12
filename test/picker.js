@@ -1,7 +1,7 @@
 /* =====================================================================
    PLEASAND  --  test/picker.js
 
-   the picker, its groups, touch palette and MORE flyout.
+   the picker, touch palette and replay of the retired MORE flyout.
    required by test/run.js
    ===================================================================== */
 "use strict";
@@ -14,7 +14,7 @@ module.exports = function (test, check) {
     h.at = function (sx, sy) { return { x: (sx - h.PANEL) / h.CELL - 0.5 + (h.g.camI || 0), y: (sy - h.PLAY_Y) / h.CELL - 0.5 }; };
     h.idx = function (name) { for (var k = 0; k < h.pick.length; k++) if (h.pick[k].name === name) return k; return -1; };
     h.tapScreen = function (sx, sy) { var c = h.at(sx, sy); return h.tap(c.x, c.y); };
-    h.moreRow = function () { return h.tapScreen(20, w.MORE_Y + 5); };
+    h.moreRow = function () { tapLegacyMore(h); };
     /* the screen point of a brush's row on the flyout */
     h.flyRow = function (name) {
       var k = h.idx(name), R = w.MORE_ROWS.filter(function (r) { return r.k === k; })[0];
@@ -24,30 +24,77 @@ module.exports = function (test, check) {
   }
   var NEW = ["COAL", "IRON ORE", "GOLD", "ROCK SALT", "STONEWORK", "CONCRETE", "FIREBRICK", "STAINED GLASS", "TRESTLE", "TURF", "SAFETY VALVE", "RUBBLE", "RIMESTONE", "HAND"];
 
-  test("picker: every brush has one reachable spot, with room for taller rows and the controls below", function () {
-    var h = open(), w = h.game, g = h.g, seen = [], bottom = w.ROW0;
-    check(w.BRUSH_MENU.length < w.PICK_N, "the menu did not get shorter");
+  test("picker: each brush has one home and takes at most two clicks, above the fixed controls", function () {
+    var h = open(), w = h.game, g = h.g, seen = [], bottom = w.ROW0, sections = [];
     for (var row of w.BRUSH_MENU) {
       check(row.y >= bottom && row.h >= w.ROWH, "short or overlapping row at " + row.y);
+      if (row.section) {
+        sections.push(row.section);
+        check(!w.brushRowAt(12, row.y - 5), "brush under " + row.section);
+      }
       bottom = row.y + row.h;
       check(w.brushRowAt(12, row.y) === row && w.brushRowAt(12, bottom - 1) === row, "wrong hit area at " + row.y);
       if (!row.group) {
         check(w.panelAt(12, row.y + 2) === "row:" + row.k, "wrong brush at " + row.y);
+        h.tapScreen(12, row.y + 2);
+        check(!g.moreOpen && g.sel === row.k, "missed " + h.pick[row.k].name);
+        if (row.k === h.idx("HAND")) check(sections.at(-1) === "TOOLS", "Hand belongs in Tools");
         seen.push(row.k);
         continue;
       }
       var group = w.BRUSH_GROUPS[row.group];
-      h.tapScreen(12, row.y + 2);
-      check(g.moreOpen === row.group && group.top >= h.PLAY_Y && group.top + group.h <= w.PLAY_B, "bad flyout for " + group.title);
+      check(group.top >= h.PLAY_Y && group.top + group.h <= w.PLAY_B, "bad flyout for " + group.title);
       for (var r of group.rows) {
-        if (r.k == null) continue;
-        var k = w.moreAt(g, w.MORE_X + 12, group.top + r.y + group.step / 2);
+        var before = g.sel, name = h.pick[r.k].name;
+        h.tapScreen(12, row.y + 2);
+        check(g.moreOpen === row.group && g.sel === before, "opening " + group.title + " changed the brush");
+        var y = group.top + r.y + group.step / 2, k = w.moreAt(g, w.MORE_X + 12, y);
         check(k === r.k && w.brushSelected(row, k), "wrong item in " + group.title);
+        h.tapScreen(w.MORE_X + 12, y);
+        check(!g.moreOpen && g.sel === k, "missed " + name);
         seen.push(k);
       }
     }
-    check(bottom <= w.SIZE_Y, "the menu overlaps the size controls");
+    check(sections.join() === "TOOLS,LIFE,ELEMENTS,BUILD & MINE,UTILITIES", "wrong sections " + sections);
+    check(bottom <= w.SIZE_Y && w.panelAt(48, w.SIZE_Y) === "size-" && w.panelAt(80, w.BTN3_Y) === "hush", "controls moved");
     check(seen.sort((a, b) => a - b).join() === h.pick.map((p, i) => i).join(), "a brush is missing or duplicated");
+    for (var [k, pk] of h.pick.entries()) {
+      if (pk.key) { h.key(pk.key.toLowerCase()); check(g.sel === k, "wrong shortcut for " + pk.name); }
+      var home = w.brushRowAt(12, w.rowY(k));
+      if (pk.tool === "hand") check(!home.group, "Hand is hidden in a group");
+      if (pk.more && !pk.tool) check(w.BRUSH_GROUPS[home.group].title === (pk.more === "rock" ? "ROCK & ORE" : "BUILDING"), "misplaced " + pk.name);
+    }
+    var replay = open();
+    check(replay.replay(h.scenario()).matches && replay.g.sel === g.sel, "picker scenario diverged");
+    for (var brush of ["HAND", "IRON ORE", "STAINED GLASS"]) {
+      h.select(brush); replay.load(h.saveDoc());
+      check(replay.g.sel === h.idx(brush) && !replay.g.moreOpen, "wrong brush on load for " + brush);
+    }
+  });
+
+  test("picker: every brush fits and takes at most two taps from All Brushes in both orientations", function () {
+    var h = open(), w = h.game, g = h.g;
+    h._eval("TOUCH_UI = true");
+    function tap(tile) { w.tuiTap(g, tile.x + tile.w / 2, tile.y + tile.h / 2); }
+    for (var [width, height] of [[320, 568], [390, 844], [844, 390]]) {
+      w.layoutFit(width, height - 24);
+      var toggle = w.TP.btns.find(b => b.id === "brush");
+      for (var [k, pk] of h.pick.entries()) {
+        tap(toggle);
+        var p = w.palLayout();
+        check(p.headings.map(h => h.title).join() === w.BRUSH_MENU.filter(r => r.section).map(r => r.section).join(), "missing section");
+        check(p.headings.every(h => !w.palAt(p.x + 8, h.y)), "tapping a heading selects a brush");
+        var tile = p.tiles.find(t => w.brushSelected(t, k));
+        check(p.y + p.h <= w.PLAY_B && tile && !w.palAt(tile.x - 1, tile.y + 2), "palette bounds or gap for " + pk.name);
+        tap(tile);
+        if (tile.group) {
+          var group = w.palLayout(), child = group.tiles.find(t => t.k === k);
+          check(group.y + group.h <= w.PLAY_B && child, "missing " + pk.name + " on touch");
+          tap(child);
+        }
+        check(!w.TUI.open && g.sel === k && w.tpSlots(g).includes(k), "could not tap " + pk.name + " at " + width);
+      }
+    }
   });
 
   test("picker: groups switch and toggle, wheel within the group, and record a choice by name without painting", function () {
@@ -72,9 +119,25 @@ module.exports = function (test, check) {
     check(replay.replay(sc).matches && replay.g.sel === h.idx("LAVA"), "the group choice replayed differently");
   });
 
+  test("picker: a full brush list replays wheels at the recorded flyout edges, then restores the current layout", function () {
+    var h = H.open({ seed: 7, gw: 272 }), w = h.game, sc = h.scenario();
+    var fluids = w.BRUSH_GROUPS.find(gr => gr && gr.title === "FLUIDS");
+    /* y=200 is in the new Fluids flyout only, y=330 in the original one only. */
+    delete sc.flyoutTabs;
+    sc.ops = [
+      { at: 0, op: "tap", args: { x: -38.5, y: 123, act: "group:FLUIDS" } },
+      { at: 0, op: "mouse", args: { x: 10, y: 92.5 } }, { at: 0, op: "wheel", args: { d: 1 } },
+      { at: 0, op: "mouse", args: { x: 10, y: 157.5 } }, { at: 0, op: "wheel", args: { d: 1, sel: "OIL" } }
+    ];
+    h.replay(sc);
+    check(h.g.size === 4 && h.pick[h.g.sel].name === "OIL", "the old flyout consumed a field wheel or missed a selection");
+    check(w.BRUSH_GROUPS[h.g.moreOpen] === fluids && w.moreIn(h.g, 116, 200) && !w.moreIn(h.g, 116, 330), "layout was not restored");
+  });
+
   test("picker: old recordings still hit the padding and field below the original five Fluids rows", function () {
     for (var wheel of [false, true]) {
       var h = H.open({ seed: 7, gw: 272 }), sc = h.scenario();
+      delete sc.flyoutTabs;
       sc.picks = sc.picks.filter(n => n !== "HONEY" && n !== "FIZZ");
       sc.ops = [{ at: 0, op: "tap", args: { x: -38.5, y: 123, act: "group:FLUIDS" } }];
       if (wheel) sc.ops.push({ at: 0, op: "mouse", args: { x: 10, y: 172 } }, { at: 0, op: "wheel", args: { d: 1 } });
@@ -95,9 +158,9 @@ module.exports = function (test, check) {
       w.tuiTap(g, b.x + b.w / 2, b.y + b.h / 2);
     }
     function tap(find) {
-      var p = w.palLayout(), i = p.tiles.findIndex(find);
-      check(i >= 0 && p.y + p.h <= w.PLAY_B, "touch item missing or palette too tall");
-      w.tuiTap(g, p.x + (i % p.cols + 0.5) * p.tw, p.y + p.top + (Math.floor(i / p.cols) + 0.5) * p.th);
+      var p = w.palLayout(), tile = p.tiles.find(find);
+      check(tile && p.y + p.h <= w.PLAY_B, "touch item missing or palette too tall");
+      w.tuiTap(g, tile.x + tile.w / 2, tile.y + tile.h / 2);
     }
     toggle(); tap(t => t.group && w.brushSelected(t, h.idx("NUKE")));
     check(ui.open && ui.group && g.sel === h.idx("SAND"), "touch group selected a brush");
@@ -108,8 +171,8 @@ module.exports = function (test, check) {
     tap(t => t.k === h.idx("ICE"));
     check(!ui.open && g.sel === h.idx("ICE") && w.tpSlots(g).includes(g.sel), "ice missing after rotation");
     toggle(); check(ui.open && !ui.group, "palette reopened in a group");
-    tap(t => t.group === 1); tap(t => t.k === h.idx("HAND"));
-    check(!ui.open && w.moreSlot(g) === h.idx("HAND"), "touch MORE lost the hand");
+    tap(t => !t.group && t.k === h.idx("HAND"));
+    check(!ui.open && g.sel === h.idx("HAND") && w.tpSlots(g).includes(g.sel), "Hand was not a direct choice");
     for (var name of ["HONEY", "FIZZ", "BALM", "HONEYBELL", "FRAMECANE"]) {
       toggle(); tap(t => t.group && w.brushSelected(t, h.idx(name)));
       tap(t => t.k === h.idx(name));
@@ -175,6 +238,21 @@ module.exports = function (test, check) {
     }
   });
 
+  test("village menus: the header keeps empty pages, counts only live ducks and flags people in space", function () {
+    var h = open(), w = h.game, g = h.g, c = h._eval("cv.getContext('2d')"), labels = [];
+    c.fillText = (text, x, y) => { if (y < w.PLAY_Y) labels.push(text); };
+    g.peasants = g.peasants.slice(0, 3);
+    g.peasants[1].state = "space"; g.peasants[2].dead = 1;
+    g.ducks = [{ dead: 1 }]; g.sites = []; g.mx = g.my = -1;
+    w.drawPanel(g, c);
+    check(labels.includes("PEASANTS 1 ↑1") && labels.includes("DUCKS 0") && labels.includes("HOUSES 0"), "empty header " + labels);
+    check(!w.popRows(g, "houses").some(row => row.value === "0/0"), "invalid empty occupancy");
+    labels.length = 0;
+    g.ducks.push({ baby: true }); g.sites.push({ kind: "house", done: true }, { kind: "house" });
+    w.drawPanel(g, c);
+    check(labels.includes("DUCKS 1") && labels.includes("HOUSES 1"), "counts did not update " + labels);
+  });
+
   test("village menus: Needs counts people in the valley and materials still owed on site", function () {
     var h = open(), w = h.game, g = h.g, [hungry, away, dead] = g.peasants;
     g.peasants = [hungry, away, dead];
@@ -219,9 +297,9 @@ module.exports = function (test, check) {
     check(w.MORE_TOP > h.PLAY_Y && w.MORE_Y + w.ROWH <= w.SIZE_Y && w.BTN3_Y + h._eval("BTN_H") <= h._eval("VH"), "the panel does not fit");
   });
 
-  test("picker: MORE opens the flyout, a brush on it is picked and shuts it, and the row shows it after; a click on the row shuts it", function () {
+  test("picker: the recorded MORE action opens, remembers the last choice and toggles closed", function () {
     var h = open(), w = h.game, g = h.g;
-    check(w.panelAt(20, w.MORE_Y + 5) === "more", "MORE's row is " + w.panelAt(20, w.MORE_Y + 5));
+    check(w.panelAt(20, w.MORE_Y + 5, { ...w.PANEL_LAYOUT, n: 34 }) === "more", "missing legacy MORE action");
     h.moreRow();
     check(g.moreOpen, "the flyout did not open");
     var r = h.flyRow("COAL");
@@ -241,7 +319,7 @@ module.exports = function (test, check) {
     h.moreRow();
     /* (a press on MORE's row, dragged out into the field, paints nothing) */
     var m0 = Array.prototype.slice.call(g.m), c = h.at(20, w.MORE_Y + 5);
-    h.mouse(c.x, c.y); h.down(0);
+    h.mouse(c.x, c.y); h._doDown(0, "more");
     for (var i = 1; i <= 12; i++) { h.mouse(c.x + 8 * i, c.y - 20); h.step(1); }
     h.up();
     var n = 0;
@@ -351,3 +429,11 @@ module.exports = function (test, check) {
     check(h3.pick[h3.g.sel].name === "FIREBRICK", "the old FIREBRICK row replayed to " + h3.pick[h3.g.sel].name);
   });
 };
+
+/* A pre-reorganization press at the foot of the sidebar included this named action. */
+function tapLegacyMore(h) {
+  var a = { x: (20 - h.PANEL) / h.CELL - 0.5 + (h.g.camI || 0), y: (h.game.MORE_Y + 5 - h.PLAY_Y) / h.CELL - 0.5, act: "more" };
+  h._op("tap", a);
+  h._doTap(a.x, a.y, a.act);
+}
+module.exports.tapLegacyMore = tapLegacyMore;
