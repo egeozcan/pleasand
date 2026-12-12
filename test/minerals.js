@@ -32,7 +32,12 @@ module.exports = function (test, check, sim) {
         check(g.tick >= w.M_SHORT && Math.floor(q.y) === m.B && Math.abs(Math.floor(q.x) - m.col) <= 1, "worked away from the floor");
         down++;
       }
-      if (g.peasants.some(q => q.task?.kind === "smelt" && q.task.coreCoal > 0 && q.y < m.B - 10)) up++;
+      var carrier = g.peasants.find(q => q.climb && q.task?.kind === "smelt" && q.task.coreCoal > 0 && q.y < m.B - 10);
+      if (carrier && !up) {
+        check(w.pMood(g, carrier).includes("iron ore and 3 coal"), "no haul shown on the climb");
+        w.drawWorld(g, true);
+        up++;
+      }
     }
     check(down >= 2 && up && g.iron >= 25 && lift.done, "stalled lift " + JSON.stringify({ down, up, iron: g.iron, stock: f.stock, upTo: w.bShare(g, lift) }));
     check(w.pCell(g, m.col, m.B) === w.MAT.LADDER && w.ROCK[w.pCell(g, m.col, m.B + 1)], "lost the foot of the shaft");
@@ -109,18 +114,20 @@ module.exports = function (test, check, sim) {
     check(!w.mGoAuger(g, p), "ignored the pile");
     f.stock = {}; p.iron = w.I_POST_IRON;
     check(!w.mGoAuger(g, p), "already enough iron");
-    w.bFail(g, p, lift, 1500, "walk");
-    check(w.mCoreOrder(g, f).ore && w.tradeNeeds(g, q).ore, "counted bars nobody could bring to the lift");
+    for (var y = 0; y < g.gh; y++) w.sandSet(g, y * g.gw + 93, w.MAT.INERT);
+    p.iron = 0; q.iron = w.I_POST_IRON;
+    w.bFail(g, q, lift, 1500, "walk");
+    check(w.mCoreOrder(g, f).ore && w.tradeNeeds(g, p).ore, "counted bars nobody could bring to the lift");
     lift.unreached = 0;
     check(!w.mCoreOrder(g, f).ore, "kept discounting bars after work resumed");
-    p.iron = 0; p.ore = p.coal = 12;
+    q.iron = 0; p.ore = p.coal = 12;
     check(!w.mGoAuger(g, p), "took full pockets down");
     p.ore = p.coal = 0; p.hunger = w.P_HUNGRY + 1;
     check(!w.mGoAuger(g, p), "sent a hungry miner");
     p.hunger = 0;
     check(w.mGoAuger(g, p), "didn't start when short");
     g.tick += 240;
-    check(!w.mGoAuger(g, q), "sent a second miner");
+    check(!w.mGoAuger(g, g.peasants[6]), "sent a second miner");
     p.task.act = w.M_AUGER - 1; f.stock = { ore: 1, coal: 1 };
     w.mTask(g, p, p.task);
     check(!p.task && !p.ore && !p.coal && g.found.ore === 36, "paid after another delivery solved the shortage");
@@ -216,7 +223,7 @@ module.exports = function (test, check, sim) {
     for (var n = 0; n < w.M_SMELT * 3; n++) w.pTask(g, p);
     check(p.coal === 2 && p.iron === 3 && f.stock.coal === 2, "burnt the reserve or kept back the delivery");
     p.task = null; p.coal = 0; p.iron = 12;
-    var foundry = w.bNew(g, "foundry", p, [], [210, 144, 230, 154], { wonder: true, done: true, cells: [], coalWait: true });
+    var foundry = w.bNew(g, "foundry", p, [], [60, 144, 80, 154], { wonder: true, done: true, cells: [], coalWait: true });
     f.stock.coal += w.hCastCoal(foundry) - 1;
     var order = w.mCoreOrder(g, f);
     check(w.hSmeltHold(g) > 1e6 && !order.ore && order.coal === 1, "treated the whole-pile hold as a quantity");
@@ -225,6 +232,11 @@ module.exports = function (test, check, sim) {
     p.iron = w.I_POST_IRON;
     check(!w.mCoreOrder(g, f).ore && !w.tradeNeeds(g, p).ore, "ignored the reserve");
     w.wBackoff(g, p, foundry.id);
-    check(w.mCoreOrder(g, f).ore && w.tradeNeeds(g, g.peasants[1]).ore, "counted bars stranded away from the foundry");
+    check(!w.mCoreOrder(g, f).ore && !w.tradeNeeds(g, p).ore, "discounted bars right by the furnace");
+    for (var y = 0; y < g.gh; y++) w.sandSet(g, y * g.gw + 93, w.MAT.INERT);
+    var q = g.peasants[1];
+    p.iron = 0; q.iron = w.I_POST_IRON;
+    w.wBackoff(g, q, foundry.id);
+    check(w.mCoreOrder(g, f).ore && w.tradeNeeds(g, p).ore, "counted bars stranded away from the foundry");
   });
 };

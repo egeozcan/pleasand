@@ -1036,6 +1036,29 @@ module.exports = function (test, check, sim) {
     for (i = 0; i < 12000 && !(p.bell >= 1); i++) { p.hunger = 0; sim.step(w, 1); }
     check(p.bell >= 1, "coal enough, and no bell: " + s.casts + " casts, phase " + s.phase + ", " + s.note);
   });
+  test.clearSkies("minerals: a repair across a wall does not use up the reserve on the furnace side", function () {
+    var F = fflat(6), w = F.w, g = F.g, p = F.p;
+    w.eval("TRADER_VISITS = false");
+    g.know = { concrete: "TEST", mine: "TEST", smelt: "TEST", dig: "TEST" };
+    Object.assign(p, { x: 46.5, iron: w.I_POST_IRON, coal: 0, ore: 0, fish: 3, mineCD: 1e9 });
+    g.iron = 20;
+    check(w.mPlanMine(g, p), "no mine");
+    var m = sim.build(w, sites(g, "mine")[0]);
+    m.sunk = true; m.out = { 1: true, "-1": true }; m.lv = 1;
+    p.x = 38.5;
+    check(w.mPlanFurnace(g, p), "no furnace");
+    var f = sim.build(w, sites(g, "furnace")[0]);
+    f.stock = {};
+    var fit = w.hRocketFit(g, 210, Array(w.H_RW).fill(150), 150, 150);
+    var r = sim.build(w, w.hRocketAt(g, p, 210, fit.R0, fit.plan));
+    w.heatVanish(g, r.plan.find(e => e.v === F.M.GIRDER && w.bPrice(e)?.r === "iron").i);
+    w.bInspect(g, r, g.sites.indexOf(r));
+    for (var y = 0; y < g.gh; y++) w.sandSet(g, y * g.gw + 100, F.M.INERT);
+    p.task = null;
+    sim.step(w, 16000);
+    check(r.unreached && !p.dead && p.iron === w.I_POST_IRON && g.iron === 20, "replaced bars after a failed trip");
+    check(!w.mCoreOrder(g, f).ore && !w.tradeNeeds(g, p).ore, "still asking for ore with iron to spare");
+  });
   test("foundry: a damaged foundry releases its hold on the furnace's coal", function () {
     var F = fflat(6), w = F.w, g = F.g, p = F.p, s = fFoundry(F), r = fRocketWantingBell(F);
     p.iron = 2; p.coal = 0;

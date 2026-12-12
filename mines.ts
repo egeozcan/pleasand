@@ -48,6 +48,7 @@ interface Game {
 /* (what this file keeps on a villager) */
 interface Peasant {
   iron?: number; tools?: number; coal?: number; ore?: number; worn?: number; wear?: number;
+  ironRoute?: { furnace: number; until: number; blocked: boolean };
 }
 /* (what this file keeps on a site) */
 interface Site {
@@ -1105,16 +1106,29 @@ function mFurnacePlot(g: Game, x0: number, mouth, ref) {
 function mWorkingFurnace(f: Site) {
   return f?.kind === "furnace" && f.done && !f.repair && (!MINERAL_SUPPLY || (!f.handH && !f.handD && !f.handX));
 }
+/* A failed building trip might mean it is the building that is cut off.
+   Keep counting bars on the furnace side. Only test doubtful carriers,
+   at most once in ten seconds, and always count a smith at the hearth. */
+function mIronCutOff(g: Game, f: Site, p: Peasant) {
+  if (Math.abs(p.x - f.sx - 0.5) <= 1.5 && mBySpot(g, Math.floor(p.y), mSpotRow(g, f))) return false;
+  if (p.ironRoute?.furnace === f.id && p.ironRoute.until > g.tick) return p.ironRoute.blocked;
+  var at = navHere(g, p);
+  if (!at) return false;
+  p.ironRoute = { furnace: f.id, until: g.tick + 600, blocked: !mCoreReturn(g, f, at.x, at.y) };
+  return p.ironRoute.blocked;
+}
 /* A small batch at a time, up to the iron reserve for street lamps.
    For a stalled project within a walk of the furnace, cover its unpaid
    iron even if there are bars at the far end of the valley. Only great
    works send for supplies from anywhere (wPick). */
 function mBarShort(g: Game, f: Site) {
+  if (mIronToHand(g) <= I_POST_IRON - M_CORE) return M_CORE;
   var want = I_POST_IRON, carriers = [];
   for (var p of g.peasants) {
-    if (p.dead || !p.iron || wStranded(g, p, "iron")) continue;
+    if (p.dead || !p.iron) continue;
     var failed = p.failSite && bSite(g, p.failSite);
-    if (failed && !failed.done && failed.unreached && bNeed(g, failed, "iron") > 1e-6) continue;
+    var stranded = wStranded(g, p, "iron") || (failed && !failed.done && failed.unreached && bNeed(g, failed, "iron") > 1e-6);
+    if (stranded && mIronCutOff(g, f, p)) continue;
     want -= p.iron;
     carriers.push(p);
   }
