@@ -1029,6 +1029,9 @@ module.exports = function (test, check, sim) {
     check(s.phase === 0 && s.coalWait && /coal enough/.test(s.note), "charged short of coal: phase " + s.phase + ", " + s.note);
     var o = w.wKilnOrders(g).filter(function (k) { return k.r === "coal"; });
     check(o.length === 1 && o[0].site === r.id, "no charcoal ordered for it, " + (w.H_CASTCOAL - 1) + " coals in hand: " + JSON.stringify(w.wKilnOrders(g)));
+    r.done = true; w.hFoundryStep(g, s);
+    check(!s.coalWait, "still holding coal after the order went away");
+    r.done = false;
     p.coal = w.H_CASTCOAL;
     for (i = 0; i < 12000 && !(p.bell >= 1); i++) { p.hunger = 0; sim.step(w, 1); }
     check(p.bell >= 1, "coal enough, and no bell: " + s.casts + " casts, phase " + s.phase + ", " + s.note);

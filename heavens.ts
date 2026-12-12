@@ -1333,7 +1333,7 @@ function hFoundryStep(g: Game, s: Site) {
     /* (and not without a founder free to come and do it: charged with nobody to light it, it would only sit there) */
     if (s.mould && !mCrew(g, "found", s.id) && !hFounder(g, s)) { s.note = "nobody free who can get to the bellows"; s.mould = ""; }
     if (s.mould) { hMouldSweep(g, s, s.mould); s.phase = 1; s.cutT = 0; }
-  }
+  } else if (MINERAL_SUPPLY && s.coalWait) delete s.coalWait;   /* the order went away: release the pile and stop sending for coal (mines.ts) */
   if (s.phase === 4 && hMouldHot(g, s) < H_PRISE) s.phase = 5;
   if (s.phase === 0 || s.phase === 4 || mCrew(g, "found", s.id)) return;
   var q = hFounder(g, s);

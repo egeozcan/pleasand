@@ -107,6 +107,24 @@ module.exports = function (test, check, sim) {
     check(!p.task && !p.ore && !p.coal && g.found.ore === 36, "paid after another delivery solved the shortage");
   });
 
+  test("minerals: the miner keeps the only auger while stepping back from hot work", function () {
+    var { w, g, p, m } = ready(), q = g.peasants[1];
+    check(w.mGoAuger(g, p), "no miner");
+    var task = p.task;
+    p.x = q.x; p.y = q.y;
+    var x = Math.floor(p.x), y = Math.floor(p.y), j = y * g.gw + x;
+    w.bNew(g, "foundry", p, [], [x, y, x + 5, y + 5], { wonder: true });
+    g.T[j] = 900; w.wHeatGuard(g, p);
+    check(p.task?.kind === "wcool" && p.task.was === task, "did not step back");
+    g.tick += 240;
+    q.x = m.col + 0.5; q.y = m.B;
+    check(!w.mGoAuger(g, q), "sent somebody for a second auger");
+    g.T[j] = 20; w.wTask(g, p, p.task);
+    check(p.task === task, "did not resume the same trip");
+    p.task = null;
+    check(w.mGoAuger(g, q), "the auger was not free after the trip ended");
+  });
+
   test("minerals: a hot, flooded, abandoned or cut-off shaft is left alone and an open one retried", function () {
     var { w, g, p, m, f } = ready(), j = m.B * g.gw + m.col;
     m.flood = 2;

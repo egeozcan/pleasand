@@ -1155,7 +1155,7 @@ function mCoreOrder(g: Game, f: Site, supply = mFurnaceSupply(g, f, false)) {
      can be unlimited, but the order is only for the rest of one cast. */
   if (g.wAny) {
     if (g.coalShort) fuel = Math.max(fuel, W_CHAR - (f.stock?.coal || 0) - wPocketedSure(g, "coal"));
-    for (var s of g.sites) if (s.kind === "foundry" && s.done && !s.repair && s.coalWait && s.cells && hFoundryWant(g, s)) {
+    for (var s of g.sites) if (s.kind === "foundry" && s.done && !s.repair && s.coalWait && s.cells) {
       fuel = Math.max(fuel, hCastCoal(s) - hCoalSure(g, s) - hChamber(g, s).emb);
     }
   }
@@ -1188,7 +1188,7 @@ function mGoAuger(g: Game, p: Peasant) {
   var f = g.sites.find(mWorkingFurnace);
   if (!f || f.shortSince == null || g.tick - f.shortSince < M_SHORT || f.augerRetry > g.tick ||
       p.cold > 60 || p.hunger > P_HUNGRY || pAvoid(g, p, f.sx) || g.blaze.length ||
-      g.peasants.some(q => !q.dead && q.task?.kind === "auger")) return false;
+      g.peasants.some(q => !q.dead && (q.task?.kind === "auger" || (q.task?.kind === "wcool" && q.task.was?.kind === "auger")))) return false;
   var need = mCoreOrder(g, f);
   if (!(need.ore && (p.ore || 0) < M_POCKET.ore || need.coal && (p.coal || 0) < M_POCKET.coal)) return false;
   var here = navHere(g, p);
