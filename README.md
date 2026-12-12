@@ -759,6 +759,12 @@ Without the WebAssembly build it still plays, with the JS step (as it does in a 
 Pages workflow (`.github/workflows/pages.yml`) builds it, checks it plays the world the JS does and that the types
 hold, and only then puts it up.
 
+Run `sh scripts/verify.sh` for the whole CI check locally (including the browser smoke test, which needs Chrome or
+Chromium). Pull requests and Pages run the release tests in five groups alongside the bounds-checked tests and site
+build. To repeat one group with a release build, run `sh scripts/verify.sh --shard=1/5`, changing the first number
+to the group you want. Each test stays in the same group while its name and the number of groups stay the same.
+Cached timings only decide which tests start first.
+
 The types are only types: there is nothing in the game that has to be compiled rather than wiped out
 (`erasableSyntaxOnly`), so a line of a `.ts` is the same line of what runs, in the browser and in node. What `g`, a
 villager and a site carry is said by the files that keep it there: each file opens with its own `interface Game`,

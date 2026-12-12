@@ -8,13 +8,22 @@
      node test/run.js
      node test/run.js lift
      node test/run.js -j1 lift      (one at a time, in this process)
+     node test/run.js --shard=1/5   (one of five parts, as in CI)
 
    they run side by side, one process to a core (-jN for N of them),
    the longest first, as long as they took last time (test/.timings.json)
    ===================================================================== */
 "use strict";
-var ARGS = process.argv.slice(2), JOBS = 0, only;
-ARGS.forEach(function (a) { var m = /^-j(\d+)$/.exec(a); if (m) JOBS = +m[1]; else only = a; });
+var ARGS = process.argv.slice(2), JOBS = 0, only, shard = 1, total = 1;
+ARGS.forEach(function (a) {
+  var m = /^-j(\d+)$/.exec(a);
+  if (m) JOBS = +m[1];
+  else if (a.startsWith("--shard")) {
+    m = /^--shard=([1-9]\d*)\/([1-9]\d*)$/.exec(a);
+    if (!m || +m[1] > +m[2] || !Number.isSafeInteger(+m[2])) throw new Error("expected --shard=I/N with 1 <= I <= N");
+    shard = +m[1]; total = +m[2];
+  } else only = a;
+});
 var sim = require("./sim.js"), tests = [];
 function test(name, fn) { tests.push({ name: name, fn: fn }); }
 /* Recorded villages and scripted fire spreads depend on the heat grid and
@@ -3874,7 +3883,12 @@ if (process.env.PLEASAND_TEST_WORKER) {
   var TIMINGS = path.join(__dirname, ".timings.json"), last = {};
   try { last = JSON.parse(fs.readFileSync(TIMINGS, "utf8")); } catch (e) { /* none yet: registration order */ }
   var picked = [], failed = 0, failures = [], took = {}, t0 = Date.now();
-  tests.forEach(function (t, i) { if (!only || t.name.indexOf(only) >= 0) picked.push(i); });
+  /* Assign by name before sorting. Each runner can have a different timing cache, or none. */
+  var crc32 = require("node:zlib").crc32;
+  tests.forEach(function (t, i) {
+    if (only && t.name.indexOf(only) < 0) return;
+    if (total === 1 || crc32(t.name) % total === shard - 1) picked.push(i);
+  });
   /* the longest first, so no long one is left to start at the end on its own */
   picked.sort(function (a, b) { return (last[tests[b].name] || 0) - (last[tests[a].name] || 0) || a - b; });
   var jobs = Math.max(1, Math.min(JOBS || (os.availableParallelism ? os.availableParallelism() : os.cpus().length), picked.length));

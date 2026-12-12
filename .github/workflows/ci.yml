@@ -2,6 +2,10 @@ name: CI
 
 on:
   pull_request:
+  workflow_call:
+    inputs:
+      upload-pages:
+        type: boolean
 
 permissions:
   contents: read
@@ -11,7 +15,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Only scheduling hints. Run every test even on an exact cache hit.
+      - uses: actions/cache@v4
+        with:
+          path: test/.timings.json
+          key: timings-${{ matrix.shard }}-of-${{ strategy.job-total }}-${{ hashFiles('test/*.js') }}
+          restore-keys: timings-${{ matrix.shard }}-of-${{ strategy.job-total }}-
+      - name: Test release WebAssembly
+        run: sh scripts/verify.sh --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  site:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,5 +44,17 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Verify bounds-checked and release WebAssembly builds, tests, types, and bundle
-        run: sh scripts/verify.sh
+      - name: Check bounds, run harness selftest, typecheck, build and smoke-test the site
+        run: sh scripts/verify.sh site
+      - uses: actions/upload-pages-artifact@v3
+        if: inputs.upload-pages
+        with:
+          path: dist
+
+  # Preserve the existing "verify" check and report failures from either job.
+  verify:
+    needs: [tests, site]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.tests.result }}" = success && test "${{ needs.site.result }}" = success
