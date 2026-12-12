@@ -122,6 +122,20 @@ module.exports = function (test, check) {
     }
   });
 
+  test("rescue: the ring will not lift a swimmer into the reach of a drain", function () {
+    const { h, g, w, p, q } = launch();
+    h.step(111);
+    h.key(" "); h.select("DRAIN");
+    for (let i = 0; i < 4; i++) h.key("[");
+    h.tap(110, 81); h.key(" ");
+    const x = Math.floor(q.x), y = Math.floor(q.y);
+    check(q.rescue?.pulled && !w.navHazard(g, x, y) && w.navHazard(g, x, y - 1), "expected a drain just above the swimmer");
+    h.step(4);
+    check(!q.dead && !q.rescue && !p.task && !w.navHazard(g, Math.floor(q.x), Math.floor(q.y)), "lifted into a drain");
+    h.step(25);
+    check(!q.dead && q.swimming && q.x < x, "did not swim clear after release");
+  });
+
   test("rescue: a stung neighbour waits until the limp wears off", function () {
     const { h, g, p, q } = launch();
     p.stingUntil = 84;
@@ -134,12 +148,13 @@ module.exports = function (test, check) {
   test("rescue: one available pair, never a busy neighbour, broken sightline or a casual dip", function () {
     const { h, w, g } = bank();
     function onBank(x) { const p = w.peasantSpawn(g, x, 79, true); p.idle = 200; return p; }
-    const busy = onBank(89), hungry = onBank(85), near = onBank(80), far = onBank(76);
+    const busy = onBank(89), laden = onBank(87), hungry = onBank(85), near = onBank(80), far = onBank(76);
     const a = w.peasantSpawn(g, 106, 105, true), b = w.peasantSpawn(g, 110, 106, true);
-    busy.task = { kind: "build", site: 42 }; hungry.hunger = w.P_HUNGRY * 4 + 1;
+    busy.task = { kind: "build", site: 42 }; laden.barrel = 1; hungry.hunger = w.P_HUNGRY * 4 + 1;
     h.fill(96, 60, 1, 20, "GLASS"); h.step(30);
     check(!a.rescue && !b.rescue, "cast through glass");
     h.fill(96, 60, 1, 20, "EMPTY"); h.step(4);
+    check(laden.barrel && !laden.task, "a neighbour still holding an oil barrel cast the ring");
     check(a.rescue?.from === near.id && b.rescue?.from === far.id && busy.task.kind === "build" && !hungry.task, "bad choice of helpers");
     check(near.task.who === a.id && far.task.who === b.id, "two ends on one ring");
     w.pIgnite(g, near); h.step(1);

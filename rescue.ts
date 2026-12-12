@@ -42,7 +42,8 @@ function rescueWrap(g: Game, p: Peasant, q: Peasant) {
 function rescueFree(g: Game, p: Peasant) {
   if (p.dead || p.state !== "walk" || p.fire || p.rope || p.climb || p.chute || p.jumping || p.falling || p.swimming ||
       p.panic || p.stun || p.slip || p.ivx || p.sleep || p.acid || p.stingUntil > g.tick || p.roll || p.buried || p.sink || p.zap ||
-      p.hunger > P_HUNGRY || p.cold >= SHELTER_COLD || p.pail || p.sweep?.length || p.mortar || p.ride || p.rescue) return false;
+      p.hunger > P_HUNGRY || p.cold >= SHELTER_COLD || p.ride || p.rescue ||
+      p.pail || p.sweep?.length || p.mortar || p.barrel || p.rubble || p.hlWood || p.hlChop) return false;
   var k = p.task;
   if (k && !(k.kind === "rescue" || k.kind === "toast" || k.kind === "explore" || k.kind === "watch" ||
              k.kind === "admire" || (k.kind === "warm" && k.social))) return false;
@@ -176,6 +177,17 @@ function rescueTow(g: Game, q: Peasant) {
   return q.x < p.x ? 1 : -1;
 }
 
+/* Check the whole figure both on the ascent and on each stroke. A drain
+   can catch a foot from one column to the side. */
+function rescueSwimClear(g: Game, x: number, y: number) {
+  if (navHazard(g, x, y)) return false;
+  for (var h = y; h >= y - 8; h--) {
+    var c = pCell(g, x, h);
+    if (!(WET[c] || AIRY[c]) || navBad(c) || pHotAt(g, x, h) || pGr(g, x, h)) return false;
+  }
+  return true;
+}
+
 /* A swimmer can choose to dive, jump or rope up a high lip. The line
    can only pull them across clear water and up an ordinary step. */
 function rescuePull(g: Game, q: Peasant, speed: number) {
@@ -184,13 +196,8 @@ function rescuePull(g: Game, q: Peasant, speed: number) {
     var rise = pStepUp(g, x, y), stand = y - rise;
     if (rise > 3) { r.snag = true; return; }
     stand += pStepDown(g, x, stand);
-    if (navHazard(g, x, stand)) { r.snag = true; return; }
-    if (WET[pCell(g, x, stand)]) {
-      for (var h = stand; h >= stand - 8; h--) {
-        var c = pCell(g, x, h);
-        if (!(WET[c] || AIRY[c]) || navBad(c) || pHotAt(g, x, h) || pGr(g, x, h)) { r.snag = true; return; }
-      }
-    } else if (!rescueBank(g, x, stand)) { r.snag = true; return; }
+    var clear = WET[pCell(g, x, stand)] ? rescueSwimClear(g, x, stand) : rescueBank(g, x, stand);
+    if (!clear) { r.snag = true; return; }
   }
   if (pStepX(g, q, speed, true) && !WET[pCell(g, x, Math.floor(q.y))]) r.landed = true;
 }

@@ -1138,6 +1138,7 @@ function pSwim(g: Game, p: Peasant, sub: boolean) {
   p.vy += (target - p.vy) * 0.2 + Math.sin(p.anim * 0.12) * 0.01;   /* a little bob */
   if (tow && depth <= 2 && p.vy < 0) p.vy = 0;   /* the hoop stays on the surface */
   var ny = p.y + p.vy;
+  if (tow && !rescueSwimClear(g, fx, Math.floor(ny))) { p.rescue.snag = true; p.vy = 0; return; }
   if (p.vy < 0 && pBody(g, fx, Math.floor(ny) - 8)) p.vy = 0;   /* (up through leaves, weed, a bush grown out over the water: only something hard stops them) */
   else if (p.vy > 0 && pGround(g, fx, fy)) p.vy = 0;
   else p.y = ny;
