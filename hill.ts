@@ -405,7 +405,8 @@ function hlFitUp(g: Game, P) {
   return ok;
 }
 /* what is picked off the hill where a storey is to go: a flower, a plant, a seed */
-var HL_PICK = new Uint8Array(NMAT); HL_PICK[MAT.FLOWER] = HL_PICK[MAT.PLANT] = HL_PICK[MAT.SEED] = 1;
+var HL_PICK = new Uint8Array(NMAT); HL_PICK[MAT.FLOWER] = HL_PICK[MAT.PLANT] = HL_PICK[MAT.SEED] = HL_PICK[MAT.PIP] = 1;
+for (var leaf of MEADOW) HL_PICK[leaf] = 1;
 /* hlRiseOk: rise K (the next): within its bounds, nothing but air where the storey goes and over it, nothing in the way
    of the levels' new columns but loose stuff (which the rise's own cells dig out), room on the ground behind for the
    step's new columns, the mouth and the foot. why (H.riseNo): what stopped it. flowers, plants and seeds stood in the
@@ -416,7 +417,7 @@ function hlRiseOk(g: Game, P) {
   var n = 0, x0 = Math.min(hlX(P, 0), hlX(P, P.W + 3)), x1 = Math.max(hlX(P, 0), hlX(P, P.W + 3)), x, y, i;
   for (y = Math.max(1, hlZ(P, hlTop(P)) - 8); y < P.Y1; y++) for (x = x0; x <= x1; x++) {
     i = y * g.gw + x;
-    if (g.m[i] === MAT.FLOWER || g.m[i] === MAT.PLANT || g.m[i] === MAT.SEED) { heatVanish(g, i); n++; }
+    if (HL_PICK[g.m[i]]) { heatVanish(g, i); n++; }
   }
   return n ? hlRiseOk1(g, P) : false;
 }

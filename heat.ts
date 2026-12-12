@@ -71,6 +71,8 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
   def(MAT.WOOD, 2.0, 0.04);
   def(MAT.PLANT, 2.5, 0.06); def(MAT.LITTER, 2.5, 0.06);
   def(MAT.SEED, 1.0, 0.05);
+  for (var v of MEADOW) def(v, 2.5, 0.06);
+  def(MAT.PIP, 1.0, 0.05); def(MAT.KINDLING, 2.0, 0.04);
   def(MAT.FLOWER, 2.0, 0.05);
   def(MAT.FIRE, 0.5, 0.12, 750);
   def(MAT.EMBER, 1.0, 0.1, 700);
@@ -139,6 +141,8 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
   hi(MAT.GAS, 200, 0); hi(MAT.GUNPOWDER, 180, 0); hi(MAT.FIREWORK, 150, 0); hi(MAT.NUKE, 400, 0);
   hi(MAT.PLANK, 300, 0); hi(MAT.DOOR, 300, 0); hi(MAT.LADDER, 300, 0); hi(MAT.STAIRS, 300, 0);
   hi(MAT.THATCH, 200, 0);
+  for (var v of MEADOW) hi(v, v === MAT.MATCHRUSH ? 125 : 220, 0);
+  hi(MAT.PIP, 200, 0); hi(MAT.KINDLING, 125, 0);
   hi(MAT.BED, 200, 0); hi(MAT.SAPLING, 220, 0); hi(MAT.LINEN, 200, 0); hi(MAT.TRESTLE, 300, 0);
   hi(MAT.GRATE, 300, 0);
   hi(MAT.CROP, 220, 0); hi(MAT.WHEAT, 200, 0); hi(MAT.LAMP, 250, 0); hi(MAT.SOIL, 800, 0);   /* (a field of ripe wheat goes up like a field of ripe wheat) */
@@ -158,8 +162,8 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
 /* how much heat flows between two touching things, per degree of difference. two things
    in a row resist like two resistors in a row. kept small enough that it can never
    overshoot, even into the lightest neighbour */
-/* (indexed (a << 6) | b: NMAT is 64) */
-var HEAT_KP = new Float32Array(NMAT * NMAT), HEAT_IC = new Float32Array(NMAT), HEAT_BK = new Float32Array(NMAT);
+/* (indexed (a << MAT_SHIFT) | b) */
+var HEAT_KP = new Float32Array(MAT_PAIRS), HEAT_IC = new Float32Array(NMAT), HEAT_BK = new Float32Array(NMAT);
 function heatTables() {
   for (var a = 0; a < NMAT; a++) {
     HEAT_IC[a] = HEAT_C[a] ? 1 / HEAT_C[a] : 0;
@@ -167,14 +171,14 @@ function heatTables() {
     for (var b = 0; b < NMAT; b++) {
       var ka = HEAT_K[a], kb = HEAT_K[b], k = ka + kb > 0 ? 2 * ka * kb / (ka + kb) : 0;
       var cmin = Math.min(HEAT_C[a] || 1, HEAT_C[b] || 1);
-      HEAT_KP[a * NMAT + b] = Math.min(k, 0.24 * cmin);
+      HEAT_KP[(a << MAT_SHIFT) | b] = Math.min(k, 0.24 * cmin);
     }
   }
   /* water on anything very hot does not just conduct: it boils against it, violently, and
      the bubbles carry the heat off far faster. so water quenches lava, and a hot plate hisses */
   [MAT.WATER, MAT.SALTWATER, MAT.FIZZ].forEach(function (w) {
     [MAT.LAVA, MAT.METAL, MAT.STONE, MAT.RUBBLE, MAT.TORCH, MAT.EMBER].forEach(function (h) {
-      HEAT_KP[w * NMAT + h] = HEAT_KP[h * NMAT + w] = Math.max(HEAT_KP[w * NMAT + h], LAVA_QUENCH);
+      HEAT_KP[(w << MAT_SHIFT) | h] = HEAT_KP[(h << MAT_SHIFT) | w] = Math.max(HEAT_KP[(w << MAT_SHIFT) | h], LAVA_QUENCH);
     });
   });
 }
@@ -331,7 +335,7 @@ function heatUp(g: Game, i: number, v: number) {
     case MAT.ORE: case MAT.GIRDER: case MAT.VALVE: m[i] = MAT.LAVA; g.aux[i] = MAT.METAL; return 0;
     case MAT.COAL: m[i] = MAT.EMBER; g.aux[i] = 1; return 0;
     case MAT.SAND: case MAT.SOIL: m[i] = MAT.GLASS; g.aux[i] = 0; g.score++; return 0;
-    case MAT.WOOD: case MAT.PLANK: case MAT.DOOR: case MAT.LADDER: case MAT.STAIRS: case MAT.TRESTLE: case MAT.GRATE: m[i] = MAT.EMBER; g.aux[i] = 0; return 0;
+    case MAT.WOOD: case MAT.PLANK: case MAT.DOOR: case MAT.LADDER: case MAT.STAIRS: case MAT.TRESTLE: case MAT.GRATE: case MAT.KINDLING: m[i] = MAT.EMBER; g.aux[i] = 0; return 0;
     case MAT.ACID: m[i] = MAT.SMOKE; g.aux[i] = 0; return 0;
     case MAT.GAS: m[i] = MAT.FIRE; g.sh[i] = SAND_CLEAN; g.aux[i] = 0; g.fx.whoosh++; return 0;
     case MAT.GUNPOWDER: sandBoom(g, i); return 0;
@@ -639,7 +643,7 @@ var HEAT_SNAP_HI = new Int32Array(NMAT), HEAT_SNAP_LO = new Int32Array(NMAT), HE
     HEAT_SNAP_POW = new Int32Array(NMAT), HEAT_SNAP_HL = new Int32Array(NMAT), HEAT_SNAP_LL = new Int32Array(NMAT),
     HEAT_SNAP_C = new Int32Array(NMAT), HEAT_SNAP_BK = new Int32Array(NMAT), HEAT_SNAP_IC = new Int32Array(NMAT),
     HEAT_SNAP_T0 = new Int32Array(NMAT), HEAT_SNAP_LLV = new Int32Array(NMAT), HEAT_SNAP_HS = new Int32Array(NMAT),
-    HEAT_SNAP_HLAT = new Int32Array(NMAT), HEAT_SNAP_KP = new Int32Array(NMAT * NMAT),
+    HEAT_SNAP_HLAT = new Int32Array(NMAT), HEAT_SNAP_KP = new Int32Array(MAT_PAIRS),
     HEAT_SNAP_LIQ = new Uint8Array(NMAT), HEAT_SNAP_AMB = NaN;
 var HEAT_HI32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_HI.buffer, HEAT_HI.byteOffset, NMAT),
     HEAT_LO32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_LO.buffer, HEAT_LO.byteOffset, NMAT),
@@ -654,7 +658,7 @@ var HEAT_HI32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_HI.buffer, HEAT
     HEAT_LLV32: Int32Array<ArrayBufferLike> = new Int32Array(LAVA_LO.buffer, LAVA_LO.byteOffset, NMAT),
     HEAT_HS32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_HS.buffer, HEAT_HS.byteOffset, NMAT),
     HEAT_HLAT32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_HLAT.buffer, HEAT_HLAT.byteOffset, NMAT),
-    HEAT_KP32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_KP.buffer, HEAT_KP.byteOffset, NMAT * NMAT);
+    HEAT_KP32: Int32Array<ArrayBufferLike> = new Int32Array(HEAT_KP.buffer, HEAT_KP.byteOffset, MAT_PAIRS);
 function heatF32Tables(): boolean {
   return HEAT_KP instanceof Float32Array && HEAT_IC instanceof Float32Array && HEAT_BK instanceof Float32Array &&
          HEAT_C instanceof Float32Array && HEAT_T0 instanceof Float32Array && HEAT_HI instanceof Float32Array &&
@@ -708,7 +712,7 @@ function heatSyncTables() {
   var llv32 = HEAT_LLV32 = heatView32(LAVA_LO, HEAT_LLV32, NMAT);
   var hs32 = HEAT_HS32 = heatView32(HEAT_HS, HEAT_HS32, NMAT);
   var hlat32 = HEAT_HLAT32 = heatView32(HEAT_HLAT, HEAT_HLAT32, NMAT);
-  var kp32 = HEAT_KP32 = heatView32(HEAT_KP, HEAT_KP32, NMAT * NMAT);
+  var kp32 = HEAT_KP32 = heatView32(HEAT_KP, HEAT_KP32, MAT_PAIRS);
   var shi = HEAT_SNAP_HI, slo = HEAT_SNAP_LO, ssrc = HEAT_SNAP_SRC, spow = HEAT_SNAP_POW, shl = HEAT_SNAP_HL, sll = HEAT_SNAP_LL;
   var sc = HEAT_SNAP_C, sbk = HEAT_SNAP_BK, sic = HEAT_SNAP_IC, st0 = HEAT_SNAP_T0, sllv = HEAT_SNAP_LLV, shs = HEAT_SNAP_HS, shlat = HEAT_SNAP_HLAT;
   var liq = LIQUID, sliq = HEAT_SNAP_LIQ, v;
@@ -835,7 +839,7 @@ function heatAirWord(T: Float32Array, m: Uint8Array, M32: Uint32Array, i0, gw: n
     if (m[up] === 0 && t < T[up] - 0.5 && rnd() < 0.7) { d = T[up]; T[up] = t; t = d; }
     up = i + 1;
     if (m[up] === 0 && (t > T[up] + 0.5 || t < T[up] - 0.5) && rnd() < 0.3) { d = T[up]; T[up] = t; t = d; }
-    /* (KP[(0 << 6) | w]: air's row of the table) */
+    /* (KP[(0 << MAT_SHIFT) | w]: air's row of the table) */
     j = i + 1; d = T[j] - t;
     if (d > 0.05 || d < -0.05) { w = m[j]; f = KP[w] * d; t += f * ic; T[j] -= f * IC[w]; }
     j = i + gw; d = T[j] - t;
@@ -846,7 +850,7 @@ function heatAirWord(T: Float32Array, m: Uint8Array, M32: Uint32Array, i0, gw: n
 function heatSolidWord(T: Float32Array, m: Uint8Array, i0: number, gw: number, wq: number, KP: Float32Array, IC: Float32Array) {
   var dn0 = i0 + gw, v0 = wq & 255, d, f, w, icv, kr, ksame, t0, t1, t2, t3, t4, b;
   if (wq === ((v0 * 0x01010101) >>> 0)) {
-    icv = IC[v0]; kr = v0 << 6; ksame = KP[kr | v0];
+    icv = IC[v0]; kr = v0 << MAT_SHIFT; ksame = KP[kr | v0];
     t0 = T[i0]; t1 = T[i0 + 1]; t2 = T[i0 + 2]; t3 = T[i0 + 3]; t4 = T[i0 + 4];
     d = t1 - t0; if (d > 0.05 || d < -0.05) { f = ksame * d; t0 += f * icv; t1 = Math.fround(t1 - f * icv); }
     b = T[dn0]; d = b - t0; if (d > 0.05 || d < -0.05) { w = m[dn0]; f = KP[kr | w] * d; t0 += f * icv; T[dn0] = b - f * IC[w]; }
@@ -863,7 +867,7 @@ function heatSolidWord(T: Float32Array, m: Uint8Array, i0: number, gw: number, w
     return;
   }
   for (var c = 0; c < 4; c++) {
-    var i = i0 + c, v = m[i], t = T[i], j = i + 1; icv = IC[v]; kr = v << 6;
+    var i = i0 + c, v = m[i], t = T[i], j = i + 1; icv = IC[v]; kr = v << MAT_SHIFT;
     d = T[j] - t; if (d > 0.05 || d < -0.05) { w = m[j]; f = KP[kr | w] * d; t += f * icv; T[j] -= f * IC[w]; }
     j = dn0 + c; d = T[j] - t; if (d > 0.05 || d < -0.05) { w = m[j]; f = KP[kr | w] * d; t += f * icv; T[j] -= f * IC[w]; }
     T[i] = jsF32(t);
@@ -1025,7 +1029,7 @@ function heatStepJs(g: Game) {
       if (x < gw1) {
         j = i + 1; d = T[j] - t;
         if (d > 0.05 || d < -0.05) {
-          w = m[j]; f = KP[(v << 6) | w] * d;
+          w = m[j]; f = KP[(v << MAT_SHIFT) | w] * d;
           t += f * IC[v]; T[j] -= f * IC[w];
         }
         if (v === METAL && m[j] === METAL) {
@@ -1037,7 +1041,7 @@ function heatStepJs(g: Game) {
       if (y < gh1) {
         j = i + gw; d = T[j] - t;
         if (d > 0.05 || d < -0.05) {
-          w = m[j]; f = KP[(v << 6) | w] * d;
+          w = m[j]; f = KP[(v << MAT_SHIFT) | w] * d;
           t += f * IC[v]; T[j] -= f * IC[w];
         }
         if (v === METAL && m[j] === METAL) {
@@ -1059,7 +1063,7 @@ function heatStepJs(g: Game) {
      dense-metal grids can exceed n edges; overflow edges stay in fastHi (matching WASM fast_hi)
      so all metal edges are processed instead of silently truncated at n, while g.fastList stays length n */
   if (nf) {
-    var kk = KP[METAL * NMAT + METAL] * IC[METAL], p, q, nf0 = nf < n ? nf : n;
+    var kk = KP[(METAL << MAT_SHIFT) | METAL] * IC[METAL], p, q, nf0 = nf < n ? nf : n;
     for (p = 0; p < HEAT_FAST; p++) {
       for (q = 0; q < nf0; q++) {
         i = fast[q];

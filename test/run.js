@@ -33,8 +33,8 @@ function withFixture(name, fn, prepare, leafRoofs = false) {
   test(name, function () {
     var harness = require("../harness"), load = sim.load, open = harness.open;
     function fixed(w) { prepare(w); return w; }
-    sim.load = (seed, opts) => fixed(load(seed, leafRoofs ? { ...opts, leafRoofs } : opts));
-    harness.open = opts => fixed(open(leafRoofs ? { ...opts, leafRoofs } : opts));
+    sim.load = (seed, opts) => fixed(load(seed, leafRoofs ? { ...opts, leafRoofs, meadows: false } : opts));
+    harness.open = opts => fixed(open(leafRoofs ? { ...opts, leafRoofs, meadows: false } : opts));
     try { fn(); } finally { sim.load = load; harness.open = open; }
   });
 }
@@ -3895,6 +3895,7 @@ require("./platforms.js")(test, check, sim);
 /* turf: sand held together by roots (world.ts turfStep, docs/hill-plan.md section 2) */
 require("./turf.js")(test, check, sim);
 require("./plants.js")(test, check);
+require("./meadow.js")(test, check);
 /* the hill: the heap at the mine head, and a stepped green hill built out of it (hill.ts, docs/hill-plan.md phase 2) */
 require("./geom.js")(test, check, sim);
 require("./hill.js")(test, check, sim);

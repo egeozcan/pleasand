@@ -402,7 +402,7 @@ function navSink(g: Game, x: number, y: number) {
    pulls up a field, or a tree, to get by. y + d, or -1) */
 function navPull(g: Game, x: number, y: number, d: number) {
   if (d !== 3) return -1;
-  for (var k = 1; k < d; k++) { var c = pCell(g, x, y + k); if (c !== MAT.PLANT && c !== MAT.FLOWER) return -1; }
+  for (var k = 1; k < d; k++) { var c = pCell(g, x, y + k); if (c !== MAT.PLANT && c !== MAT.FLOWER && !meadowPlant(c)) return -1; }
   return y + d;
 }
 /* down a rope from the lip at (x, y), off the side s, to the first place to stand d below (pTryAbseil). quicker than

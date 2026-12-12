@@ -47,6 +47,20 @@ module.exports = function (test, check) {
     run(p, 1500, 250, "seed 3, 1088 wide, at the top speed");
   });
 
+  test("wasm: a wet orchard, falling pips, cups and burning rushes play identically above material 63", function () {
+    var p = pair(13, 272);
+    both(p, function (h) {
+      h.key("c"); h.fill(0, 111, 272, 2, "STONE");
+      ["HONEYBELL", "BREADBERRY", "HONEYBELL", "BALM", "BRIAR", "FRAMECANE", "MATCHRUSH", "RAINCUP"].forEach((v, k) => h.place(40 + k * 5, 110, v));
+      h.place(120, 45, "PIP"); h.fill(133, 110, 3, 1, "KINDLING");
+    });
+    run(p, 330, 110, "mature plants");
+    both(p, h => { h.fill(37, 110, 3, 1, "WATER"); h.place(75, 105, "WATER"); });
+    run(p, 75, 15, "ring and catch");
+    both(p, h => { h.paintDisc(69, 108, 2, "FIRE"); h.place(133, 109, "TORCH"); });
+    run(p, 180, 60, "flash and spill");
+  });
+
   test("wasm: rimestone grows a walkable shelf from a summer pond bank and a torch opens the far end", function () {
     var p = pair(17, 272), first = 49 * 272 + 91;
     both(p, function (h) {
@@ -1860,7 +1874,7 @@ module.exports = function (test, check) {
       g.pmark = new Uint32Array(n); g.pstack = new Int32Array(n); g.fastList = new Int32Array(n);
       g.dmask = null; g.bg = null;
       g.m[1 * gw + 4] = M.SAND; g.m[2 * gw + 4] = M.EMPTY; g.hm.set(g.m);
-      w.eval("SIM_WASM = " + useWasm + "; SAND_CANT = new Float32Array(SAND_CANT); SAND_CANT[(MAT.SAND << 6) | MAT.EMPTY] = 0.5;");
+      w.eval("SIM_WASM = " + useWasm + "; SAND_CANT = new Float32Array(SAND_CANT); SAND_CANT[(MAT.SAND << MAT_SHIFT) | MAT.EMPTY] = 0.5;");
       w.sandStep(g);
       return { who: w.eval("simWho(g)"), top: g.m[1 * gw + 4], bot: g.m[2 * gw + 4], sand: M.SAND };
     };
@@ -2019,7 +2033,7 @@ module.exports = function (test, check) {
       w.eval("SIM_WASM = " + useWasm + ";");
       /* initialize WASM BEFORE mutating SAND_CANT */
       w.heatStep(g);
-      w.eval("SAND_CANT = new Float32Array(SAND_CANT); SAND_CANT[(MAT.SAND << 6) | MAT.EMPTY] = 0.5;");
+      w.eval("SAND_CANT = new Float32Array(SAND_CANT); SAND_CANT[(MAT.SAND << MAT_SHIFT) | MAT.EMPTY] = 0.5;");
       w.sandStep(g);
       return { who: w.eval("simWho(g)"), top: g.m[1 * gw + 4], bot: g.m[2 * gw + 4], sand: M.SAND };
     };
@@ -2687,7 +2701,7 @@ module.exports = function (test, check) {
         g.m[1 * gw + 4] = M.SAND; g.m[2 * gw + 4] = M.EMPTY; g.hm.set(g.m);
         w.eval("SIM_WASM = " + useWasm + "; SIM_BUF = null;");
         w.heatStep(g);
-        w.eval("SAND_CANT[(MAT.SAND << 6) | MAT.EMPTY] = 1;");
+        w.eval("SAND_CANT[(MAT.SAND << MAT_SHIFT) | MAT.EMPTY] = 1;");
         w.sandStep(g);
         return { who: w.eval("simWho(g)"), top: g.m[1 * gw + 4], bot: g.m[2 * gw + 4], sand: M.SAND };
       };

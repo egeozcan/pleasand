@@ -38,6 +38,7 @@ function Harness(opts) {
   this.loaded = loader.loadGame({ seed: opts.seed == null ? 1 : opts.seed, startTime: opts.startTime || 0, host: this.host, gw: this.gw, root: opts.root });
   this._eval = this.loaded.eval;
   if (opts.leafRoofs) this._eval("HUT_THATCH = false");
+  if (opts.meadows === false) this._eval("MEADOWS = false");
   if (!this.loaded.boot()) throw new Error("harness: the game did not boot (no DOMContentLoaded handler)");
   this.g = this._eval("g");
   this._eval("SAVE_J.on = false");   /* the browser's save journal: the harness keeps its own log */
@@ -156,6 +157,7 @@ Harness.prototype.hash = function () {
     mix(p.id); mix(p.dead ? -1 : 1); mix(Math.round(p.x * 4096)); mix(Math.round(p.y * 4096));
     mixStr(String(p.state)); mix(p.task ? 1 : 0); if (p.task) mixStr(String(p.task.kind));
     if (p.market) mixStr(JSON.stringify(p.market));
+    if (p.stingUntil || p.thornSafe || p.kindling) { mix(p.stingUntil); mix(p.thornSafe); mix(p.kindling); }
     if (p.honeyUntil || p.honeyBiteT || p.fizzHopT) { mix(p.honeyUntil); mix(p.honeyBiteT); mix(p.fizzHopT); }
   });
   (g.ducks || []).forEach(function (d) {
@@ -1194,6 +1196,7 @@ Harness.prototype.scenario = function () {
   var thatch = this._eval("typeof HUT_THATCH === 'undefined' || HUT_THATCH");
   var version = this._eval("typeof TRADER_REQUESTS !== 'undefined' && TRADER_REQUESTS") ? 12 : (thatch ? 11 : 10);
   if (version === 12 && this._eval("typeof IRRIGATION !== 'undefined' && IRRIGATION")) version = 13;
+  if (version === 13 && this._eval("typeof MEADOWS !== 'undefined' && MEADOWS")) version = 14;
   var sc = { version: version, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
   if (version >= 12 && !thatch) sc.leafRoofs = true;
   /* a village loaded from a file replays from that file, not from the seed */
@@ -1256,7 +1259,7 @@ Harness.prototype.replay = function (sc, opts) {
   this._replaying = true;
   var wasPicks = this._scPicks, wasLayout = this._scLayout, wasVersion = this._scVersion;
   this._scVersion = sc.version || 1;
-  this._scPicks = sc.picks || this.pick.filter(function (q) { return !q.more; }).map(function (q) { return q.name; }).filter(function (n) {
+  this._scPicks = sc.picks || this.pick.filter(this._eval("q => !q.more && (typeof meadowPlant === 'undefined' || !meadowPlant(q.m))")).map(function (q) { return q.name; }).filter(function (n) {
     return n !== "WET CONCRETE" && n !== "CURSOR" && n !== "HONEY" && n !== "FIZZ";
   });
   /* (a list recorded with MORE's brushes in it: the panel's rows are the ones before them, and MORE's row is under) */
@@ -1318,6 +1321,8 @@ Harness.prototype.replay = function (sc, opts) {
   if (requests != null) this._eval("TRADER_REQUESTS = " + (this._scVersion >= 12));
   var irrigation = this._eval("typeof IRRIGATION !== 'undefined' ? IRRIGATION : null");
   if (irrigation != null) this._eval("IRRIGATION = " + (this._scVersion >= 13));
+  var meadows = this._eval("typeof MEADOWS !== 'undefined' ? MEADOWS : null");
+  if (meadows != null) this._eval("MEADOWS = " + (this._scVersion >= 14));
   var oldRoad = this._scVersion < 10 && this._eval("typeof TRADER_VISITS !== 'undefined' && TRADER_VISITS");
   if (oldRoad) this._eval("TRADER_VISITS = false");
   try {
@@ -1335,6 +1340,7 @@ Harness.prototype.replay = function (sc, opts) {
     if (thatch != null) this._eval("HUT_THATCH = " + thatch);
     if (requests != null) this._eval("TRADER_REQUESTS = " + requests);
     if (irrigation != null) this._eval("IRRIGATION = " + irrigation);
+    if (meadows != null) this._eval("MEADOWS = " + meadows);
     if (oldRoad) this._eval("TRADER_VISITS = true");
     if (oldSeeds) this._eval("PLANT_SCATTER = true");
     if (oldPlants) this._eval("PLANT_LIFE = true");

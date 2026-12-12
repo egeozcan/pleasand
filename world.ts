@@ -92,9 +92,14 @@ var MAT = { EMPTY: 0, SAND: 1, WATER: 2, OIL: 3, WOOD: 4, FIRE: 5, LAVA: 6, STON
             TURF: 55,
             /* and what lets steam out of a pot before the pot goes (pressure.ts): a safety valve */
             VALVE: 56, RUBBLE: 57, LITTER: 58, RIMESTONE: 59, GRATE: 60, THATCH: 61,
-            HONEY: 62, FIZZ: 63 };
-/* how many kinds of thing there may ever be: the size of every per-thing table */
-var NMAT = 64;
+            HONEY: 62, FIZZ: 63,
+            BREADBERRY: 64, BALM: 65, BRIAR: 66, MATCHRUSH: 67, FRAMECANE: 68, HONEYBELL: 69, RAINCUP: 70,
+            PIP: 71, KINDLING: 72 };
+/* Material pairs have a power-of-two stride, also used in wasm/src/lib.rs. */
+var NMAT = MAT.KINDLING + 1;
+const MAT_SHIFT = 7, MAT_PAIRS = NMAT << MAT_SHIFT;
+var MEADOW = [MAT.BREADBERRY, MAT.BALM, MAT.BRIAR, MAT.MATCHRUSH, MAT.FRAMECANE, MAT.HONEYBELL, MAT.RAINCUP];
+function meadowPlant(v: number) { return v >= MAT.BREADBERRY && v <= MAT.RAINCUP; }
 
 /* the picker's keyboard order. the fun ones first, then the classics with their digit
    keys. STEAM, SMOKE, EMBER and FLOWER are not in it: you do not pour those, you earn them. */
@@ -134,6 +139,13 @@ var PICK = [
   { m: MAT.INERT,      name: "INERT",     key: "",  desc: "magic. stays exactly where you put it. does not burn, melt, dissolve, conduct or care. only erase moves it." },
   { m: MAT.HONEY,      name: "HONEY",     key: "",  desc: "runs faster warm. peasants have a taste. try walking from here to FIZZ without washing your boots." },
   { m: MAT.FIZZ,       name: "FIZZ",      key: "",  desc: "add SALT for a shower of water. add HONEY for a shower of honey. try a short roof over the pool." },
+  { m: MAT.BREADBERRY, name: "BREADBERRY", key: "", desc: "a meal when red. leave it on the bush and follow the pip. it needs wet earth to take root." },
+  { m: MAT.BALM,       name: "BALM",      key: "", desc: "one white bloom soothes a briar sting or an acid burn. plant some along the path." },
+  { m: MAT.BRIAR,      name: "BRIAR",     key: "", desc: "a thorn hedge. stung feet limp and cost food. water makes it creep. salt checks it." },
+  { m: MAT.MATCHRUSH,  name: "MATCHRUSH", key: "", desc: "turns copper when dry. catches easily. three sticks for a winter fire." },
+  { m: MAT.FRAMECANE,  name: "FRAMECANE", key: "", desc: "a stand of building timber. water the stumps after the builders have been through." },
+  { m: MAT.HONEYBELL,  name: "HONEYBELL", key: "", desc: "water one golden bell. watch the ring run along the row, drip honey and ripen breadberries." },
+  { m: MAT.RAINCUP,    name: "RAINCUP",   key: "", desc: "catches a drop of water and spills it towards a fire. fill a row before you light the rushes." },
   { m: MAT.EMPTY,      name: "ERASE",     key: "E", desc: "removes whatever it touches. right-drag erases from anywhere, too." },
   /* and MORE, under ERASE (game.ts): a row that opens onto these, the rock the mines find and the stone the great works
      are built of. (saves and recordings keep the brush by its name, and the list they were made with: a brush may go in
@@ -187,6 +199,8 @@ SAND_DENS[MAT.GRATE] = 9; SAND_FREE[MAT.GRATE] = 0; SAND_POUR[MAT.GRATE] = 0;
 SAND_DENS[MAT.THATCH] = 9; SAND_FREE[MAT.THATCH] = 0; SAND_POUR[MAT.THATCH] = 0;
 SAND_DENS[MAT.HONEY] = 2.7; SAND_FREE[MAT.HONEY] = 1; SAND_POUR[MAT.HONEY] = 0.25;
 SAND_DENS[MAT.FIZZ] = 1.9; SAND_FREE[MAT.FIZZ] = 1; SAND_POUR[MAT.FIZZ] = 0.35;
+for (var v of [...MEADOW, MAT.KINDLING]) { SAND_DENS[v] = 9; SAND_FREE[v] = SAND_POUR[v] = 0; }
+SAND_DENS[MAT.PIP] = 3; SAND_FREE[MAT.PIP] = 1; SAND_POUR[MAT.PIP] = 0.03;
 
 /* colours. several shades per thing; each grain is dealt one and keeps it */
 var SAND_SHADES = [
@@ -265,7 +279,17 @@ var SAND_SHADES = [
   ["#d9b786", "#5a493a"], /* the light timber slats and gaps of a rain drain */
   ["#cc8244", "#de9b48", "#efb959", "#cc8740"], /* bundles of dry straw */
   ["#ed8c13", "#ffa915", "#df7209", "#ffba32"],
-  ["#ed558c", "#e8478c", "#f968a1", "#ff88b2"]
+  ["#ed558c", "#e8478c", "#f968a1", "#ff88b2"],
+  /* meadow.ts selects the low three shade bits for stems, buds, flowers and fruit. */
+  ["#f93454", "#2f6543", "#5f9a30", "#87c840", "#cfe65b", "#9d2143", "#ff8791", "#ffefba"],
+  ["#efffee", "#176d6b", "#29a384", "#74e6bd", "#b6ffdc", "#52abad", "#ffda50", "#ffffff"],
+  ["#bd3259", "#572440", "#82324a", "#b7395b", "#dc5474", "#932554", "#ff8193", "#ffdbbc"],
+  ["#f88027", "#85502a", "#569036", "#92be45", "#bc6728", "#eb9133", "#ffca48", "#ffe795"],
+  ["#a6db53", "#28604b", "#3c9662", "#89bd50", "#f6ed99", "#5dab41", "#c1e556", "#fff0aa"],
+  ["#ffbf15", "#396039", "#539842", "#9ac539", "#aa6b27", "#f69a15", "#ffe557", "#ffffeb"],
+  ["#46dafa", "#236681", "#1a9195", "#82ded3", "#2973bb", "#1baeff", "#77ecff", "#d0fbff"],
+  ["#d32050", "#ff455d", "#aa1743", "#e8535c"],  /* a fallen breadberry pip */
+  ["#cc6631", "#ffc251", "#df9345", "#ad5034"]   /* bundled rush sticks */
 ];
 
 /* every (thing, shade) pair is worked out once, up here, not sixty times a second */
@@ -350,6 +374,9 @@ var STILL = new Uint8Array(NMAT);
  MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.WHEAT, MAT.LAMP,
  MAT.COAL, MAT.ORE, MAT.GOLD, MAT.BRICK, MAT.GIRDER, MAT.PACKSNOW, MAT.ROCKSALT,
  MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.LINEN, MAT.TRESTLE, MAT.TURF, MAT.VALVE, MAT.RIMESTONE, MAT.THATCH].forEach(function (v) { STILL[v] = 1; });
+for (var v of MEADOW) SOLID[v] = LEAFY[v] = STILL[v] = 1;
+SOLID[MAT.KINDLING] = WOODY[MAT.KINDLING] = STILL[MAT.KINDLING] = 1;
+SOLID[MAT.PIP] = LEAFY[MAT.PIP] = 1;
 /* (wet concrete is a liquid, but not a fluid: nothing sinks into it, it sinks into nothing but water. sand sits on it) */
 [MAT.WATER, MAT.OIL, MAT.ACID, MAT.LAVA, MAT.SALTWATER, MAT.MORTAR, MAT.HONEY, MAT.FIZZ].forEach(function (v) { LIQUID[v] = 1; });
 /* water, as far as fire, plants, peasants and lightning are concerned */
@@ -361,13 +388,13 @@ var WET = new Uint8Array(NMAT); WET[MAT.WATER] = WET[MAT.SALTWATER] = 1;
 var FLUID = new Uint8Array(NMAT);
 [MAT.WATER, MAT.OIL, MAT.ACID, MAT.LAVA, MAT.SALTWATER, MAT.STEAM, MAT.SMOKE, MAT.GAS, MAT.FIRE, MAT.HONEY, MAT.FIZZ].forEach(function (v) { FLUID[v] = 1; });
 /* the same rules, worked out once for every pair, so a thing at rest can see it is at rest without asking (indexed
-   (v << 6) | t, v the thing and t its neighbour: NMAT is 64). CANT: v cannot go into t, whatever has had its turn or is
+   (v << MAT_SHIFT) | t, v the thing and t its neighbour). CANT: v cannot go into t, whatever has had its turn or is
    held (sandCan). NOFLOAT: t over v does not float up past it (sandFloat), before any die. NOFLOW: a liquid v does not
    flow into t (sandFlows), whatever is round it */
-var SAND_CANT = new Uint8Array(NMAT * NMAT), SAND_NOFLOAT = new Uint8Array(NMAT * NMAT), SAND_NOFLOW = new Uint8Array(NMAT * NMAT);
+var SAND_CANT = new Uint8Array(MAT_PAIRS), SAND_NOFLOAT = new Uint8Array(MAT_PAIRS), SAND_NOFLOW = new Uint8Array(MAT_PAIRS);
 (function () {
   for (var v = 0; v < NMAT; v++) for (var t = 0; t < NMAT; t++) {
-    var k = (v << 6) | t;
+    var k = (v << MAT_SHIFT) | t;
     SAND_CANT[k] = t !== MAT.EMPTY && !(SAND_FREE[t] === 1 && SAND_DENS[t] < SAND_DENS[v] && (FLUID[t] || FLUID[v])) ? 1 : 0;
     SAND_NOFLOAT[k] = !(SAND_FREE[t] === 1 && SAND_DENS[t] > SAND_DENS[v] && (FLUID[t] || FLUID[v])) ? 1 : 0;
     SAND_NOFLOW[k] = t !== MAT.EMPTY && SAND_CANT[k] ? 1 : 0;
@@ -458,6 +485,7 @@ function sandSet(g: Game, j: number, v: number) {
 function sandPlace(g: Game, j: number, v: number) {
   g.m[j] = v; g.vy[j] = 0; g.aux[j] = 0; g.sh[j] = irnd(256);
   g.T[j] = jsF32(HEAT_T0[v]); g.lat[j] = 0;
+  if (v === MAT.BRIAR) g.sh[j] &= ~BRIAR_GENERATION;
   /* (a sod painted, poured or cloned: green, and six generations of spread in it. turfStep) */
   if (v === MAT.TURF) { g.sh[j] &= ~4; g.aux[j] = 6; turfMark(g, j); }
   heatAccept(g, j);
@@ -1169,7 +1197,7 @@ function sandPowder(g: Game, i: number, x: number, y: number) {
   /* a heap at rest, which is most of the valley: nothing under it, or under it to either side, that it could go into,
      and nothing over it that floats. it stops, and rolls for which side to try first, as it would the long way round */
   if ((v === MAT.SAND || v === MAT.ASH || v === MAT.SNOW) && y + 1 < g.gh) {
-    gw = g.gw; r = v << 6; j = i + gw;
+    gw = g.gw; r = v << MAT_SHIFT; j = i + gw;
     if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) &&
         (x === 0 || SAND_CANT[r | m[j - 1]]) && (x === gw - 1 || SAND_CANT[r | m[j + 1]])) {
       g.vy[i] = 0; Math.random(); return;
@@ -1309,7 +1337,7 @@ function sandLiquid(g: Game, i: number, x: number, y: number) {
   /* a pond at rest: nothing it can sink into, nothing floating up through it, nowhere to slide or spread. it rolls
      what it would have rolled finding that out (the slide's side, the spread's side and reach), and may feel for pressure */
   if ((v === MAT.WATER || v === MAT.OIL) && y + 1 < g.gh) {
-    gw = g.gw; r = v << 6; j = i + gw;
+    gw = g.gw; r = v << MAT_SHIFT; j = i + gw;
     if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) &&
         (x === 0 || (SAND_NOFLOW[r | m[j - 1]] && SAND_NOFLOW[r | m[i - 1]])) &&
         (x === gw - 1 || (SAND_NOFLOW[r | m[j + 1]] && SAND_NOFLOW[r | m[i + 1]]))) {
@@ -1562,7 +1590,7 @@ function sandTurn(g: Game, i: number, x: number, y: number, v: number) {
   else if (v === MAT.SMOKE) sandSmoke(g, i, x, y);
   else if (v === MAT.STEAM) sandSteam(g, i, x, y);
   else if (v === MAT.GAS) sandGas(g, i, x, y);
-  else if (v === MAT.SAND || v === MAT.ASH || v === MAT.GUNPOWDER || v === MAT.SALT || v === MAT.SEED || v === MAT.LITTER ||
+  else if (v === MAT.SAND || v === MAT.ASH || v === MAT.GUNPOWDER || v === MAT.SALT || v === MAT.SEED || v === MAT.PIP || v === MAT.LITTER ||
            v === MAT.FIREWORK || v === MAT.NUKE || v === MAT.SNOW) sandPowder(g, i, x, y);
   else if (LIQUID[v]) sandLiquid(g, i, x, y);
   else sandStatic(g, i, x, y);
@@ -1611,10 +1639,10 @@ function sandStepJs(g: Game) {
           if (STILL[v]) continue;
           if (st[i] === T) continue;
           if (REST_KIND[v] === 1) {
-            if (y + 1 < gh) { r = v << 6; j = i + gw;
+            if (y + 1 < gh) { r = v << MAT_SHIFT; j = i + gw;
               if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) && (x === 0 || SAND_CANT[r | m[j - 1]]) && (x === gw - 1 || SAND_CANT[r | m[j + 1]])) { vy[i] = 0; Math.random(); continue; } }
           } else if (REST_KIND[v] === 2 && LIQUID[v]) {
-            if (y + 1 < gh) { r = v << 6; j = i + gw;
+            if (y + 1 < gh) { r = v << MAT_SHIFT; j = i + gw;
               if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) &&
                   (x === 0 || (SAND_NOFLOW[r | m[j - 1]] && SAND_NOFLOW[r | m[i - 1]])) &&
                   (x === gw - 1 || (SAND_NOFLOW[r | m[j + 1]] && SAND_NOFLOW[r | m[i + 1]]))) {
@@ -1642,10 +1670,10 @@ function sandStepJs(g: Game) {
           if (STILL[v]) continue;
           if (st[i] === T) continue;
           if (REST_KIND[v] === 1) {
-            if (y + 1 < gh) { r = v << 6; j = i + gw;
+            if (y + 1 < gh) { r = v << MAT_SHIFT; j = i + gw;
               if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) && (x === 0 || SAND_CANT[r | m[j - 1]]) && (x === gw - 1 || SAND_CANT[r | m[j + 1]])) { vy[i] = 0; Math.random(); continue; } }
           } else if (REST_KIND[v] === 2 && LIQUID[v]) {
-            if (y + 1 < gh) { r = v << 6; j = i + gw;
+            if (y + 1 < gh) { r = v << MAT_SHIFT; j = i + gw;
               if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) &&
                   (x === 0 || (SAND_NOFLOW[r | m[j - 1]] && SAND_NOFLOW[r | m[i - 1]])) &&
                   (x === gw - 1 || (SAND_NOFLOW[r | m[j + 1]] && SAND_NOFLOW[r | m[i + 1]]))) {
@@ -2056,6 +2084,7 @@ function sandLandscape(g: Game) {
   duckPond(g, pondOK ? [x0, x1, L] : null);
   /* and one of them has noticed you */
   if (g.peasants.length) g.helloP = g.peasants[irnd(g.peasants.length)];
+  if (MEADOWS && gw > VIEW_GW) meadowWild(g, top, V0, V1, trees);
   g.helloT = 280;
   vRangeSet(g);
 }

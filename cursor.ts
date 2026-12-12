@@ -296,7 +296,7 @@ function curWhole(g: Game, s: Site) { for (var k = 0; k < s.plan.length; k++) if
 function curOk(g: Game, e) { return bOk(g, e) || (e.v === MAT.CROP && g.m[e.i] === MAT.WHEAT); }
 /* nothing a FEED would mend */
 function curFine(g: Game, p: Peasant) {
-  return !(p.hunger > I_FED) && !p.fire && !(p.cold > 0) && !(p.warm > 0) && !(p.acid > 0) && !(p.stun > 0) && !(p.panic > 0) && !(p.breath < P_BREATH) && !(p.lava > 0);
+  return !(p.stingUntil > g.tick) && !(p.hunger > I_FED) && !p.fire && !(p.cold > 0) && !(p.warm > 0) && !(p.acid > 0) && !(p.stun > 0) && !(p.panic > 0) && !(p.breath < P_BREATH) && !(p.lava > 0);
 }
 function curWitnesses(g: Game, x: number, y: number, but?) {
   var out = [];
@@ -357,6 +357,7 @@ function curBurnP(g: Game, p: Peasant) {
 function curFeed(g: Game, p: Peasant) {
   p.hunger = 0;
   if (p.fire) { p.fire = 0; p.fireTo = null; }
+  if (p.stingUntil > g.tick) p.stingUntil = 0;
   p.cold = 0; p.warm = 0; p.acid = 0; p.stun = 0; p.panic = 0; p.lava = 0; p.breath = P_BREATH;
   sparks(g, p.x, p.y - 4, 10, 0.5, [hex32("#ffd94a"), hex32("#fff0a0"), hex32("#ffffff")], 25, 0.3, PK_GLINT);
   pSay(g, p, "curBless", true);
@@ -381,9 +382,9 @@ function curFeedDuck(g: Game, d: Duck) {
 /* what of it burns, as the heat says: whatever catches by 400 degrees */
 var CUR_BURNS = new Uint8Array(NMAT);
 [MAT.WOOD, MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.SAPLING, MAT.LINEN, MAT.TRESTLE, MAT.CROP, MAT.WHEAT,
- MAT.LAMP, MAT.OIL, MAT.HONEY, MAT.THATCH, MAT.PLANT, MAT.FLOWER, MAT.SEED, MAT.COAL].forEach(function (v) { CUR_BURNS[v] = 1; });
+ ...MEADOW, MAT.PIP, MAT.KINDLING, MAT.LAMP, MAT.OIL, MAT.HONEY, MAT.THATCH, MAT.PLANT, MAT.FLOWER, MAT.SEED, MAT.COAL].forEach(function (v) { CUR_BURNS[v] = 1; });
 var CUR_EMBERS = new Uint8Array(NMAT);
-[MAT.WOOD, MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.TRESTLE, MAT.COAL].forEach(function (v) { CUR_EMBERS[v] = 1; });
+[MAT.WOOD, MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.TRESTLE, MAT.COAL, MAT.KINDLING].forEach(function (v) { CUR_EMBERS[v] = 1; });
 function curBurnable(g: Game, s: Site) {
   var out = [];
   for (var k = 0; k < s.plan.length; k++) { var j = s.plan[k].i; if (CUR_BURNS[g.m[j]] && out.indexOf(j) < 0) out.push(j); }
@@ -808,6 +809,8 @@ function curLines(g: Game, c, t, n: number) {
   if (c.k === "p") {
     var p = t;
     text(curMood(g, c, p));
+    if (p.stingUntil > g.tick) lab("STUNG", "limping. needs balm or " + Math.ceil((p.stingUntil - g.tick) / 60) + "s");
+    else if (p.thornSafe > g.tick) lab("BRIARS", "protected for " + Math.ceil((p.thornSafe - g.tick) / 60) + "s");
     if (p.honeyUntil > g.tick) lab("BOOTS", "sticky with honey. " + Math.ceil((p.honeyUntil - g.tick) / 60) + "s left");
     var all = g.curAll, bars = curBars(g, p);
     for (k = 0; k < bars.length; k++) if (all || bars[k].bad) L.push(bars[k]);
@@ -926,6 +929,7 @@ function curWants(g: Game, p: Peasant) {
 }
 function curCarry(p: Peasant) {
   var out = [];
+  if (p.kindling) out.push(p.kindling + " rush sticks");
   if (p.logs > 0) out.push(p.logs + (p.logs > 1 ? " logs" : " log"));
   if (p.boards > 0) out.push(Math.round(p.boards) + (Math.round(p.boards) === 1 ? " board" : " boards"));
   var mp = mPockets(p);

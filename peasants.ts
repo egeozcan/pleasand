@@ -121,6 +121,11 @@ var P_SAY: Record<string, string[]> = {
   nope: ["nope", "nope nope", "not today", "i'm not going there", "uh oh", "hot!", "no thank you", "FIRE!", "MY HOUSE!",
          "call the fire brigade", "we don't have a fire brigade", "that's not good"],
   wade: ["ooh, chilly", "wet feet", "splish splash", "my socks!", "it's only water", "refreshing"],
+  thorn: ["ow! briars", "a thorn in my sock", "has anybody seen some balm?"],
+  balm: ["ahh. that's better", "good as new", "back through the briars!"],
+  berry: ["bread on a bush!", "a whole lunch", "red ones are the best"],
+  rush: ["three dry sticks", "these will catch", "found some kindling"],
+  cane: ["four boards!", "straight as a ruler", "that'll hold a roof"],
   honey: ["honey!", "breakfast in my boots", "saved a bit on my sock"],
   rinse: ["there goes the honey", "clean boots again", "i was saving that"],
   fizz: ["MY BOOTS!", "who shook the pond?", "it tickles!"],
@@ -304,6 +309,7 @@ function pGrFresh(g: Game) { var c = P_GRATE; return c.g === g && c.t === g.tick
 var P_LEAF = new Uint8Array(NMAT); P_LEAF[MAT.PLANT] = P_LEAF[MAT.FLOWER] = P_LEAF[MAT.CROP] = P_LEAF[MAT.WHEAT] = 1;
 var P_SOFT = new Uint8Array(NMAT); P_SOFT[MAT.PLANT] = P_SOFT[MAT.FLOWER] = P_SOFT[MAT.WOOD] = P_SOFT[MAT.SAPLING] = 1;
 P_SOFT[MAT.CROP] = P_SOFT[MAT.WHEAT] = 1;   /* (a field of wheat is walked through, like a bush) */
+for (var leaf of MEADOW) P_SOFT[leaf] = P_LEAF[leaf] = 1;
 var P_SINK = false;
 /* how many were on fire, as of the last tick: nobody looks about for somebody burning to keep clear of when nobody is */
 var P_BURNERS = 0;
@@ -915,6 +921,7 @@ function pStep(g: Game, p: Peasant) {
   if (p.swimming) { pSwim(g, p, sub); return; }
   if (!ground) { pFall(g, p); return; }
   if (p.falling) pLand(g, p);
+  if (cf === MAT.BRIAR || cb === MAT.BRIAR || pCell(g, fx, fy - 2) === MAT.BRIAR) meadowSting(g, p, fx, fy);
   p.vy = 0; p.fallY = p.y;
   /* With their feet on the ground, spray at chest height or a puddle
      only a pixel deep at their boots needn't interrupt a stroke of work. */
@@ -2130,6 +2137,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
     }
     var rush = p.task && ((p.task.kind === "bucket" && p.task.site) || p.task.kind === "chase");   /* (the bucket brigade runs. so does somebody after their house: hand.ts) */
     var pace = (p.fire ? 0.5 : (p.panic || rush ? 0.4 : (wading ? 0.12 : 0.18))) * (p.cold > 200 ? 0.5 : 1);
+    if (p.stingUntil > g.tick && !scared && !rush) pace *= 0.6;
     if (p.hold) { if (p.ivx) pGlide(g, p); }
     else if (!wading && pOnIce(g, fx, fy)) pIceStep(g, p, pace);
     /* (never a step into what a great work has made hot, for anybody: the other way, or, hot both ways, stay put till it
@@ -2142,7 +2150,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
     }
   }
   /* time passes. stomachs rumble, and nothing happens, and nothing goes on happening */
-  p.hunger = (p.hunger || 0) + 1;
+  p.hunger = (p.hunger || 0) + (p.stingUntil > g.tick ? 2 : 1);
   /* (a very long time without anything: weak with it, and in the end, gone. it takes the best part of five minutes) */
   if (p.hunger > P_STARVE) { pDie(g, p, "starve"); return; }
   if (p.hunger > P_STARVE * 0.6 && p.sayT <= 0 && Math.random() < 0.003) pSay(g, p, "starving", true);
@@ -2250,13 +2258,13 @@ function pSlide(g: Game, p: Peasant) {
    nothing explosive near it, nobody standing next to it and nothing
    above it to catch. failing that, if they have the logs, a campfire.
    ------------------------------------------------------------------- */
-var P_FOOD = new Uint8Array(NMAT); P_FOOD[MAT.PLANT] = P_FOOD[MAT.FLOWER] = P_FOOD[MAT.SEED] = P_FOOD[MAT.WHEAT] = 1;
+var P_FOOD = new Uint8Array(NMAT); P_FOOD[MAT.BREADBERRY] = P_FOOD[MAT.PLANT] = P_FOOD[MAT.FLOWER] = P_FOOD[MAT.SEED] = P_FOOD[MAT.WHEAT] = 1;
 var P_WOOD = new Uint8Array(NMAT); P_WOOD[MAT.WOOD] = 1;
 var P_FLAM = new Uint8Array(NMAT);
-[MAT.WOOD, MAT.PLANT, MAT.FLOWER, MAT.SEED, MAT.OIL, MAT.HONEY, MAT.GAS, MAT.GUNPOWDER, MAT.FIREWORK, MAT.NUKE, MAT.EMBER,
+[...MEADOW, MAT.PIP, MAT.KINDLING, MAT.WOOD, MAT.PLANT, MAT.FLOWER, MAT.SEED, MAT.OIL, MAT.HONEY, MAT.GAS, MAT.GUNPOWDER, MAT.FIREWORK, MAT.NUKE, MAT.EMBER,
  MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.SAPLING, MAT.CROP, MAT.WHEAT, MAT.LAMP, MAT.COAL, MAT.TRESTLE].forEach(function (v) { P_FLAM[v] = 1; });
 var P_BANG = new Uint8Array(NMAT); P_BANG[MAT.GAS] = P_BANG[MAT.GUNPOWDER] = P_BANG[MAT.FIREWORK] = P_BANG[MAT.NUKE] = 1;
-var P_TINDER = new Uint8Array(NMAT); P_TINDER[MAT.WOOD] = P_TINDER[MAT.PLANT] = P_TINDER[MAT.FLOWER] = P_TINDER[MAT.SEED] = P_TINDER[MAT.OIL] = 1;
+var P_TINDER = new Uint8Array(NMAT); P_TINDER[MAT.KINDLING] = P_TINDER[MAT.WOOD] = P_TINDER[MAT.PLANT] = P_TINDER[MAT.FLOWER] = P_TINDER[MAT.SEED] = P_TINDER[MAT.OIL] = 1;
 
 /* the nearest cell of a kind they could reach from about where they stand: from their feet to just over their
    head (or, given far, that much further up and down: somewhere to walk to, over hills). ok, if given, has the last
@@ -2383,6 +2391,7 @@ function pReachFind(g: Game, p: Peasant, set, R: number, ok, rx: number, dn: num
    and a tree's crown (it ends in air) are not food. and leave a few of every patch, so it can grow back. (not wheat:
    wheat is grown to be eaten, all of it, and the field is sown again) */
 function pEdible(g: Game, x: number, y: number) {
+  if (pCell(g, x, y) === MAT.BREADBERRY) return meadowHarvestRoot(g, y * g.gw + x, MAT.BREADBERRY) >= 0;
   var d, c, n = 0, dx, dy;
   for (d = 1; d <= 40; d++) {
     c = pCell(g, x, y + d);
@@ -2440,10 +2449,12 @@ function pStackedFuel(g: Game, x: number, y: number) {
 }
 function pChoppable(g: Game, x: number, y: number) { return !bMarked(g, x, y) && !pBuilt(g, x, y) && !pGrowing(g, x, y) && !pStackedFuel(g, x, y); }
 /* A straight line through air, up to the surface of the target cell. */
-function pClearLine(g: Game, x: number, y: number, tx: number, ty: number) {
+function pClearLine(g: Game, x: number, y: number, tx: number, ty: number, embers = false) {
   var dx = tx - x, dy = ty - y, steps = Math.max(Math.abs(dx), Math.abs(dy));
   for (var n = 0; n < steps; n++) {
-    if (!AIRY[pCell(g, x + Math.round(dx * n / steps), y + Math.round(dy * n / steps))]) return false;
+    var v = pCell(g, x + Math.round(dx * n / steps), y + Math.round(dy * n / steps));
+    /* A stick burnt to ash right at the hearth still lets its neighbour's warmth through. */
+    if (!AIRY[v] && !(embers && n === steps - 1 && v === MAT.ASH)) return false;
   }
   return true;
 }
@@ -2578,7 +2589,7 @@ function pClear(p: Peasant, b) { return p.x < b.x1 ? b.x1 - p.x : (p.x > b.x2 + 
 /* somewhere they could build a campfire at x: flat ground, open sky over it, nothing flammable near, nobody else
    close, and them a few cells off to one side of it */
 /* what a campfire is built of: logs, or coal out of the mine */
-function pFuel(c) { return c === MAT.WOOD || c === MAT.COAL; }
+function pFuel(c) { return c === MAT.WOOD || c === MAT.COAL || c === MAT.KINDLING; }
 function pCampOk(g: Game, p: Peasant, x: number, fy: number, stacked?: boolean, winter = false) {
   var clear = pClear(p, { x1: x - 1, x2: x + 1 });
   if (clear < 2.5 || clear > 5 || Math.abs(p.y - fy) > 1.5) return false;
@@ -2633,6 +2644,7 @@ function pPickTask(g: Game, p: Peasant) {
   if (iUrgent(g, p)) return;
   /* really hungry: food comes before rocket packs and building (pFoodTask again, below, for the merely peckish) */
   if (p.hunger > P_HUNGRY * 2 && pFoodTask(g, p)) return;
+  if ((p.stingUntil > g.tick || p.acid > 0) && p.cold < SHELTER_COLD && meadowFind(g, p, MAT.BALM)) return;
   if (g.trader && traderShop(g, p)) return;
   /* iron in their pocket and oil in a tank: a rocket pack (oil.ts) */
   if (oFirst(g, p)) return;
@@ -2728,6 +2740,7 @@ function pTask(g: Game, p: Peasant) {
   if (k.kind === "trade") return traderTask(g, p, k);
   if (k.kind === "digout") return pTaskDigOut(g, p, k);
   var gw = g.gw, fx = Math.floor(p.x), fy = Math.floor(p.y), j = k.y * gw + k.x, c, set, more, ok;
+  if (k.kind === "forage") return meadowTask(g, p, k);
   if (k.winterFire && !isWinter(g)) return iDone(p, true);
   if (++k.t > (k.want ? 2400 : 900)) { if (k.kind === "eat") pGiveUp(g, p, k.x); else p.task = null; return false; }   /* (food they never got to: let be) */
   set = k.kind === "eat" ? P_FOOD : (k.kind === "chop" ? P_WOOD : (k.kind === "light" ? P_TINDER : null));
@@ -2738,6 +2751,7 @@ function pTask(g: Game, p: Peasant) {
     if (!t) { p.task = null; return false; }
     k.x = t.x; k.y = t.y; j = k.y * gw + k.x;
   }
+  if (k.kind === "eat" && g.m[j] === MAT.BREADBERRY) return meadowTask(g, p, k);
   if (k.kind === "camp" && k.winterFire && !seasonWalkToFire(g, p, k)) return false;
   if ((k.kind === "light" || k.kind === "camp") && (k.y < fy - 10 || k.y > fy + 2)) {
     /* out of reach up or down: forget it once close enough to see that */
@@ -2828,11 +2842,11 @@ function pTask(g: Game, p: Peasant) {
     if ((k.act === 20 || k.act === 60) && !pCampOk(g, p, k.x, k.y, k.act === 60, k.winterFire)) { p.task = null; return false; }
     if (k.act === 20) {
       var slots = [j - 1, j + 1, j, j - gw].filter(i => g.m[i] === MAT.EMPTY);
-      var fuel = k.coal ? "coal" : "logs";
+      var fuel = k.rush ? "kindling" : k.coal ? "coal" : "logs";
       var count = Math.min(slots.length, p[fuel] || 0);
       if (k.winterFire && (count < 3 || !seasonFireClear(g, fx, fy, k.x, k.y))) return iDone(p, true);
       if (!count) { p.task = null; return false; }
-      for (var s = 0; s < count; s++) { sandSet(g, slots[s], k.coal ? MAT.COAL : MAT.WOOD); p[fuel]--; }
+      for (var s = 0; s < count; s++) { sandSet(g, slots[s], k.rush ? MAT.KINDLING : k.coal ? MAT.COAL : MAT.WOOD); p[fuel]--; }
       g.fx.thud++;
     }
     if (k.act > 20 && k.act % 6 === 0) pChips(g, k.x + 0.5, k.y - 1, 1, SPARK_HOT);
@@ -2854,7 +2868,7 @@ function pTask(g: Game, p: Peasant) {
         return true;
       }
       pIgniteCell(g, log);
-      feed(g, p.name + (k.coal ? " made a fire of coal. it will be going for a while" : " made a campfire"), "#ffb070", k.coal ? "coalfire" : null, p);
+      feed(g, p.name + (k.rush ? " made a campfire from dry matchrush" : k.coal ? " made a fire of coal. it will be going for a while" : " made a campfire"), "#ffb070", k.coal ? "coalfire" : null, p);
       achieve(g, "camp");
       pSay(g, p, "camp", true);
       p.bored = 0; p.calmT = 600; p.task = null; p.taskDone = true; p.idle = 150;   /* and stand there admiring it */
@@ -2874,7 +2888,7 @@ function pIgniteCell(g: Game, j: number, spread?: boolean) {
   /* a match: no heat to speak of. the burning makes the heat. the cell keeps exactly the heat it had */
   heatSync(g, j);
   var q = heatQ(g, j);
-  if (v === MAT.WOOD) { g.m[j] = MAT.EMBER; g.aux[j] = 0; }
+  if (v === MAT.WOOD || v === MAT.KINDLING) { g.m[j] = MAT.EMBER; g.aux[j] = 0; }
   else if (v === MAT.COAL) { g.m[j] = MAT.EMBER; g.aux[j] = 1; }   /* (coal smoulders a long while: heat.ts) */
   else { g.m[j] = MAT.FIRE; g.sh[j] = irnd(128); g.aux[j] = 0; }
   heatSetQ(g, j, q);
@@ -2896,7 +2910,7 @@ function pIgniteCell(g: Game, j: number, spread?: boolean) {
    ------------------------------------------------------------------- */
 var P_CAVE_WAIT = 450;      /* ticks under a roof before checking whether they are trapped */
 var P_DIG_STR = new Uint8Array(NMAT);
-[MAT.SAND, MAT.SNOW, MAT.ASH, MAT.SALT, MAT.SOIL, MAT.SEED, MAT.GUNPOWDER, MAT.PACKSNOW].forEach(function (v) { P_DIG_STR[v] = 1; });
+[MAT.SAND, MAT.SNOW, MAT.ASH, MAT.SALT, MAT.SOIL, MAT.SEED, MAT.PIP, MAT.GUNPOWDER, MAT.PACKSNOW].forEach(function (v) { P_DIG_STR[v] = 1; });
 [MAT.RUBBLE, MAT.ICE, MAT.GLASS, MAT.STAINED, MAT.WOOD, MAT.PLANK, MAT.STAIRS].forEach(function (v) { P_DIG_STR[v] = 2; });
 [MAT.COAL, MAT.ROCKSALT].forEach(function (v) { P_DIG_STR[v] = 3; });
 [MAT.STONE, MAT.GOLD].forEach(function (v) { P_DIG_STR[v] = 4; });
@@ -3429,6 +3443,7 @@ function peasantsDraw(g: Game) {
     var src = (p.zap > 0 && (p.zap >> 2) & 1) ? P_XRAY : (p.charred ? P_CHAR : p.pal);
     for (c = 0; c < 10; c++) pal[c] = src[c];
     if (p.charred && p.zap <= 0) { pal[0] = p.pal[0] === p.pal[2] ? P_CHAR[2] : mix32(p.pal[0], P_CHAR[0]); }
+    if (p.stingUntil > g.tick) pal[P_KEY.p] = (p.anim & 16) ? 0xff6441ec : 0xff47339e;
     if (p.acid > 0) pal[2] = mix32(pal[2], SAND_PAL[MAT.ACID][irnd(256)]);
     /* the cold creeps in: blue first, then frosted white */
     if (p.cold > 60) { var fz = Math.min(0.75, p.cold / P_FREEZE); for (c = 0; c < 10; c++) if (c !== 3) pal[c] = blend32(pal[c], P_FROST, fz); }

@@ -584,7 +584,7 @@ var I_IDLE = { trade: 1, explore: 1, chop: 1, plant: 1, fish: 1, visit: 1, watch
 /* what somebody will drop when the alarm goes up: anything they are only doing for fun, or that can wait (a snack, a
    chat round the campfire, a bit of hammering) */
 function iCanWait(p: Peasant, k: Task) {
-  return !k || I_IDLE[k.kind] || (k.kind === "eat" && p.hunger < P_HUNGRY * 2) || (k.kind === "warm" && k.social) || (k.kind === "bucket" && (k.field || k.pond || (k.src && !p.pail)));
+  return !k || I_IDLE[k.kind] || (k.kind === "forage" && !k.winterFire) || (k.kind === "eat" && p.hunger < P_HUNGRY * 2) || (k.kind === "warm" && k.social) || (k.kind === "bucket" && (k.field || k.pond || (k.src && !p.pail)));
 }
 var I_FLX = new Int16Array(4096), I_FLY = new Int16Array(4096), I_FLI = new Int32Array(4096), I_EMPTY: number[] = [];
 function ideasStep(g: Game) {

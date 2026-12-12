@@ -4,7 +4,7 @@ A falling sand game, with peasants in it. The valley is four screens wide, and y
 along it: swipe sideways, Shift-wheel, the arrow keys, or drag the strip of the whole
 valley under the field.
 
-Twenty-odd kinds of pixel (sand, water, salt water, oil, honey, fizz, wood, plant, fire,
+Dozens of kinds of pixel (sand, water, salt water, oil, honey, fizz, wood, plant, fire,
 lava, stone, metal, ice, snow, gunpowder, ash, salt, seed, glass, acid, gas,
 torch, faucet, drain, cloner, wet concrete, and inert: a magic block that stays where you put
 it, carries no heat and ignores everything but the eraser), plus fireworks, a
@@ -18,7 +18,25 @@ move; fire and salt turn it back to sand; wet sand next to it greens over, and f
 painted on the ground is a grass fire waiting to happen: set one end alight and watch it go. And, at the bottom of
 it, the hand.
 
-A patch of plants spreads a short way along fresh water. Try snipping the stem of a flower,
+Open **Plants** and draw **Honeybell** along a bare bank. Draw **Breadberry** over the
+same line. Give them five seconds, then pour a little water on the first gold bell.
+Watch the flash run along the row. The bells drip honey and the fruit turns red.
+Break the chain or put up a glass wall and try it again. Each bell needs twelve dry
+seconds to ring again. Point at a plant to see what it needs.
+
+A hungry peasant will pick a ripe berry. Left alone, the bush flicks a red pip off
+to one side. Get a drop of water to it on sand, soil, turf or ash before a duck does.
+Both bushes can bear fruit again. Keep an eye on **Briar** along the bank, too.
+It sends runners over damp ground. A peasant who brushes past the thorns limps
+until the sting wears off or they pick a white **Balm** flower. Balm helps with
+acid burns, too.
+
+A dry **Matchrush** makes three sticks for a winter fire. A builder short of boards
+can cut four from one **Framecane**. Water gets the cane growing quickly again.
+A blue **Raincup** catches one real drop. It can freeze there. When fire approaches,
+a full cup bursts, spills its water and wets nearby rushes.
+
+The original **Plant** brush spreads a short way along fresh water. Try snipping the stem of a flower,
 or holding back a deep pond with a hedge. The leaves turn ochre, then drop. Loose leaves
 float on water and crumble away. Watch a withering flower flick a seed from its golden
 middle before the petals fall. A lone plant does the same in old age, as do scattered
@@ -823,7 +841,8 @@ see `harness/README.md`) say whether the two still agree.
   The production build caches the game for offline play after the first visit over HTTPS
   or localhost. Saves still live in your own files.
 - **Brush groups** have an arrow beside their name. Open **Disasters** for lightning, fireworks and nukes,
-  **Heat & Cold** for temperature tools, fire, lava, torches, ice and snow, **Powders** for gunpowder, ash and salt,
+  **Heat & Cold** for temperature tools, fire, lava, torches, ice and snow, **Plants** for Plant (5), Seed and the seven
+  meadow brushes, **Powders** for gunpowder, ash and salt,
   and **Fluids** for oil, salt water, honey, fizz, acid, gas and wet concrete. **More** holds the mined materials, building
   brushes and Hand. On desktop, hover over a group to see its contents in the bottom bar. Click to open,
   then pick a brush or press **Esc** to close. Keyboard shortcuts work with the groups closed.
@@ -908,6 +927,9 @@ see `harness/README.md`) say whether the two still agree.
 - Chill the village with COOL and watch them light a fire and huddle round it
 - Make them a floating island, with flowers on it. Somebody will go up and have a look
 - Paint a meadow of plants for them, and watch for light bulbs
+- Leave a gap in a line of Matchrush for a Raincup. Fill the blue fork with water,
+  wait for the rushes to turn copper, then light one end. Try again with the cup empty
+- Put Balm on the other side of a Briar hedge. Follow a limping peasant with Cursor
 - Once they know about buckets, set fire to a house. Then build them a pond next to it. Or wait for them to dig one
 - Leave one end of a field dry. Watch a peasant tip a drop at a time
   between the stalks, then hover over the soil again
@@ -977,6 +999,8 @@ see `harness/README.md`) say whether the two still agree.
 - `rng.ts`: the dice: a seedable `Math.random` (the harness's own), so a save carries them; drawing and sound roll their own
 - `audio.ts`: the sound department, all synthesised: bangs, babble, screams
 - `world.ts`: the grid, the materials and their rules, particles, explosions, lightning, turf, the starting village
+- `plants.ts` handles spreading leaves, seed flight, withering and litter
+- `meadow.ts` grows the seven wild plants, carries the ring between bells and handles picking and cutting
 - `heat.ts`: temperature: conduction, convection, melting, boiling, freezing and burning points, and how hot things look
 - `pressure.ts`: steam shut in, and what it does about it: pots that rattle, strain and burst, safety valves that sing, and water pushed up a pipe
 - `peasants.ts`: the villagers, what they say, how they die, and how they are drawn

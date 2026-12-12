@@ -110,6 +110,13 @@ const GRATE: u8 = 60;
 const THATCH: u8 = 61;
 const HONEY: u8 = 62;
 const FIZZ: u8 = 63;
+/* Meadow growth runs on its own clock in meadow.ts. Only the pip falls. */
+const BREADBERRY: u8 = 64;
+const HONEYBELL: u8 = 69;
+const RAINCUP: u8 = 70;
+const PIP: u8 = 71;
+const KINDLING: u8 = 72;
+const MAT_SHIFT: usize = 7;
 const FIZZ_RISE: u8 = 42;
 const FIZZ_PAUSE: u8 = 10;
 /* plants.ts: an ordinary leaf's age, and the ochre stage */
@@ -121,8 +128,8 @@ fn plant_tip(a: u8) -> bool {
 }
 
 /* how many kinds of thing this port knows the rules of */
-const KNOWN_MATS: i32 = FIZZ as i32 + 1;
-const ABI: i32 = 9;
+const KNOWN_MATS: i32 = KINDLING as i32 + 1;
+const ABI: i32 = 10;
 const FIRE_CAP: usize = 4096;
 static mut FIRE_BUF: [i32; FIRE_CAP] = [0; FIRE_CAP];
 
@@ -187,7 +194,7 @@ static mut BAND_HI32: u32 = 0;
 static mut AIRW: bool = false;
 static mut AMB32: u32 = 0;
 static mut AMB64: u64 = 0;
-/* 64-bit register bitmasks derived from STILL/AQ2/IQ2/BQ2/CANT/NOFLOAT (all material IDs < 64) */
+/* 64-bit register bitmasks derived from STILL/AQ2/IQ2/BQ2/CANT/NOFLOAT (larger IDs take the scalar path) */
 static mut STILL_MASK: u64 = 0;
 static mut STILL_MASK_OK: bool = false;
 static mut AQ_MASK: u64 = 0;
@@ -311,11 +318,11 @@ fn tb(t: &[u8], v: u8) -> bool {
 }
 #[inline(always)]
 fn kp(v: u8, w: u8) -> f64 {
-    unsafe { *KP.get_unchecked((((v as usize) << 6) | w as usize) & 16383) as f64 }
+    unsafe { *KP.get_unchecked((((v as usize) << MAT_SHIFT) | w as usize) & 16383) as f64 }
 }
 #[inline(always)]
-fn t64(t: &[u8; 16384], v: u8, w: u8) -> bool {
-    unsafe { *t.get_unchecked((((v as usize) << 6) | w as usize) & 16383) != 0 }
+fn pair_flag(t: &[u8; 16384], v: u8, w: u8) -> bool {
+    unsafe { *t.get_unchecked((((v as usize) << MAT_SHIFT) | w as usize) & 16383) != 0 }
 }
 
 /* -------------------------------------------------------------------
@@ -812,7 +819,7 @@ fn heat_up(g: &G, i: i32, v: u8) -> f64 {
             score(C_SCORE);
             0.0
         }
-        WOOD | PLANK | DOOR | LADDER | STAIRS | TRESTLE | GRATE => {
+        WOOD | PLANK | DOOR | LADDER | STAIRS | TRESTLE | GRATE | KINDLING => {
             m.s(i, EMBER);
             g.aux.s(i, 0);
             0.0
@@ -1806,7 +1813,7 @@ fn solid_word_sl(
         let v0 = (wq & 0xFF) as usize;
         if wq == (v0 as u32).wrapping_mul(0x0101_0101) {
             let icv = *ic_t.get_unchecked(v0) as f64;
-            let k_row = v0 << 6;
+            let k_row = v0 << MAT_SHIFT;
             let k_same = *kp_t.get_unchecked((k_row | v0) & 16383) as f64;
             #[cfg(target_feature = "simd128")]
             if sl_g(m32, dn0 >> 2) == wq {
@@ -1944,7 +1951,7 @@ fn solid_word_sl(
                 ($c:expr, $v:expr, $vn:expr, $cur:ident, $nxt:ident) => {{
                     let mut t = $cur;
                     let icv = *ic_t.get_unchecked($v) as f64;
-                    let k_row = $v << 6;
+                    let k_row = $v << MAT_SHIFT;
                     let mut d = $nxt - t;
                     if d.abs() > 0.05 {
                         let f = *kp_t.get_unchecked((k_row | $vn) & 16383) as f64 * d;
@@ -1973,7 +1980,7 @@ fn solid_word_sl(
             {
                 let mut t = t3;
                 let icv = *ic_t.get_unchecked(v3) as f64;
-                let k_row = v3 << 6;
+                let k_row = v3 << MAT_SHIFT;
                 let mut d = t4 - t;
                 if d.abs() > 0.05 {
                     let f = *kp_t.get_unchecked((k_row | v4) & 16383) as f64 * d;
@@ -2449,7 +2456,7 @@ fn heat_step(g: &G) {
                     let d = tj - t;
                     if d > 0.05 || d < -0.05 {
                         let w = unsafe { sl_g(m_sl, j) } as usize;
-                        let f = unsafe { *kp_p.add((((v as usize) << 6) | w) & 16383) } as f64 * d;
+                        let f = unsafe { *kp_p.add((((v as usize) << MAT_SHIFT) | w) & 16383) } as f64 * d;
                         t += f * icv;
                         let nt = (tj - f * (unsafe { *ic_p.add(w) } as f64)) as f32;
                         unsafe { sl_s(t_sl, j, nt) };
@@ -2472,7 +2479,7 @@ fn heat_step(g: &G) {
                     let d = tj - t;
                     if d > 0.05 || d < -0.05 {
                         let w = unsafe { sl_g(m_sl, j) } as usize;
-                        let f = unsafe { *kp_p.add((((v as usize) << 6) | w) & 16383) } as f64 * d;
+                        let f = unsafe { *kp_p.add((((v as usize) << MAT_SHIFT) | w) & 16383) } as f64 * d;
                         t += f * icv;
                         let nt = (tj - f * (unsafe { *ic_p.add(w) } as f64)) as f32;
                         unsafe { sl_s(t_sl, j, nt) };
@@ -3430,10 +3437,10 @@ fn powder(g: &G, i: i32, x: i32, y: i32) {
     let gw = g.gw;
     if (v == SAND || v == ASH || v == SNOW) && y + 1 < g.gh {
         let j = i + gw;
-        if t64(unsafe { &CANT }, v, m.g(j))
-            && (y == 0 || t64(unsafe { &NOFLOAT }, v, m.g(i - gw)))
-            && (x == 0 || t64(unsafe { &CANT }, v, m.g(j - 1)))
-            && (x == gw - 1 || t64(unsafe { &CANT }, v, m.g(j + 1)))
+        if pair_flag(unsafe { &CANT }, v, m.g(j))
+            && (y == 0 || pair_flag(unsafe { &NOFLOAT }, v, m.g(i - gw)))
+            && (x == 0 || pair_flag(unsafe { &CANT }, v, m.g(j - 1)))
+            && (x == gw - 1 || pair_flag(unsafe { &CANT }, v, m.g(j + 1)))
         {
             g.vy.s(i, 0);
             rnd();
@@ -3629,10 +3636,10 @@ fn liquid(g: &G, i: i32, x: i32, y: i32) {
     }
     if (v == WATER || v == OIL) && y + 1 < g.gh {
         let j = i + gw;
-        if t64(unsafe { &CANT }, v, m.g(j))
-            && (y == 0 || t64(unsafe { &NOFLOAT }, v, m.g(i - gw)))
-            && (x == 0 || (t64(unsafe { &NOFLOW }, v, m.g(j - 1)) && t64(unsafe { &NOFLOW }, v, m.g(i - 1))))
-            && (x == gw - 1 || (t64(unsafe { &NOFLOW }, v, m.g(j + 1)) && t64(unsafe { &NOFLOW }, v, m.g(i + 1))))
+        if pair_flag(unsafe { &CANT }, v, m.g(j))
+            && (y == 0 || pair_flag(unsafe { &NOFLOAT }, v, m.g(i - gw)))
+            && (x == 0 || (pair_flag(unsafe { &NOFLOW }, v, m.g(j - 1)) && pair_flag(unsafe { &NOFLOW }, v, m.g(i - 1))))
+            && (x == gw - 1 || (pair_flag(unsafe { &NOFLOW }, v, m.g(j + 1)) && pair_flag(unsafe { &NOFLOW }, v, m.g(i + 1))))
         {
             g.vy.s(i, 0);
             rnd();
@@ -3986,7 +3993,7 @@ fn turn(g: &G, i: i32, x: i32, y: i32, v: u8) {
         RUBBLE => {
             fall(g, i, x, y, v);
         }
-        SAND | ASH | GUNPOWDER | SALT | SEED | SNOW | LITTER => powder(g, i, x, y),
+        SAND | ASH | GUNPOWDER | SALT | SEED | PIP | SNOW | LITTER => powder(g, i, x, y),
         FIREWORK | NUKE => unsafe { js_turn(i, x, y, v as i32) },
         _ if tb(unsafe { &LIQ }, v) => liquid(g, i, x, y),
         PLANT | EMBER | TORCH | SOIL | FAUCET | DRAIN | GRATE => statics(g, i, x, y, v),
@@ -4047,10 +4054,10 @@ fn rests(g: &G, i: i32, x: i32, y: i32, v: u8) -> bool {
     if rk == 1 {
         if y + 1 < gh {
             let j = i + gw;
-            if t64(unsafe { &CANT }, v, m.g(j))
-                && (y == 0 || t64(unsafe { &NOFLOAT }, v, m.g(i - gw)))
-                && (x == 0 || t64(unsafe { &CANT }, v, m.g(j - 1)))
-                && (x == gw - 1 || t64(unsafe { &CANT }, v, m.g(j + 1)))
+            if pair_flag(unsafe { &CANT }, v, m.g(j))
+                && (y == 0 || pair_flag(unsafe { &NOFLOAT }, v, m.g(i - gw)))
+                && (x == 0 || pair_flag(unsafe { &CANT }, v, m.g(j - 1)))
+                && (x == gw - 1 || pair_flag(unsafe { &CANT }, v, m.g(j + 1)))
             {
                 if g.vy.g(i) != 0 {
                     g.vy.s(i, 0);
@@ -4062,10 +4069,10 @@ fn rests(g: &G, i: i32, x: i32, y: i32, v: u8) -> bool {
     } else if rk == 2 && tb(unsafe { &LIQ }, v) {
         if y + 1 < gh {
             let j = i + gw;
-            if t64(unsafe { &CANT }, v, m.g(j))
-                && (y == 0 || t64(unsafe { &NOFLOAT }, v, m.g(i - gw)))
-                && (x == 0 || (t64(unsafe { &NOFLOW }, v, m.g(j - 1)) && t64(unsafe { &NOFLOW }, v, m.g(i - 1))))
-                && (x == gw - 1 || (t64(unsafe { &NOFLOW }, v, m.g(j + 1)) && t64(unsafe { &NOFLOW }, v, m.g(i + 1))))
+            if pair_flag(unsafe { &CANT }, v, m.g(j))
+                && (y == 0 || pair_flag(unsafe { &NOFLOAT }, v, m.g(i - gw)))
+                && (x == 0 || (pair_flag(unsafe { &NOFLOW }, v, m.g(j - 1)) && pair_flag(unsafe { &NOFLOW }, v, m.g(i - 1))))
+                && (x == gw - 1 || (pair_flag(unsafe { &NOFLOW }, v, m.g(j + 1)) && pair_flag(unsafe { &NOFLOW }, v, m.g(i + 1))))
             {
                 if g.vy.g(i) != 0 {
                     g.vy.s(i, 0);
@@ -4432,8 +4439,8 @@ fn sand_step(g: &G, parity: i32) {
    bit is one test/wasm.js can check. everything drawn over the cells
    (particles, the village, its works) is still JS's
    ------------------------------------------------------------------- */
-static mut PAL: [u32; 16384] = [0; 16384];
-static mut LIT: [u32; 16384] = [0; 16384];
+static mut PAL: [u32; 32768] = [0; 32768];
+static mut LIT: [u32; 32768] = [0; 32768];
 static mut WETS: [u32; 256] = [0; 256];
 static mut DEEP: [u32; 6 * 17 * 256] = [0; 6 * 17 * 256];
 static mut DEEP_SLOT: [u8; 256] = [0; 256];
@@ -4480,11 +4487,11 @@ fn col(k: usize) -> u32 {
 }
 #[inline(always)]
 fn pal(v: u8, s: i32) -> u32 {
-    unsafe { *PAL.get_unchecked((((v as usize) << 8) | (s as usize & 255)) & 16383) }
+    unsafe { *PAL.get_unchecked((((v as usize) << 8) | (s as usize & 255)) & 32767) }
 }
 #[inline(always)]
 fn lit(v: u8, s: i32) -> u32 {
-    unsafe { *LIT.get_unchecked((((v as usize) << 8) | (s as usize & 255)) & 16383) }
+    unsafe { *LIT.get_unchecked((((v as usize) << 8) | (s as usize & 255)) & 32767) }
 }
 /* world.ts mix32, with the same cool shadow on stone and wood as game.ts */
 #[inline(always)]
@@ -4780,8 +4787,12 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                         blend32(bg.g(i), BLACK, 0.3)
                     },
                 );
-            } else if v == FLOWER && aux.g(i) >= PLANT_WILT {
+            } else if (v == FLOWER || (BREADBERRY..=RAINCUP).contains(&v)) && aux.g(i) >= PLANT_WILT {
                 px.s(i, pal(LITTER, s));
+            } else if v == HONEYBELL && (s & 7) == 7 && aux.g(i) >= 128 {
+                px.s(i, pal(v, s));
+                gp.s(i, pal(v, 5));
+                hot += 1;
             } else if v == SOIL {
                 let f = if y > 0 && (tb(airy, m.g(i - gw)) || tb(unsafe { &LEAF }, m.g(i - gw))) { lit(v, s) } else { pal(v, s) };
                 px.s(i, if (x & 1) != 0 { f } else { blend32(f, BLACK, 0.2) });
@@ -5021,7 +5032,7 @@ pub extern "C" fn sim_heat_consts(has_bq2: i32, band_hi32: i32, airw: i32, amb32
                     ssm |= 1u64 << v;
                 }
             } else if v != EMPTY as usize && LIQ[v] != 0 && (sv == 0.0 || sv != sv) && v != METAL as usize {
-                let alpha = (KP[(v << 6) | v] as f64) * (IC[v] as f64);
+                let alpha = (KP[(v << MAT_SHIFT) | v] as f64) * (IC[v] as f64);
                 if alpha >= 0.0 && alpha <= 0.5 {
                     lsm |= 1u64 << v;
                 }
@@ -5029,13 +5040,13 @@ pub extern "C" fn sim_heat_consts(has_bq2: i32, band_hi32: i32, airw: i32, amb32
             if WET[v] == 0 {
                 nwm |= 1u64 << v;
             }
-            if CANT[((SAND as usize) << 6) | v] != 0 {
+            if CANT[((SAND as usize) << MAT_SHIFT) | v] != 0 {
                 sc |= 1u64 << v;
             }
-            if NOFLOAT[((SAND as usize) << 6) | v] != 0 {
+            if NOFLOAT[((SAND as usize) << MAT_SHIFT) | v] != 0 {
                 sn |= 1u64 << v;
             }
-            let wi = ((WATER as usize) << 6) | v;
+            let wi = ((WATER as usize) << MAT_SHIFT) | v;
             if CANT[wi] != 0 && NOFLOW[wi] != 0 {
                 w_cnf |= 1u64 << v;
             }
@@ -5045,7 +5056,7 @@ pub extern "C" fn sim_heat_consts(has_bq2: i32, band_hi32: i32, airw: i32, amb32
             if NOFLOW[wi] != 0 {
                 w_nf |= 1u64 << v;
             }
-            let oi = ((OIL as usize) << 6) | v;
+            let oi = ((OIL as usize) << MAT_SHIFT) | v;
             if CANT[oi] != 0 && NOFLOW[oi] != 0 {
                 o_cnf |= 1u64 << v;
             }
@@ -5062,7 +5073,7 @@ pub extern "C" fn sim_heat_consts(has_bq2: i32, band_hi32: i32, airw: i32, amb32
             for idx in 0..65536usize {
                 let a = idx & 255;
                 let b = idx >> 8;
-                let expected = a < 64 && b < 64 && STILL[a] != 0 && STILL[b] != 0;
+                let expected = STILL[a] != 0 && STILL[b] != 0;
                 if (STILL2[idx] != 0) != expected {
                     sm_ok = false;
                     break;
@@ -5084,11 +5095,11 @@ pub extern "C" fn sim_heat_consts(has_bq2: i32, band_hi32: i32, airw: i32, amb32
         WATER_CANT_NOFLOW_MASK = w_cnf;
         WATER_NOFLOAT_NONEMPTY_MASK = w_nfn;
         WATER_NOFLOW_MASK = w_nf;
-        WATER_WORD_OK = STILL[WATER as usize] == 0 && LIQ[WATER as usize] != 0 && REST[WATER as usize] == 2 && NOFLOW[((WATER as usize) << 6) | WATER as usize] != 0;
+        WATER_WORD_OK = STILL[WATER as usize] == 0 && LIQ[WATER as usize] != 0 && REST[WATER as usize] == 2 && NOFLOW[((WATER as usize) << MAT_SHIFT) | WATER as usize] != 0;
         OIL_CANT_NOFLOW_MASK = o_cnf;
         OIL_NOFLOAT_NONEMPTY_MASK = o_nfn;
         OIL_NOFLOW_MASK = o_nf;
-        OIL_WORD_OK = STILL[OIL as usize] == 0 && LIQ[OIL as usize] != 0 && REST[OIL as usize] == 2 && NOFLOW[((OIL as usize) << 6) | OIL as usize] != 0;
+        OIL_WORD_OK = STILL[OIL as usize] == 0 && LIQ[OIL as usize] != 0 && REST[OIL as usize] == 2 && NOFLOW[((OIL as usize) << MAT_SHIFT) | OIL as usize] != 0;
         PLANT_WORD_OK = STILL[PLANT as usize] == 0 && LIQ[PLANT as usize] == 0 && REST[PLANT as usize] == 3 && WET[PLANT as usize] == 0;
     }
 }

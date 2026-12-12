@@ -17,6 +17,7 @@ function plantAge(g: Game, i: number) { return g.aux[i] || PLANT_MATURE + (g.sh[
 /* A loose grain carries no plant age. When the husk breaks, only its
    remaining contents can fall, even if somebody shook the tree. */
 function plantFragment(v: number, age: number) {
+  if (meadowPlant(v)) return MAT.LITTER;   /* a loose leaf has lost its stem */
   if (!plantFoliage(v) || age < PLANT_HOLDING) return v;
   return age >= PLANT_SPENT ? MAT.LITTER : MAT.SEED;
 }
@@ -139,6 +140,7 @@ function plantShed(g: Game, i: number) {
 /* A wilted leaf stays ochre on the stem for two or three looks. Remember
    its seed in its saved age byte until it gets out or the husk drops. */
 function plantStep(g: Game) {
+  if (MEADOWS && g.tick % MEADOW_BEAT === 0) meadowStep(g);
   if (!PLANT_LIFE || g.tick % PLANT_EVERY !== 0) return;
   plantSupport(g);
   var m = g.m, aux = g.aux;

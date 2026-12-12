@@ -91,7 +91,7 @@ B_RES[MAT.METAL] = "plate"; B_AMT[MAT.METAL] = 1;   /* (a rocket's hull: and its
 var B_KINDS = ["wood", "stone", "iron", "gold", "glass", "firebrick", "stained", "plate", "bell"];
 /* what a spade can shift: loose stuff, and greenery */
 var B_DIG = new Uint8Array(NMAT);
-[MAT.SAND, MAT.ASH, MAT.SNOW, MAT.SALT, MAT.SEED, MAT.PLANT, MAT.FLOWER, MAT.PACKSNOW, MAT.TURF, MAT.RUBBLE].forEach(function (v) { B_DIG[v] = 1; });
+[...MEADOW, MAT.PIP, MAT.KINDLING, MAT.SAND, MAT.ASH, MAT.SNOW, MAT.SALT, MAT.SEED, MAT.PLANT, MAT.FLOWER, MAT.PACKSNOW, MAT.TURF, MAT.RUBBLE].forEach(function (v) { B_DIG[v] = 1; });
 /* where a board can go: thin air. not into a flame */
 var B_AIR = new Uint8Array(NMAT);
 [MAT.EMPTY, MAT.SMOKE, MAT.STEAM, MAT.GAS, MAT.LITTER].forEach(function (v) { B_AIR[v] = 1; });
@@ -1469,6 +1469,9 @@ function bPick(g: Game, p: Peasant) {
      with what it needs on its pile and nobody building it */
   var s = bCarries(p) ? bNearestSite(g, p, 170) : (bPrioSite(g, p) || (Math.random() < 0.2 ? bNearestSite(g, p, 170, true) : null));
   if (s) { bJoin(g, p, s); return true; }
+  /* A pole in reach can pay an outstanding bill before the builder goes exploring. */
+  if (bWood(p) <= 0.3 && p.cold < SHELTER_COLD && g.sites.some(s => !s.done && !s.free && Math.abs(s.cx - p.x) <= 150) &&
+      meadowFind(g, p, MAT.FRAMECANE)) return true;
   if (bWood(p) > 0.3) {
     var tried = false;
     if (!bHome(g, p) && !bOwnsSite(g, p) && p.logs >= 4 && !p.planCD && bHouses(g) < Math.min(B_HOUSES, bAlive(g)) && !bGoingUp(g)) {

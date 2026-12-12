@@ -53,7 +53,7 @@ var PR_SCANCELLS = 1600; /* and the most cells flooded finding them: four open c
 var PR_S = new Float32Array(NMAT).fill(Infinity);
 (function () {
   function s(v: number, list: number[]) { list.forEach(function (t) { PR_S[t] = v; }); }
-  s(1, [MAT.SAND, MAT.ASH, MAT.SALT, MAT.SNOW, MAT.SEED, MAT.GUNPOWDER, MAT.FIREWORK, MAT.NUKE, MAT.SOIL, MAT.MORTAR,
+  s(1, [...MEADOW, MAT.PIP, MAT.KINDLING, MAT.SAND, MAT.ASH, MAT.SALT, MAT.SNOW, MAT.SEED, MAT.GUNPOWDER, MAT.FIREWORK, MAT.NUKE, MAT.SOIL, MAT.MORTAR,
         MAT.PLANT, MAT.THATCH, MAT.LITTER, MAT.CROP, MAT.WHEAT, MAT.FLOWER, MAT.SAPLING, MAT.BED, MAT.EMBER]);
   s(0.5, [MAT.LINEN]); s(1.5, [MAT.LAMP, MAT.TURF]); s(2, [MAT.ICE]); s(2.5, [MAT.RUBBLE, MAT.PACKSNOW, MAT.GLASS, MAT.STAINED]);
   s(3, [MAT.WOOD, MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.TRESTLE, MAT.GRATE]);

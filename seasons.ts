@@ -176,6 +176,7 @@ function seasonSideBreeze(g: Game, target?: number) {
    an all-water column only asks about its edges. On the map, 1 means free
    air and 2 means the only way through includes a slat. */
 function evaporationSurface(g: Game, j: number, air?: Uint8Array) {
+  if (g.m[j - 1] === MAT.RAINCUP && meadowCradled(g, j)) return 0;
   if (j < g.gw) return 1;
   var x = j % g.gw, y = Math.floor(j / g.gw), slit = 0;
   for (var side = 0; side < 4; side++) {
@@ -383,7 +384,7 @@ function seasonRestSpot(g: Game, x: number, y: number) {
 /* Radiant warmth reaches eight cells from the chest. Sample the line to the
    actual flame so a wall, a floor or water between them cuts off the heat. */
 function seasonFireClear(g: Game, x: number, y: number, fireX: number, fireY: number) {
-  return Math.max(Math.abs(fireX - x), Math.abs(fireY - y + 4)) <= 8 && pClearLine(g, x, y - 4, fireX, fireY);
+  return Math.max(Math.abs(fireX - x), Math.abs(fireY - y + 4)) <= 8 && pClearLine(g, x, y - 4, fireX, fireY, MEADOWS && pCell(g, fireX, fireY) === MAT.EMBER);
 }
 
 function seasonFireAt(g: Game, x: number, y: number, standBack: boolean) {
@@ -441,7 +442,7 @@ function seasonLayFire(g: Game, p: Peasant, stands: PathStep[]) {
     for (var side of [p.dir, -p.dir]) {
       var x = stand.x + 5 * side, y = stand.y;
       if (!pCampGround(g, p, x, y, false, true) || !seasonFireClear(g, stand.x, y, x, y)) continue;
-      var camp = { kind: "camp", winterFire: true, x, y, standX: stand.x, standY: y, coal: !(p.logs >= 3), t: 0, act: 0 };
+      var camp = { kind: "camp", winterFire: true, x, y, standX: stand.x, standY: y, rush: p.kindling >= 3, coal: !(p.kindling >= 3 || p.logs >= 3), t: 0, act: 0 };
       if (!seasonSnowHearth(g, x, y)) return camp;
       if (!snowy) { snowy = camp; snowyCost = stand.c; }
     }
@@ -453,7 +454,7 @@ function seasonCamp(g: Game, p: Peasant, stands: PathStep[]): Task | null {
   var builders = g.peasants.filter(q => q !== p && !q.dead && q.task && q.task.kind === "camp");
   var share = seasonFireToShare(g, stands, builders);
   if (share) return share;
-  if (p.logs >= 3 || p.coal >= 3) return seasonLayFire(g, p, stands);
+  if (p.kindling >= 3 || p.logs >= 3 || p.coal >= 3) return seasonLayFire(g, p, stands);
   /* A reachable foothold is only useful if the axe can reach the wood
      from it. A tree just outside a sealed wall stays outside. */
   for (var stand of stands) {
@@ -461,7 +462,11 @@ function seasonCamp(g: Game, p: Peasant, stands: PathStep[]): Task | null {
       if (pAvoid(g, p, x)) continue;
       var low = Math.abs(x - stand.x) <= 2 ? stand.y : stand.y + 1;
       for (var y = Math.min(g.gh - 1, low); y >= Math.max(0, stand.y - 10); y--) {
-        if (g.m[y * g.gw + x] === MAT.WOOD && pClearLine(g, stand.x, stand.y - 4, x, y) && pChoppable(g, x, y))
+        var j = y * g.gw + x;
+        if (g.m[j] === MAT.MATCHRUSH && Math.abs(stand.x - x) <= 3 && meadowHarvestRoot(g, j, MAT.MATCHRUSH) >= 0 &&
+            meadowClear(g, (stand.y - 4) * g.gw + stand.x, j))
+          return { kind: "forage", crop: MAT.MATCHRUSH, winterFire: true, x, y, t: 0, act: 0 };
+        if (g.m[j] === MAT.WOOD && pClearLine(g, stand.x, stand.y - 4, x, y) && pChoppable(g, x, y))
           return { kind: "chop", winterFire: true, x, y, t: 0, act: 0, n: 0 };
       }
     }
@@ -510,7 +515,9 @@ function seasonWarm(g: Game, p: Peasant, k: Task) {
         q.task && q.task.kind === "camp" && q.task.x === k.x && q.task.y === k.y);
       var burning = bHotNear(g, k.x, k.y, 2);
       k.obscured = striking ? 0 : (k.obscured || 0) + 12;
-      if (!striking && (!burning || k.obscured >= 48)) {
+      /* When the near stick has burnt out, a step towards the remaining
+         embers can save the last of a short fire. Recheck the walk now. */
+      if (!striking && (!burning || k.obscured >= 48 || (MEADOWS && k.resting && k.lit))) {
         if (k.lit && !burning) pSay(g, p, "fireOut", true);
         iDone(p, true);
         seasonSeek(g, p);

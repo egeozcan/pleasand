@@ -110,10 +110,26 @@ module.exports = function (test, check) {
     toggle(); check(ui.open && !ui.group, "palette reopened in a group");
     tap(t => t.group === 1); tap(t => t.k === h.idx("HAND"));
     check(!ui.open && w.moreSlot(g) === h.idx("HAND"), "touch MORE lost the hand");
-    for (var name of ["HONEY", "FIZZ"]) {
-      toggle(); tap(t => t.group && w.brushSelected(t, h.idx("OIL")));
+    for (var name of ["HONEY", "FIZZ", "BALM", "HONEYBELL", "FRAMECANE"]) {
+      toggle(); tap(t => t.group && w.brushSelected(t, h.idx(name)));
       tap(t => t.k === h.idx(name));
       check(!ui.open && g.sel === h.idx(name) && w.tpSlots(g).includes(g.sel), name + " missing from recent touch brushes");
+    }
+  });
+
+  test("meadow: the Plants group has its own row, all nine brushes and a working eyedropper", function () {
+    var h = open(), w = h.game, g = h.g;
+    h.key("c");
+    h.key("5"); check(g.sel === h.idx("PLANT"), "the old plant key changed");
+    h.tapScreen(12, w.rowY(g.sel) + 4);
+    var group = w.BRUSH_GROUPS[g.moreOpen];
+    check(group.title === "PLANTS" && group.picks.length === 9, "no Plants category");
+    h.key("escape");
+    for (var name of ["BREADBERRY", "BALM", "BRIAR", "MATCHRUSH", "FRAMECANE", "HONEYBELL", "RAINCUP"]) {
+      var k = h.idx(name);
+      check(group.picks.includes(k), "missing " + name);
+      h.place(100, 110, name); h.mouse(99.5, 109.5); h.down(1); h.up();
+      check(g.sel === k && w.cellReadout(g, 110 * g.gw + 100).includes(name), "could not sample " + name);
     }
   });
 

@@ -423,7 +423,13 @@ const sc = h.scenario();       // { seed, ticks, hash, ops: [{at, op, args}] }
 h.replay(sc);                  // resets, replays, compares hashes
 ```
 Every harness action that changes the world (paint, heat, spawn, input,
-`set`) is recorded with the tick it happened on. Version 9 adds scattering
+`set`) is recorded with the tick it happened on. Version 14 adds wild
+meadows and the Plants group. Earlier recordings keep their original valley
+and winter campfire behaviour. Brush selections replay by name. When
+comparing an older starting village, `open({ meadows: false })` starts
+without the wild patches and records with the earlier rules.
+
+Version 9 adds scattering
 seeds. Earlier recordings drop seeds in place when the plant dies. Version 8 adds showers,
 snowfall, ambient evaporation and village drains. Earlier recordings replay with clear skies and
 their original puddle jobs. Version 7 adds the plant lifecycle. Older recordings retain their original plant growth through replay. Starting with version 6,

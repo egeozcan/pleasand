@@ -86,7 +86,7 @@ var SIM_WASM = !(typeof location !== "undefined" && location && /[?&]js(&|=|$)/.
 /* (the module, compiled once; the instance and its views, made at the first step that wants them) */
 var SIM_MOD: WebAssembly.Module = null, SIM: Sim = null, SIM_DEAD = false, SIM_BUSY = false;
 /* how many kinds of thing the Rust knows the rules of: a MAT it does not know, and the JS plays the world */
-var SIM_ABI = 9;
+var SIM_ABI = 10;
 var SIM_FIRE_BUF: Int32Array = null;
 
 function simBytes(s: string) {
@@ -184,7 +184,7 @@ function simSyncHeatTables(S: Sim) {
     var dst = new Type(buf, ex.sim_tab(at), len);
     for (k = 0; k < len; k++) dst[k] = src[k];
   }
-  put(Float32Array, 0, HEAT_KP, NMAT * NMAT);
+  put(Float32Array, 0, HEAT_KP, MAT_PAIRS);
   [HEAT_IC, HEAT_BK, HEAT_C, HEAT_T0, HEAT_HI, HEAT_HI_L, HEAT_LO, HEAT_LO_L, HEAT_SRC, HEAT_POW, LAVA_LO, HEAT_HS, HEAT_HLAT]
     .forEach(function (t, j) { put(Float32Array, 1 + j, t, NMAT); });
   var liq = new Uint8Array(buf, ex.sim_tab(26), NMAT);
@@ -310,7 +310,7 @@ function simPushDrawPalettes(S: Sim): boolean {
     deepCnt++;
     if (deepCnt > deepSlots || SAND_DEEP[v].length !== 17 * 256) return false;
   }
-  var pal = new Uint32Array(buf, ex.sim_tab(50), 64 * 256), lit = new Uint32Array(buf, ex.sim_tab(51), 64 * 256);
+  var pal = new Uint32Array(buf, ex.sim_tab(50), NMAT * 256), lit = new Uint32Array(buf, ex.sim_tab(51), NMAT * 256);
   pal.fill(0); lit.fill(0);
   for (v = 0; v < NMAT; v++) {
     var pr = v < SAND_PAL.length ? SAND_PAL[v] : null, lr = v < SAND_LIT.length ? SAND_LIT[v] : null;
@@ -365,13 +365,13 @@ function simTables(S: Sim) {
     var dst = new Uint8Array(buf, ex.sim_tab(at), len);
     for (k = 0; k < len; k++) dst[k] = src[k] ? 1 : 0;
   }
-  putBool(22, SAND_CANT, NMAT * NMAT); putBool(23, SAND_NOFLOAT, NMAT * NMAT); putBool(24, SAND_NOFLOW, NMAT * NMAT);
+  putBool(22, SAND_CANT, MAT_PAIRS); putBool(23, SAND_NOFLOAT, MAT_PAIRS); putBool(24, SAND_NOFLOW, MAT_PAIRS);
   [STILL, LIQUID, WET, WOODY, LEAFY, AIRY, HOT, FLUID].forEach(function (t, j) { putBool(25 + j, t, NMAT); });
   var rest = new Uint8Array(buf, ex.sim_tab(33), NMAT);
   for (k = 0; k < NMAT; k++) rest[k] = simSnapVal(1, REST_KIND[k]);
   putBool(34, STILL2, 65536);
   S.sandSnaps = [
-    simMakeSnap(22, NMAT * NMAT, 0, SAND_CANT), simMakeSnap(23, NMAT * NMAT, 0, SAND_NOFLOAT), simMakeSnap(24, NMAT * NMAT, 0, SAND_NOFLOW),
+    simMakeSnap(22, MAT_PAIRS, 0, SAND_CANT), simMakeSnap(23, MAT_PAIRS, 0, SAND_NOFLOAT), simMakeSnap(24, MAT_PAIRS, 0, SAND_NOFLOW),
     simMakeSnap(25, NMAT, 0, STILL), simMakeSnap(27, NMAT, 0, WET), simMakeSnap(28, NMAT, 0, WOODY),
     simMakeSnap(29, NMAT, 0, LEAFY), simMakeSnap(30, NMAT, 0, AIRY), simMakeSnap(31, NMAT, 0, HOT),
     simMakeSnap(32, NMAT, 0, FLUID), simMakeSnap(33, NMAT, 1, REST_KIND), simMakeSnap(34, 65536, 0, STILL2),

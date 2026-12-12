@@ -36,6 +36,7 @@ var TIPS = [
   "tip: pick PEASANT, grab one, and throw it at the hut",
   "tip: WHEEL changes the brush size. SHIFT-drag draws a straight line",
   "tip: middle-click picks up whatever is under the cursor. S and A make time slower and faster, R is a new village",
+  "tip: PLANTS  draw a row of honeybells on the ground, then breadberries between. water one golden bell",
   "tip: pour some seeds near a duck",
   "tip: lightning in a duck pond is a terrible idea",
   "tip: peasants can swim. they cannot breathe under ice",
@@ -201,6 +202,20 @@ var BRUSH_ICONS = (function () {
        [".....bb.", "...bbhbs", ".bbhhbbs", "hhbbbbbs", "bbhbbss.", "hahbss..", "hbhss...", "sbs....."]);
   tile(MAT.PLANT, "#bcef70", "#60b94e", "#288650", "#325c3a",
        [".....hhh", "....hhbb", "....bbs.", "hh..bs..", "hbbas...", ".bbbs...", "...as...", "...as..."]);
+  tile(MAT.BREADBERRY, "#ffab90", "#fa3158", "#9d1c47", "#87ce4c",
+       ["..a..aa.", "...aa...", "..aa.aa.", ".hbb.hbb", ".bbs.bbs", "..s.a.s.", "aa.a....", "..aa...."]);
+  tile(MAT.BALM, "#ffffff", "#ffd75b", "#289888", "#91f3ce",
+       ["...hh...", "..ahha..", ".hhbbhh.", ".hhbbhh.", "..ahha..", "aa.ss.aa", ".aassaa.", "...ss..."]);
+  tile(MAT.BRIAR, "#ffce9d", "#ee4971", "#762348", "#c73857",
+       [".....h..", "...h.b..", "h..baa.h", ".b.aa.b.", ".aaaabs.", "..as.s..", "..asb...", ".sa....."]);
+  tile(MAT.MATCHRUSH, "#ffdc68", "#fa8124", "#954128", "#9fbc49",
+       ["...h....", "..hbb.h.", "..hbs.bs", "...s..s.", "a..s.as.", "aa.sass.", ".aaa.s..", "..aas..."]);
+  tile(MAT.FRAMECANE, "#fcf397", "#a9d955", "#378058", "#4fc689",
+       ["...bs.aa", "...bsa..", "..hhhh..", "aa.bs...", "..abs.aa", "..hhhha.", "...bs...", "...bs..."]);
+  tile(MAT.HONEYBELL, "#fff282", "#ffc01e", "#d66520", "#85c356",
+       ["..aaaa..", ".aa.bba.", ".a.hbbs.", ".a.hbbs.", ".ahhbbbs", "aa.ssss.", ".a...h..", ".a......"]);
+  tile(MAT.RAINCUP, "#befbff", "#30cfff", "#296faf", "#57c7ae",
+       ["...h....", "...bb...", "a..s..a.", "ahbbhba.", ".abbsa..", "..aaa...", ".a.a.aa.", "..aaa..."]);
   tile(MAT.FIRE, "#fff2ac", "#ffa024", "#f24b1a", "#ff6d13",
        ["....s...", "...ss...", ".s.sas..", ".sasba.s", ".abbbaa.", "abbhhbbs", "sbhhhba.", ".ahhha.."]);
   tile(MAT.LAVA, "#ffcf4d", "#ff6226", "#a82e21", "#6a3142",
@@ -525,6 +540,7 @@ function camWheelEnd(g: Game, now: number) {
    ------------------------------------------------------------------- */
 function sandDab(g: Game, cx: number, cy: number, v: number, solid: boolean) {
   var r = g.size, ix = Math.round(cx), iy = Math.round(cy), pour = SAND_POUR[v], j;
+  if (meadowPlant(v)) { meadowDab(g, ix, iy, r, v); return; }
   for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) {
     if (dx * dx + dy * dy > r * r + r) continue;
     var x = ix + dx, y = iy + dy;
@@ -556,6 +572,7 @@ MAT_NAME[MAT.PACKSNOW] = "PACKED SNOW"; MAT_NAME[MAT.ROCKSALT] = "ROCK SALT";
 /* the things only peasants make */
 MAT_NAME[MAT.PLANK] = "PLANKS"; MAT_NAME[MAT.DOOR] = "DOOR"; MAT_NAME[MAT.LADDER] = "LADDER"; MAT_NAME[MAT.STAIRS] = "STAIRS";
 MAT_NAME[MAT.BED] = "BED"; MAT_NAME[MAT.SAPLING] = "SAPLING";
+MAT_NAME[MAT.PIP] = "BERRY PIP"; MAT_NAME[MAT.KINDLING] = "RUSH KINDLING";
 MAT_NAME[MAT.GRATE] = "DRAIN GRATE"; MAT_NAME[MAT.THATCH] = "THATCH";
 MAT_NAME[MAT.SOIL] = "TILLED EARTH"; MAT_NAME[MAT.CROP] = "YOUNG WHEAT"; MAT_NAME[MAT.WHEAT] = "RIPE WHEAT"; MAT_NAME[MAT.LAMP] = "LANTERN";
 MAT_NAME[MAT.COAL] = "COAL"; MAT_NAME[MAT.ORE] = "IRON ORE"; MAT_NAME[MAT.GOLD] = "GOLD"; MAT_NAME[MAT.BRICK] = "STONEWORK"; MAT_NAME[MAT.GIRDER] = "IRON GIRDER"; MAT_NAME[MAT.VALVE] = "SAFETY VALVE";
@@ -578,6 +595,8 @@ function cellReadout(g: Game, j: number) {
   var site = bReadout(g, j);
   if (site) name = name + " · " + site;
   s = name + "  " + heatLabel(g.T[j]);
+  if (meadowPlant(v)) s += "  " + meadowReadout(g, j);
+  if (v === MAT.PIP) s += "  needs wet earth and room";
   if (v === MAT.HONEY || v === MAT.FIZZ) {
     var lift = g.aux[j];
     if (lift) s += lift > FIZZ_RISE ? "  ripple" : lift > FIZZ_PAUSE ? "  rising" : "  hanging";
@@ -662,6 +681,8 @@ function sandEyedrop(g: Game) {
   if (v === MAT.STEAM) v = MAT.WATER;
   else if (v === MAT.SMOKE) v = MAT.FIRE;
   else if (v === MAT.EMBER) v = MAT.WOOD;
+  else if (v === MAT.PIP) v = MAT.BREADBERRY;
+  else if (v === MAT.KINDLING) v = MAT.MATCHRUSH;
   else if (v === MAT.FLOWER) v = MAT.SEED;
   else if (v === MAT.LITTER) v = MAT.PLANT;
   for (var k = 0; k < PICK.length; k++) if (!PICK[k].tool && PICK[k].m === v) { g.sel = k; moreNote(g); return; }
@@ -706,7 +727,9 @@ var BRUSH_MENU: BrushRow[] = (function () {
   var menu: BrushRow[] = [], section = "", space = MORE_Y - ROW0, direct = 0;
   function heading(name: string) { section = name; space -= 16; }
   function add(name: string, names?: string[]) {
-    var h = names ? 18 : 0, group = 0, k = pickIdx(name);
+    /* Retain the old PLANT and SEED rows' combined height. Recorded wheel events
+       over the other flyouts still land in the same place. */
+    var h = names ? (name === "PLANTS" ? 28 : 18) : 0, group = 0, k = pickIdx(name);
     if (names) {
       var picks = names.map(pickIdx), step = 14;
       k = picks[0];
@@ -724,7 +747,9 @@ var BRUSH_MENU: BrushRow[] = (function () {
   add("DISASTERS", ["LIGHTNING", "FIREWORK", "NUKE"]);
   add("HEAT & COLD", ["HEAT", "COOL", "FIRE", "LAVA", "TORCH", "ICE", "SNOW"]);
   heading("MATERIALS");
-  add("SAND"); add("WATER"); add("WOOD"); add("PLANT"); add("SEED"); add("STONE"); add("GLASS"); add("METAL");
+  add("SAND"); add("WATER"); add("WOOD");
+  add("PLANTS", ["PLANT", "SEED", "BREADBERRY", "BALM", "BRIAR", "MATCHRUSH", "FRAMECANE", "HONEYBELL", "RAINCUP"]);
+  add("STONE"); add("GLASS"); add("METAL");
   add("POWDERS", ["GUNPOWDER", "ASH", "SALT"]);
   add("FLUIDS", ["OIL", "SALT WATER", "HONEY", "FIZZ", "ACID", "GAS", "WET CONCRETE"]);
   heading("UTILITIES");
@@ -1145,8 +1170,10 @@ function drawWorld(g: Game, all?) {
         /* two rails, and a rung every third row between them; between the rungs you see through it */
         a = g.aux[i];
         px[i] = a !== 1 ? SAND_PAL[v][sh[i]] : (y % 3 === 0 ? SAND_LIT[v][sh[i]] : blend32(bg[i], 0xff000000, 0.3));
-      } else if (v === MAT.FLOWER && g.aux[i] >= PLANT_WILT) {
+      } else if ((v === MAT.FLOWER || meadowPlant(v)) && g.aux[i] >= PLANT_WILT) {
         px[i] = SAND_PAL[MAT.LITTER][sh[i]];
+      } else if (v === MAT.HONEYBELL && (sh[i] & 7) === 7 && g.aux[i] >= MEADOW_STEM) {
+        px[i] = SAND_PAL[v][sh[i]]; gp[i] = SAND_PAL[v][5]; hot++;
       } else if (v === MAT.SOIL) {
         /* furrows: ridges and troughs, every other column */
         f = y > 0 && (AIRY[m[i - gw]] || P_LEAF[m[i - gw]]) ? SAND_LIT[v][sh[i]] : SAND_PAL[v][sh[i]];
@@ -1911,6 +1938,8 @@ function pMood(g: Game, p: Peasant) {
   if (p.jumping) return "is jumping";
   if (p.swimming) return "is swimming";
   if (p.task && p.task.kind === "shelter") return p.task.resting ? "is warming up indoors" : "is heading inside to warm up";
+  if (p.task && p.task.kind === "forage") return p.task.crop === MAT.MATCHRUSH ? "is cutting rushes for a winter fire" :
+    p.task.crop === MAT.BALM ? "is picking balm" : "is cutting framecane for boards";
   if (p.task && p.task.winterFire) {
     var k = p.task;
     if (k.kind === "chop") return "is cutting firewood for the winter cold";
@@ -1943,7 +1972,7 @@ function pMood(g: Game, p: Peasant) {
   if (p.task && p.task.kind === "explore") return p.task.high >= 20 ? "is off to see what is up there" : "is exploring";
   if (p.task && p.task.kind === "digout") return "is digging a tunnel out of a cave";
   if (p.task && p.task.kind === "chop") return "is chopping wood. " + (p.logs || 0) + " logs so far";
-  if (p.task && p.task.kind === "eat") return "is eating a plant";
+  if (p.task && p.task.kind === "eat") return pCell(g, p.task.x, p.task.y) === MAT.BREADBERRY ? "is picking a breadberry" : "is eating a plant";
   if (p.task && p.task.kind === "light") return "is up to something";
   if (p.task && p.task.kind === "camp") return "is making a campfire";
   if (p.calmT > 0) return "is admiring their fire";

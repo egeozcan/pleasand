@@ -19,7 +19,8 @@ var GLYPH = {
   FLOWER: "F", FIREWORK: "w", NUKE: "N", SALTWATER: "S", METAL: "M", SNOW: "z", INERT: "I",
   PLANK: "=", DOOR: "D", LADDER: "H", STAIRS: "L", BED: "b", SAPLING: "y", SOIL: "_",
   CROP: "p", WHEAT: "u", LAMP: "l", COAL: "c", ORE: "R", GOLD: "$", BRICK: "B", GIRDER: "E", TRESTLE: "X", TURF: "\"", VALVE: "&", RUBBLE: "r", LITTER: ",", RIMESTONE: "+", GRATE: "=", THATCH: "^",
-  HONEY: "h", FIZZ: "!"
+  HONEY: "h", FIZZ: "!", BREADBERRY: "Y", BALM: "A", BRIAR: "x", MATCHRUSH: "j", FRAMECANE: "|",
+  HONEYBELL: "O", RAINCUP: "U", PIP: ";", KINDLING: "/"
 };
 var HEAT_RAMP = " .:-=+*#%@";
 
