@@ -2407,7 +2407,7 @@ function resize() {
   var real = typeof HTMLCanvasElement !== "undefined" && cv instanceof HTMLCanvasElement;
   var stage = real ? document.getElementById("stage") : null, room = real ? roomFor() : null;
   /* Narrow menus stack their counts. Allow a full tap target on touch screens in either orientation. */
-  var menuRoom = !room ? 0 : TOUCH_UI ? 24 : room.w < 880 ? 18 : 0;
+  var menuRoom = room ? villageRoom(room.w) : 0;
   if (real) layoutFit(room.w, room.h - menuRoom);
   if (stage) {
     var k = Math.min(room.w / VW, (room.h - menuRoom) / VH);

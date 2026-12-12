@@ -329,10 +329,19 @@ function villageClose(focus: boolean) {
   villageRefresh(g);
   if (focus && villageOpener?.isConnected) villageOpener.focus({ preventScroll: true });
 }
+/* A very narrow desktop window cannot fit all seven pages between the sidebar
+   and the file controls. Give the village a full row above the canvas there. */
+function villageSeparateRow(width: number) { return !TOUCH_UI && width < 512; }
+function villageRoom(width: number) {
+  if (villageSeparateRow(width)) return 34;
+  if (TOUCH_UI) return 24;
+  return width < 880 ? 18 : 0;
+}
 function villageHeader(g: Game, segs: string[][], left: number, right: number) {
-  villageNav.style.left = left / VW * 100 + "%";
-  villageNav.style.right = (VW - right) / VW * 100 + "%";
-  villageNav.style.height = "calc(" + PLAY_Y / VH * 100 + "% + var(--menu-room, 0px))";
+  var separate = villageSeparateRow(LAST_FIT.w);
+  villageNav.style.left = separate ? "0" : left / VW * 100 + "%";
+  villageNav.style.right = separate ? "0" : (VW - right) / VW * 100 + "%";
+  villageNav.style.height = separate ? "var(--menu-room)" : "calc(" + PLAY_Y / VH * 100 + "% + var(--menu-room, 0px))";
   villagePanel.style.top = "calc(" + PLAY_Y / VH * 100 + "% + 5px)";
   villagePanel.style.maxHeight = "calc(" + PLAY_H / VH * 100 + "% - 10px)";
   /* All seven pages have a permanent place, even before the first house or duck.
@@ -370,8 +379,11 @@ function villagePosition() {
   var active = villageNav.querySelector('[aria-expanded="true"]');
   if (!active) return;
   var stage = villageNav.parentElement.getBoundingClientRect(), anchor = active.getBoundingClientRect();
-  var x = anchor.left - stage.left + anchor.width / 2 - villagePanel.offsetWidth / 2;
-  villagePanel.style.left = clamp(x, 4, stage.width - villagePanel.offsetWidth - 4) + "px";
+  /* Leave the desktop picker and landscape touch controls clear wherever the panel fits beside them. */
+  var width = villagePanel.offsetWidth, right = stage.width - width - 4;
+  var left = Math.min(right, stage.width * PANEL / VW + 4);
+  var x = anchor.left - stage.left + anchor.width / 2 - width / 2;
+  villagePanel.style.left = clamp(x, left, right) + "px";
 }
 
 function villageElement(row: VillageRow) {

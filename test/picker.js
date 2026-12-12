@@ -29,7 +29,7 @@ module.exports = function (test, check) {
     for (var row of w.BRUSH_MENU) {
       check(row.y >= bottom && row.h >= w.ROWH, "short or overlapping row at " + row.y);
       if (row.section) {
-        sections.push(row.section);
+        sections.push([row.section]);
         check(!w.brushRowAt(12, row.y - 5), "brush under " + row.section);
       }
       bottom = row.y + row.h;
@@ -38,11 +38,12 @@ module.exports = function (test, check) {
         check(w.panelAt(12, row.y + 2) === "row:" + row.k, "wrong brush at " + row.y);
         h.tapScreen(12, row.y + 2);
         check(!g.moreOpen && g.sel === row.k, "missed " + h.pick[row.k].name);
-        if (row.k === h.idx("HAND")) check(sections.at(-1) === "TOOLS", "Hand belongs in Tools");
+        sections.at(-1).push(h.pick[row.k].name);
         seen.push(row.k);
         continue;
       }
       var group = w.BRUSH_GROUPS[row.group];
+      sections.at(-1).push(group.title + "(" + group.picks.map(k => h.pick[k].name).join() + ")");
       check(group.top >= h.PLAY_Y && group.top + group.h <= w.PLAY_B, "bad flyout for " + group.title);
       for (var r of group.rows) {
         var before = g.sel, name = h.pick[r.k].name;
@@ -55,14 +56,23 @@ module.exports = function (test, check) {
         seen.push(k);
       }
     }
-    check(sections.join() === "TOOLS,LIFE,ELEMENTS,BUILD & MINE,UTILITIES", "wrong sections " + sections);
+    var expected = [
+      "TOOLS|CURSOR|HAND|ERASE",
+      "LIFE|PEASANT|DUCK|PLANTS(PLANT,SEED,BREADBERRY,BALM,BRIAR,MATCHRUSH,FRAMECANE,HONEYBELL,RAINCUP)",
+      "ELEMENTS|SAND|WATER|POWDERS(GUNPOWDER,ASH,SALT)|FLUIDS(OIL,SALT WATER,HONEY,FIZZ,ACID,GAS,WET CONCRETE)|" +
+        "HEAT & COLD(HEAT,COOL,FIRE,LAVA,TORCH,ICE,SNOW)|DISASTERS(LIGHTNING,FIREWORK,NUKE)",
+      "BUILD & MINE|WOOD|STONE|GLASS|METAL|ROCK & ORE(COAL,IRON ORE,GOLD,ROCK SALT,RUBBLE,RIMESTONE)|" +
+        "BUILDING(STONEWORK,CONCRETE,FIREBRICK,STAINED GLASS,TRESTLE,TURF,SAFETY VALVE)",
+      "UTILITIES|FAUCET|DRAIN|CLONER|INERT"
+    ];
+    check(sections.length === expected.length, "wrong section count");
+    sections.forEach((section, i) => check(section.join("|") === expected[i], "wrong brushes in " + section.join("|")));
     check(bottom <= w.SIZE_Y && w.panelAt(48, w.SIZE_Y) === "size-" && w.panelAt(80, w.BTN3_Y) === "hush", "controls moved");
     check(seen.sort((a, b) => a - b).join() === h.pick.map((p, i) => i).join(), "a brush is missing or duplicated");
     for (var [k, pk] of h.pick.entries()) {
       if (pk.key) { h.key(pk.key.toLowerCase()); check(g.sel === k, "wrong shortcut for " + pk.name); }
       var home = w.brushRowAt(12, w.rowY(k));
-      if (pk.tool === "hand") check(!home.group, "Hand is hidden in a group");
-      if (pk.more && !pk.tool) check(w.BRUSH_GROUPS[home.group].title === (pk.more === "rock" ? "ROCK & ORE" : "BUILDING"), "misplaced " + pk.name);
+      check(w.brushSelected(home, k), "wrong row for " + pk.name);
     }
     var replay = open();
     check(replay.replay(h.scenario()).matches && replay.g.sel === g.sel, "picker scenario diverged");

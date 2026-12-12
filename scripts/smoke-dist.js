@@ -129,8 +129,9 @@ async function checkVillageMenus() {
     var active = nav.querySelectorAll('[aria-expanded="true"]');
     if (panel.hidden || active.length !== 1 || active[0].dataset.page !== page || PLEASAND.game().pop !== page)
       throw Error("wrong active page for " + page);
-    var r = panel.getBoundingClientRect();
-    if (r.x < stage.x || r.right > stage.right || r.y < nav.getBoundingClientRect().bottom || r.bottom > stage.bottom)
+    var r = panel.getBoundingClientRect(), header = nav.getBoundingClientRect();
+    if (r.x < header.x && stage.right - header.x >= r.width + 8) throw Error("village panel covers the picker");
+    if (r.x < stage.x || r.right > stage.right || r.y < header.bottom || r.bottom > stage.bottom)
       throw Error("panel outside play area for " + page);
   }
   for (var tab of tabs) {
@@ -213,7 +214,7 @@ async function runMode(cdp, url, modeName, expect) {
     probe = r.result && r.result.value;
     if (probe && probe.tick >= (expect.load ? 605 : 5) && (probe.nzPx || probe.nzImg)) break;
   }
-  var sizes = expect.load ? [[320, 568], [390, 844], [844, 390]] : modeName === "default" ? [[1280, 820], [720, 500]] : [];
+  var sizes = expect.load ? [[320, 568], [390, 844], [844, 390]] : modeName === "default" ? [[1280, 820], [720, 500], [320, 568]] : [];
   for (var [width, height] of sizes) {
     await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sid);
     var menus = await cdp.send("Runtime.evaluate", { expression: "(" + checkVillageMenus + ")()", awaitPromise: true }, sid);
