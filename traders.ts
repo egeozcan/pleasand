@@ -220,7 +220,7 @@ function tradeNeeds(g: Game, p: Peasant) {
     var ore = 0;
     if (MINERAL_SUPPLY && g.know.smelt && mWorkingFurnace(furnace) && mFurnaceTrip(g, furnace, p)) {
       var supply = mFurnaceSupply(g, furnace, true);
-      ore = Math.min(M_POCKET.ore - (p.ore || 0), mBarShort(g) - supply.ore);
+      ore = Math.min(M_POCKET.ore - (p.ore || 0), mBarShort(g, furnace) - supply.ore);
       if (ore >= 1 && supply.coal >= 1) needs.ore = ore;
     }
     if (coal >= 1) needs.coal = coal;

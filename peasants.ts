@@ -2660,7 +2660,7 @@ function pPickTask(g: Game, p: Peasant) {
   /* iron in their pocket and oil in a tank: a rocket pack (oil.ts) */
   if (oFirst(g, p)) return;
   /* wood in hand and something to build with it: that comes before lunch */
-  if (bCarries(p) && p.cold <= 80 && p.hunger <= P_HUNGRY * 2) {   /* (unless they are really hungry) */ var bs = bNearestSite(g, p, 170); if (bs) { bJoin(g, p, bs); return; } }
+  if (bCarries(p) && p.cold <= 80 && p.hunger <= P_HUNGRY * 2) {   /* (unless they are really hungry) */ var bs = bNearestSite(g, p, B_SITE_RANGE); if (bs) { bJoin(g, p, bs); return; } }
   var choppable = function (g2, x: number, y: number) { return !pAvoid(g2, p, x) && pChoppable(g2, x, y); };
   if (pFoodTask(g, p)) return;
   /* bed, warmth, building, planting: see build.ts. bright ideas, and what came of them: ideas.ts */

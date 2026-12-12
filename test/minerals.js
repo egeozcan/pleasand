@@ -56,6 +56,16 @@ module.exports = function (test, check, sim) {
     check(g.iron >= 25 && lift.done, "failed deliveries kept the auger waiting");
   });
 
+  test.clearSkies("minerals: iron beyond the builders' range cannot block a nearby lift in a wide valley", function () {
+    var { w, g, lift } = depleted(1088);
+    for (var y = 0; y < g.gh; y++) w.sandSet(g, y * g.gw + 600, w.MAT.INERT);
+    g.iron = 80;
+    for (var q of g.peasants) if (q.x > 600 && q.id !== lift.owner) q.iron = 10;
+    check(w.mIronToHand(g) > w.I_POST_IRON, "no distant reserve");
+    for (var i = 0; i < 16000 && !lift.done; i++) sim.step(w, 1);
+    check(lift.done && g.iron >= 85 && g.iron <= 86, "did not cover just the local shortfall");
+  });
+
   function ready() {
     var v = depleted(), { g, w, p, m, f } = v;
     Object.assign(p, { x: m.col + 0.5, y: m.B, hunger: 0, cold: 0, idle: 0 });
@@ -141,9 +151,11 @@ module.exports = function (test, check, sim) {
     var after = w.saveDocument(g);
     w.iChipIn(g, "coal", 2);
     check(w.pMood(g, p).includes("3 iron ore and 1 coal"), "still reporting fuel someone else has used");
-    w.saveLoad(g, after); p = g.peasants[0]; f = w.bSite(g, f.id);
-    f.handH = 1; p.x = f.sx + 0.5; p.y = f.sy; w.pTask(g, p);
-    check(!p.task && p.ore === 3 && p.coal === 3 && !f.stock.ore, "delivered to a furnace held in the hand");
+    for (var flag of ["handH", "handD", "handX"]) {
+      w.saveLoad(g, after); p = g.peasants[0]; f = w.bSite(g, f.id);
+      f[flag] = 1; p.x = f.sx + 0.5; p.y = f.sy; w.pTask(g, p);
+      check(!p.task && p.ore === 3 && p.coal === 3 && !f.stock.ore, "delivered to an unavailable furnace " + flag);
+    }
     w.saveLoad(g, after); p = g.peasants[0]; f = w.bSite(g, f.id);
     check(p.task.kind === "smelt" && p.task.coreCoal === 3 && !f.stock.ore, "load duplicated the delivery");
     alarm();

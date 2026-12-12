@@ -565,6 +565,13 @@ function bOwnsSite(g: Game, p: Peasant) {
   for (var k = 0; k < g.sites.length; k++) if (g.sites[k].owner === p.id && sDwelling(g.sites[k])) return true;
   return false;
 }
+/* Which jobs a carrier will take, also used to count iron within reach (mines.ts).
+   A stair from their street keeps even the highest work in reach. */
+var B_SITE_RANGE = 170;
+function bSiteDistance(g: Game, p: Peasant, s: Site) {
+  var vertical = s.below || (s.kind === "house" && s.deck) ? 0.35 : 2;
+  return Math.abs(s.cx - p.x) + Math.abs(s.cy - p.y) * vertical - (s.owner === p.id ? 100 : 0) - (bHouseWaits(g, s) ? 250 : 0) - (s.prio ? B_PRIO : 0);
+}
 /* the nearest unfinished site they would be any use on, their own house first. (left: only one that nobody is building,
    with something on its pile) */
 function bNearestSite(g: Game, p: Peasant, R: number, left?: boolean) {
@@ -575,9 +582,7 @@ function bNearestSite(g: Game, p: Peasant, R: number, left?: boolean) {
     if (left && (!bStocked(s) || bBusy(g, s))) continue;
     if (s.wonder && wFull(g, s, p)) continue;   /* (a great work has a crew, and only so many in it: wonders.ts) */
     if (!bUseful(g, p, s)) continue;
-    /* A stair from their street keeps even the highest work in reach. */
-    var vertical = s.below || (s.kind === "house" && s.deck) ? 0.35 : 2;
-    d = Math.abs(s.cx - p.x) + Math.abs(s.cy - p.y) * vertical - (s.owner === p.id ? 100 : 0) - (bHouseWaits(g, s) ? 250 : 0) - (s.prio ? B_PRIO : 0);
+    d = bSiteDistance(g, p, s);
     if (d < bd) { bd = d; best = s; }
   }
   return best;
@@ -1476,7 +1481,7 @@ function bPick(g: Game, p: Peasant) {
   }
   /* something going up that they could help with: with what they carry, or (now and then, empty-handed) a site left
      with what it needs on its pile and nobody building it */
-  var s = bCarries(p) ? bNearestSite(g, p, 170) : (bPrioSite(g, p) || (Math.random() < 0.2 ? bNearestSite(g, p, 170, true) : null));
+  var s = bCarries(p) ? bNearestSite(g, p, B_SITE_RANGE) : (bPrioSite(g, p) || (Math.random() < 0.2 ? bNearestSite(g, p, B_SITE_RANGE, true) : null));
   if (s) { bJoin(g, p, s); return true; }
   /* A pole in reach can pay an outstanding bill before the builder goes exploring. */
   if (bWood(p) <= 0.3 && p.cold < SHELTER_COLD && g.sites.some(s => !s.done && !s.free && Math.abs(s.cx - p.x) <= 150) &&

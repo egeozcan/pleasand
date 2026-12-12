@@ -1103,20 +1103,31 @@ function mFurnacePlot(g: Game, x0: number, mouth, ref) {
   return { x0: x0, G: G, fill: fill, dig: dig, mouth: mouth, sy: sg - 1 };
 }
 function mWorkingFurnace(f: Site) {
-  return f?.kind === "furnace" && f.done && !f.repair && !f.handH && !f.handD;
+  return f?.kind === "furnace" && f.done && !f.repair && (!MINERAL_SUPPLY || (!f.handH && !f.handD && !f.handX));
 }
 /* A small batch at a time, up to the iron reserve for street lamps.
-   Leave out bars stranded away from a foundry or building site. A failed
-   walk counts until somebody gets a cell in (bFail and bTask). */
-function mBarShort(g: Game) {
-  var bars = 0;
+   For a stalled project within a walk of the furnace, cover its unpaid
+   iron even if there are bars at the far end of the valley. Only great
+   works send for supplies from anywhere (wPick). */
+function mBarShort(g: Game, f: Site) {
+  var want = I_POST_IRON, carriers = [];
   for (var p of g.peasants) {
     if (p.dead || !p.iron || wStranded(g, p, "iron")) continue;
-    var s = p.failSite && bSite(g, p.failSite);
-    if (s && !s.done && s.unreached && bNeed(g, s, "iron") > 1e-6) continue;
-    bars += p.iron;
+    var failed = p.failSite && bSite(g, p.failSite);
+    if (failed && !failed.done && failed.unreached && bNeed(g, failed, "iron") > 1e-6) continue;
+    want -= p.iron;
+    carriers.push(p);
   }
-  return clamp(Math.ceil(I_POST_IRON - bars - 1e-6), 0, M_CORE);
+  if (want < M_CORE) for (var s of g.sites) {
+    if (s.done || s.free || s.wonder || g.tick - s.last < M_SHORT) continue;
+    if (bSiteDistance(g, { x: f.sx + 0.5, y: f.sy }, s) >= B_SITE_RANGE) continue;
+    var need = bNeed(g, s, "iron");
+    if (need <= 1e-6) continue;
+    for (var q of carriers) if (q.task?.site === s.id || bSiteDistance(g, q, s) < B_SITE_RANGE) need -= q.iron;
+    want = Math.max(want, need);
+    if (want >= M_CORE) break;
+  }
+  return clamp(Math.ceil(want - 1e-6), 0, M_CORE);
 }
 function mFurnaceTrip(g: Game, f: Site, p: Peasant) {
   return !mFurnaceFar(g, f, p, 220) && (!MINERAL_SUPPLY || (!pAvoid(g, p, f.sx) && !wNoGo(g, p, f.id)));
@@ -1151,7 +1162,7 @@ function mCoreOrder(g: Game, f: Site, supply = mFurnaceSupply(g, f, false)) {
   /* If a bar can be made already, let the bellows go first. */
   var bars = 0;
   if ((ore < 1 || coal <= kiln) && !(g.wAny && hSmeltHold(g) > kiln)) {
-    bars = mBarShort(g);
+    bars = mBarShort(g, f);
   }
   return { ore: Math.max(0, bars - ore), coal: Math.max(0, Math.min(M_CORE, Math.max(fuel, kiln + bars - coal))) };
 }
@@ -1163,7 +1174,7 @@ function mCoreClock(g: Game, f: Site) {
   else if (f.shortSince == null) f.shortSince = g.tick;
 }
 function mCoreBase(g: Game, m: Site) {
-  return m?.kind === "mine" && m.done && !m.repair && !m.handH && !m.handD && m.flood !== 2 &&
+  return m?.kind === "mine" && m.done && !m.repair && !m.handH && !m.handD && !m.handX && m.flood !== 2 &&
     ROCK[pCell(g, m.col, m.B + 1)] && pCell(g, m.col, m.B) === MAT.LADDER && !navHazard(g, m.col, m.B);
 }
 function mAtBase(g: Game, m: Site, x: number, y: number) {
@@ -1274,7 +1285,7 @@ function mGoSmelt(g: Game, p: Peasant) {
 }
 function mTaskSmelt(g: Game, p: Peasant, k: Task) {
   var s = bSite(g, k.site);
-  if (!s || !s.done || s.repair || (MINERAL_SUPPLY && (s.handH || s.handD)) || ++k.t > 3000 + (k.trek || 0)) return iDone(p, false);
+  if (!mWorkingFurnace(s) || ++k.t > 3000 + (k.trek || 0)) return iDone(p, false);
   /* (somewhere to stand at the mouth: about where it was, give or take whatever has piled up there since) */
   if (k.sy == null) k.sy = mSpotRow(g, s);
   var sx = s.sx, sy = k.sy, fy = Math.floor(p.y), st = s.stock || (s.stock = {});
