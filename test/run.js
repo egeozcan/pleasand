@@ -41,7 +41,7 @@ function withFixture(name, fn, prepare, leafRoofs = false) {
 test.fixedClimate = function (name, fn, recordedVillage) {
   withFixture(name, fn, function (w) {
     require("../harness/loader").useOriginalClimate(expr => w.eval(expr));
-    if (recordedVillage) w.eval("PLANT_LIFE = false; TRADER_VISITS = false");
+    if (recordedVillage) w.eval("PLANT_LIFE = false; TRADER_VISITS = false; MINERAL_SUPPLY = false");
     w.eval("heatReset(g)");
   }, recordedVillage);
 };
@@ -3908,6 +3908,7 @@ require("./picker.js")(test, check, sim);
 require("./hand.js")(test, check, sim);
 require("./cursor.js")(test, check, sim);
 require("./traders.js")(test, check, sim);
+require("./minerals.js")(test, check, sim);
 /* the heat step's walk by words, against its walk by cells (heat.ts) */
 require("./heat.js")(test, check, sim);
 require("./seasons.js")(test, check, sim);

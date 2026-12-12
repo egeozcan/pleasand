@@ -3,7 +3,7 @@
 
 interface Game { trader?: Trader; traderDue?: number; traderLastSide?: number; traderLastVisit?: number; }
 interface Peasant { tradedWith?: number; market?: MarketPlan; }
-type TradeWare = "fish" | "boards" | "coal" | "glass";
+type TradeWare = "fish" | "boards" | "coal" | "glass" | "ore";
 type TradeMoney = "gold" | "logs" | "boards" | "salt" | "stone";
 interface MarketPlan {
   visit: number; asked: TradeWare; want: TradeWare;
@@ -12,13 +12,13 @@ interface MarketPlan {
 interface Trader {
   id: number; x: number; y: number; dir: number; homeDir: number; stop: number;
   phase: "arriving" | "open" | "leaving"; closeAt: number; blockedAt: number;
-  stock: Record<TradeWare, number>; takings: Partial<Record<TradeMoney, number>>; extra?: TradeWare;
+  stock: Record<Exclude<TradeWare, "ore">, number> & { ore?: number }; takings: Partial<Record<TradeMoney, number>>; extra?: TradeWare;
 }
 var TRADER_VISITS = true;   /* the harness replays older recordings with their original visitors */
 var TRADER_REQUESTS = true;
 var TRADER_FIRST = 3600, TRADER_RETURN = 5400, TRADER_STAY = 2700, TRADER_STRANDED = 900;
-var TRADE_WARES: TradeWare[] = ["fish", "boards", "coal", "glass"];
-var TRADE_BUNDLE = { fish: 1, boards: 2, coal: 1, glass: 1 };
+var TRADE_WARES: TradeWare[] = ["fish", "boards", "coal", "glass", "ore"];
+var TRADE_BUNDLE = { fish: 1, boards: 2, coal: 1, glass: 1, ore: 1 };
 var TRADE_MONEY: TradeMoney[] = ["gold", "stone", "salt", "boards", "logs"];
 var TRADE_PRICE = { gold: 0.25, logs: 1, boards: B_BOARDS, salt: 4, stone: 8 };
 var TRADE_COLOR = "#72daca";
@@ -78,15 +78,16 @@ function traderArrival(g: Game): Trader | null {
     closeAt: g.tick + 3 * Math.abs(best.stop - best.x) + TRADER_STAY, blockedAt: -1,
     stock: { fish: 4 + load, boards: (4 - load) * TRADE_BUNDLE.boards,
       coal: 2 + Math.floor(dice.random() * 4), glass: 2 + Math.floor(dice.random() * 4) }, takings: {} };
+  if (MINERAL_SUPPLY && g.know.smelt && g.sites.some(mWorkingFurnace)) cart.stock.ore = 2;
   if (TRADER_REQUESTS && g.traderLastVisit != null) traderPack(cart, people, g.traderLastVisit);
   return cart;
 }
 function traderPack(t: Trader, people: Peasant[], lastVisit: number) {
-  var votes = { fish: 0, boards: 0, coal: 0, glass: 0 };
-  for (var p of people) if (p.market?.visit === lastVisit) votes[p.market.asked]++;
+  var votes = { fish: 0, boards: 0, coal: 0, glass: 0, ore: 0 };
+  for (var p of people) if (p.market?.visit === lastVisit && t.stock[p.market.asked] != null) votes[p.market.asked]++;
   var wanted = TRADE_WARES.reduce((a, b) => votes[b] > votes[a] ? b : a);
   if (!votes[wanted]) return;
-  var donor = TRADE_WARES.filter(r => r !== wanted).reduce((a, b) =>
+  var donor = TRADE_WARES.filter(r => r !== wanted && t.stock[r] != null).reduce((a, b) =>
     t.stock[b] / TRADE_BUNDLE[b] > t.stock[a] / TRADE_BUNDLE[a] ? b : a);
   if (t.stock[donor] < 2 * TRADE_BUNDLE[donor]) return;
   t.stock[donor] -= TRADE_BUNDLE[donor];
@@ -214,14 +215,23 @@ function tradeNeeds(g: Game, p: Peasant) {
     var glass = Math.min(lGlassShort(g, furnace), L_POCKET.glass - (p.glass || 0));
     if (glass >= 1) needs.glass = glass;
     var coal = 4 - (p.coal || 0) - (furnace.stock?.coal || 0);
+    /* Buy the other half of a bar before topping up fuel. A customer
+       only gets one turn, and another customer's ore counts too. */
+    var ore = 0;
+    if (MINERAL_SUPPLY && g.know.smelt && mWorkingFurnace(furnace)) {
+      var supply = mFurnaceSupply(g, furnace, true);
+      ore = Math.min(M_POCKET.ore - (p.ore || 0), mBarShort(g) - supply.ore);
+      if (ore >= 1 && supply.coal >= 1) needs.ore = ore;
+    }
     if (coal >= 1) needs.coal = coal;
+    if (ore >= 1 && !needs.ore) needs.ore = ore;
   }
   if (fish > 0) needs.fish = fish;
   return needs;
 }
 function tradeQuote(t: Trader, p: Peasant, ware: TradeWare, want: number) {
   var size = TRADE_BUNDLE[ware];
-  if (!(want >= size) || t.stock[ware] < size) return null;
+  if (!(want >= size && t.stock[ware] >= size)) return null;
   var purse = p.market?.purse;
   var saved = !!purse && !(ware === "boards" && tradeLumber(purse));
   var pay = saved ? purse : tradePayment(p, ware);
@@ -333,7 +343,7 @@ function traderRequest(p: Peasant, t: Trader, asked: TradeWare) {
   p.market = { visit: t.id, asked, want: purse && tradeLumber(purse) && asked === "boards" ? "fish" : asked };
   if (purse) p.market.purse = purse;
 }
-function tradeName(r: string) { return r === "fish" ? "salt fish" : r; }
+function tradeName(r: string) { return r === "fish" ? "salt fish" : r === "ore" ? "iron ore" : r; }
 function tradeAmount(n: number, r: string) {
   var name = r === "logs" && n === 1 ? "log" : tradeName(r);
   return (n === 0.25 ? "¼" : n === 0.5 ? "½" : n === 0.75 ? "¾" : n) + " " + name;
@@ -351,7 +361,7 @@ function traderAt(g: Game, x: number, y: number) {
 var TRADER_PAL = pPal(["#eab65d", "#8d563a", "#e7b386", "#28232e", "#258e89", "#624634", "#474563", "#3b3234", "#86533b", "#fff4ce"]);
 var TRADER_THERMAL = TRADER_PAL.map((_, i) => thermCol(i === 2 ? 37 : 30));
 var CART_TIMBER = hex32("#ac754b"), CART_RIM = hex32("#4d3532"), CART_STRIPE = hex32(TRADE_COLOR), CART_CANVAS = hex32("#fff0c2");
-var CART_CARGO = { fish: hex32("#83b8d5"), boards: hex32("#e2ad72"), coal: hex32("#454252"), glass: hex32("#a4dfcd") };
+var CART_CARGO = { fish: hex32("#83b8d5"), boards: hex32("#e2ad72"), coal: hex32("#454252"), glass: hex32("#a4dfcd"), ore: hex32("#d97642") };
 function traderDraw(g: Game) {
   var t = g.trader;
   if (!t) return;
@@ -370,11 +380,15 @@ function traderDraw(g: Game) {
     dot(wheel, dy, CART_RIM); dot(wheel - 1, dy - 1, CART_RIM); dot(wheel + 1, dy - 1, CART_RIM);
     dot(wheel, dy - 2, CART_RIM); dot(wheel, dy - 1, (x & 1) ? CART_TIMBER : CART_CANVAS);
   }
-  for (var i = 0; i < TRADE_WARES.length; i++) {
-    var r = TRADE_WARES[i], bundles = t.stock[r] / TRADE_BUNDLE[r];
+  /* Narrow the middle stacks to fit a sack of ore under the awning. */
+  var left = -5;
+  for (var r of TRADE_WARES) {
+    var bundles = (t.stock[r] || 0) / TRADE_BUNDLE[r];
+    var width = t.stock.ore == null || r === "fish" || r === "ore" ? 2 : 1;
     for (var h = 0; h < Math.min(3, Math.ceil(bundles / 2)); h++) {
-      dot(-5 + i * 2, -4 - h, CART_CARGO[r]); dot(-4 + i * 2, -4 - h, CART_CARGO[r]);
+      for (var j = 0; j < width; j++) dot(left + j, -4 - h, CART_CARGO[r]);
     }
+    left += width;
   }
   if (Object.keys(t.takings).length) { dot(4, -4, CART_TIMBER); dot(5, -4, CART_CANVAS); }
   if (open) {

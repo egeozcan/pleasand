@@ -1956,6 +1956,7 @@ function pMood(g: Game, p: Peasant) {
   if (p.task && p.task.kind === "thank") return "is going to leave something out for the hand";
   if (p.task && p.task.kind === "trade") {
     if (p.task.enquire) return "is asking the price of " + tradeName(p.task.ware);
+    if (p.task.ware === "ore") return p.task.act ? "is bartering for iron ore" : "is off to the peddler for iron ore";
     return p.task.act ? "is making a bargain" : "is off to the peddler";
   }
   if (p.task?.marketChop) return "is cutting a spare log for the peddler";

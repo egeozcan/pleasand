@@ -234,6 +234,68 @@ module.exports = function (test, check, sim) {
     check(!g.trader && g.feed.some(f => f.text.includes("road stayed blocked")), "cart stayed trapped forever");
   });
 
+  function smelters(w) {
+    var g = w.g, p = g.peasants[0];
+    g.know.mine = g.know.smelt = "TEST";
+    w.bNew(g, "mine", p, [], [110, 66, 116, 92], { done: true, col: 113, B: 92, S: 66, flood: 2 });
+    return w.bNew(g, "furnace", p, [], [90, 58, 97, 64], { done: true, G: 65, fx0: 92, fc: 92,
+      mouth: -1, chim: 95, sx: 90, sy: 64, stock: { coal: 4 } });
+  }
+  test("minerals: ask an old cart for ore, buy from the next and smelt with the only mine flooded", function () {
+    var w = village(), g = w.g, p = g.peasants[0], old = shop(w), f = smelters(w);
+    Object.assign(p, { x: old.x + 1, logs: 2, fish: 2, task: null });
+    check(old.stock.ore == null && !w.traderOffer(g, old, p), "sold ore the cart didn't carry");
+    check(w.traderShop(g, p, true) && p.task.ware === "ore", "couldn't ask for iron ore");
+    for (var n = 0; n < 24; n++) w.traderTask(g, p, p.task);
+    w.traderLeave(old);
+    while (g.trader) advance(w, 1);
+    w.traderSave(g, p);
+    check(p.market.purse === "logs" && p.logs === 1, "didn't save one log");
+    g.tick = g.traderDue; w.traderStep(g);
+    var t = shop(w);
+    check(t.extra === "ore" && t.stock.ore === 3, "missing the requested bundle");
+    var card = w.curLines(g, { k: "t" }, t, 45).map(l => l.t).join(" ");
+    check(card.includes("3 iron ore") && card.includes("1 iron ore"), "ore or bundle missing from cart card");
+    w.traderDraw(g);
+    check(g.px[(t.y - 4) * g.gw + t.x] === w.CART_CARGO.ore, "no rusty cargo");
+    f.stock.coal = 1; p.x = t.x + 1;
+    check(w.traderShop(g, p) && p.task.ware === "ore" && w.pMood(g, p).includes("iron ore"), "missed the ore trip");
+    for (n = 0; n < 23; n++) w.traderTask(g, p, p.task);
+    var save = w.saveDocument(g);
+    f.stock.ore = w.M_CORE;
+    w.traderTask(g, p, p.task);
+    check(t.stock.ore === 3 && !p.ore && p.market.purse && !t.takings.logs, "charged for an unwanted bundle");
+    w.saveLoad(g, save); t = g.trader; p = g.peasants[0]; f = w.bSite(g, f.id);
+    w.traderTask(g, p, p.task);
+    check(!p.market.purse && p.logs === 1 && p.ore === 1 && t.stock.ore === 2 && t.takings.logs === 1, "unbalanced saved trade");
+    check(!w.traderShop(g, p) && !g.found.ore && g.feed.some(l => l.text.includes("1 log for 1 iron ore")), "repeat sale, false discovery or missing receipt");
+    check(w.mGoSmelt(g, p), "didn't take a single lump to the furnace");
+    for (n = 0; n < 600 && !p.iron; n++) w.gameTick(g);
+    check(p.iron === 1 && !p.ore && !f.stock.ore && !f.stock.coal, "the bought lump never became iron");
+  });
+
+  test("minerals: two customers buy opposite halves of a bar and neither waits for the other to deposit", function () {
+    var w = village(), g = w.g, f = smelters(w), p = g.peasants[0];
+    f.stock = {};
+    g.trader = w.traderArrival(g);
+    var t = shop(w), q = w.peasantSpawn(g, t.x + 1, t.y, true);
+    for (var buyer of [p, q]) Object.assign(buyer, { task: null, logs: 1, hunger: 0, fish: 2 });
+    exchange(w, t, p);
+    check(p.coal === 1, "no first lump of fuel");
+    exchange(w, t, q);
+    check(q.ore === 1 && !q.coal && t.takings.logs === 2, "topped up fuel instead of buying the missing ore");
+    check(w.mGoSmelt(g, p) && w.mGoSmelt(g, q), "the two small deliveries waited on each other");
+    for (var carrier of [p, q]) { carrier.x = f.sx + 0.5; carrier.y = f.sy; w.pTask(g, carrier); }
+    for (var n = 1; n < w.M_SMELT; n++) w.pTask(g, q);
+    check(q.iron === 1 && !p.coal && !q.ore && !f.stock.ore && !f.stock.coal, "split purchase didn't make one bar");
+    p.iron = w.I_POST_IRON;
+    check(!w.tradeNeeds(g, q).ore, "bought more at the iron reserve");
+    p.iron = 0; p.ore = 5;
+    check(!w.tradeNeeds(g, q).ore, "ignored the neighbour's ore");
+    w.pGiveUp(g, p, f.sx);
+    check(!w.mGoSmelt(g, p) && w.tradeNeeds(g, q).ore, "counted a neighbour who couldn't get to the furnace");
+  });
+
   test("traders: a road reopened on the final tick of the grace period still saves the cart", function () {
     var w = village(), g = w.g, t = shop(w), right = t.x + 7;
     wall(w, t.x - 5, w.MAT.INERT); wall(w, right, w.MAT.INERT);

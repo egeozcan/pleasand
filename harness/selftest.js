@@ -375,6 +375,18 @@ test("a version 12 village still uses the old bucket and a new recording waters 
   check(h.replay(sc).matches && h.g.irrigated, "the new watering trip diverged");
 });
 
+test("the ore cart replays alongside the version 14 visit without ore", function () {
+  var h = open({ seed: 7, gw: 272 });
+  h.give(["mine", "smelt"]);
+  h.set("g.sites", [{ id: 1, kind: "furnace", done: true, plan: [], cx: 80, cy: 70, x0: 77, x1: 84, y0: 65, y1: 73,
+    G: 74, sx: 78, sy: 73, stock: { coal: 5 } }]);
+  h.set("g.tick", 3599); h.step(1);
+  var sc = h.scenario(), old = Object.assign({}, sc, { version: 14, hash: "507499f0" }); /* recorded at e8f9dd7 */
+  check(sc.version >= 15 && h.g.trader.stock.ore === 2, "the new visit lacked ore");
+  check(h.replay(old).matches && h.g.trader.stock.ore == null, "the old cart changed");
+  check(h.replay(sc).matches && h.g.trader.stock.ore === 2, "the new cargo didn't replay");
+});
+
 test("a crash keeps the run that caused it", function () {
   var h = open({ seed: 2 });
   h.step(5);

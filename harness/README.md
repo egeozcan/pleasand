@@ -423,7 +423,8 @@ const sc = h.scenario();       // { seed, ticks, hash, ops: [{at, op, args}] }
 h.replay(sc);                  // resets, replays, compares hashes
 ```
 Every harness action that changes the world (paint, heat, spawn, input,
-`set`) is recorded with the tick it happened on. Version 14 adds wild
+`set`) is recorded with the tick it happened on. Version 15 adds the deep
+auger, ore carts and small deliveries to the furnace. Version 14 adds wild
 meadows and the Plants group. Earlier recordings keep their original valley
 and winter campfire behaviour. Brush selections replay by name. When
 comparing an older starting village, `open({ meadows: false })` starts
