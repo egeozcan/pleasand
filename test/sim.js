@@ -45,7 +45,7 @@ function load(seed, opts) {
     { readyState: opts.leafRoofs || opts.meadows === false ? "loading" : "complete", createElement: stubCanvas, getElementById: stubCanvas, addEventListener: function () {} },
     function () {}, { now: function () { return 0; } }, M);
   if (opts.leafRoofs) ev("HUT_THATCH = false");
-  if (opts.meadows === false) ev("MEADOWS = false");
+  if (opts.meadows === false) ev("MEADOWS = false; RESCUES = false");
   if (opts.leafRoofs || opts.meadows === false) ev("boot()");
   /* cache a zero-eval live getter closure per identifier so w.pCell / w.g / w.AIRY never re-parse via eval() */
   var getters = Object.create(null);

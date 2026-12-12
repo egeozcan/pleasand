@@ -56,8 +56,8 @@ function peasantRows(g: Game): VillageRow[] {
   group("sleep", "Asleep", p => p.sleep > 0, "A villager can sleep in bed or on the ground. Sleep restores their energy.");
   group("hungry", "Hungry", p => p.hunger > P_HUNGRY, "These villagers are hungry enough to look for food. They can eat plants, flowers, seeds and ripe wheat.");
   group("cold", "Cold", p => p.cold > 60, "Chilly villagers seek a warm room in winter. If the way indoors is blocked, they can gather around a fire.", true);
-  group("swim", "Swimming", p => !!p.swimming, "These villagers are in deep water. They need a way to reach the surface for air.", true);
-  group("fire", "On fire", p => !!p.fire, "Water can put them out. Villagers who know the bucket can rush to help.", true);
+  group("swim", "Swimming", p => !!p.swimming, "Swimmers kick for air. A neighbour on a clear bank can throw a life ring. Watch for the wet blue scarf when they get out.", true);
+  group("fire", "On fire", p => !!p.fire, "A pond, a bucket or a wet scarf can put them out. A scarf dried by the fire keeps its wearer warm instead.", true);
   var ages = folk.slice().sort((a, b) => villageYears(g, b) - villageYears(g, a));
   var avg = Math.round(folk.reduce((sum, p) => sum + villageYears(g, p), 0) / n);
   rows.push(villageSection("Ages"), villageRow("average", "Average age", yearsText(avg), "The mean age of the villagers here. One village year takes twenty seconds at normal speed."));

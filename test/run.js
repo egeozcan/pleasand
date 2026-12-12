@@ -3919,6 +3919,7 @@ require("./wasm.js")(test, check, sim);
 require("./fluids.js")(test, check, sim);
 require("./fizz.js")(test, check);
 require("./honey-boots.js")(test, check, sim);
+require("./rescue.js")(test, check);
 require("./pressure.js")(test, check, sim);
 /* escaping caves with an axe (peasants.ts) */
 require("./tunnel.js")(test, check, sim);

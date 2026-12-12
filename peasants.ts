@@ -237,6 +237,9 @@ var P_BODY: Record<string, Int8Array> = {
   chopA:  pParse(["....ww", "....C.", ".sseC.", ".sssC.", "scccs.", ".cCc..", ".p.p..", ".f.f.."], 1),
   chopB:  pParse([".sse..", ".sss..", "scccCC", ".cCc.w", ".p.p.w", ".f.f.."], 3),
   handsOut: pParse([".sse..", ".ssm..", ".cccss", ".cCc..", ".p.p..", ".f.f.."], 3),
+  cast:   pParse(["s....", "s.sse", ".cssm", ".cccs", ".cCc.", ".p.p.", "f...f"], 2),
+  heave:  pParse(["sse...", "ssm...", ".ccss.", ".cCc..", "..p.p.", ".f...f"], 3),
+  wave:   pParse(["....s", ".sses", ".sss.", "sccc.", ".cCc.", ".p.p.", ".f.f."], 2),
   /* chewing */
   eatB:   pParse([".sse.", ".ssm.", "scccs", ".cCc.", ".p.p.", ".f.f."], 3),
   /* the hammer: handle in the belt colour, head in the shoe colour. up, then down on the nail */
@@ -712,6 +715,7 @@ function peasantsStep(g: Game) {
     P_SINK = !!L[k].sink; pStep(g, L[k]); P_SINK = false;
     iThink(g, L[k]);   /* and a full stomach, whatever it is up to, has time to think (ideas.ts) */
   }
+  if (RESCUES) rescueStep(g);
   if ((g.tick % 60) === 0) pLife(g);
   /* fire is contagious; neighbours say hello */
   if ((g.tick & 3) === 0) {
@@ -840,7 +844,9 @@ function pStep(g: Game, p: Peasant) {
     p.honeyUntil = 0;
     if (!sub && !p.fire && !p.panic && !p.sleep && !p.stun) pSay(g, p, "rinse", true);
   }
+  if (RESCUES && WET[cm] && WET[cf]) rescueSoak(g, p, fx, fy);
   if (p.fire && (WET[cm] || WET[cf] || WET[ch] || WET[cb])) {
+    if (RESCUES) p.dunkUntil = g.tick + 90;
     p.fire = 0; p.fireTo = null; g.fx.hiss++;
     pSay(g, p, "phew", true);
     sparks(g, p.x, p.y - 8, 6, 0.4, [hex32("#c0d0e0")], 14, 0.6, PK_GLINT);   /* steam, not sparks */
@@ -851,6 +857,7 @@ function pStep(g: Game, p: Peasant) {
     if (p.breath % 70 === 0 && p.breath < P_BREATH - 50) pSay(g, p, "glub", true);
     if (Math.random() < 0.04) partAdd(g, PK_GLINT, p.x + 0.5, p.y - 8, 0, -0.3, 20, hex32("#a8d8ff"));   /* bubbles light nothing */
   } else p.breath = Math.min(P_BREATH, p.breath + 3);
+  if (p.fire >= SCARF_SNAP && p.soakedUntil > g.tick && rescueAble(p)) rescueWrap(g, p, p);
   if (p.fire) {
     p.fire++;
     if (p.fire % 55 === 0) pSay(g, p, "fire", true);
@@ -1033,7 +1040,7 @@ function pHeat(g: Game, p: Peasant, fx: number, fy: number) {
   var loss = exposed ? (p.cold >= SHELTER_COLD ? WINTER_CHILLED_LOSS : WINTER_LOSS) : 0;
   if (!sheltered && lo < P_CHILL) loss = Math.max(loss, Math.min(6, (P_CHILL - lo) / 12));
   if (loss > 0 && !p.fire) {
-    p.cold += loss;
+    p.cold += p.snugUntil > g.tick ? loss * 0.5 : loss;
     if (p.cold > 90 && p.sayT <= 0 && Math.random() < 0.012) pSay(g, p, "cold", true);
     if (p.cold > P_FREEZE) { pDie(g, p, "freeze"); return true; }
   } else if (p.cold > 0) p.cold = Math.max(0, p.cold - (hi > 30 || p.fire ? 4 : 0.6));
@@ -1122,17 +1129,22 @@ function pSwim(g: Game, p: Peasant, sub: boolean) {
     var lh = hBeacon(g, p);   /* (a lighthouse lit, within sight: that way. heavens.ts) */
     if (lh) p.dir = lh;
   }
-  if (sub) target = burns ? -0.5 : -0.3;              /* head under: swim for the air. faster, if it stings */
+  var tow = p.rescue?.ring ? rescueTow(g, p) : 0;
+  if (tow) { p.dir = tow; err = depth - 2; }   /* the ring holds them high in the water */
+  if (sub) target = burns ? -0.5 : tow ? -0.72 : RESCUES && rescueKick(g, p) ? -0.6 : -0.3;
   else if (err > 0) target = -Math.min(0.2, 0.05 * err);
   else if (err < 0) target = Math.min(0.2, -0.05 * err);
   else target = 0;
   p.vy += (target - p.vy) * 0.2 + Math.sin(p.anim * 0.12) * 0.01;   /* a little bob */
+  if (tow && depth <= 2 && p.vy < 0) p.vy = 0;   /* the hoop stays on the surface */
   var ny = p.y + p.vy;
   if (p.vy < 0 && pBody(g, fx, Math.floor(ny) - 8)) p.vy = 0;   /* (up through leaves, weed, a bush grown out over the water: only something hard stops them) */
   else if (p.vy > 0 && pGround(g, fx, fy)) p.vy = 0;
   else p.y = ny;
   /* the burning swim for it too, and the cold swim slower */
-  if (p.airDir !== 2) pStepX(g, p, (sub ? 0.1 : 0.14) * (burns ? 1.8 : 1) * (p.cold > 200 ? 0.5 : 1), true);   /* (under the open air: no paddling away from it) */
+  if (tow) {
+    if (!sub && depth <= 3) rescuePull(g, p, rescueStroke(g, p) < 12 ? 0.54 : 0.14);
+  } else if (p.airDir !== 2) pStepX(g, p, (sub ? 0.1 : 0.14) * (burns ? 1.8 : 1) * (p.cold > 200 ? 0.5 : 1), true);   /* (under the open air: no paddling away from it) */
   var gasping = sub && p.breath < P_BREATH - 40;
   if (p.sayT <= 0 && Math.random() < (gasping ? 0.02 : 0.004)) pSay(g, p, gasping ? "glub" : "swim");
 }
@@ -2037,8 +2049,11 @@ function pWalk(g: Game, p: Peasant, wading: number) {
   }
   if (!scared && isWinter(g) && p.cold >= SHELTER_COLD && !(p.shelterRetry > g.tick) && p.anim % 30 === 0 &&
       !(p.task && (p.task.kind === "shelter" || p.task.kind === "digout" || (p.task.kind === "eat" && p.hunger > P_HUNGRY * 4)))) seasonSeek(g, p);
-  if (p.idle > 0 && !scared && !(p.cold > 150 && !p.byFire)) { p.idle--; if (Math.random() < 0.008) p.dir = -p.dir; if (p.ivx) pGlide(g, p); }
-  else {
+  /* The clocks below still run while they pull. */
+  var helping = RESCUES && (p.rescue || p.soakedUntil > g.tick || p.task?.kind === "rescue" || p.task?.kind === "toast") &&
+    rescueWalk(g, p, fx, fy);
+  if (!helping && p.idle > 0 && !scared && !(p.cold > 150 && !p.byFire)) { p.idle--; if (Math.random() < 0.008) p.dir = -p.dir; if (p.ivx) pGlide(g, p); }
+  else if (!helping) {
     /* look where you are going */
     var fireside = p.task && p.task.kind === "warm" && p.task.winterFire;
     var atFire = fireside && fx === p.task.standX && fy === p.task.standY;
@@ -3446,6 +3461,7 @@ function peasantsDraw(g: Game) {
     else if (p.fire || p.panic > 0 || p.breath < P_BREATH - 30) body = fast ? P_BODY.panicA : P_BODY.panicB;
     else if (p.jumping) body = g.tick - p.fizzHopT < 25 ? P_BODY.panicA : P_BODY.walkA;
     else if (p.pose && P_BODY[p.pose]) body = P_BODY[p.pose];   /* (a pose from a ladder they have just stepped off is not one) */
+    else if (p.waveUntil > g.tick && !p.swimming) body = P_BODY.wave;
     else if (p.idle > 0) body = P_BODY.stand;
     else body = ((p.anim / 7) | 0) & 1 ? P_BODY.walkA : P_BODY.walkB;
     var src = (p.zap > 0 && (p.zap >> 2) & 1) ? P_XRAY : (p.charred ? P_CHAR : p.pal);
@@ -3466,6 +3482,7 @@ function peasantsDraw(g: Game) {
       if (Math.random() < 0.5) pal[6] = P_FIRE[irnd(256)];
     }
     var ox = Math.floor(p.x) + (p.cold > 200 && p.state === "walk" ? (p.anim >> 1) & 1 : 0);   /* shivering */
+    if (body === P_BODY.heave) ox -= p.dir;
     if (p.state === "walk" && !p.falling && !p.jumping && !p.swimming && !p.chute && !p.climb && !p.sleep) {
       /* a little shadow on whatever they are standing on */
       var sy = Math.floor(p.y) + 1;
@@ -3485,7 +3502,10 @@ function peasantsDraw(g: Game) {
     if (p.task && p.task.kind === "leave" && rot === 0 && !g.thermal) sDrawBundle(g, p, ox, oy);   /* (over the hills: storeys.ts) */
     if (p.pack && rot === 0 && !g.thermal) pDrawPack(g, p, ox, oy);   /* (oil.ts) */
     if (p.launch) pDrawFlame(g, p, ox, oy);
+    if (RESCUES && !g.thermal) rescueDraw(g, p, ox, Math.floor(p.y));
   }
+  /* The hoop and the cloth go in front of both figures, in either spawn order. */
+  if (RESCUES && !g.thermal) for (var q of L) if (q.rescue && !q.dead) rescueDrawLine(g, q);
   /* ghosts: half see-through, which is the least a ghost can do */
   var px = g.px, gw = g.gw, gh = g.gh, G = g.ghosts;
   for (k = 0; k < G.length; k++) {
