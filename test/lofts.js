@@ -210,6 +210,15 @@ module.exports = function (test, check, sim) {
     check(!next.plan.some(e => g.m[e.i] === M.LADDER) && g.m[foreign] === M.INERT, "left an orphan ladder or erased a wall");
   });
 
+  test("sky street: abandoning the very first commissioned platform clears its half-built ladder", () => {
+    let w = sim.load(1), g = w.g;
+    act(w, g.sites.find(s => s.hut), "platform");
+    let deck = w.curGet(g);
+    for (let e of deck.plan.slice(0, 15)) w.sandPlace(g, e.i, e.v);
+    for (let i = 0; i < 25; i++) w.bFail(g, g.peasants[0], deck, 300, "walk");
+    check(!w.bSite(g, deck.id) && !deck.plan.some(e => g.m[e.i] === w.MAT.LADDER), "orphan rungs from the first platform");
+  });
+
   test.clearSkies("sky street: spare stone, iron and boards go upstairs, then back down into real work", () => {
     let { w, g, M, p, base } = town();
     let yard = above(w, base, "stone"), loft = above(w, yard, "timber");
@@ -341,6 +350,19 @@ module.exports = function (test, check, sim) {
     }
     let k = call(w, p, "fill");
     check(k.pull && !p.pail && s.bins.drops.length === 4 && g.m.filter(c => c === M.WATER).length === 17, "bad refill");
+  });
+
+  test("sky street: room service waits for a stocked room to reopen if the first rain falls during repairs", () => {
+    let { w, g, M, p, base } = town();
+    let yard = above(w, base, "stone"), pantry = above(w, yard, "pantry"), tank = above(w, pantry, "cistern");
+    yard.bins.iron = 2; w.loftSupplied(g, yard, p);
+    pantry.bins.grain = 1; w.loftSupplied(g, pantry, p);
+    w.sandPlace(g, yard.plan[0].i, M.EMPTY);
+    w.bInspect(g, yard, g.sites.indexOf(yard));
+    gutter(w, tank, 1);
+    check(yard.repair && !g.got.roomService, "counted a closed room");
+    finish(w, yard);
+    check(g.got.roomService && yard.bins.iron === 2, "missed the three stores on reopening");
   });
 
   test("sky street: saved mid-pull with food and water upstairs, the two runs agree exactly", () => {

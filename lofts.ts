@@ -227,16 +227,22 @@ function loftCard(g: Game, t: Site, out: string[][]) {
   out.push(["WINCH", wheel ? "wind power · twice as fast" : "reach the sky for double speed"]);
 }
 
-/* The roof is the gutter. Only the drop on top of an intact board
-   comes in. The rest falls or runs off just as on any other roof. */
 function loftSupplied(g: Game, s: Site, p?: Peasant) {
   if (s.bins.supplied) return;
   s.bins.supplied = true;
   feed(g, (p ? p.name + " stocked " : "water is running into ") + bLabel(s) + " on floor " + s.level, "#ffe08a", "stores" + s.id, s);
+  loftService(g, s);
+}
+/* A gutter can catch its first rain while the floor below is closed.
+   Count the stores again when that floor is mended. */
+function loftService(g: Game, s: Site) {
+  if (g.got.roomService) return;
   var kinds = new Set<Loft>();
   for (var t = loftBase(g, s); t; t = loftAbove(g, t)) if (t.bins?.supplied && t.done) kinds.add(t.loft);
   if (kinds.has("stone") && kinds.has("cistern") && kinds.has("pantry")) achieve(g, "roomService");
 }
+/* The roof is the gutter. Only the drop on top of an intact board
+   comes in. The rest falls or runs off just as on any other roof. */
 function loftRain(g: Game) {
   for (var s of g.sites) {
     if (s.loft !== "cistern" || !s.done || s.handH || s.handD || s.handX) continue;

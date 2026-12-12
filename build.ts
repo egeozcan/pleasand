@@ -214,7 +214,7 @@ function bRemove(g: Game, idx) {
   }
   bMark(g, s, 0);
   for (var k = 0; k < g.sites.length; k++) bMark(g, g.sites[k], 1);   /* (where two plans shared a cell) */
-  if (s.below && s.curBy !== "raze") loftCrumble(g, s);
+  if ((s.below || s.commissioned) && s.curBy !== "raze") loftCrumble(g, s);
   lMarkMen(g);   /* (and the snowmen, which are nobody's to dig up: leftovers.ts) */
   if (s.whole) hlRuined(g, s);   /* (the hill gone: hill.ts) */
 }
@@ -1269,6 +1269,7 @@ function bFinish(g: Game, s: Site, p: Peasant) {
   if (s.sow) { s.sow = s.repair = false; if (p && p.sayT <= 0) pSay(g, p, "sown"); return; }   /* a field sown again: no news */
   if (s.repair) {
     s.repair = false;
+    if (s.bins?.supplied) loftService(g, s);
     /* (a clearing-out that was not news is not news when it is done either) */
     if (!s.quiet && !s.curBy) feed(g, bLabel(s).charAt(0).toUpperCase() + bLabel(s).slice(1) + (s.redo ? " is stone now. let it burn" : " is as good as new"), "#a8e08a", "fix" + s.id);   /* (put up by the sky: it says so itself. cursor.ts) */
     s.quiet = false;
