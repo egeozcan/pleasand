@@ -42,6 +42,25 @@ module.exports = function (test, check, sim) {
   test("minerals: a worked-out mine supplies a lift from empty pockets and an empty furnace", () => buildLift(272));
   test.clearSkies("minerals: the lift gets its iron in a wide valley when the shaft stays dry", () => buildLift(1088));
 
+  test.clearSkies("minerals: after quarrying, the auger goes down to the new foot of the ladder", function () {
+    var { w, g, p, m, lift } = depleted();
+    m.out = {}; m.lv = 0;
+    check(w.mPlanTunnel(g, p), "no lower gallery");
+    sim.build(w, g.sites.find(s => s.kind === "tunnel"));
+    var plot = w.wQuarryPlot(g, m.col, p);
+    check(plot?.shaft === m.col, "no bench by the shaft");
+    var bench = sim.build(w, w.wPlanQuarry(g, p, plot));
+    w.wBenched(g, bench);
+    m.out = { 1: true, "-1": true }; m.lv = 1; p.task = null;
+    var floor = w.wFloorAt(g, m.col, m.B), down = 0;
+    check(floor > m.B, "the quarry did not lower the floor");
+    for (var i = 0; i < 12000 && !lift.done; i++) {
+      sim.step(w, 1);
+      if (g.peasants.some(q => q.task?.kind === "auger" && q.task.act === 1 && Math.floor(q.y) === floor)) down++;
+    }
+    check(down >= 2 && g.iron >= 25 && lift.done, "the extended ladder went unused");
+  });
+
   test.clearSkies("minerals: delivery attempts from beyond a wall cannot keep restarting the wait for an active mine", function () {
     var { w, g, m, lift } = depleted();
     m.out = {};

@@ -1299,7 +1299,10 @@ function hRoofWither(g: Game, s: Site) {
   }
 }
 function hFoundryStep(g: Game, s: Site) {
-  if (!s.done || s.repair) return;
+  if (!s.done || s.repair) {
+    if (MINERAL_SUPPLY && s.coalWait) delete s.coalWait;
+    return;
+  }
   /* (nothing grows on a warm foundry's roof, or up against its faces: a vine up the jacket and across the top is a fuse
      laid to the chimney's mouth, and the stone face on the plates' side is warmer than a leaf can stand. what has crept
      onto it withers, to ash, and falls off) */

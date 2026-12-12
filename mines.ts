@@ -1173,12 +1173,17 @@ function mCoreClock(g: Game, f: Site) {
   if (!need || !(need.ore || need.coal)) delete f.shortSince;
   else if (f.shortSince == null) f.shortSince = g.tick;
 }
+/* Quarrying a lower gallery extends the ladder below the original floor.
+   Follow the rungs each time, including while a quarryman is working. */
 function mCoreBase(g: Game, m: Site) {
-  return m?.kind === "mine" && m.done && !m.repair && !m.handH && !m.handD && !m.handX && m.flood !== 2 &&
-    ROCK[pCell(g, m.col, m.B + 1)] && pCell(g, m.col, m.B) === MAT.LADDER && !navHazard(g, m.col, m.B);
+  if (m?.kind !== "mine" || !m.done || m.repair || m.handH || m.handD || m.handX || m.flood === 2 ||
+      pCell(g, m.col, m.B) !== MAT.LADDER) return -1;
+  var B = m.B;
+  while (B + 1 < g.gh && pCell(g, m.col, B + 1) === MAT.LADDER) B++;
+  return ROCK[pCell(g, m.col, B + 1)] && !navHazard(g, m.col, B) ? B : -1;
 }
-function mAtBase(g: Game, m: Site, x: number, y: number) {
-  return y === m.B && Math.abs(x - m.col) <= 1 && pCell(g, x, y) === MAT.LADDER && navStand(g, x, y) === 1;
+function mAtBase(g: Game, m: Site, B: number, x: number, y: number) {
+  return y === B && Math.abs(x - m.col) <= 1 && pCell(g, x, y) === MAT.LADDER && navStand(g, x, y) === 1;
 }
 function mCoreReturn(g: Game, f: Site, x: number, y: number) {
   var sy = mSpotRow(g, f);
@@ -1196,12 +1201,13 @@ function mGoAuger(g: Game, p: Peasant) {
   /* Give a working gallery three times as long to turn up a seam. Check
      both walks before sending anyone down. A way in can be a one-way drop. */
   f.augerRetry = g.tick + 180;
-  var mines = g.sites.filter(m => mCoreBase(g, m) && !(m.augerRetry > g.tick) && !pAvoid(g, p, m.col) &&
+  var mines = g.sites.filter(m => m.kind === "mine" && !(m.augerRetry > g.tick) && !pAvoid(g, p, m.col) &&
     (mWorkedOut(m) || g.tick - f.shortSince >= 3 * M_SHORT));
   mines.sort((a, b) => Number(mWorkedOut(b)) - Number(mWorkedOut(a)) || Math.abs(a.col - p.x) - Math.abs(b.col - p.x));
   for (var m of mines) {
-    if (mFlooded(g, m)) continue;
-    var path = navFind(g, here.x, here.y, (x, y) => mAtBase(g, m, x, y), m.col, m.B);
+    var B = mCoreBase(g, m);
+    if (B < 0 || mFlooded(g, m)) continue;
+    var path = navFind(g, here.x, here.y, (x, y) => mAtBase(g, m, B, x, y), m.col, B);
     if (!path) continue;
     var at = path.at(-1) || here;
     if (!mCoreReturn(g, f, at.x, at.y)) { m.augerRetry = g.tick + M_SHORT; continue; }
@@ -1216,11 +1222,12 @@ function mCoreName(ore: number, coal: number) {
 }
 function mTaskAuger(g: Game, p: Peasant, k: Task) {
   var m = bSite(g, k.site), f = bSite(g, k.furnace);
-  if (!mCoreBase(g, m) || !mWorkingFurnace(f) || f.shortSince == null || p.fire || p.panic ||
+  var B = mCoreBase(g, m);
+  if (B < 0 || !mWorkingFurnace(f) || f.shortSince == null || p.fire || p.panic ||
       (g.tick % 60 === 0 && mFlooded(g, m))) return iDone(p, false);
   var x = Math.floor(p.x), y = Math.floor(p.y);
-  if (!mAtBase(g, m, x, y)) {
-    if (++k.t > 3000 + (k.trek || 0) || iWalk(g, p, k, "auger" + m.id, m.col, m.B, (X, Y) => mAtBase(g, m, X, Y))) {
+  if (!mAtBase(g, m, B, x, y)) {
+    if (++k.t > 3000 + (k.trek || 0) || iWalk(g, p, k, "auger" + m.id + "/" + B, m.col, B, (X, Y) => mAtBase(g, m, B, X, Y))) {
       m.augerRetry = g.tick + M_SHORT;
       pGiveUp(g, p, m.col);
     }

@@ -1036,6 +1036,17 @@ module.exports = function (test, check, sim) {
     for (i = 0; i < 12000 && !(p.bell >= 1); i++) { p.hunger = 0; sim.step(w, 1); }
     check(p.bell >= 1, "coal enough, and no bell: " + s.casts + " casts, phase " + s.phase + ", " + s.note);
   });
+  test("foundry: a damaged foundry releases its hold on the furnace's coal", function () {
+    var F = fflat(6), w = F.w, g = F.g, p = F.p, s = fFoundry(F), r = fRocketWantingBell(F);
+    p.iron = 2; p.coal = 0;
+    w.hFoundryStep(g, s);
+    check(s.coalWait && w.hSmeltHold(g) > 1e6, "not waiting for a cast");
+    w.heatVanish(g, s.plan.find(e => e.v === F.M.FIREBRICK).i);
+    w.bInspect(g, s, g.sites.indexOf(s));
+    r.done = true;
+    w.hFoundryStep(g, s);
+    check(s.repair && !s.coalWait && !w.hSmeltHold(g), "still holding the whole pile during repairs");
+  });
   test("foundry: a charge gone cold for want of coal to keep it fed: the next waits on ten more, up to H_CASTCOAL_MAX; not for one let go with coal to hand", function () {
     var F = fflat(1), w = F.w, g = F.g, p = F.p, s = fFoundry(F), i;
     p.coal = 0;
