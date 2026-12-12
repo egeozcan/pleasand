@@ -1324,9 +1324,11 @@ module.exports = function (test, check, sim) {
     p.x = 190.5; s = fFoundry(F);
     var cells = [[s.x0 + 2, s.R0 - 12], [s.x1 - 1, s.R0 - 13], [s.x1 + 1, s.R0 - 3], [s.x0 - 1, s.R0 - 6]];
     var litter = (s.R0 - 7) * g.gw + s.x1 + 1;
-    w.sandPlace(g, litter, M.LITTER); g.T[litter] = 60;
-    w.hRoofWither(g, s);
-    check(g.m[litter] === M.ASH && g.T[litter] === 60, "fallen leaves lingered against the hot jacket");
+    for (var v of [M.LITTER, M.PIP, ...w.MEADOW]) {
+      w.sandPlace(g, litter, v); g.T[litter] = 60;
+      w.hRoofWither(g, s);
+      check(g.m[litter] === M.ASH && g.T[litter] === 60, "plant matter " + v + " lingered against the hot jacket");
+    }
     cells.forEach(function (c) { var j = c[1] * g.gw + c[0]; w.sandSet(g, j, M.PLANT); g.T[j] = 60; w.heatAccept(g, j); });
     for (i = 0; i < 40; i++) { p.hunger = 0; sim.step(w, 1); }
     var left = cells.filter(function (c) { var v = g.m[c[1] * g.gw + c[0]]; return v === M.PLANT || v === M.FLOWER || v === M.SEED; });

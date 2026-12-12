@@ -3,11 +3,13 @@
    A cut can therefore be seen immediately, even halfway between beats. */
 "use strict";
 
+interface Peasant { stingUntil?: number; thornSafe?: number; kindling?: number; }
+
 var MEADOWS = true;   /* the harness can play valleys recorded before wild patches */
 const MEADOW_BEAT = 15, MEADOW_STEM = 128, MEADOW_LEFT = 144, MEADOW_RIGHT = 160;
 const BRIAR_TALL = 12, BRIAR_GENERATION = 96;  /* bits 5 and 6 in the root shade */
 const BERRY_HIGH = 3, BERRY_RIPE = 48, BERRY_DROP = BERRY_RIPE + 60, BALM_OPEN = 20;
-const RUSH_DRY = 24, CANE_TALL = 32, BELL_READY = 16, BELL_SPENT = BELL_READY + 48, BELL_RING = 96;
+const RUSH_DRY = 24, RUSH_REACH = 6, CANE_TALL = 32, BELL_READY = 16, BELL_SPENT = BELL_READY + 48, BELL_RING = 96;
 const CUP_HIGH = 5, CUP_OPEN = 4 * CUP_HIGH;
 
 /* Bottom up, one row a second. Digits are colours in the plant's palette.
@@ -290,12 +292,30 @@ function meadowHeat(g: Game, from: number, radius: number, threshold: number) {
   return hot;
 }
 
+/* Water can arrive or a stem can break between growth beats. */
+function meadowDryRush(g: Game, i: number) {
+  return g.aux[i] === RUSH_DRY && meadowStands(g, i, MAT.MATCHRUSH, 5) && meadowWater(g, i) < 0;
+}
+
+/* Measure from the root, just as a sheaf does when looking for a spark.
+   Allow for the outer stick and two cells of drifting flame. A green
+   stalk or a cut stump can dry out while the campfire is still burning. */
+function meadowRushNearCamp(g: Game, x: number, y: number) {
+  var margin = 1 + RUSH_REACH + 2;
+  var left = Math.max(0, x - margin), right = Math.min(g.gw - 1, x + margin);
+  for (var row = Math.max(0, y - 20); row <= Math.min(g.gh - 1, y + RUSH_REACH); row++) {
+    for (var j = row * g.gw + left; j <= row * g.gw + right; j++)
+      if (g.m[j] === MAT.MATCHRUSH && g.aux[j] < MEADOW_STEM) return true;
+  }
+  return false;
+}
+
 /* Dry stalks catch from a spark a short way away. Let the cups trip
    first, then light all the sheaves together so fire runs either way. */
 function meadowBurn(g: Game, rushes: number[]) {
   var light: number[] = [];
   for (var i of rushes) {
-    if (g.aux[i] === RUSH_DRY && meadowHeat(g, i, 6, HEAT_HI[MAT.MATCHRUSH]) >= 0 && meadowWater(g, i) < 0) light.push(i);
+    if (meadowDryRush(g, i) && meadowHeat(g, i, RUSH_REACH, HEAT_HI[MAT.MATCHRUSH]) >= 0) light.push(i);
   }
   for (var i of light) {
     heatBecome(g, i, MAT.EMBER);
@@ -397,7 +417,7 @@ function meadowReadout(g: Game, j: number) {
   if (v === MAT.BREADBERRY) return age >= BERRY_RIPE ? "ripe · a meal or a pip" :
     age >= 16 ? "green · ring a honeybell" : "growing";
   if (v === MAT.BALM) return age >= BALM_OPEN ? "open · heals stings and burns" : "growing · likes water";
-  if (v === MAT.MATCHRUSH) return age >= RUSH_DRY ? "dry · winter kindling" : "green · needs dry air";
+  if (v === MAT.MATCHRUSH) return meadowDryRush(g, i) ? "dry · winter kindling" : "green · needs dry air";
   if (v === MAT.FRAMECANE) return age >= CANE_TALL ? "ready · four boards" : "growing · likes water";
   if (v === MAT.RAINCUP) return age < CUP_OPEN ? "growing" :
     g.m[i - CUP_HIGH * g.gw] === MAT.WATER ? "full · spills near fire" : "empty · catches water";
@@ -406,14 +426,13 @@ function meadowReadout(g: Game, j: number) {
 
 /* Each harvest has exactly one target, the last joint of an intact stem.
    There is no reservation. Two villagers may set off for the same fruit. */
-interface Peasant { stingUntil?: number; thornSafe?: number; kindling?: number; }
 function meadowHarvestRoot(g: Game, j: number, v: number) {
   var h = MEADOW_SHAPE[v].length - 1;
   if (g.m[j] !== v || g.aux[j] !== MEADOW_STEM + h || g.T[j] > P_SWEAT) return -1;
   var i = meadowRoot(g, j);
   if (i < 0 || !meadowGround(g, i)) return -1;
   var a = g.aux[i];
-  if (v === MAT.MATCHRUSH && (a !== RUSH_DRY || meadowWater(g, i) >= 0)) return -1;
+  if (v === MAT.MATCHRUSH && !meadowDryRush(g, i)) return -1;
   if (v === MAT.FRAMECANE && a !== CANE_TALL) return -1;
   if (v === MAT.BALM && a !== BALM_OPEN) return -1;
   if (v === MAT.BREADBERRY && a < BERRY_RIPE) return -1;

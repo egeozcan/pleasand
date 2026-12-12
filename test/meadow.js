@@ -189,21 +189,50 @@ module.exports = function (test, check) {
     h.step(40);
     check(p.task?.crop === M.MATCHRUSH && !p.kindling, "no walk to dry rushes");
     var damp = H.open(); damp.load(h.saveDoc({ keyframes: 0 }));
-    damp.place(115, 104, "WATER"); damp.game.pTask(damp.g, damp.g.peasants[0]);
+    damp.place(115, 104, "WATER");
+    check(!damp.game.cellReadout(damp.g, at(damp, 115)).includes("winter kindling"), "wet rush still advertised as fuel");
+    damp.game.pTask(damp.g, damp.g.peasants[0]);
     check(!damp.g.peasants[0].kindling && !damp.g.peasants[0].task, "a wet sheaf paid");
     for (var t = 0; t < 180 && !p.kindling; t++) h.step(1);
     check(p.kindling === 3 && p.task?.rush && !p.logs, "three sticks were not carried to the camp");
-    h.step(22);
+    for (var t = 0; t < 60 && p.kindling; t++) h.step(1);   /* walk clear of the stump, then stack */
     check(count(h, "KINDLING") === 3 && !p.kindling && !count(h, "WOOD"), "the stack was free or made logs");
     var stop = H.open(); stop.load(h.saveDoc({ keyframes: 0 }));
     var q = stop.g.peasants[0], k = q.task;
     stop.place(Math.floor((k.x + q.x) / 2), k.y - 2, "GLASS");
     stop.step(41);
     check(count(stop, "KINDLING") === 3 && !q.logs && !q.kindling && !w.P_WOOD[M.KINDLING] && !count(stop, "EMBER"), "interruption refunded the stack or made logs");
-    h.step(44);
+    h.step(40);   /* strike, then allow one eight-tick check for warmth */
+    for (var t = 0; t < 8 && !p.byFire; t++) h.step(1);
     check(count(h, "EMBER") > 0 && p.byFire && !p.logs && !p.kindling, "there was no real fire");
     for (var t = 0; t < 450 && p.cold > 0; t++) h.step(1);
     check(!p.dead && p.cold === 0, "the fire did not warm the traveller");
+  });
+
+  test("meadow: a winter camp beside matchrush warms its builder without lighting the bank", function () {
+    for (var fuel of ["logs", "kindling", "coal"]) {
+      var h = garden(), g = h.g, w = h.game, root = at(h, 98);
+      h.place(98, 110, "MATCHRUSH"); h.step(390);
+      var p = visitor(h, 100), warmed = false;
+      p.cold = 84; p[fuel] = 3; g.seasonStart = g.tick - w.SEASON_TICKS;
+      for (var t = 0; t < 460; t++) {
+        h.step(1);
+        check(!p.dead && !p.fire && g.m[root] === h.mat.MATCHRUSH, fuel + " camp set the bank or its builder alight at tick " + t);
+        if (p.byFire && !p.cold) warmed = true;
+      }
+      check(warmed, fuel + " camp failed to warm the traveller");
+    }
+  });
+
+  test("meadow: matchrush moved beside a paid stack stops the final strike", function () {
+    var h = garden(), g = h.g, w = h.game, p = visitor(h, 100);
+    p.cold = 84; p.kindling = 3; g.seasonStart = g.tick - w.SEASON_TICKS;
+    for (var t = 0; t < 90 && p.kindling; t++) h.step(1);
+    check(count(h, "KINDLING") === 3 && p.task?.kind === "camp", "no paid stack");
+    var x = p.task.x + 7, root = at(h, x);
+    h.place(x, 110, "MATCHRUSH"); g.aux[root] = w.meadowGrow(g, root, w.RUSH_DRY);
+    h.step(41);
+    check(!p.kindling && count(h, "KINDLING") === 3 && !count(h, "EMBER"), "lit or refunded a stack within reach of the rushes");
   });
 
   test("meadow: wild plants appear in a new valley, old scenarios and old brush names survive", function () {

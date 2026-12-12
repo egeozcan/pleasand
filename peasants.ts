@@ -2588,7 +2588,7 @@ function pSafeToLight(g: Game, p: Peasant, x0: number, y0: number) {
 function pClear(p: Peasant, b) { return p.x < b.x1 ? b.x1 - p.x : (p.x > b.x2 + 1 ? p.x - b.x2 - 1 : 0); }
 /* somewhere they could build a campfire at x: flat ground, open sky over it, nothing flammable near, nobody else
    close, and them a few cells off to one side of it */
-/* what a campfire is built of: logs, or coal out of the mine */
+/* what a campfire is built of: logs, coal out of the mine or a sheaf of dry rushes */
 function pFuel(c) { return c === MAT.WOOD || c === MAT.COAL || c === MAT.KINDLING; }
 function pCampOk(g: Game, p: Peasant, x: number, fy: number, stacked?: boolean, winter = false) {
   var clear = pClear(p, { x1: x - 1, x2: x + 1 });
@@ -2610,6 +2610,7 @@ function pCampGround(g: Game, p: Peasant, x: number, fy: number, stacked = false
     if (P_FLAM[c] || (y < fy - 1 && SOLID[c] && Math.abs(k) <= 2)) return false;
     if (winter && (c === MAT.TURF || c === MAT.LITTER || c === MAT.LINEN || WOODY[c] || navBad(c))) return false;
   }
+  if (MEADOWS && meadowRushNearCamp(g, x, fy)) return false;
   for (k = 0; k < g.peasants.length; k++) {
     var q = g.peasants[k];
     if (q !== p && !q.dead && Math.abs(q.x - x) < 6 && Math.abs(q.y - fy) < 10) return false;
