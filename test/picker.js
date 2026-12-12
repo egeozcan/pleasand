@@ -7,11 +7,16 @@
 "use strict";
 var H = require("../harness");
 
+/* Only field coordinates move with the camera. Negative x addresses the sidebar directly. */
+function screenPoint(h, sx, sy) {
+  var cam = sx < h.PANEL ? 0 : h.g.camI || 0;
+  return { x: (sx - h.PANEL) / h.CELL - 0.5 + cam, y: (sy - h.PLAY_Y) / h.CELL - 0.5 };
+}
+
 module.exports = function (test, check) {
   function open(seed) {
     var h = H.open({ seed: seed == null ? 5 : seed }), w = h.game;
-    /* (a point on the screen, as the harness's cells) */
-    h.at = function (sx, sy) { return { x: (sx - h.PANEL) / h.CELL - 0.5 + (h.g.camI || 0), y: (sy - h.PLAY_Y) / h.CELL - 0.5 }; };
+    h.at = (sx, sy) => screenPoint(h, sx, sy);
     h.idx = function (name) { for (var k = 0; k < h.pick.length; k++) if (h.pick[k].name === name) return k; return -1; };
     h.tapScreen = function (sx, sy) { var c = h.at(sx, sy); return h.tap(c.x, c.y); };
     h.moreRow = function () { tapLegacyMore(h); };
@@ -261,6 +266,11 @@ module.exports = function (test, check) {
     g.ducks.push({ baby: true }); g.sites.push({ kind: "house", done: true }, { kind: "house" });
     w.drawPanel(g, c);
     check(labels.includes("DUCKS 1") && labels.includes("HOUSES 1"), "counts did not update " + labels);
+    h._eval("TOUCH_UI = true; layoutFit(390, 820)");
+    g.rip = 12345;
+    w.drawPanel(g, c);
+    check(g.hdrHit.length === 7 && g.hdrHit.every((r, i) => r.x0 >= 0 && r.x1 <= w.VW &&
+      (!i || r.x0 >= g.hdrHit[i - 1].x1)), "house and village counts overlap or leave the narrow canvas");
   });
 
   test("village menus: Needs counts people in the valley and materials still owed on site", function () {
@@ -442,7 +452,7 @@ module.exports = function (test, check) {
 
 /* A pre-reorganization press at the foot of the sidebar included this named action. */
 function tapLegacyMore(h) {
-  var a = { x: (20 - h.PANEL) / h.CELL - 0.5 + (h.g.camI || 0), y: (h.game.MORE_Y + 5 - h.PLAY_Y) / h.CELL - 0.5, act: "more" };
+  var a = { ...screenPoint(h, 20, h.game.MORE_Y + 5), act: "more" };
   h._op("tap", a);
   h._doTap(a.x, a.y, a.act);
 }

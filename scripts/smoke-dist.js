@@ -119,7 +119,8 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
 /* Run inside the built page after each resize. The headless game harness has no DOM menus. */
 async function checkVillageMenus() {
-  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  function rendered() { return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); }
+  await rendered();
   var nav = document.getElementById("village-nav"), panel = document.getElementById("village-panel");
   var back = document.getElementById("village-back"), stage = document.getElementById("stage").getBoundingClientRect();
   var tabs = Array.from(nav.querySelectorAll("button"));
@@ -142,6 +143,18 @@ async function checkVillageMenus() {
   }
   var peasants = tabs[0];
   peasants.click();
+  /* Live counts must fit without replacing the open page or stealing focus. */
+  var game = PLEASAND.game(), person = game.peasants.find(p => !p.dead && p.state !== "space");
+  var saved = [game.paused, game.rip, person.state];
+  try {
+    game.paused = 1; game.rip = 12345; person.state = "space";
+    await rendered();
+    expectPage("peasants");
+    if (!peasants.getAttribute("aria-label").includes("IN SPACE") || tabs[2].textContent !== "RIP 12345" ||
+        nav.scrollWidth > nav.clientWidth || document.activeElement.id !== "village-title") throw Error("live village counts or focus");
+  } finally {
+    [game.paused, game.rip, person.state] = saved;
+  }
   panel.querySelector('[data-key="ducks"]').click(); expectPage("ducks");
   if (back.hidden) throw Error("no way back to Peasants");
   back.click(); expectPage("peasants");

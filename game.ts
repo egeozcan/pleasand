@@ -1840,11 +1840,12 @@ function drawHeader(g: Game, c, segs) {
   });
   /* the counts sit centred in what is left between the panel and LOAD, never under it */
   c.font = "bold 8px " + UI_FONT;
-  var gap = c.measureText("     ").width, tw = -gap, right = fx + 10 - 3 - gap, lo = Math.max(tui ? 4 : PANEL, left);
+  var lo = Math.max(tui ? 4 : PANEL, left);
   if (villageNav) {
     villageHeader(g, segs, tui ? 0 : lo, tui ? VW : fx + 4);
     return;
   }
+  var gap = c.measureText("     ").width, tw = -gap, right = tui ? VW - 4 : fx + 10 - 3 - gap;
   for (k = 0; k < segs.length; k++) tw += c.measureText(segs[k][1]).width + gap;
   /* (and where they do not fit, closer together, and then in short) */
   if (tw > right - lo) {
@@ -1852,14 +1853,18 @@ function drawHeader(g: Game, c, segs) {
     segs = segs.map(function (sg) { return [sg[0], sg[1].replace("PEASANTS", "FOLK").replace("HOUSES", "HOMES").replace("WONDERS", "WORKS")]; });
     tw = -gap; for (k = 0; k < segs.length; k++) tw += c.measureText(segs[k][1]).width + gap;
   }
-  var hx = Math.max(lo, lo + (right - lo - tw) / 2);
+  /* Fit the canvas-only labels and their hit areas together, even with large counts. */
+  var fit = Math.min(1, (right - lo) / tw), pad = Math.min(3, gap * fit / 2);
+  var hx = lo + (right - lo - tw * fit) / 2;
+  c.textAlign = "left";
   for (k = 0; k < segs.length; k++) {
-    var sw = c.measureText(segs[k][1]).width, on = g.pop === segs[k][0];
-    var over = g.my < PLAY_Y && g.mx >= hx - 3 && g.mx < hx + sw + 3;
-    if (on || over) rct(c, hx - 3, 2, sw + 6, PLAY_Y - 4, on ? "#2a3d5e" : "#17202f");
-    txt(c, segs[k][1], hx, 10, 8, on ? "#ffd94a" : (over ? "#ffffff" : "#d8dde6"), "left", true);
-    g.hdrHit.push({ key: segs[k][0], x0: hx - 3, x1: hx + sw + 3 });
-    hx += sw + gap;
+    var sw = c.measureText(segs[k][1]).width * fit, on = g.pop === segs[k][0];
+    var over = g.my < PLAY_Y && g.mx >= hx - pad && g.mx < hx + sw + pad;
+    if (on || over) rct(c, hx - pad, 2, sw + 2 * pad, PLAY_Y - 4, on ? "#2a3d5e" : "#17202f");
+    c.fillStyle = on ? "#ffd94a" : (over ? "#ffffff" : "#d8dde6");
+    c.fillText(segs[k][1], hx, 10, sw);
+    g.hdrHit.push({ key: segs[k][0], x0: hx - pad, x1: hx + sw + pad });
+    hx += sw + gap * fit;
   }
 }
 /* the description bar: line on the left (cut short if it must be), rd on the right */
