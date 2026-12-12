@@ -81,22 +81,25 @@ function loftPlan(g: Game, D: Site, room: Landing) {
   }
   for (var x = xa; x <= xb; x++) if (!clear(x, P - head, P)) return plWhy("something overhead");
   for (var d of [-D.d, D.d]) {
-    var lad = d < 0 ? xa + 1 : xb - 1, brace = d < 0 ? xb - 3 : xa + 3;
+    var lad = d < 0 ? xa + 1 : xb - 1;
     var ok = true;
     for (x = lad - 1; x <= lad + 1; x++) {
       if (!pSolid(g, x, D.P) || !clear(x, P + 1, D.P - 1)) ok = false;
     }
     if (!ok || !navStand(g, lad - 2 * d, D.P - 1)) continue;
-    /* A porch light stays on its bracket. The post can rest on it. */
-    var foot = D.P;
-    if (h) for (var lamp of g.sites) {
-      if (lamp.kind === "lamp" && lamp.home === h.id && lamp.x0 === brace && loftSound(g, lamp))
-        foot = lamp.y0;
+    /* A flat may have taken the inside three columns for its own
+       ladder. Move the post out to the edge, never through a rung. */
+    for (var brace = d < 0 ? xb - 3 : xa + 3; brace >= xa && brace <= xb; brace -= d) {
+      var foot = D.P;
+      if (h) for (var lamp of g.sites) {
+        if (lamp.kind === "lamp" && lamp.home === h.id && lamp.x0 === brace && loftSound(g, lamp))
+          foot = lamp.y0;
+      }
+      if (!pSolid(g, brace, foot) || !clear(brace, P + 1, foot - 1)) continue;
+      return { xa, xb, P, d, inside: true, lad, fy: D.P - 1, legs: [], hx0: xa + 4,
+        box: [xa, home ? P : P - head, xb, D.P - 1], below: D.id, level: (D.level || 1) + 1,
+        brace, foot, room, summit: P === head + 1 };
     }
-    if (!pSolid(g, brace, foot) || !clear(brace, P + 1, foot - 1)) continue;
-    return { xa, xb, P, d, inside: true, lad, fy: D.P - 1, legs: [], hx0: xa + 4,
-      box: [xa, home ? P : P - head, xb, D.P - 1], below: D.id, level: (D.level || 1) + 1,
-      brace, foot, room, summit: P === head + 1 };
   }
   return plWhy("no clear ladder and footing");
 }

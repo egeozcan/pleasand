@@ -21,14 +21,14 @@ module.exports = function (test, check, sim) {
   }
   /* A flat valley with the first deck at row 100. Its only resident
      takes the first house, leaving subsequent plots empty. */
-  function town(d = -1) {
+  function town(d = -1, width = 19) {
     let w = sim.load(7), g = w.g, M = w.MAT;
     w.sandClear(g);
     let [p, q, z] = g.peasants;
     g.ducks = []; g.peasants = [p]; g.know = { deck: "TEST", storey: "TEST" }; g.wAny = true;
     for (let x = 0; x < g.gw; x++) w.sandPlace(g, 112 * g.gw + x, M.STONE);
     for (let a of [p, q, z]) { stand(a, 65, 111); a.home = 0; a.logs = 0; a.boards = 0; }
-    let base = finish(w, w.plCommit(g, null, w.plPlan(g, 80, 19, d, true, {}, 100)));
+    let base = finish(w, w.plCommit(g, null, w.plPlan(g, 80, width, d, true, {}, 100)));
     let house = finish(w, w.bSite(g, base.house));
     p.task = null;
     return { w, g, M, p, q, z, base, house };
@@ -182,6 +182,21 @@ module.exports = function (test, check, sim) {
     w.sandPlace(g, (high.P + 4) * g.gw + high.lad, M.FIRE);
     check(w.sLadderHot(g, high.lad, high.fy), "missing fire on the upper ladder");
     check(!w.sLadderHot(g, low.lad, low.fy) && !w.sLadderHot(g, low.lad, low.P - 1), "safe ladder was closed");
+  });
+
+  test("sky street: a wide old platform with a flat keeps its ladder and gets an upstairs pantry", () => {
+    for (let d of [-1, 1]) for (let side of [-1, 1]) {
+      let { w, g, q, base, house } = town(d, 31);
+      g.peasants.push(q);
+      let r = w.sPlan(g, house, house, side, 2);
+      check(r, "no flat");
+      let flat = finish(w, w.sCommit(g, q, house, house, r));
+      let pantry = above(w, base, "pantry");
+      check(w.curWhole(g, flat) && pantry.P < flat.y0 - 2, "damaged the flat");
+      let x = house.x0 + 2, y = base.P - 1, Y = pantry.P - 1;
+      function route(a, b) { return w.navFind(g, x, a, (xx, yy) => xx === x && yy === b, x, b, 4000); }
+      check(route(y, Y) && route(Y, y), "no route past the flat");
+    }
   });
 
   test("sky street: when builders give up, the abandoned rungs fall and the landing below stays put", () => {
