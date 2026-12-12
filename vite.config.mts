@@ -11,6 +11,7 @@
      npm run build      the site, in dist/ (what GitHub Pages puts up)
    ===================================================================== */
 import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import MagicString, { Bundle } from "magic-string";
@@ -65,9 +66,34 @@ function pleasandScripts(): Plugin {
   };
 }
 
+/* Only the production site has an offline copy. Include Vite's hashed filenames
+   and give each build its own cache, including changes to the HTML and icons. */
+function offlineGame(): Plugin {
+  return {
+    name: "pleasand-offline", apply: "build", enforce: "post",
+    generateBundle(_, bundle) {
+      const worker = fs.readFileSync(path.join(ROOT, "scripts/sw.js"), "utf8");
+      const hash = createHash("sha256").update(worker);
+      const files = Object.keys(bundle).filter(name => !name.endsWith(".map"));
+      for (const name of files) {
+        const file = bundle[name];
+        hash.update(name).update(file.type === "chunk" ? file.code : file.source);
+      }
+      const dir = path.join(ROOT, "public");
+      for (const name of fs.readdirSync(dir).filter(name => /\.(webmanifest|png)$/.test(name))) {
+        hash.update(name).update(fs.readFileSync(path.join(dir, name)));
+        files.push(name);
+      }
+      const version = hash.digest("hex").slice(0, 16);
+      this.emitFile({ type: "asset", fileName: "sw.js",
+        source: `const VERSION = "${version}", FILES = ${JSON.stringify(files)};\n` + worker });
+    }
+  };
+}
+
 export default defineConfig({
   base: "./",                 /* GitHub Pages puts it up under /pleasand/ */
-  plugins: [pleasandScripts()],
+  plugins: [pleasandScripts(), offlineGame()],
   server: { watch: { ignored: ["**/.claude/**", "**/.playwright-cli/**", "**/wasm/target/**", "**/harness/warm/**"] } },
   build: {
     outDir: "dist", sourcemap: true, target: "es2022",

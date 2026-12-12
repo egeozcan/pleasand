@@ -1,0 +1,15 @@
+{
+  "name": "Pleasand",
+  "short_name": "Pleasand",
+  "description": "A falling sand game, with peasants in it.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#13145c",
+  "theme_color": "#05070c",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

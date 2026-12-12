@@ -1,0 +1,225 @@
+@font-face {
+  font-family: "Jersey 10";
+  src: url("./art/jersey-10.woff2") format("woff2");
+  font-display: swap;
+}
+
+#title-screen {
+  --unit: clamp(2px, .39vh, 5px);
+  --logo: min(74vw, 94vh, 1080px);
+  --safe-top: max(0px, env(safe-area-inset-top));
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  overflow: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  text-align: center;
+  font: 400 clamp(24px, 3.9vh, 46px)/1 "Jersey 10", monospace;
+  color: #fff6db;
+  background: #13145c url("./art/valley.webp") center 57% / clamp(100%, 150vh, 118%) max(100%, 47vw) no-repeat;
+  padding: max(9vh, var(--safe-top)) 0 env(safe-area-inset-bottom);
+}
+#title-screen [hidden], #title-screen [role="status"]:empty { display: none; }
+#title-screen h1 {
+  position: relative;
+  margin: 0 auto;
+  width: var(--logo);
+  font-size: calc(var(--logo) / 194);
+  filter: drop-shadow(0 1em 0 #190d3e80);
+}
+#title-screen h1 img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+/* A few grains break away from the bottom of the lettering. */
+#title-screen h1::before, #title-screen h1::after {
+  content: "";
+  position: absolute;
+  width: 1em;
+  height: 1em;
+  top: 91%;
+  left: 7em;
+  background: #ffe487;
+  box-shadow: 3em 3em #ffa634, 64em 4em #ffaf2b, 68em 1em #ffe881, 159em 2em #ffb629, 162em 5em #ffec85;
+  animation: trickle 1.65s steps(16) infinite;
+}
+#title-screen h1::after { margin-left: 2em; animation-delay: -.8s; }
+@keyframes trickle {
+  0% { opacity: 0; transform: translateY(-2em); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(6em); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #title-screen h1::before, #title-screen h1::after { animation: none; }
+}
+#title-screen .tagline {
+  margin: .4em auto 0;
+  font-size: clamp(18px, min(5.3vw, 3.3vh), 40px);
+  letter-spacing: .035em;
+  text-shadow: 0 .1em #291945, 0 0 .2em #221746;
+}
+#title-screen nav {
+  position: relative;
+  display: grid;
+  gap: .34em;
+  margin: 6.5vh auto 0;
+  width: min(78vw, 9.45em);
+}
+
+/* Cut two square steps out of each corner, with a lit rim and a deep lower edge. */
+#title-screen button {
+  --ink: #170f30;
+  --face: #322961;
+  --light: #b7acf8;
+  --rim: #7365b4;
+  --shade: #211842;
+  --u: var(--unit);
+  --v: calc(2 * var(--u));
+  --r: calc(100% - var(--u));
+  --s: calc(100% - var(--v));
+  --corners: polygon(0 var(--v), var(--u) var(--v), var(--u) var(--u), var(--v) var(--u), var(--v) 0,
+    var(--s) 0, var(--s) var(--u), var(--r) var(--u), var(--r) var(--v), 100% var(--v),
+    100% var(--s), var(--r) var(--s), var(--r) var(--r), var(--s) var(--r), var(--s) 100%,
+    var(--v) 100%, var(--v) var(--r), var(--u) var(--r), var(--u) var(--s), 0 var(--s));
+  position: relative;
+  isolation: isolate;
+  appearance: none;
+  border: none;
+  padding: 0 .7em var(--u);
+  background: var(--ink);
+  color: #fff9e6;
+  clip-path: var(--corners);
+  cursor: pointer;
+  touch-action: manipulation;
+  font: inherit;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  text-shadow: 0 .08em #170f30;
+  min-height: max(44px, 2.03em);
+}
+#title-screen button::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: var(--u) var(--u) var(--v);
+  clip-path: var(--corners);
+  background: var(--face);
+  box-shadow: inset 0 var(--u) var(--light), inset 0 calc(-1 * var(--u)) var(--rim),
+    inset var(--u) 0 var(--rim), inset calc(-1 * var(--u)) 0 var(--rim),
+    inset 0 var(--v) #ffffff15, inset 0 calc(-3 * var(--u)) var(--shade);
+}
+#title-screen button.gold {
+  --face: #ffc14a;
+  --light: #fff7b2;
+  --rim: #ffde72;
+  --shade: #ed8529;
+  color: #361935;
+  text-shadow: 0 .06em #ffdf71;
+}
+#title-screen button:focus-visible { --ink: white; outline: none; }
+#title-screen button:disabled { filter: grayscale(.65); cursor: wait; }
+@media (hover: hover) {
+  #title-screen button:enabled:hover { filter: brightness(1.16); transform: translateY(-2px); }
+}
+#title-screen button:enabled:active {
+  transform: translateY(var(--u));
+  filter: brightness(.96);
+}
+#title-screen svg { width: .87em; height: .87em; fill: currentColor; }
+#title-screen nav svg {
+  position: absolute;
+  top: calc(50% - .49em);
+  left: .85em;
+  width: .77em;
+  height: .77em;
+  filter: drop-shadow(0 .07em 0 #160e3666);
+}
+#title-screen nav button { padding-left: 1.35em; }
+#title-screen nav, #title-screen .title-tools { filter: drop-shadow(0 var(--unit) 0 #150d3880); }
+#title-screen .title-tools {
+  display: flex;
+  gap: .42em;
+  position: absolute;
+  top: calc(var(--safe-top) + clamp(10px, 2.6vh, 30px));
+  right: calc(env(safe-area-inset-right) + clamp(10px, 2vw, 36px));
+  font-size: clamp(19px, 2.6vh, 28px);
+}
+#title-screen .title-tools button:not([hidden]) {
+  --u: 2px;
+  --face: #1c1c50;
+  --light: #897bd2;
+  --rim: #5753a2;
+  --shade: #16133b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45em;
+  color: #f0edff;
+  min-height: max(42px, 2.1em);
+  letter-spacing: .02em;
+  text-transform: none;
+}
+#title-screen #title-full { padding-inline: 0; width: max(42px, 2.1em); font-size: 1em; }
+#title-full svg { width: 1em; height: 1em; }
+#title-full:not(.on) path + path, #title-full.on path:first-child { display: none; }
+
+#title-screen dialog {
+  box-sizing: border-box;
+  width: min(90vw, 16em);
+  padding: .8em;
+  font: inherit;
+  font-size: clamp(24px, 3.35vh, 36px);
+  color: inherit;
+  background: #191637;
+  border: var(--unit) solid #9580df;
+  box-shadow: 0 0 0 var(--unit) #160f2f, 0 .25em 0 var(--unit) #160f2f;
+  touch-action: pan-y;
+}
+#title-screen dialog::backdrop { background: #0c082ba8; }
+#title-screen h2 { font: inherit; text-transform: uppercase; letter-spacing: .04em; font-size: 1.4em; color: #ffda7c; margin: 0 0 .35em; }
+#title-screen dialog button { width: 100%; margin-top: .2em; text-transform: none; }
+#title-screen dialog [aria-pressed] { text-align: left; }
+#title-screen dialog [aria-pressed]::after { float: right; content: "Off"; color: #c1b6ec; }
+#title-screen dialog [aria-pressed="true"]::after { content: "On"; color: #ffdc72; }
+#title-screen dialog form { margin-top: .45em; }
+#title-screen dialog p, #title-screen [role="status"] { font-size: .86em; line-height: 1.15; margin: .6em auto; }
+#title-screen #title-status {
+  position: absolute;
+  top: 100%;
+  justify-self: center;
+  width: max-content;
+  max-width: min(85vw, 22em);
+  padding: .35em .6em;
+  font-size: max(19px, .7em);
+  background: #171033ed;
+  overflow-wrap: anywhere;
+}
+
+@media (max-aspect-ratio: 1/1) {
+  #title-screen {
+    --logo: min(94vw, 78vh);
+    background-image: url("./art/valley-tall.webp");
+    background-position: center bottom;
+    background-size: 100% 100%;
+    padding-top: max(15vh, calc(var(--safe-top) + 60px));
+    font-size: clamp(25px, min(6.9vw, 3.3vh), 38px);
+  }
+  #title-screen nav { margin-top: 5vh; }
+  #title-screen .tagline { margin-top: .7em; }
+}
+@media (min-aspect-ratio: 3/5) and (max-aspect-ratio: 1/1) {
+  #title-screen { background-size: 100% 122%; padding-top: max(12vh, calc(var(--safe-top) + 60px)); }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  #title-screen { --logo: min(58vw, 85vh); padding-top: 3vh; font-size: clamp(21px, 5.4vh, 28px); }
+  #title-screen nav { margin-top: 4vh; gap: .2em; }
+  #title-screen .title-tools { font-size: 17px; }
+  #title-screen .title-tools button:not([hidden]) { min-height: 38px; padding-inline: .5em; }
+  #title-screen #title-full { width: 38px; }
+}
+@media (max-height: 400px) {
+  #title-screen dialog { padding: .5em; font-size: 21px; }
+  #title-screen dialog h2, #title-screen dialog form { margin: 0; }
+}
+@media (max-width: 760px) and (orientation: landscape) {
+  #title-screen #title-install { font-size: 0; width: 38px; }
+  #title-screen #title-install svg { width: 18px; height: 18px; }
+}

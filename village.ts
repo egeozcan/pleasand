@@ -286,7 +286,6 @@ function villageInit() {
     if (villageOpener === button && g.pop) { villageClose(true); return; }
     villageOpener = button;
     moreClose(g); TUI.open = false;
-    g.intro = Math.max(g.intro, 4.5);
     g.pop = button.dataset.page;
     villageRefresh(g);
   });

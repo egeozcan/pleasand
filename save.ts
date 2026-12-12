@@ -394,6 +394,7 @@ function saveHook(name: string, before: (...args: any[]) => any, after: (...args
 function saveJournalStart(g: Game) {
   SAVE_J.on = true;
   SAVE_J.booted = new Date().toISOString();
+  window.addEventListener("error", function (e) { saveError(g, e.error || e.message, "window"); });
   saveHook("feed", null, function (g, text) { saveNote(g, "feed", { text: String(text) }); });
   saveHook("banner", null, function (g, title, sub) { saveNote(g, "banner", { title: title, sub: sub }); });
   saveHook("achieve", function (g, k) { return !g.got[k]; }, function (g, k) { saveNote(g, "achieve", { key: k }); });
@@ -689,40 +690,36 @@ function saveDownload(g: Game) {
     feed(g, "could not save: " + (e && e.message || e), "#ff7a6a");
   }
 }
-function saveLoadText(g: Game, text: string, file) {
-  var doc;
-  try { doc = JSON.parse(text); } catch (e) { feed(g, "could not load " + file + ": not json", "#ff7a6a"); return false; }
+async function saveReadFile(g: Game, f: File, fail = (message: string) => feed(g, message, "#ff7a6a")) {
+  var file = f.name, text: string, doc;
+  try { text = await f.text(); }
+  catch { fail("Could not read " + file); return false; }
+  try { doc = JSON.parse(text); } catch (e) { fail("Could not load " + file + ". Choose a JSON save."); return false; }
   try {
     saveLoad(g, doc, { file: file, keepPointer: true });
-    feed(g, "loaded " + file + (doc.meta && doc.meta.savedAt ? " (saved " + doc.meta.savedAt.slice(0, 16).replace("T", " ") + ")" : ""), "#9fe08a");
+    var date = doc.meta?.savedAt;
+    feed(g, "loaded " + file + (typeof date === "string" ? " (saved " + date.slice(0, 16).replace("T", " ") + ")" : ""), "#9fe08a");
     return true;
   } catch (e) {
     saveError(g, e, "load");
-    feed(g, "could not load " + file + ": " + (e && e.message || e), "#ff7a6a");
+    fail("Could not load " + file + ": " + (e && e.message || e));
     return false;
   }
 }
-function saveReadFile(g: Game, f) {
-  if (!f) return;
-  var r = new FileReader();
-  r.onload = function () { saveLoadText(g, String(r.result), f.name); };
-  r.onerror = function () { feed(g, "could not read " + f.name, "#ff7a6a"); };
-  r.readAsText(f);
-}
-function saveOpenFile(g: Game) {
+function saveOpenFile(g: Game, read: (file: File) => void = file => saveReadFile(g, file)) {
   var inp = document.createElement("input");
   inp.type = "file"; inp.accept = ".json,application/json"; inp.style.display = "none";
-  inp.addEventListener("change", function () { saveReadFile(g, inp.files && inp.files[0]); inp.remove(); });
+  inp.addEventListener("change", function () { if (inp.files[0]) read(inp.files[0]); inp.remove(); });
+  inp.addEventListener("cancel", () => inp.remove());
   document.body.appendChild(inp);
   inp.click();
 }
 /* drag a save onto the page to load it */
-function saveDropInit(getG) {
-  window.addEventListener("dragover", function (e) { e.preventDefault(); });
+function saveDropInit(read: (file: File) => void, signal?: AbortSignal) {
+  window.addEventListener("dragover", function (e) { e.preventDefault(); }, { signal });
   window.addEventListener("drop", function (e) {
     e.preventDefault();
     var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if (f) saveReadFile(getG(), f);
-  });
-  window.addEventListener("error", function (e) { saveError(getG(), e.error || e.message, "window"); });
+    if (f) read(f);
+  }, { signal });
 }

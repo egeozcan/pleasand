@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -10,6 +10,8 @@
 <title>PLEASAND</title>
 <meta name="description" content="a falling sand game, with peasants in it. pour things, light things, throw peasants. they have names.">
 <link rel="icon" href="favicon.gif" type="image/gif">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <style>
 /* the page is the game: it never scrolls, zooms, bounces, selects or calls out, and the game keeps clear of a notch or
    a rounded corner (the body is padded by the safe area; game.ts resize fits the stage into what is left) */
@@ -27,9 +29,54 @@ body { position:fixed; inset:0; box-sizing:border-box; display:flex; align-items
 #vig { pointer-events:none; }
 </style>
 <link rel="stylesheet" href="village.css">
+<link rel="stylesheet" href="title.css">
 </head>
 <body>
-<div id="stage">
+<main id="title-screen">
+  <h1><img src="art/pleasand.png" width="194" height="56" alt="PLEASAND"></h1>
+  <p class="tagline">A falling sand game, with peasants in it.</p>
+  <nav aria-label="Main menu">
+    <button id="title-new" class="gold">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1h2v1h2v2h2v1h2v2h2v2h-2v2H9v1H7v2H5v1H3z"/></svg>
+      New Game
+    </button>
+    <button id="title-load">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 3h1V2h5v1h1v1h7v1h1v1H3v1H2v3H1v3H0zm4 4h12v3h-1v3h-1v1H2v-3h1V8h1z"/></svg>
+      Load Game
+    </button>
+    <button id="title-options" aria-haspopup="dialog">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M6 0h4v3h1V2h1V1h2v1h1v2h-1v1h-1v1h3v4h-3v1h1v1h1v2h-1v1h-2v-1h-1v-1h-1v3H6v-3H5v1H4v1H2v-1H1v-2h1v-1h1v-1H0V6h3V5H2V4H1V2h1V1h2v1h1v1h1zm0 5v1H5v4h1v1h4v-1h1V6h-1V5z"/></svg>
+      Options
+    </button>
+    <p id="title-status" role="status"></p>
+  </nav>
+  <div class="title-tools">
+    <button id="title-install" title="Install App">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 1h2v6h1V6h1V5h2v2h-1v1h-1v1h-1v1H9v1H7v-1H6V9H5V8H4V7H3V5h2v1h1v1h1zM1 10h2v3h10v-3h2v5H1z"/></svg>
+      Install App
+    </button>
+    <button id="title-full" aria-label="Enter fullscreen" title="Enter fullscreen" hidden>
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M1 1h5v2H3v3H1zm9 0h5v5h-2V3h-3zM1 10h2v3h3v2H1zm12 0h2v5h-5v-2h3z"/>
+        <path d="M4 1h2v5H1V4h3zm6 0h2v3h3v2h-5zM1 10h5v5H4v-3H1zm9 0h5v2h-3v3h-2z"/>
+      </svg>
+    </button>
+  </div>
+  <dialog id="options" aria-labelledby="options-heading">
+    <h2 id="options-heading">Options</h2>
+    <button id="option-sound" aria-pressed="true">Sound</button>
+    <button id="option-bubbles" aria-pressed="true">Speech bubbles</button>
+    <button id="option-full" aria-pressed="false" hidden>Fullscreen</button>
+    <p role="status"></p>
+    <form method="dialog"><button class="gold">Back</button></form>
+  </dialog>
+  <dialog id="install" aria-labelledby="install-heading">
+    <h2 id="install-heading">Install Pleasand</h2>
+    <p></p>
+    <form method="dialog"><button class="gold">Back</button></form>
+  </dialog>
+</main>
+<div id="stage" hidden>
 <canvas id="gl"></canvas>
 <canvas id="fx"></canvas>
 <canvas id="cv" tabindex="-1" width="640" height="410"></canvas>
@@ -80,6 +127,12 @@ body { position:fixed; inset:0; box-sizing:border-box; display:flex; align-items
 <script src="touch.ts"></script>
 <script src="village.ts"></script>
 <script src="sky.ts"></script>
+<script src="title.ts"></script>
 <script src="game.ts"></script>
+<script type="module">
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch(error => console.warn("Offline play unavailable", error));
+}
+</script>
 </body>
 </html>

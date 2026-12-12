@@ -14,7 +14,7 @@ interface Game {
   cvx?: number; cvy?: number; thermal?: boolean; hush?: boolean; tipN?: number; tipW?: any; bootW?: number;
   parity?: number; snd?: Record<string, any>; ghosts?: any; causes?: Record<string, number>; hdrHit?: any; feed?: FeedLine[]; banners?: any; got?: Record<string, any>;
   cloneN?: any; bolts?: any; rings?: any; cx?: number; cy?: number; pcx?: number; pcy?: number; toolT?: number;
-  intro?: number; size?: number; paused?: number; camJ?: number; cell?: number; stamp?: Uint32Array; vy?: Uint8Array;
+  size?: number; paused?: number; camJ?: number; cell?: number; stamp?: Uint32Array; vy?: Uint8Array;
   zlist?: Int32Array; pmark?: Uint32Array; pstack?: Int32Array; vc?: HTMLCanvasElement; vctx?: CanvasRenderingContext2D; img?: ImageData;
   gc?: HTMLCanvasElement; gctx?: CanvasRenderingContext2D; gimg?: ImageData; gc2?: HTMLCanvasElement; gc4?: HTMLCanvasElement; gc2x?: CanvasRenderingContext2D;
   gc4x?: CanvasRenderingContext2D; dep?: Uint8Array; haze?: Int8Array; wave?: Uint8Array; stripC?: HTMLCanvasElement; bg?: Uint32Array; stars?: { i: number; b: number; p: number; s: number }[];
@@ -281,7 +281,7 @@ function gameInit(g: Game) {
   g.ducks = []; g.did = 0; g.heldDuck = null;
   g.sites = []; g.sid = 0;
   g.held = null; g.cx = 0; g.cy = 0; g.pcx = 0; g.pcy = 0; g.cvx = 0; g.cvy = 0; g.toolT = 0;
-  g.intro = 0; g.tipN = irnd(TIPS.length);   /* (the dice rolled where they always were: a village that never clicks it plays as it did) */
+  g.tipN = irnd(TIPS.length);   /* (the dice rolled where they always were: a village that never clicks it plays as it did) */
   gamePicture(g);
   gameSky(g);
   g.sel = FUN_N; g.moreOpen = 0; g.moreLast = -1; g.cur = null; g.curGone = null; g.curCard = null; g.curFollow = false; g.curGrab = null; g.size = 5; g.paused = 0; g.speed = SPEED_1; g.speedAcc = 0; g.lx = null; g.ax = null;
@@ -841,7 +841,6 @@ function gameTick(g: Game) {
 }
 function gameUpdate1(g: Game, dt: number) {
   g.t += dt;
-  g.intro += dt;
   moreNote(g);
   /* where the view is (it glides, and the arrows and a drag at the edge move it), then where the cursor is, in the
      world's cells, and how fast it is going across the screen (for throwing: a flick is a flick, wherever the view is) */
@@ -1812,12 +1811,14 @@ function drawHeader(g: Game, c, segs) {
   /* SAVE and LOAD, left of the sound: a file to keep, a file to open (or drop one on the game) */
   c.font = "7px " + UI_FONT;
   var fx = tui ? VW - 5 : VW - 5 - c.measureText("M: SOUND OFF").width - 12;
-  (tui ? [] : ["LOAD", "SAVE"]).forEach(function (lb) {
+  var actions = tui ? [] : ["LOAD", "SAVE"];
+  if (!tui && fsOk()) actions.unshift(fsOn() ? "WINDOW" : "FULL");
+  actions.forEach(function (lb) {
     c.font = "bold 7px " + UI_FONT;
     var w = c.measureText(lb).width, x0 = fx - w, over = g.my < PLAY_Y && g.mx >= x0 - 3 && g.mx < fx + 3;
     if (over) rct(c, x0 - 3, 2, w + 6, PLAY_Y - 4, "#17202f");
     txt(c, lb, x0, 10, 7, over ? "#ffffff" : "#8892a8", "left", true);
-    g.hdrHit.push({ key: lb.toLowerCase(), x0: x0 - 3, x1: fx + 3 });
+    g.hdrHit.push({ key: lb === "WINDOW" ? "full" : lb.toLowerCase(), x0: x0 - 3, x1: fx + 3 });
     fx = x0 - 10;
   });
   /* the counts sit centred in what is left between the panel and LOAD, never under it */
@@ -1942,7 +1943,7 @@ function pMood(g: Game, p: Peasant) {
 }
 
 function drawOverlays(g: Game, c) {
-  var cx = PANEL + (VW - PANEL) / 2, k, fit = Math.min(1, (VW - PANEL - 12) / 300);   /* (the title and the milestones, shrunk to a narrow field) */
+  var cx = PANEL + (VW - PANEL) / 2, k, fit = Math.min(1, (VW - PANEL - 12) / 300);   /* (milestones, shrunk to a narrow field) */
   /* the news, top right. a line about somewhere out of view has an arrow on it: click it to go there */
   c.font = "bold 7px " + UI_FONT;
   g.feedHit = [];
@@ -1979,20 +1980,6 @@ function drawOverlays(g: Game, c) {
     txt(c, b.title, 1.5, 1.5, 22, "#000000", "center", true);
     txt(c, b.title, 0, 0, 22, "#ffd94a", "center", true);
     txt(c, b.sub, 0, 14, 9, "#ffffff", "center", true);
-    c.restore();
-  }
-  /* the title card, the first few seconds */
-  if (g.intro < 6) {
-    var ia = g.intro < 4.5 ? 1 : 1 - (g.intro - 4.5) / 1.5, iy = PLAY_Y + 110;
-    c.save();
-    if (fit < 1) { c.translate(cx, iy); c.scale(fit, fit); c.translate(-cx, -iy); }
-    c.globalAlpha = ia;
-    rct(c, cx - 150, iy - 30, 300, 62, "rgba(6,8,14,0.72)");
-    txt(c, "PLEASAND", cx + 2, iy + 2, 28, "#7a3a12", "center", true);
-    txt(c, "PLEASAND", cx, iy, 28, "#ffd94a", "center", true);
-    txt(c, "a falling sand game, with peasants in it", cx, iy + 14, 8, "#ffffff", "center", true);
-    txt(c, "they live here. be nice. (or don't)", cx, iy + 25, 7, "#9aa6b8", "center");
-    c.globalAlpha = 1;
     c.restore();
   }
   if (g.thermal) drawThermalKey(c);
@@ -2037,7 +2024,7 @@ function gameTap(g: Game, x: number, y: number, act?) {
   if (act == null && x >= PANEL && curIn(g, x, y)) act = g.btn === 0 && !g.keys.alt ? curActAt(g, x, y) : "cur:eat";   /* (Alt: the eyedropper's, used up) */
   var cact = act != null && act.slice(0, 4) === "cur:" ? act : undefined;
   saveInput(g, "tap", { x: saveR(x), y: saveR(y), cell: x >= PANEL && y >= PLAY_Y ? [Math.round(g.cx), Math.round(g.cy)] : null, btn: g.btn, pick: curPick(g).name, act: cact || (act === "pop:eat" ? act : undefined) });
-  if (cact) { moreClose(g); g.eaten = 1; g.intro = Math.max(g.intro, 4.5); curDo(g, cact); return; }
+  if (cact) { moreClose(g); g.eaten = 1; curDo(g, cact); return; }
   /* (a press on a count's popup, or on MORE's flyout, journalled so: a replay from a keyframe, which has neither open, uses
      it up as well, and picks what was picked) */
   if (act === "pop:eat") { g.pop = null; g.eaten = 1; return; }
@@ -2045,7 +2032,6 @@ function gameTap(g: Game, x: number, y: number, act?) {
   /* (only with it shut: open, where it is says, as it always did. a replay of an old layout's flyout goes by that) */
   if (act === "more:eat" && !g.moreOpen) { g.eaten = 1; return; }
   if (act != null && x >= PANEL && !g.moreOpen && act.slice(0, 4) === "sel:") { g.eaten = 1; if (g.btn === 0) { panelDo(g, act); moreClose(g); } moreNote(g); return; }
-  g.intro = Math.max(g.intro, 4.5);
   /* the big buttons, and the box of brushes over the field, where they are up (touch.ts) */
   if (tuiTap(g, x, y)) { g.pop = null; return; }
   /* the counts along the top open (and close) their popups. a click anywhere else closes it; a click on it is eaten */
@@ -2053,6 +2039,7 @@ function gameTap(g: Game, x: number, y: number, act?) {
     moreClose(g);   /* (one popup at a time) */
     for (var h = 0; h < g.hdrHit.length; h++) if (x >= g.hdrHit[h].x0 && x < g.hdrHit[h].x1) {
       if (g.hdrHit[h].key === "save") { g.pop = null; saveDownload(g); return; }
+      if (g.hdrHit[h].key === "full") { g.pop = null; fsToggle(); return; }
       if (g.hdrHit[h].key === "load") { g.pop = null; saveOpenFile(g); return; }
       g.pop = g.pop === g.hdrHit[h].key ? null : g.hdrHit[h].key;
       return;
@@ -2591,13 +2578,16 @@ function boot() {
   TOUCH_UI = wantTouch();
   if (TOUCH_UI) g.mx = g.my = -50;   /* (no finger on it yet: no brush ring in the middle of the field) */
   if (mq && mq.addEventListener) mq.addEventListener("change", function () { TOUCH_UI = wantTouch(); TUI.open = false; moreClose(g); resize(); });
-  resize();
-  if (typeof HTMLCanvasElement !== "undefined" && cv instanceof HTMLCanvasElement) villageInit();
-  initInput();
-  /* the save journal is for a real browser; the harness keeps its own */
-  if (typeof HTMLCanvasElement !== "undefined") saveJournalStart(g);
-  saveDropInit(function () { return g; });
-  requestAnimationFrame(frame);
+  /* The harness starts directly in the village and drives the clock itself. */
+  if (typeof HTMLCanvasElement === "undefined") { resize(); return; }
+  saveJournalStart(g);
+  titleInit(g, () => {
+    resize();
+    villageInit();
+    initInput();
+    saveDropInit(file => saveReadFile(g, file));
+    requestAnimationFrame(frame);
+  });
 }
 
 window.PLEASAND = { game: function () { return g; } };

@@ -798,6 +798,15 @@ see `harness/README.md`) say whether the two still agree.
 
 ## Controls
 
+- **New Game** (or **Enter**) starts a fresh valley. **Load Game** opens a saved village.
+  You can also drop the `.json` file on the title screen or press **Ctrl/Cmd-O**.
+  The village clock waits until you start or load a game.
+- **Options** sets sound, speech bubbles and, where supported, fullscreen. The corner
+  button also toggles fullscreen. During play use **FULL** or **WINDOW** in the header,
+  or the fullscreen button in the touch controls.
+- **Install App** opens the browser's install prompt or shows the steps for your device.
+  The production build caches the game for offline play after the first visit over HTTPS
+  or localhost. Saves still live in your own files.
 - **Brush groups** have an arrow beside their name. Open **Disasters** for lightning, fireworks and nukes,
   **Heat & Cold** for temperature tools, fire, lava, torches, ice and snow, **Powders** for gunpowder, ash and salt,
   and **Fluids** for oil, salt water, acid, gas and wet concrete. **More** holds the mined materials, building

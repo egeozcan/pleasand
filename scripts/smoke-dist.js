@@ -7,6 +7,7 @@
      1. Default /      : WASM active, ticks advance, non-zero pixels, 0 errors/warnings
      2. /?gl           : WebGL2 + WASM zero-copy active (#gl visible), ticks advance, non-zero pixels
      3. /?2d&js        : 2D JS fallback active, ticks advance, non-zero ImageData pixels
+     4. /?touch offline: cached title and game, Load Game opens an older village
    ===================================================================== */
 "use strict";
 var http = require("http"), fs = require("fs"), path = require("path"), os = require("os"), cp = require("child_process");
@@ -14,6 +15,7 @@ var http = require("http"), fs = require("fs"), path = require("path"), os = req
 var ROOT = path.join(__dirname, "..");
 var DIST = path.join(ROOT, "dist");
 var MIME = { ".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".css": "text/css",
+             ".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".webp": "image/webp",
              ".gif": "image/gif", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json", ".map": "application/json" };
 
 function findChrome() {
@@ -46,7 +48,8 @@ function findChrome() {
 function serveDist() {
   return new Promise(function (resolve, reject) {
     var srv = http.createServer(function (req, res) {
-      var urlPath = (req.url || "/").split("?")[0];
+      if (!req.url.startsWith("/pleasand/")) { res.writeHead(404); res.end(); return; }
+      var urlPath = req.url.split("?")[0].slice("/pleasand".length);
       if (urlPath === "/") urlPath = "/index.html";
       var file = path.resolve(DIST, "." + urlPath);
       if (!file.startsWith(DIST) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
@@ -130,6 +133,32 @@ async function runMode(cdp, url, modeName, expect) {
   await cdp.send("Runtime.enable", {}, sid);
   await cdp.send("Page.navigate", { url: url }, sid);
 
+  /* The village must wait for the player while the game is cached for offline use. */
+  for (var wait = 0; wait < 60; wait++) {
+    await sleep(100);
+    var title = await cdp.send("Runtime.evaluate", {
+      expression: `window.PLEASAND?.game() && navigator.serviceWorker.controller &&
+        document.querySelector("#title-screen img")?.naturalWidth > 0 &&
+        document.querySelector("#stage").hidden && PLEASAND.game().tick === 0`,
+      returnByValue: true
+    }, sid);
+    if (title.result.value) break;
+    if (errors.length || wait === 59) throw new Error(modeName + ": title screen or service worker failed: " + errors.join("; "));
+  }
+  if (modeName === "default") {
+    var manifest = await cdp.send("Page.getAppManifest", {}, sid);
+    if (!manifest.data || manifest.errors.length) throw new Error("Invalid app manifest: " + JSON.stringify(manifest.errors));
+  }
+  if (expect.load) {
+    await cdp.send("Page.setInterceptFileChooserDialog", { enabled: true }, sid);
+    await cdp.send("Runtime.evaluate", { expression: "document.querySelector('#title-load').click()", userGesture: true }, sid);
+    var doc = await cdp.send("DOM.getDocument", {}, sid);
+    var input = await cdp.send("DOM.querySelector", { nodeId: doc.root.nodeId, selector: 'input[type="file"]' }, sid);
+    await cdp.send("DOM.setFileInputFiles", { nodeId: input.nodeId, files: [path.join(ROOT, "test/fixtures/valley-272.json")] }, sid);
+  } else {
+    await cdp.send("Runtime.evaluate", { expression: "document.querySelector('#title-new').click()", userGesture: true }, sid);
+  }
+
   var probe = null;
   for (var attempt = 0; attempt < 40; attempt++) {
     await sleep(100);
@@ -148,12 +177,13 @@ async function runMode(cdp, url, modeName, expect) {
       returnByValue: true
     }, sid);
     probe = r.result && r.result.value;
-    if (probe && probe.tick >= 5 && (probe.nzPx || probe.nzImg)) break;
+    if (probe && probe.tick >= (expect.load ? 605 : 5) && (probe.nzPx || probe.nzImg)) break;
   }
   await cdp.send("Target.closeTarget", { targetId: t.targetId });
   if (errors.length) throw new Error(modeName + ": browser errors: " + errors.join("; "));
   if (warnings.length) throw new Error(modeName + ": browser warnings: " + warnings.join("; "));
   if (!probe || probe.tick < 5) throw new Error(modeName + ": game did not advance ticks: " + JSON.stringify(probe));
+  if (expect.load && (probe.gw !== 272 || probe.tick < 605)) throw new Error("Load Game did not resume the saved valley");
   if (expect.wasm !== probe.wasmBound) throw new Error(modeName + ": expected wasmBound=" + expect.wasm + ", got " + JSON.stringify(probe));
   if (expect.gl && (!probe.glVisible || !probe.pxInWasm || !probe.nzPx)) throw new Error(modeName + ": WebGL2+WASM check failed: " + JSON.stringify(probe));
   if (expect.canvas2d && (!probe.pxInImg || !probe.nzImg)) throw new Error(modeName + ": 2D ImageData check failed: " + JSON.stringify(probe));
@@ -171,14 +201,16 @@ async function runMode(cdp, url, modeName, expect) {
   try {
     chrome = await startChrome(bin, profileDir);
     cdp = await cdpConnect(chrome.wsUrl);
-    var base = "http://127.0.0.1:" + srvObj.port;
+    var base = "http://127.0.0.1:" + srvObj.port + "/pleasand";
     await runMode(cdp, base + "/", "default", { wasm: true });
     await runMode(cdp, base + "/?gl", "webgl+wasm", { wasm: true, gl: true });
     await runMode(cdp, base + "/?2d&js", "2d+js", { wasm: false, canvas2d: true });
+    srvObj.srv.close();
+    await runMode(cdp, base + "/?touch", "offline load", { wasm: true, load: true });
   } finally {
     if (cdp) try { cdp.close(); } catch (e) {}
     if (chrome) try { chrome.proc.kill("SIGKILL"); } catch (e) {}
-    srvObj.srv.close();
+    if (srvObj.srv.listening) srvObj.srv.close();
     try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch (e) {}
   }
 })().catch(function (err) {

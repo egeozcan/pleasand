@@ -68,12 +68,13 @@ function fsOk() {
   return !!(d && (d.fullscreenEnabled || d.webkitFullscreenEnabled));
 }
 function fsOn() { var d: any = document; return !!(d.fullscreenElement || d.webkitFullscreenElement); }
-function fsToggle() {
+async function fsToggle() {
   var d: any = document, el: any = document.documentElement;
   try {
-    if (fsOn()) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
-    else { var r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el, { navigationUI: "hide" }); if (r && r.catch) r.catch(function () {}); }
-  } catch (e) {}
+    if (fsOn()) await (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+    else await (el.requestFullscreen || el.webkitRequestFullscreen).call(el, { navigationUI: "hide" });
+    return true;
+  } catch { return false; }
 }
 /* rows of buttons, and how much of the row each takes. held sideways, two to a row down the left; upright, six to a
    row under the field */
