@@ -227,8 +227,7 @@ async function runMode(cdp, url, modeName, expect) {
     probe = r.result && r.result.value;
     if (probe && probe.tick >= (expect.load ? 605 : 5) && (probe.nzPx || probe.nzImg)) break;
   }
-  var sizes = expect.load ? [[320, 568], [390, 844], [844, 390]] : modeName === "default" ? [[1280, 820], [720, 500], [320, 568]] : [];
-  for (var [width, height] of sizes) {
+  for (var [width, height] of expect.sizes || []) {
     await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sid);
     var menus = await cdp.send("Runtime.evaluate", { expression: "(" + checkVillageMenus + ")()", awaitPromise: true }, sid);
     if (menus.exceptionDetails) throw Error("village menus " + width + "x" + height + ": " + menus.exceptionDetails.exception.description);
@@ -256,11 +255,12 @@ async function runMode(cdp, url, modeName, expect) {
     chrome = await startChrome(bin, profileDir);
     cdp = await cdpConnect(chrome.wsUrl);
     var base = "http://127.0.0.1:" + srvObj.port + "/pleasand";
-    await runMode(cdp, base + "/", "default", { wasm: true });
+    await runMode(cdp, base + "/", "default", { wasm: true, sizes: [[1280, 820], [720, 500], [320, 568]] });
     await runMode(cdp, base + "/?gl", "webgl+wasm", { wasm: true, gl: true });
     await runMode(cdp, base + "/?2d&js", "2d+js", { wasm: false, canvas2d: true });
+    await runMode(cdp, base + "/?desk", "desktop load", { wasm: true, load: true, sizes: [[1024, 320], [900, 300]] });
     srvObj.srv.close();
-    await runMode(cdp, base + "/?touch", "offline load", { wasm: true, load: true });
+    await runMode(cdp, base + "/?touch", "offline load", { wasm: true, load: true, sizes: [[320, 568], [390, 844], [844, 390]] });
   } finally {
     if (cdp) try { cdp.close(); } catch (e) {}
     if (chrome) try { chrome.proc.kill("SIGKILL"); } catch (e) {}

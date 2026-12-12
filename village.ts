@@ -329,19 +329,19 @@ function villageClose(focus: boolean) {
   villageRefresh(g);
   if (focus && villageOpener?.isConnected) villageOpener.focus({ preventScroll: true });
 }
-/* A very narrow desktop window cannot fit all seven pages between the sidebar
-   and the file controls. Give the village a full row above the canvas there. */
-function villageSeparateRow(width: number) { return !TOUCH_UI && width < 512; }
-function villageRoom(width: number) {
-  if (villageSeparateRow(width)) return 34;
+/* In a short window a single-screen save can be narrower than the window.
+   Reserve enough room for that stage, even when loading it after a wide valley. */
+var villageSeparateRow = false;
+function villageFit(width: number, height: number) {
+  var available = Math.min(width, height * (DESK_PANEL + VIEW_GW * CELL) / BASE_VH);
+  villageSeparateRow = !TOUCH_UI && available < 512;
   if (TOUCH_UI) return 24;
-  return width < 880 ? 18 : 0;
+  return villageSeparateRow ? 34 : available < 880 ? 18 : 0;
 }
 function villageHeader(g: Game, segs: string[][], left: number, right: number) {
-  var separate = villageSeparateRow(LAST_FIT.w);
-  villageNav.style.left = separate ? "0" : left / VW * 100 + "%";
-  villageNav.style.right = separate ? "0" : (VW - right) / VW * 100 + "%";
-  villageNav.style.height = separate ? "var(--menu-room)" : "calc(" + PLAY_Y / VH * 100 + "% + var(--menu-room, 0px))";
+  villageNav.style.left = villageSeparateRow ? "0" : left / VW * 100 + "%";
+  villageNav.style.right = villageSeparateRow ? "0" : (VW - right) / VW * 100 + "%";
+  villageNav.style.height = villageSeparateRow ? "var(--menu-room)" : "calc(" + PLAY_Y / VH * 100 + "% + var(--menu-room, 0px))";
   villagePanel.style.top = "calc(" + PLAY_Y / VH * 100 + "% + 5px)";
   villagePanel.style.maxHeight = "calc(" + PLAY_H / VH * 100 + "% - 10px)";
   /* All seven pages have a permanent place, even before the first house or duck.

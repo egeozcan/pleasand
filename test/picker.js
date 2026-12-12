@@ -266,11 +266,18 @@ module.exports = function (test, check) {
     g.ducks.push({ baby: true }); g.sites.push({ kind: "house", done: true }, { kind: "house" });
     w.drawPanel(g, c);
     check(labels.includes("DUCKS 1") && labels.includes("HOUSES 1"), "counts did not update " + labels);
-    h._eval("TOUCH_UI = true; layoutFit(390, 820)");
     g.rip = 12345;
-    w.drawPanel(g, c);
-    check(g.hdrHit.length === 7 && g.hdrHit.every((r, i) => r.x0 >= 0 && r.x1 <= w.VW &&
-      (!i || r.x0 >= g.hdrHit[i - 1].x1)), "house and village counts overlap or leave the narrow canvas");
+    h._eval("TOUCH_UI = true");
+    for (var [width, height] of [[390, 820], [640, 536]]) {
+      w.layoutFit(width, height);
+      w.drawPanel(g, c);
+      check(g.hdrHit.length === 7 && g.hdrHit.every((r, i) => r.x0 >= 0 && r.x1 <= w.VW &&
+        (!i || r.x0 >= g.hdrHit[i - 1].x1)), "village counts overlap or leave the canvas at " + width);
+      for (var hit of g.hdrHit) {
+        w.gameTap(g, (hit.x0 + hit.x1) / 2, w.PLAY_Y / 2);
+        check(g.pop === hit.key, "missed " + hit.key + " at " + width);
+      }
+    }
   });
 
   test("village menus: Needs counts people in the valley and materials still owed on site", function () {

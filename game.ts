@@ -2060,7 +2060,7 @@ function gameTap(g: Game, x: number, y: number, act?) {
   /* the big buttons, and the box of brushes over the field, where they are up (touch.ts) */
   if (tuiTap(g, x, y)) { g.pop = null; return; }
   /* the counts along the top open (and close) their popups. a click anywhere else closes it; a click on it is eaten */
-  if (y < PLAY_Y && x >= PANEL) {
+  if (y < PLAY_Y && (tuiOn() || x >= PANEL)) {
     moreClose(g);   /* (one popup at a time) */
     for (var h = 0; h < g.hdrHit.length; h++) if (x >= g.hdrHit[h].x0 && x < g.hdrHit[h].x1) {
       if (g.hdrHit[h].key === "save") { g.pop = null; saveDownload(g); return; }
@@ -2412,7 +2412,7 @@ function resize() {
   var real = typeof HTMLCanvasElement !== "undefined" && cv instanceof HTMLCanvasElement;
   var stage = real ? document.getElementById("stage") : null, room = real ? roomFor() : null;
   /* Narrow menus stack their counts. Allow a full tap target on touch screens in either orientation. */
-  var menuRoom = room ? villageRoom(room.w) : 0;
+  var menuRoom = room ? villageFit(room.w, room.h) : 0;
   if (real) layoutFit(room.w, room.h - menuRoom);
   if (stage) {
     var k = Math.min(room.w / VW, (room.h - menuRoom) / VH);
