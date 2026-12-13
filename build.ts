@@ -1591,6 +1591,17 @@ function bHotNear(g: Game, x0: number, y0: number, r: number) {
   return false;
 }
 function bTaskWarm(g: Game, p: Peasant, k: Task) {
+  if (k.visitCamp) {
+    if (++k.t > 600 || isWinter(g) || p.hunger > P_HUNGRY || p.cold >= SHELTER_COLD || g.blaze.length ||
+        (k.t % 15 === 0 && (!bHotNear(g, k.x, k.y, 3) || seasonFireAt(g, k.standX, k.standY, false) < 0)))
+      return iDone(p, true);
+    if (!seasonWalkToFire(g, p, k)) return false;
+    p.dir = p.x < k.x ? 1 : -1;
+    p.pose = "handsOut";
+    if (!k.resting && p.sayT <= 0) pSay(g, p, "camp");
+    k.resting = true;
+    return true;
+  }
   if (++k.t > 1800 || (!k.social && p.cold <= 0)) {
     if (!k.social && p.sayT <= 0) pSay(g, p, "warm");
     p.task = null; p.taskDone = true; return false;
@@ -1609,7 +1620,28 @@ function bTaskWarm(g: Game, p: Peasant, k: Task) {
   return true;
 }
 /* a campfire has been lit at (x, y): anybody nearby with nothing better to do comes and stands round it for a while */
-function bGather(g: Game, p: Peasant, x: number, y: number) {
+function bGather(g: Game, p: Peasant, x: number, y: number, social = false) {
+  if (social) {
+    var guests = g.peasants.filter(q => q !== p && (!q.task || q.task.kind === "explore") && pCanPause(g, q) &&
+      Math.abs(q.x - x) <= 64 && Math.abs(q.y - y) <= 16);
+    guests.sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
+    /* One guest on either side. Two coming down the same path would
+       stand on top of each other for the whole visit. */
+    for (var side of [-1, 1]) {
+      var guest = guests.find(q => (q.x - x) * side > 0);
+      if (!guest) continue;
+      var here = navHere(g, guest);
+      if (!here) continue;
+      var path = navFind(g, here.x, here.y, (X, Y) =>
+        (X - x) * side > 0 && Math.abs(X - x) <= 8 && Math.abs(Y - y) <= 6 && navStand(g, X, Y) === 1 &&
+        !navLethalNear(g, X, Y, 5) && seasonFireAt(g, X, Y, true) >= 0, x, y, 160);
+      if (!path) continue;
+      var stand = path.length ? path[path.length - 1] : here;
+      guest.idle = 0;
+      guest.task = { kind: "warm", x, y, t: 0, social: true, visitCamp: true, standX: stand.x, standY: stand.y };
+    }
+    return;
+  }
   for (var k = 0; k < g.peasants.length; k++) {
     var q = g.peasants[k];
     if (q === p || q.dead || q.state !== "walk" || q.task || q.sleep || Math.abs(q.x - x) > 90 || Math.abs(q.y - y) > 30 || Math.random() < 0.4) continue;

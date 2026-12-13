@@ -157,6 +157,11 @@ see the load, prices and takings, or follow it on the road. The peddler survives
 whatever happens in the valley. A plank bridge can open the way home. If both
 roads stay blocked for fifteen seconds, the peddler disappears.
 
+On the long roads of a wide valley the awning stays up for a minute and
+fifteen seconds. Watch a shopper splash through the shallows with a log
+under one arm. The log changes hands at the cart. A minute after the
+peddler leaves, look for the next cart.
+
 The peasants build. They chop wood, saw each log into four boards, and put up
 things you cannot paint yourself: **houses** (on a levelled plot, a plank floor,
 a door at each end that only peasants can open (water and sand cannot, though
@@ -175,6 +180,11 @@ the ladder, up a rope onto a ledge, through a tree, up through it onto the top
 of it or down through it) to wherever they are going, go exploring
 when they are bored (somewhere high, somewhere nobody has been lately), put back what you burn down (and mourn what you burn right
 down), and plant saplings where they cut trees down, which grow into trees.
+
+On a quiet summer day, follow a bored woodcutter with logs to spare.
+They'll walk a little way to find bare ground, stack three logs and
+strike a light. A neighbour or two may wander over and hold their hands
+out to the fire. When the embers die down, watch who comes back for the ash.
 
 A peasant who is really hungry drops everything (the mine, the building
 stone in their arms) and goes for the ripe wheat in the nearest field,
@@ -453,7 +463,9 @@ And some of it puts ideas into their heads:
   field
 - **Black powder**: comes of finding coal, salt and ash, all three (or a pinch
   of the real thing). Ground together in a bowl, carefully, well away from any
-  fire. A charge at the face of a gallery, a fuse, FIRE IN THE HOLE, and
+  fire. When there are fewer than three charges about, one villager takes
+  a turn at the bowl before heading back to work. They can stop by the
+  furnace for what's missing. A charge at the face of a gallery, a fuse, FIRE IN THE HOLE, and
   everybody back down the gallery: four columns of rock out at once, and what
   was in them in the pockets of whoever lit it. A charge thrown in the pond
   brings up fish for everybody on the bank (the ducks leave). A charge or two

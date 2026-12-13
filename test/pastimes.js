@@ -1,0 +1,125 @@
+"use strict";
+
+module.exports = function (test, check, sim) {
+  function clearing() {
+    var w = sim.load(7), g = w.g;
+    w.sandClear(g);
+    g.tick = 2000; g.ducks = []; g.peasants.length = 2;
+    for (var x = 0; x < g.gw; x++) w.sandSet(g, 65 * g.gw + x, w.MAT.INERT);
+    var [p, q] = g.peasants;
+    Object.assign(p, { x: 100.5, y: 64, dir: 1, hunger: 0, tired: 0, bored: 1000, logs: 6, planCD: 3000, exploreCD: 3000 });
+    Object.assign(q, { x: 72.5, y: 64, hunger: 0, tired: 0, idle: 600 });
+    return { w, g, p, q };
+  }
+
+  test("pastimes: walk to a clearing, save the stack, then light it and welcome a neighbour", function () {
+    var { w, g, p, q } = clearing();
+    /* No fire on turf. The builder must take a walk to bare ground. */
+    for (var x = 90; x < 111; x++) w.sandSet(g, 65 * g.gw + x, w.MAT.TURF);
+    w.pPickTask(g, p);
+    var camp = p.task;
+    check(camp?.kind === "camp" && camp.social && Math.abs(camp.x - 100) > 15 && camp.standX !== 100, "didn't find the clearing");
+    for (var n = 0; n < 300 && camp.act < 20; n++) w.gameTick(g);
+    check(camp.act === 20 && p.logs === 3 && Math.floor(p.x) === camp.standX, "didn't stack just three logs in person");
+    var doc = w.saveDocument(g);
+    w.saveLoad(g, doc);
+    [p, q] = g.peasants;
+    check(p.campRetry > g.tick && p.task?.social && p.task.act === 20, "forgot the paid stack");
+    for (n = 0; n < 60 && !g.nextCamp; n++) w.gameTick(g);
+    check(p.logs === 3 && g.nextCamp > g.tick && w.bHotNear(g, camp.x, camp.y, 2), "no fire or paid twice");
+    check(g.feed.some(f => f.pid === p.id && f.text.includes("made a campfire")), "missing builder");
+    for (n = 0; n < 400 && !q.task?.resting; n++) w.gameTick(g);
+    check(q.task?.visitCamp && q.pose === "handsOut" && w.seasonFireAt(g, Math.floor(q.x), Math.floor(q.y), true) >= 0,
+      "the guest never reached the flames");
+    var due = g.nextCamp;
+    w.saveLoad(g, w.saveDocument(g));
+    [p, q] = g.peasants;
+    check(g.nextCamp === due && q.task?.resting, "lost the gathering or its cooldown");
+    q.hunger = w.P_HUNGRY + 1;
+    w.gameTick(g);
+    check(!q.task?.visitCamp, "a hungry guest stayed");
+    p.logs = 6; p.campRetry = 0; p.x = 212;
+    check(!w.pGoCamp(g, p), "another camp straight away");
+    w.gameNew(g);
+    check(!g.nextCamp, "a new village inherited a wait");
+  });
+
+  test("pastimes: neighbours take separate sides of the fire", function () {
+    var { w, g, p, q } = clearing();
+    q.x = 86.5;
+    var far = { ...q, id: 100, x: 78.5 }, right = { ...q, id: 101, x: 124.5 };
+    g.peasants.push(far, right);
+    check(w.pGoCamp(g, p), "didn't find a spot");
+    var x = p.task.x;
+    for (var n = 0; n < 350 && !(q.task?.resting && right.task?.resting); n++) w.gameTick(g);
+    check(q.task?.resting && right.task?.resting && q.x < x && right.x > x, "guests didn't take opposite sides");
+    check(!far.task?.visitCamp, "a third neighbour piled on");
+  });
+
+  test("pastimes: cold, hunger, errands and working timber come before a social fire", function () {
+    for (var opts of [{ logs: 3 }, { hlChop: 1 }, { coreCoal: 1 }, { hunger: 3000 }, { cold: 80 }, { tired: 30000 }]) {
+      var { w, g, p } = clearing();
+      Object.assign(p, opts);
+      w.pPickTask(g, p);
+      check(!p.task?.social, "took a break with " + JSON.stringify(opts));
+    }
+    var { w, g, p, q } = clearing();
+    w.pPickTask(g, p);
+    check(p.task?.kind === "camp", "no camp");
+    q.logs = 6;
+    check(!w.pGoCamp(g, q), "two builders");
+    w.sandSet(g, 63 * g.gw + p.task.x + 3, w.MAT.WOOD);
+    sim.step(w, 22);
+    check(!p.task?.social && p.logs === 6 && !g.nextCamp, "ignored the new hazard or charged for a failed attempt");
+    g.seasonStart = g.tick - w.SEASON_TICKS; p.campRetry = 0;
+    check(!w.pGoCamp(g, p), "a summer break in winter");
+  });
+
+  test("pastimes: miners can share spare coal until the smith needs it", function () {
+    var { w, g, p } = clearing();
+    Object.assign(p, { logs: 0, coal: 6 });
+    g.know.smelt = "TEST";
+    check(!w.pGoCamp(g, p), "promised the smith's coal to the neighbours");
+    delete g.know.smelt;
+    check(w.pGoCamp(g, p) && p.task.coal, "overlooked the spare coal");
+    sim.step(w, 60);
+    check(p.coal === 3 && g.nextCamp > g.tick, "didn't light a fire and keep half the load");
+  });
+
+  test("pastimes: one volunteer crafts a scarce charge before mining, only after the discovery", function () {
+    var { w, g, p, q } = clearing();
+    g.know.mine = "TEST";
+    for (var v of [p, q]) Object.assign(v, { logs: 0, coal: 1, salt: 1, ash: 2 });
+    check(!w.lMakePowder(g, p), "skipped the idea");
+    g.know.powder = "TEST";
+    w.pPickTask(g, p);
+    check(p.task?.kind === "grind" && !w.lMakePowder(g, q), "didn't share the bowl");
+    sim.step(w, w.L_GRIND - 1);
+    check(!p.powder && p.coal === 1 && p.salt === 1 && p.ash === 2, "early payment");
+    w.gameTick(g);
+    check(p.powder === 1 && !p.coal && !p.salt && !p.ash && g.feed.some(f => f.key === "powder" && f.pid === p.id),
+      "missing payment, charge or named maker");
+    p.powder = 3;
+    check(!w.lMakePowder(g, q), "already stocked");
+    p.powder = 0; q.ash = 1;
+    check(!w.lMakePowder(g, q), "invented missing supplies");
+    q.ash = 2; q.coreCoal = 1;
+    check(!w.lMakePowder(g, q), "spent a delivery");
+    delete q.coreCoal; g.blaze = [{ site: 1 }];
+    check(!w.lMakePowder(g, q), "ignored the fire alarm");
+  });
+
+  test("pastimes: an interrupted store trip leaves the smith's stock intact", function () {
+    var { w, g, p } = clearing();
+    g.know.mine = g.know.powder = g.know.smelt = "TEST";
+    var f = w.bNew(g, "furnace", null, [], [110, 58, 117, 64], { done: true, G: 65, sx: 110, sy: 64,
+      stock: { ash: 2, salt: 1, coal: 1, ore: 1 } });
+    check(!w.lMakePowder(g, p), "took the smith's last lump");
+    f.stock.coal++;
+    check(w.lMakePowder(g, p) && p.task?.kind === "store" && f.stock.coal === 2, "missed the trip or collected remotely");
+    p.x = f.sx + 0.5;
+    f.stock.salt = 0;
+    w.lTaskStore(g, p, p.task);
+    check(!p.task && !p.ash && !p.coal && f.stock.ash === 2 && f.stock.coal === 2, "took half an order");
+  });
+};

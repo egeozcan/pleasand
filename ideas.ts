@@ -445,6 +445,13 @@ function iPick(g: Game, p: Peasant) {
     if (g.know.storey) { g.noFieldT = g.tick; sSparkRoof(g, p); }   /* (no room for a field: the roofs, then. storeys.ts) */
   }
   if (IRRIGATION && K.dig && K.bucket && !hungry && !g.blaze.length && tPlanFieldDrain(g, p)) return true;
+  /* The fields have hands. Take a short break before the next long shift
+     in the mine, without taking anybody off a delivery. */
+  if (VILLAGE_PASTIMES && !hungry && pCanPause(g, p)) {
+    if (K.powder && lMakePowder(g, p)) return true;
+    if (p.bored > 600 && pGoCamp(g, p)) return true;
+    if (K.mine && p.bored > 300 && lGoGather(g, p, true)) return true;
+  }
   /* a pond wants hands, not wood, either. then filling it, and keeping it full, and planning the next */
   if (K.dig && (s = iFieldWork(g, p, 160, "pond"))) { bJoin(g, p, s); return true; }
   if (K.dig && K.bucket && !hungry && Math.random() < 0.6 && iGoFillPond(g, p)) return true;
@@ -508,7 +515,7 @@ function iPick(g: Game, p: Peasant) {
   /* what is left over (ash, salt, glass, gunpowder, snow, ice), and what they make of it (leftovers.ts) */
   if (lPick(g, p, hungry)) return true;
   /* coal in the pocket, a long evening, and nobody's fire to stand round: a fire of coal, and the neighbours come */
-  if ((p.coal || 0) >= 3 && p.bored > 1200 && Math.random() < 0.08 && !bFindFire(g, p, 60)) {
+  if (!VILLAGE_PASTIMES && (p.coal || 0) >= 3 && p.bored > 1200 && Math.random() < 0.08 && !bFindFire(g, p, 60)) {
     var cx = Math.floor(p.x) + p.dir * 5;
     if (pCampOk(g, p, cx, Math.floor(p.y))) { p.task = { kind: "camp", x: cx, y: Math.floor(p.y), t: 0, act: 0, coal: true }; return true; }
   }

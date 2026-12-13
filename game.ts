@@ -1953,6 +1953,7 @@ function pMood(g: Game, p: Peasant) {
     return "is " + verb + bn + ". " + (wl > 0 ? wl + (wl === 1 ? " log" : " logs") + " of wood left" : "out of wood");
   }
   if (p.task && p.task.kind === "sleep") return "is off to bed. so tired";
+  if (p.task?.visitCamp) return p.task.resting ? "is warming their hands with friends" : "is heading to the campfire";
   if (p.task && p.task.kind === "warm") return "is warming up by the fire";
   if (p.task && p.task.kind === "home") return "is going home";
   if (p.task && p.task.kind === "plant") return "is planting a tree";

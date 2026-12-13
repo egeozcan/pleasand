@@ -46,6 +46,33 @@ module.exports = function (test, check, sim) {
     check(!w.traderShop(g, p), "the same customer immediately emptied the cart");
   });
 
+  test("traders: a buyer crosses a puddle and gets hungry on the long walk to market", function () {
+    var w = village(1088), g = w.g, p = g.peasants[0], t = shop(w), initial = t.stock.fish;
+    p.x = t.x + 500;
+    for (var x = p.x - 12; x <= p.x + 12; x++)
+      for (var y = 63; y <= 64; y++) w.sandSet(g, y * g.gw + x, w.MAT.WATER);
+    check(w.traderShop(g, p), "didn't leave enough time for a wide valley");
+    var job = p.task, wet = false;
+    for (var i = 0; i < 4000 && p.task === job; i++) {
+      w.gameTick(g);
+      if (p.wadeT && p.task === job) wet = true;
+    }
+    check(wet && p.hunger > w.P_HUNGRY && p.tradedWith === t.id, "lost the errand or didn't cross the water");
+    check(p.logs === 1 && p.fish === 1 && t.takings.logs === 1 && t.stock.fish === initial - 1, "wrong receipt");
+    w.traderLeave(t);
+    while (g.trader) advance(w, 1);
+    check(g.traderDue - g.tick === 3600, "missed the earlier return");
+  });
+
+  test("traders: struggling for breath ends a shopping trip", function () {
+    var w = village(), g = w.g, p = g.peasants[0], t = shop(w);
+    p.x = t.x + 30;
+    check(w.traderShop(g, p), "no errand");
+    p.breath = w.P_BREATH - 80;
+    w.pWalk(g, p, 1);
+    check(!p.task && p.logs === 2 && !t.takings.logs, "put a bargain before getting out of the water");
+  });
+
   test("traders: gold buys four bundles, stone buys one for eight, only full bundles change hands", function () {
     var w = village(), g = w.g, t = shop(w), p = g.peasants[0];
     Object.assign(p, { gold: 1.1, logs: 0, stone: 16, boards: 0 });

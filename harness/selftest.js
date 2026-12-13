@@ -382,13 +382,23 @@ test("the ore cart replays alongside version 14 and 15 visits without ore", func
     G: 74, sx: 78, sy: 73, stock: { coal: 5 } }]);
   h.set("g.tick", 3599); h.step(1);
   var sc = h.scenario();
-  check(sc.version === 16 && h.g.trader.stock.ore === 2, "the new visit lacked ore");
+  check(sc.version >= 16 && h.g.trader.stock.ore === 2, "the new visit lacked ore");
   for (var version of [14, 15]) {
     var old = { ...sc, version, hash: "507499f0" }; /* recorded at e8f9dd7 and 6850b25 */
     check(h.replay(old).matches && h.g.trader.stock.ore == null, "the version " + version + " cart changed");
     check(h.game.RESCUES && h.game.MINERAL_SUPPLY, "an older replay changed the next game's rules");
   }
   check(h.replay(sc).matches && h.g.trader.stock.ore === 2, "the new cargo didn't replay");
+});
+
+test("the return cart keeps its old date in version 16, and new errands replay", function () {
+  var h = open({ seed: 7, gw: 272 });
+  h.step(12100);
+  var sc = h.scenario(), visit = h.g.trader?.id;
+  check(sc.version === 17, "missing new village rules");
+  var old = { ...sc, version: 16, hash: "d1ece9da" };  /* recorded at 7a6205d */
+  check(h.replay(old).matches && h.g.trader?.id === 11784, "version 16 market day moved");
+  check(h.game.VILLAGE_PASTIMES && h.replay(sc).matches && h.g.trader?.id === visit, "new errands didn't replay");
 });
 
 test("a crash keeps the run that caused it", function () {

@@ -436,15 +436,20 @@ function seasonFireToShare(g: Game, stands: PathStep[], builders: Peasant[]) {
   return waiting;
 }
 
-function seasonLayFire(g: Game, p: Peasant, stands: PathStep[]) {
+function seasonLayFire(g: Game, p: Peasant, stands: PathStep[], spare?: string) {
   var snowy: Task = null, snowyCost = Infinity;
+  var rows = spare ? [0, -1, 1] : [0];
   for (var stand of stands) {
     if (stand.c > snowyCost + 6) break;   /* a few extra footsteps for dry ground */
-    for (var side of [p.dir, -p.dir]) {
-      var x = stand.x + 5 * side, y = stand.y;
-      if (!pCampGround(g, p, x, y, false, true) || !seasonFireClear(g, stand.x, y, x, y)) continue;
-      var camp = { kind: "camp", winterFire: true, x, y, standX: stand.x, standY: y, rush: p.kindling >= 3, coal: !(p.kindling >= 3 || p.logs >= 3), t: 0, act: 0 };
+    /* A gentle slope often puts the flat patch one step up or down.
+       Stay within pCampOk's reach of the actual standing place. */
+    for (var side of [p.dir, -p.dir]) for (var dy of rows) {
+      var x = stand.x + 5 * side, y = stand.y + dy;
+      if (!pCampGround(g, p, x, y, false, true) || !seasonFireClear(g, stand.x, stand.y, x, y)) continue;
+      var camp = { kind: "camp", ...(spare ? { social: true } : { winterFire: true }), x, y, standX: stand.x, standY: stand.y,
+        rush: spare ? spare === "kindling" : p.kindling >= 3, coal: spare ? spare === "coal" : !(p.kindling >= 3 || p.logs >= 3), t: 0, act: 0 };
       if (!seasonSnowHearth(g, x, y)) return camp;
+      if (spare) continue;
       if (!snowy) { snowy = camp; snowyCost = stand.c; }
     }
   }

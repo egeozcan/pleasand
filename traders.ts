@@ -16,13 +16,18 @@ interface Trader {
 }
 var TRADER_VISITS = true;   /* the harness replays older recordings with their original visitors */
 var TRADER_REQUESTS = true;
-var TRADER_FIRST = 3600, TRADER_RETURN = 5400, TRADER_STAY = 2700, TRADER_STRANDED = 900;
+var TRADER_FIRST = 3600, TRADER_RETURN = 3600, TRADER_STAY = 2700, TRADER_STRANDED = 900;
 var TRADE_WARES: TradeWare[] = ["fish", "boards", "coal", "glass", "ore"];
 var TRADE_BUNDLE = { fish: 1, boards: 2, coal: 1, glass: 1, ore: 1 };
 var TRADE_MONEY: TradeMoney[] = ["gold", "stone", "salt", "boards", "logs"];
 var TRADE_PRICE = { gold: 0.25, logs: 1, boards: B_BOARDS, salt: 4, stone: 8 };
 var TRADE_COLOR = "#72daca";
 
+/* The road can end half a valley from the village. Leave time to walk
+   round a pond as well as across the flats, up to 75 seconds in all. */
+function traderStay(g: Game) {
+  return TRADER_STAY + (VILLAGE_PASTIMES ? Math.min(1800, Math.max(0, g.gw - VIEW_GW) * 3) : 0);
+}
 function traderReset(g: Game) {
   delete g.trader;
   delete g.traderLastSide;
@@ -75,7 +80,7 @@ function traderArrival(g: Game): Trader | null {
   var dice = rngMake(g.tick + 31 * best.y + 137 * best.stop);
   var load = Math.floor(dice.random() * 3);
   var cart: Trader = { x: best.x, y: best.y, dir: best.dir, stop: best.stop, id: g.tick, homeDir: -best.dir, phase: "arriving",
-    closeAt: g.tick + 3 * Math.abs(best.stop - best.x) + TRADER_STAY, blockedAt: -1,
+    closeAt: g.tick + 3 * Math.abs(best.stop - best.x) + traderStay(g), blockedAt: -1,
     stock: { fish: 4 + load, boards: (4 - load) * TRADE_BUNDLE.boards,
       coal: 2 + Math.floor(dice.random() * 4), glass: 2 + Math.floor(dice.random() * 4) }, takings: {} };
   if (MINERAL_SUPPLY && g.know.smelt && g.sites.some(mWorkingFurnace)) cart.stock.ore = 2;
@@ -121,7 +126,7 @@ function traderGone(g: Game, stranded: boolean) {
   feed(g, stranded ? "the road stayed blocked. the peddler has gone" : "the peddler rolled out of the valley", TRADE_COLOR, "trader", g.trader.x);
   if (TRADER_REQUESTS) g.traderLastVisit = g.trader.id;
   delete g.trader;
-  g.traderDue = g.tick + TRADER_RETURN;
+  g.traderDue = g.tick + (VILLAGE_PASTIMES ? TRADER_RETURN : 5400);
 }
 function traderStep(g: Game) {
   if (!TRADER_VISITS) return;
@@ -157,7 +162,7 @@ function traderStep(g: Game) {
     }
     var next = t.x + t.dir, row = cartRoad(g, next, y);
     if (t.phase === "arriving" && (t.x === t.stop || row < 0)) {
-      t.phase = "open"; t.closeAt = g.tick + TRADER_STAY;
+      t.phase = "open"; t.closeAt = g.tick + traderStay(g);
       feed(g, t.extra ? "the peddler brought extra " + tradeName(t.extra) + ", just as the village asked" :
         "the peddler put up the awning. salt fish and supplies for sale", TRADE_COLOR, "trader", t.x);
       return;

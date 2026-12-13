@@ -3908,6 +3908,7 @@ require("./picker.js")(test, check, sim);
 require("./hand.js")(test, check, sim);
 require("./cursor.js")(test, check, sim);
 require("./traders.js")(test, check, sim);
+require("./pastimes.js")(test, check, sim);
 require("./minerals.js")(test, check, sim);
 /* the heat step's walk by words, against its walk by cells (heat.ts) */
 require("./heat.js")(test, check, sim);

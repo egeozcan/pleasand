@@ -264,10 +264,17 @@ function lPickable(g: Game, p: Peasant, x: number, y: number) {
   if (bSiteAround(g, x, y, null, 2)) return false;   /* (somebody's house, somebody's field: theirs) */
   return true;
 }
-function lGoGather(g: Game, p: Peasant) {
+function lGoGather(g: Game, p: Peasant, nearby = false) {
   if (p.lGatherT > g.tick) return false;
-  p.lGatherT = g.tick + 900 + irnd(900);
-  var t = pFind(g, p, L_LOOSE, 70, function (g2, x, y) { return !pAvoid(g2, p, x) && lPickable(g2, p, x, y); }, 16);
+  /* A quick look for workshop supplies on the way to work shouldn't
+     use up the regular scavenging trip if there's nothing there. */
+  if (nearby && (Math.floor(g.tick / 20) + p.id) % 8) return false;
+  var t = pFind(g, p, L_LOOSE, nearby ? 32 : 70, function (g2, x, y) {
+    var c = pCell(g2, x, y);
+    if (nearby && c !== MAT.ASH && c !== MAT.SALT) return false;
+    return !pAvoid(g2, p, x) && lPickable(g2, p, x, y);
+  }, 16);
+  if (t || !nearby) p.lGatherT = g.tick + 900 + irnd(900);
   if (!t) return false;
   p.task = { kind: "gather", x: t.x, y: t.y, t: 0, act: 0, n: 0, what: L_AS[pCell(g, t.x, t.y)] };
   return true;
@@ -780,9 +787,35 @@ function lTaskPotash(g: Game, p: Peasant, k: Task) {
 /* -------------------------------------------------------------------
    BLACK POWDER: coal, salt and ash, ground fine
    ------------------------------------------------------------------- */
+/* One person tends the bowl while supplies are low. Count a trip to
+   the store as part of the same job, even before anything changes hands. */
+function lPowderWanted(g: Game, p: Peasant) {
+  return g.know.powder && g.know.mine && pCanPause(g, p) && lToHand(g, "powder") < 3 &&
+    !g.peasants.some(q => q !== p && !q.dead && (q.task?.kind === "grind" || (q.task?.kind === "store" && q.task.want < 0)));
+}
+function lPowderKit(g: Game, p: Peasant, f?: Site) {
+  var st = f?.stock;
+  if (Math.floor(p.ash || 0) + Math.floor(st?.ash || 0) < 2 ||
+      !(p.salt >= 1 || st?.salt >= 1) || !(p.coal >= 1 || st?.coal >= 1)) return false;
+  var furnace = f || mSites(g, "furnace", true)[0];
+  if (!mWorkingFurnace(furnace)) return !f;
+  /* Let the smith have the ore and its fuel, and leave the kiln's
+     orders alone. A miner can still use their own spare lump. */
+  var keep = (furnace.stock?.ore || 0) + (g.wAny ? hSmeltHold(g) : 0);
+  if (p.ore || (p.coal && !furnace.stock?.coal)) return false;
+  return (furnace.stock?.coal || 0) + (p.coal || 0) >= keep + 1;
+}
+function lMakePowder(g: Game, p: Peasant) {
+  if (!lPowderWanted(g, p)) return false;
+  if (lPowderKit(g, p)) {
+    p.task = { kind: "grind", t: 0, act: 0, away: 0 };
+    return true;
+  }
+  return lGoStore(g, p, true);
+}
 function lPowderPick(g: Game, p: Peasant) {
   /* the makings in their pockets, and nowhere near a fire: grind some */
-  if ((p.powder || 0) < L_POCKET.powder - 1 && (p.coal || 0) >= 1 && (p.salt || 0) >= 1 && (p.ash || 0) >= 2 && Math.random() < 0.4 && !p.fire) {
+  if (!VILLAGE_PASTIMES && (p.powder || 0) < L_POCKET.powder - 1 && (p.coal || 0) >= 1 && (p.salt || 0) >= 1 && (p.ash || 0) >= 2 && Math.random() < 0.4 && !p.fire) {
     p.task = { kind: "grind", t: 0, act: 0, away: 0 };
     return true;
   }
@@ -818,7 +851,7 @@ function lTaskGrind(g: Game, p: Peasant, k: Task) {
   if (k.act < L_GRIND) return true;
   p.coal--; p.salt--; p.ash -= 2; p.powder = (p.powder || 0) + 1;
   g.found.powder = (g.found.powder || 0) + 1;
-  if (!g.got.powder) { feed(g, p.name + " ground the first black powder. nobody breathe", "#d8c8b0", "powder"); achieve(g, "powder"); }
+  if (!g.got.powder) { feed(g, p.name + " ground the first black powder. nobody breathe", "#d8c8b0", "powder", p); achieve(g, "powder"); }
   return iDone(p, true);
 }
 /* the first rock still to come out of a gallery that is going on (its lowest phase), and the gallery: {s, ph, x} */
@@ -1223,21 +1256,25 @@ function lTaskGlass(g: Game, p: Peasant, k: Task) {
    some for the bowl or the field fetches it back out
    ------------------------------------------------------------------- */
 var L_KEEP = 4;             /* what they keep in a pocket of ash or salt, when they empty the rest into the store */
-function lGoStore(g: Game, p: Peasant) {
+function lGoStore(g: Game, p: Peasant, forPowder = false) {
   if (p.lStoreT > g.tick) return false;
-  p.lStoreT = g.tick + 600 + irnd(600);
   var f = mSites(g, "furnace", true)[0], K = g.know;
+  var kit = VILLAGE_PASTIMES && f && Math.abs(f.sx - p.x) <= 120 && lPowderWanted(g, p) &&
+    mFurnaceTrip(g, f, p) && lPowderKit(g, p, f);
+  if (forPowder && !kit) return false;
+  p.lStoreT = g.tick + 600 + irnd(600);
   if (!f || mFurnaceFar(g, f, p, 220) || mCrew(g, "store", f.id) >= 2) return false;
   var st = f.stock || {}, what = null, put = false, want = 0;
+  if (kit) { what = "the makings of black powder"; want = -1; }
   /* full up: the rest goes in */
-  if ((p.ash || 0) >= L_POCKET.ash - 2) { what = "ash"; put = true; }
+  else if ((p.ash || 0) >= L_POCKET.ash - 2) { what = "ash"; put = true; }
   else if ((p.salt || 0) >= L_POCKET.salt - 2) { what = "salt"; put = true; }
   /* glass or iron left on the furnace's pile (a glasshouse given up), wanted by one going up: fetched */
   else if ((st.glass || 0) >= 1 && lWantForGlasshouse(g, "glass") > 0.5 && (p.glass || 0) < 4) { what = "glass"; want = Math.min(8, Math.floor(st.glass)); }
   else if ((st.iron || 0) >= 0.2 && lWantForGlasshouse(g, "iron") > 0.1 && (p.iron || 0) < 2) { what = "iron"; want = Math.min(6, st.iron); }
   /* the makings of a charge, out of the pile, all at once (coal too, if they have none): ground there and then. a village
      with a pile like that, and not a charge about it, is a village not trying */
-  else if (K.powder && K.mine && lToHand(g, "powder") < 3 && (st.salt || 0) + (p.salt || 0) >= 1 && (st.ash || 0) + (p.ash || 0) >= 2 &&
+  else if (!VILLAGE_PASTIMES && K.powder && K.mine && lToHand(g, "powder") < 3 && (st.salt || 0) + (p.salt || 0) >= 1 && (st.ash || 0) + (p.ash || 0) >= 2 &&
            (st.coal || 0) + (p.coal || 0) >= 1 && Math.random() < 0.6) { what = "the makings of black powder"; want = -1; }
   /* the makings of a charge, all but this: fetched */
   else if (K.powder && (p.coal || 0) >= 1 && (p.powder || 0) < 2 && (p.salt || 0) < 1 && (st.salt || 0) >= 1) { what = "salt"; want = 2; }
@@ -1271,6 +1308,7 @@ function lTaskStore(g: Game, p: Peasant, k: Task) {
   }
   var st = s.stock || (s.stock = {}), r = k.what, n;
   if (k.want < 0) {
+    if (VILLAGE_PASTIMES && (!lPowderWanted(g, p) || !lPowderKit(g, p, s))) return iDone(p, false);
     /* coal, salt and ash, whatever they are short of, off the pile: and a bowl, a few steps off from the hearth */
     var need = { coal: 1, salt: 1, ash: 2 }, got = 0;
     for (var q in need) { var take = Math.max(0, Math.min(need[q] - Math.floor(p[q] || 0), Math.floor(st[q] || 0))); st[q] = (st[q] || 0) - take; p[q] = (p[q] || 0) + take; got += take; }
