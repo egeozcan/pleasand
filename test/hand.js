@@ -83,7 +83,7 @@ module.exports = function (test, check, sim) {
   });
 
   /* the flyout fits all of its groups */
-  test("hand: HAND is last in MORE under THE HAND, with its icon, and the flyout fits", function () {
+  test("hand: recordings keep HAND last in the legacy MORE flyout with its icon and shortcut", function () {
     var h = H.open({ seed: 5 }), w = h.game, g = h.g, P = h.pick, k = P.length - 1;
     check(P[k].name === "HAND" && P[k].tool === "hand" && P[k].more === "hand" && P[k].key === "Y" && P[k].desc, "HAND is not the last tool in MORE: " + JSON.stringify(P[k]));
     check(w.ICONS.hand && w.ICONS.handShut, "no palm for the picker, or for the cursor");
@@ -1583,7 +1583,7 @@ module.exports = function (test, check, sim) {
     var h = H.open({ seed: 5 }), w = h.game, g = h.g;
     function at(sx, sy) { return { x: (sx - h.PANEL) / h.CELL - 0.5, y: (sy - h.PLAY_Y) / h.CELL - 0.5 }; }
     h.select("STONE");
-    var r = at(20, w.MORE_Y + 5); h.tap(r.x, r.y);
+    var tapMore = require("./picker").tapLegacyMore; tapMore(h);
     check(g.moreOpen, "(the test wants MORE open)");
     var c = at(h.PANEL + 40, w.MORE_TOP + 10), j = Math.round(c.y + 0.5) * g.gw + Math.round(c.x + 0.5);
     h.tap(c.x, c.y);
@@ -1599,20 +1599,20 @@ module.exports = function (test, check, sim) {
     check(b._eval("MORE_TOP") === w.MORE_TOP && b._eval("MORE_H") === w.MORE_H, "the replay left the flyout as it was then");
     /* (and before TRESTLE as well: MORE's flyout shorter again, its top 32 px lower than before TURF) */
     var c2 = at(h.PANEL + 40, w.MORE_TOP + 28), j2 = Math.round(c2.y + 0.5) * g.gw + Math.round(c2.x + 0.5);
-    var e = H.open({ seed: 5 }); e.select("STONE"); e.tap(r.x, r.y); e.tap(c2.x, c2.y); e.step(5);
+    var e = H.open({ seed: 5 }); e.select("STONE"); tapMore(e); e.tap(c2.x, c2.y); e.step(5);
     var older = e.scenario(); older.picks = older.picks.slice(0, older.picks.indexOf("STAINED GLASS") + 1); delete older.hash;
     var f2 = H.open({ seed: 5 }); f2.replay(older);
     check(!f2.g.moreOpen && f2.g.m[j2] === w.MAT.STONE, "a click over the flyout from before TRESTLE, replayed: open " + f2.g.moreOpen + ", painted " + (f2.g.m[j2] === w.MAT.STONE));
     /* (and a click on its edge, under its last row, then, is not TRESTLE's row, now) */
     var c3 = at(h.PANEL + 40, w.MORE_Y + w.ROWH - 2);
-    var e3 = H.open({ seed: 5 }); e3.select("STONE"); e3.tap(r.x, r.y); e3.tap(c3.x, c3.y); e3.step(2);
+    var e3 = H.open({ seed: 5 }); e3.select("STONE"); tapMore(e3); e3.tap(c3.x, c3.y); e3.step(2);
     var oldest = e3.scenario(); oldest.picks = oldest.picks.slice(0, oldest.picks.indexOf("STAINED GLASS") + 1); delete oldest.hash;
     var f3 = H.open({ seed: 5 }); f3.replay(oldest);
     check(f3.pick[f3.g.sel].name === "STONE", "a click on the edge of the flyout from before TRESTLE picked " + f3.pick[f3.g.sel].name);
     check(f3._eval("MORE_ROWS").length === w.MORE_ROWS.length, "the replay left the flyout's rows short");
     /* (and the arrows, from before the hand: down from TRESTLE was PEASANT, and MORE's row still showed TRESTLE, so MORE
        opened on it, and the sky got trestle) */
-    var k4 = H.open({ seed: 5 }); k4.select("TRESTLE"); k4.key("arrowdown"); k4.tap(r.x, r.y);
+    var k4 = H.open({ seed: 5 }); k4.select("TRESTLE"); k4.key("arrowdown"); tapMore(k4);
     var sky = at(h.PANEL + 200, h.PLAY_Y + 40), js = Math.round(sky.y + 0.5) * g.gw + Math.round(sky.x + 0.5);
     k4.tap(sky.x, sky.y); k4.step(2);
     var pre = k4.scenario(); delete pre.hash;
@@ -1620,7 +1620,7 @@ module.exports = function (test, check, sim) {
     pre.ops.forEach(function (o) { if (o.op === "key") o.args.sel = "PEASANT"; });
     var f4 = H.open({ seed: 5 }); f4.replay(pre);
     /* (and Y, then an arrow at once, before the next tick: MORE's row remembers HAND, and opens on it, then and replayed) */
-    var k5 = H.open({ seed: 5 }); k5.key("y"); k5.key("arrowdown"); k5.tap(r.x, r.y); k5.tap(sky.x, sky.y); k5.step(2);
+    var k5 = H.open({ seed: 5 }); k5.key("y"); k5.key("arrowdown"); tapMore(k5); k5.tap(sky.x, sky.y); k5.step(2);
     var r5 = H.open({ seed: 5 }).replay(k5.scenario());
     check(k5.pick[k5.g.sel].name === "HAND" && r5.matches, "Y and an arrow, then MORE and a press in the sky: picked " + k5.pick[k5.g.sel].name + ", replayed to " + r5.hash + " not " + k5.hash());
     check(f4.pick[f4.g.sel].name === "TRESTLE" && f4.g.m[js] === w.MAT.TRESTLE && !f4.g.hand, "an arrow from before the hand, replayed, and MORE opened on " + f4.pick[f4.g.sel].name + ", the sky " + f4.g.m[js] + (f4.g.hand ? ", and the hand lifted" : ""));

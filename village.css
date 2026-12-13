@@ -22,15 +22,47 @@
   border: 0;
 }
 #village-nav button {
+  position: relative;
   flex: none;
   white-space: nowrap;
-  padding: 0 clamp(4px, .7vw, 14px);
-  font-size: clamp(9px, 56cqh, 18px);
+  padding: 0 min(.75cqw, 14px);
+  font-size: clamp(9px, min(55cqh, 1.94cqw), 18px);
   font-weight: 700;
   letter-spacing: -.025em;
+  color: #b6c6de;
 }
-#village-nav button:hover, #village-nav button:focus-visible { background: #192437; }
-#village-nav button[aria-expanded="true"] { color: #ffda79; background: #222b38; box-shadow: inset 0 -2px #e6b958; }
+#village-nav button span + span {
+  color: #fff1cd;
+  font-variant-numeric: tabular-nums;
+}
+#village-nav button:is([data-page="needs"], [data-page="ideas"]) {
+  margin-left: min(1.6cqw, 32px);
+}
+#village-nav button:is([data-page="needs"], [data-page="ideas"])::before {
+  content: "";
+  position: absolute;
+  left: max(-.8cqw, -16px);
+  inset-block: 22%;
+  width: 1px;
+  background: #455978;
+}
+#village-nav button:hover, #village-nav button:focus-visible { background: #192437; color: white; }
+#village-nav button[aria-expanded="true"] { color: #ffda79; background: #2a3241; box-shadow: inset 0 -2px #e6b958; }
+.village-room #village-nav {
+  background: #0a0d16;
+  border-bottom: 1px solid #26344e;
+}
+@container (width < 660px) and (height >= 26px) {
+  #village-nav button {
+    flex: 1 0 auto;
+    font-size: clamp(9px, min(3.12cqw, 36cqh), 14px);
+    line-height: 1.16;
+    padding: 0 .45cqw;
+  }
+  #village-nav button span { display: block; }
+  #village-nav button span + span { font-size: 1.05em; }
+  #village-nav button[data-page="needs"] span + span::before { content: "▾" / ""; }
+}
 #village-panel {
   position: absolute;
   box-sizing: border-box;
@@ -126,16 +158,3 @@ details[open] > .village-row::after { transform: rotate(135deg); }
   #village-list .village-row { min-height: 42px; }
   #village-panel .village-visit { min-height: 36px; }
 }
-
-.village-portrait #village-nav {
-  background: #0a0d16;
-  border-bottom: 1px solid #26344e;
-}
-.village-portrait #village-nav button {
-  flex: 1 0 auto;
-  padding: 2px 3px;
-  font-size: clamp(9px, 2.8vw, 13px);
-  line-height: 1.25;
-}
-.village-portrait #village-nav button span { display: block; }
-.village-portrait #village-nav button span + span { font-size: .95em; color: #a3b1c6; }
