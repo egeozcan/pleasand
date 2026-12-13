@@ -1,8 +1,8 @@
 "use strict";
 
 module.exports = function (test, check, sim) {
-  function clearing() {
-    var w = sim.load(7), g = w.g;
+  function clearing(width = 272) {
+    var w = sim.load(7, { gw: width }), g = w.g;
     w.sandClear(g);
     g.tick = 2000; g.ducks = []; g.peasants.length = 2;
     for (var x = 0; x < g.gw; x++) w.sandSet(g, 65 * g.gw + x, w.MAT.INERT);
@@ -76,6 +76,34 @@ module.exports = function (test, check, sim) {
     check(!p.task?.social && p.logs === 6 && !g.nextCamp, "ignored the new hazard or charged for a failed attempt");
     g.seasonStart = g.tick - w.SEASON_TICKS; p.campRetry = 0;
     check(!w.pGoCamp(g, p), "a summer break in winter");
+  });
+
+  test("pastimes: a guest leaves when the ground becomes dangerous", function () {
+    var { w, g, p, q } = clearing();
+    check(w.pGoCamp(g, p), "didn't find a spot");
+    for (var n = 0; n < 350 && !q.task?.resting; n++) w.gameTick(g);
+    check(q.task?.resting, "guest didn't arrive");
+    var x = Math.floor(q.x);
+    for (var i = -3; i <= 3; i++) w.sandSet(g, 64 * g.gw + x + i, Math.abs(i) < 3 ? w.MAT.ACID : w.MAT.INERT);
+    w.gameTick(g);
+    check(q.acid > 0 && !q.task?.visitCamp, "kept warming up in acid");
+    sim.step(w, 120);
+    check(!q.dead && Math.abs(q.x - x) > 2, "didn't escape the puddle");
+  });
+
+  test("pastimes: only a local shower puts off stacking a summer fire", function () {
+    var { w, g, p } = clearing(1088);
+    g.tick = 1800;
+    var cloud = w.seasonShower(g);
+    p.x = cloud.center + 0.5;
+    check(w.pGoCamp(g, p), "no dry hearth");
+    var camp = p.task;
+    g.shower = { start: g.tick - cloud.age, lastDrop: g.tick, imports: 1 };
+    check(!w.pCampGround(g, p, camp.x, camp.y, false, true), "chose ground under rain");
+    camp.act = 19; w.pTask(g, p);
+    check(!p.task && p.logs === 6 && !g.nextCamp, "spent logs after the cloud arrived");
+    p.x = 100.5; p.campRetry = 0;
+    check(w.pGoCamp(g, p), "rain across the valley stopped a dry camp");
   });
 
   test("pastimes: the builder walks past a fallen thatch roof", function () {

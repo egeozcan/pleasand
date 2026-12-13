@@ -2632,9 +2632,10 @@ function pReservedTask(p: Peasant): Task {
 }
 /* Free for a short errand. Leave entrusted loads on their way. */
 function pCanPause(g: Game, p: Peasant) {
-  return !p.dead && p.state === "walk" && !p.sleep && !p.stun && !p.panic && !p.fire && !p.swimming &&
+  return !p.dead && p.state === "walk" && !p.sleep && !p.stun && !p.panic && !p.fire && !p.swimming && !p.acid &&
     !p.climb && !p.rope && !p.falling && !p.jumping && p.cold < SHELTER_COLD && p.hunger <= P_HUNGRY &&
-    p.tired <= B_SLEEPY && !g.blaze.length && !p.hlWood && !p.hlChop && !p.rubble && p.coreCoal == null;
+    p.tired <= B_SLEEPY && !g.blaze.length && !p.hlWood && !p.hlChop && !p.rubble && p.coreCoal == null &&
+    !navHazard(g, Math.floor(p.x), Math.floor(p.y));
 }
 /* A summer fire takes just three. Leave a working log, or half a full
    load if there's building to do. The smith and great works get first
@@ -2676,6 +2677,12 @@ function pCampOk(g: Game, p: Peasant, x: number, fy: number, stacked?: boolean, 
 }
 function pCampGround(g: Game, p: Peasant, x: number, fy: number, stacked = false, strict = false) {
   if (x < 2 || x >= g.gw - 2 || fy < 2 || fy >= g.gh) return false;
+  /* At selection and again before spending the logs, look for rain
+     over the clearing. A cloud at the other end of the valley is fine. */
+  if (strict && !stacked && VILLAGE_PASTIMES && showerFalling(g) && !isWinter(g)) {
+    var cloud = seasonShower(g);
+    if (cloud && Math.abs(cloud.center - x) <= SHOWER_WIDTH / 2) return false;
+  }
   var k, y, c;
   if (bSiteAround(g, x, fy, null, 3)) return false;   /* not on somebody's field, or by their cross: the bucket brigade would only put it out */
   for (k = -1; k <= 1; k++) {
@@ -2836,8 +2843,7 @@ function pTask(g: Game, p: Peasant) {
     k.x = t.x; k.y = t.y; j = k.y * gw + k.x;
   }
   if (k.kind === "eat" && g.m[j] === MAT.BREADBERRY) return meadowTask(g, p, k);
-  if (k.kind === "camp" && k.social && (isWinter(g) || g.blaze.length || p.hunger > P_HUNGRY ||
-      p.cold >= SHELTER_COLD || seasonSnowHearth(g, k.x, k.y))) return iDone(p, true);
+  if (k.kind === "camp" && k.social && (isWinter(g) || !pCanPause(g, p) || seasonSnowHearth(g, k.x, k.y))) return iDone(p, true);
   if (k.kind === "camp" && (k.winterFire || k.social) && !seasonWalkToFire(g, p, k)) return false;
   if ((k.kind === "light" || k.kind === "camp") && (k.y < fy - 10 || k.y > fy + 2)) {
     /* out of reach up or down: forget it once close enough to see that */
@@ -2933,7 +2939,7 @@ function pTask(g: Game, p: Peasant) {
       var count = Math.min(slots.length, p[fuel] || 0);
       if (hearth && (count < 3 || !seasonFireClear(g, fx, fy, k.x, k.y))) return iDone(p, true);
       if (k.social) {
-        if (!pCanPause(g, p) || pCampSurplus(g, p) !== fuel) return iDone(p, true);
+        if (pCampSurplus(g, p) !== fuel) return iDone(p, true);
         count = 3;
       }
       if (!count) { p.task = null; return false; }

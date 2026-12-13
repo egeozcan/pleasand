@@ -1592,7 +1592,7 @@ function bHotNear(g: Game, x0: number, y0: number, r: number) {
 }
 function bTaskWarm(g: Game, p: Peasant, k: Task) {
   if (k.visitCamp) {
-    if (++k.t > 600 || isWinter(g) || p.hunger > P_HUNGRY || p.cold >= SHELTER_COLD || g.blaze.length ||
+    if (++k.t > 600 || isWinter(g) || !pCanPause(g, p) ||
         (k.t % 15 === 0 && (!bHotNear(g, k.x, k.y, 3) || seasonFireAt(g, k.standX, k.standY, false) < 0)))
       return iDone(p, true);
     if (!seasonWalkToFire(g, p, k)) { k.resting = false; return false; }

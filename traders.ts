@@ -282,7 +282,7 @@ function traderShop(g: Game, p: Peasant, enquire = false) {
   var distance = TRADER_REQUESTS && t ? Math.max(5, (t.closeAt - g.tick - 24) * 0.18) : 160;
   if (!t || t.phase !== "open" || p.dead || p.state !== "walk" || p.sleep || p.fire || p.stun || p.panic ||
       p.swimming || p.climb || p.rope || p.falling || p.jumping || p.cold >= SHELTER_COLD || Math.abs(t.x - p.x) > distance || Math.abs(t.y - p.y) > (TRADER_REQUESTS ? 64 : 36) ||
-      pAvoid(g, p, t.x)) return false;
+      (VILLAGE_PASTIMES && p.acid > 0) || pAvoid(g, p, t.x)) return false;
   /* There's one counter. Let the rest of the village get on with its day while someone's coming. */
   if (g.peasants.some(q => {
     var job = VILLAGE_PASTIMES ? pReservedTask(q) : q.task;
@@ -311,7 +311,8 @@ function traderReach(g: Game, t: Trader, x: number, y: number) {
 }
 function traderTask(g: Game, p: Peasant, k: Task) {
   var t = g.trader;
-  if (!t || t.id !== k.visit || t.phase !== "open" || p.fire || p.panic || navHazard(g, t.x, t.y)) return iDone(p, false);
+  if (!t || t.id !== k.visit || t.phase !== "open" || p.fire || p.panic || (VILLAGE_PASTIMES && p.acid > 0) ||
+      navHazard(g, t.x, t.y)) return iDone(p, false);
   var x = Math.floor(p.x), y = Math.floor(p.y);
   if (!traderReach(g, t, x, y)) {
     if (iWalk(g, p, k, "trade" + t.id, t.x, t.y, (X, Y) => traderReach(g, t, X, Y))) pGiveUp(g, p, t.x);
