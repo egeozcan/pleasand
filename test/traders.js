@@ -73,6 +73,19 @@ module.exports = function (test, check, sim) {
     check(!p.task && p.logs === 2 && !t.takings.logs, "put a bargain before getting out of the water");
   });
 
+  test("traders: a buyer who has to swim gives up the counter", function () {
+    var w = village(), g = w.g, p = g.peasants[0], t = shop(w);
+    var next = { ...p, id: p.id + 1, x: t.x + 3 };
+    g.peasants.push(next);
+    p.x = t.x + 30;
+    check(w.traderShop(g, p) && !w.traderShop(g, next), "no queue");
+    for (var y = 60; y <= 75; y++)
+      for (var x = p.x - 6; x <= p.x + 6; x++) w.sandSet(g, y * g.gw + x, w.MAT.WATER);
+    w.pStep(g, p);
+    check(p.swimming && !p.task && w.traderShop(g, next), "the swimmer held the counter");
+    check(p.logs === 2 && !t.takings.logs, "charged the swimmer");
+  });
+
   test("traders: gold buys four bundles, stone buys one for eight, only full bundles change hands", function () {
     var w = village(), g = w.g, t = shop(w), p = g.peasants[0];
     Object.assign(p, { gold: 1.1, logs: 0, stone: 16, boards: 0 });

@@ -109,6 +109,18 @@ module.exports = function (test, check, sim) {
     check(!w.lMakePowder(g, q), "ignored the fire alarm");
   });
 
+  test("pastimes: finding enough loose powder during the job saves the supplies", function () {
+    var { w, g, p } = clearing();
+    g.know.mine = g.know.powder = "TEST";
+    Object.assign(p, { coal: 1, salt: 1, ash: 2, powder: 2.5 });
+    w.pPickTask(g, p);
+    check(p.task?.kind === "grind", "didn't set to work");
+    for (var x of [98, 99, 101, 102]) w.sandSet(g, 64 * g.gw + x, w.MAT.GUNPOWDER);
+    sim.step(w, w.L_GRIND);
+    check(p.powder >= 3 && p.powder <= w.L_POCKET.powder && p.coal === 1 && p.salt === 1 && p.ash === 2,
+      "crafted after a pickup met the village's needs");
+  });
+
   test("pastimes: a volunteer who steps back from the foundry keeps the job", function () {
     for (var kind of ["camp", "grind"]) {
       var { w, g, p, q } = clearing();

@@ -852,6 +852,8 @@ function lTaskGrind(g: Game, p: Peasant, k: Task) {
   if (k.act % 18 === 0) pChips(g, p.x + p.dir * 2, p.y - 3, 1, [SAND_PAL[MAT.GUNPOWDER][0], SAND_PAL[MAT.GUNPOWDER][100]]);
   if (k.act === 30 && (p.sayT <= 0 || Math.random() < 0.4)) pSay(g, p, "grind");
   if (k.act < L_GRIND) return true;
+  /* Passers-by can have picked up enough in the meantime. */
+  if (VILLAGE_PASTIMES && !lPowderWanted(g, p)) return iDone(p, false);
   p.coal--; p.salt--; p.ash -= 2; p.powder = (p.powder || 0) + 1;
   g.found.powder = (g.found.powder || 0) + 1;
   if (!g.got.powder) { feed(g, p.name + " ground the first black powder. nobody breathe", "#d8c8b0", "powder", p); achieve(g, "powder"); }
