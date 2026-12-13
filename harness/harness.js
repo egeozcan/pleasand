@@ -38,7 +38,7 @@ function Harness(opts) {
   this.loaded = loader.loadGame({ seed: opts.seed == null ? 1 : opts.seed, startTime: opts.startTime || 0, host: this.host, gw: this.gw, root: opts.root });
   this._eval = this.loaded.eval;
   if (opts.leafRoofs) this._eval("HUT_THATCH = false");
-  if (opts.meadows === false) this._eval("MEADOWS = false; if (typeof RESCUES !== 'undefined') RESCUES = false");
+  if (opts.meadows === false) loader.usePreMeadowRules(this._eval);
   if (!this.loaded.boot()) throw new Error("harness: the game did not boot (no DOMContentLoaded handler)");
   this.g = this._eval("g");
   this._eval("SAVE_J.on = false");   /* the browser's save journal: the harness keeps its own log */
@@ -157,6 +157,8 @@ Harness.prototype.hash = function () {
     mix(p.id); mix(p.dead ? -1 : 1); mix(Math.round(p.x * 4096)); mix(Math.round(p.y * 4096));
     mixStr(String(p.state)); mix(p.task ? 1 : 0); if (p.task) mixStr(String(p.task.kind));
     if (p.market) mixStr(JSON.stringify(p.market));
+    if (p.coreCoal != null) { mix(p.coreCoal); mix(p.coal); mix(p.ore); }
+    if (p.task?.kind === "auger") mixStr(JSON.stringify(p.task));
     if (p.task && p.task.loft) mixStr(JSON.stringify(p.task));
     if (p.sheaves || p.loftRest) { mix(p.sheaves); mix(p.loftRest); }
     if (p.stingUntil || p.thornSafe || p.kindling) { mix(p.stingUntil); mix(p.thornSafe); mix(p.kindling); }
@@ -1209,6 +1211,7 @@ Harness.prototype.scenario = function () {
   if (version === 12 && this._eval("typeof IRRIGATION !== 'undefined' && IRRIGATION")) version = 13;
   if (version === 13 && this._eval("typeof MEADOWS !== 'undefined' && MEADOWS")) version = 14;
   if (version === 14 && this._eval("typeof RESCUES !== 'undefined' && RESCUES")) version = 15;
+  if (version === 15 && this._eval("typeof MINERAL_SUPPLY !== 'undefined' && MINERAL_SUPPLY")) version = 16;
   var sc = { version: version, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
   /* Flyouts cover part of the field. Keep their positions separate from the simulation version. */
   var groups = this._eval("typeof BRUSH_GROUPS !== 'undefined' && BRUSH_GROUPS");
@@ -1342,6 +1345,8 @@ Harness.prototype.replay = function (sc, opts) {
   if (meadows != null) this._eval("MEADOWS = " + (this._scVersion >= 14));
   var rescues = this._eval("typeof RESCUES !== 'undefined' ? RESCUES : null");
   if (rescues != null) this._eval("RESCUES = " + (this._scVersion >= 15));
+  var minerals = this._eval("typeof MINERAL_SUPPLY !== 'undefined' ? MINERAL_SUPPLY : null");
+  if (minerals != null) this._eval("MINERAL_SUPPLY = " + (this._scVersion >= 16));
   var oldRoad = this._scVersion < 10 && this._eval("typeof TRADER_VISITS !== 'undefined' && TRADER_VISITS");
   if (oldRoad) this._eval("TRADER_VISITS = false");
   try {
@@ -1361,6 +1366,7 @@ Harness.prototype.replay = function (sc, opts) {
     if (irrigation != null) this._eval("IRRIGATION = " + irrigation);
     if (meadows != null) this._eval("MEADOWS = " + meadows);
     if (rescues != null) this._eval("RESCUES = " + rescues);
+    if (minerals != null) this._eval("MINERAL_SUPPLY = " + minerals);
     if (oldRoad) this._eval("TRADER_VISITS = true");
     if (oldSeeds) this._eval("PLANT_SCATTER = true");
     if (oldPlants) this._eval("PLANT_LIFE = true");

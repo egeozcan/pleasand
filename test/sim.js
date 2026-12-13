@@ -15,7 +15,7 @@
 "use strict";
 var fs = require("fs"), path = require("path"), zlib = require("zlib");
 var ROOT = path.join(__dirname, "..");
-var FILES = require("../harness/loader.js").gameFiles(), gameSource = require("../harness/loader.js").gameSource;   /* the same list, and order, index.html loads */
+var loader = require("../harness/loader.js"), FILES = loader.gameFiles(), gameSource = loader.gameSource;   /* the same list, and order, index.html loads */
 
 function stubCtx() {
   var c = { createImageData: function (w, h) { return { data: new Uint8ClampedArray(w * h * 4), width: w, height: h }; },
@@ -45,7 +45,7 @@ function load(seed, opts) {
     { readyState: opts.leafRoofs || opts.meadows === false ? "loading" : "complete", createElement: stubCanvas, getElementById: stubCanvas, addEventListener: function () {} },
     function () {}, { now: function () { return 0; } }, M);
   if (opts.leafRoofs) ev("HUT_THATCH = false");
-  if (opts.meadows === false) ev("MEADOWS = false; RESCUES = false");
+  if (opts.meadows === false) loader.usePreMeadowRules(ev);
   if (opts.leafRoofs || opts.meadows === false) ev("boot()");
   /* cache a zero-eval live getter closure per identifier so w.pCell / w.g / w.AIRY never re-parse via eval() */
   var getters = Object.create(null);

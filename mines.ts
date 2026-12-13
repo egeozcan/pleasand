@@ -48,13 +48,15 @@ interface Game {
 /* (what this file keeps on a villager) */
 interface Peasant {
   iron?: number; tools?: number; coal?: number; ore?: number; worn?: number; wear?: number;
+  coreCoal?: number;   /* part of the pocket promised to the furnace, even if the delivery is interrupted */
+  ironRoute?: { furnace: number; until: number; blocked: boolean };
 }
 /* (what this file keeps on a site) */
 interface Site {
   out?: any; mouth?: any; hot?: number; fc?: any; ref?: any; top?: any; bot?: any;
   mine?: boolean; lv?: number; sunk?: boolean; spots?: any; on?: any; col?: any; sx?: any; sy?: any; spotT?: number;
   spotLast?: number; cleared?: number; floodT?: number; lad?: any; T?: number; B?: any; xa?: any; xb?: any;
-  ironProps?: boolean;
+  ironProps?: boolean; shortSince?: number; augerRetry?: number;
 }
 
 var M_SAND = 16;            /* as much sand as they will dig a mine's head down through (the collar holds it back) */
@@ -67,6 +69,8 @@ var M_LEVEL = M_ROOF + 4;   /* the upper level of a mine: its floor, this far up
 var M_TOWER_H = 24;         /* a tower, from the floor to the lookout */
 var M_TOWERS = 2;
 var M_SMELT = 150;          /* ticks at the bellows for a bar of iron */
+var MINERAL_SUPPLY = true;  /* the harness can play back earlier villages */
+var M_CORE = 3, M_AUGER = 720, M_SHORT = 1200;   /* lumps of each, ticks at the handle, ticks to wait for ordinary deliveries */
 var M_FORGE = 160;          /* ticks at the anvil for a set of iron tools (a bar of iron) */
 var M_WEAR = 320;           /* strokes before iron tools are worn out */
 var M_POCKET = { stone: 24, coal: 12, ore: 12, gold: 99, salt: 12 };   /* what fits in a pocket. the rest is kicked down the tunnel */
@@ -132,6 +136,7 @@ function mPick(g: Game, p: Peasant, hungry: boolean) {
   if (!K.mine) return false;
   /* ore and coal in their pockets, and a furnace to put it in */
   if (K.smelt && !hungry && mGoSmelt(g, p)) return true;
+  if (MINERAL_SUPPLY && K.smelt && !hungry && mGoAuger(g, p)) return true;
   /* no tools (or worn out), and iron about: off to the furnace to forge some */
   if (K.forge && !hungry && !p.tools && Math.random() < 0.3 && mGoForge(g, p)) return true;
   /* a mine wants hands, not wood: anybody will do */
@@ -156,6 +161,7 @@ function mPick(g: Game, p: Peasant, hungry: boolean) {
 }
 /* one tick of one of the jobs in here, or undefined if it is not one of ours */
 function mTask(g: Game, p: Peasant, k: Task) {
+  if (k.kind === "auger") return mTaskAuger(g, p, k);
   if (k.kind === "smelt") return mTaskSmelt(g, p, k);
   if (k.kind === "forge") return mTaskForge(g, p, k);
   if (k.kind === "lookout") return mTaskLookout(g, p, k);
@@ -1098,6 +1104,174 @@ function mFurnacePlot(g: Game, x0: number, mouth, ref) {
   dig.sort(function (a, b) { return a[1] - b[1]; });
   return { x0: x0, G: G, fill: fill, dig: dig, mouth: mouth, sy: sg - 1 };
 }
+function mWorkingFurnace(f: Site) {
+  return f?.kind === "furnace" && f.done && !f.repair && (!MINERAL_SUPPLY || (!f.handH && !f.handD && !f.handX));
+}
+/* A failed building trip might mean it is the building that is cut off.
+   Keep counting bars on the furnace side. Only test doubtful carriers,
+   at most once in ten seconds, and always count a smith at the hearth. */
+function mIronCutOff(g: Game, f: Site, p: Peasant) {
+  if (Math.abs(p.x - f.sx - 0.5) <= 1.5 && mBySpot(g, Math.floor(p.y), mSpotRow(g, f))) return false;
+  if (p.ironRoute?.furnace === f.id && p.ironRoute.until > g.tick) return p.ironRoute.blocked;
+  var at = navHere(g, p);
+  if (!at) return false;
+  p.ironRoute = { furnace: f.id, until: g.tick + 600, blocked: !mCoreReturn(g, f, at.x, at.y) };
+  return p.ironRoute.blocked;
+}
+/* A small batch at a time, up to the iron reserve for street lamps.
+   For a stalled project within a walk of the furnace, cover its unpaid
+   iron even if there are bars at the far end of the valley. Only great
+   works send for supplies from anywhere (wPick). */
+function mBarShort(g: Game, f: Site) {
+  if (mIronToHand(g) <= I_POST_IRON - M_CORE) return M_CORE;
+  var want = I_POST_IRON, carriers = [];
+  for (var p of g.peasants) {
+    if (p.dead || !p.iron) continue;
+    var failed = p.failSite && bSite(g, p.failSite);
+    var stranded = wStranded(g, p, "iron") || (failed && !failed.done && failed.unreached && bNeed(g, failed, "iron") > 1e-6);
+    if (stranded && mIronCutOff(g, f, p)) continue;
+    want -= p.iron;
+    carriers.push(p);
+  }
+  if (want < M_CORE) for (var s of g.sites) {
+    if (s.done || s.free || s.wonder || g.tick - s.last < M_SHORT) continue;
+    if (bSiteDistance(g, { x: f.sx + 0.5, y: f.sy }, s) >= B_SITE_RANGE) continue;
+    var need = bNeed(g, s, "iron");
+    if (need <= 1e-6) continue;
+    for (var q of carriers) if (q.task?.site === s.id || bSiteDistance(g, q, s) < B_SITE_RANGE) need -= q.iron;
+    want = Math.max(want, need);
+    if (want >= M_CORE) break;
+  }
+  return clamp(Math.ceil(want - 1e-6), 0, M_CORE);
+}
+function mFurnaceTrip(g: Game, f: Site, p: Peasant) {
+  return !mFurnaceFar(g, f, p, 220) && (!MINERAL_SUPPLY || (!pAvoid(g, p, f.sx) && !wNoGo(g, p, f.id)));
+}
+/* At the cart a neighbour who can bring a lump is reason to save a log.
+   After a long shortage the auger only counts what is actually on its way. */
+function mFurnaceSupply(g: Game, f: Site, includeLoose: boolean) {
+  var ore = f.stock?.ore || 0, coal = f.stock?.coal || 0;
+  for (var p of g.peasants) {
+    if (p.dead || p.state !== "walk" || !(p.ore || p.coal)) continue;
+    if (p.task?.kind !== "smelt" || p.task.site !== f.id) {
+      if (!includeLoose || !mFurnaceTrip(g, f, p)) continue;
+    }
+    ore += p.ore || 0;
+    coal += mCoalLoad(f, p);
+  }
+  return { ore, coal };
+}
+/* THE DEEP AUGER. A narrow sample from below the floor, worked by hand.
+   The ladder and the rock it stands on stay put. One handle in the village. */
+function mCoreOrder(g: Game, f: Site, supply = mFurnaceSupply(g, f, false)) {
+  var ore = supply.ore || 0, coal = supply.coal || 0;
+  var kiln = g.wAny ? hKilnCoal(g.kiln) : 0, fuel = kiln - coal;
+  /* The foundry can take coal straight from pockets. Its hold on the furnace
+     can be unlimited, but the order is only for the rest of one cast. */
+  if (g.wAny) {
+    if (g.coalShort) fuel = Math.max(fuel, W_CHAR - (f.stock?.coal || 0) - wPocketedSure(g, "coal"));
+    for (var s of g.sites) if (s.kind === "foundry" && s.done && !s.repair && s.coalWait && s.cells) {
+      fuel = Math.max(fuel, hCastCoal(s) - hCoalSure(g, s) - hChamber(g, s).emb);
+    }
+  }
+  /* If a bar can be made already, let the bellows go first. */
+  var bars = 0;
+  if ((ore < 1 || coal <= kiln) && !(g.wAny && hSmeltHold(g) > kiln)) {
+    bars = mBarShort(g, f);
+  }
+  return { ore: Math.max(0, bars - ore), coal: Math.max(0, Math.min(M_CORE, Math.max(fuel, kiln + bars - coal))) };
+}
+function mCoreClock(g: Game, f: Site) {
+  /* A delivery can fall through. Count it before going down and on the
+     last stroke, but only reset the clock for goods that made it here. */
+  var need = mWorkingFurnace(f) && g.know.mine && g.know.smelt && mCoreOrder(g, f, f.stock || {});
+  if (!need || !(need.ore || need.coal)) delete f.shortSince;
+  else if (f.shortSince == null) f.shortSince = g.tick;
+}
+/* Quarrying a lower gallery extends the ladder below the original floor.
+   Follow the rungs each time, including while a quarryman is working. */
+function mCoreBase(g: Game, m: Site) {
+  if (m?.kind !== "mine" || !m.done || m.repair || m.handH || m.handD || m.handX || m.flood === 2 ||
+      pCell(g, m.col, m.B) !== MAT.LADDER) return -1;
+  var B = m.B;
+  while (B + 1 < g.gh && pCell(g, m.col, B + 1) === MAT.LADDER) B++;
+  return ROCK[pCell(g, m.col, B + 1)] && !navHazard(g, m.col, B) ? B : -1;
+}
+function mAtBase(g: Game, m: Site, B: number, x: number, y: number) {
+  return y === B && Math.abs(x - m.col) <= 1 && pCell(g, x, y) === MAT.LADDER && navStand(g, x, y) === 1;
+}
+function mCoreReturn(g: Game, f: Site, x: number, y: number) {
+  var sy = mSpotRow(g, f);
+  return navFind(g, x, y, (X, Y) => Math.abs(X - f.sx) <= 1 && mBySpot(g, Y, sy), f.sx, sy);
+}
+function mGoAuger(g: Game, p: Peasant) {
+  var f = g.sites.find(mWorkingFurnace);
+  if (!f || f.shortSince == null || g.tick - f.shortSince < M_SHORT || f.augerRetry > g.tick ||
+      p.cold > 60 || p.hunger > P_HUNGRY || pAvoid(g, p, f.sx) || g.blaze.length ||
+      g.peasants.some(q => !q.dead && (q.task?.kind === "auger" || (q.task?.kind === "wcool" && q.task.was?.kind === "auger")))) return false;
+  var need = mCoreOrder(g, f);
+  if (!(need.ore && (p.ore || 0) < M_POCKET.ore || need.coal && (p.coal || 0) < M_POCKET.coal)) return false;
+  var here = navHere(g, p);
+  if (!here) return false;
+  /* Give a working gallery three times as long to turn up a seam. Check
+     both walks before sending anyone down. A way in can be a one-way drop. */
+  f.augerRetry = g.tick + 180;
+  var mines = g.sites.filter(m => m.kind === "mine" && !(m.augerRetry > g.tick) && !pAvoid(g, p, m.col) &&
+    (mWorkedOut(m) || g.tick - f.shortSince >= 3 * M_SHORT));
+  mines.sort((a, b) => Number(mWorkedOut(b)) - Number(mWorkedOut(a)) || Math.abs(a.col - p.x) - Math.abs(b.col - p.x));
+  for (var m of mines) {
+    var B = mCoreBase(g, m);
+    if (B < 0 || mFlooded(g, m)) continue;
+    var path = navFind(g, here.x, here.y, (x, y) => mAtBase(g, m, B, x, y), m.col, B);
+    if (!path) continue;
+    var at = path.at(-1) || here;
+    if (!mCoreReturn(g, f, at.x, at.y)) { m.augerRetry = g.tick + M_SHORT; continue; }
+    p.task = { kind: "auger", site: m.id, furnace: f.id, t: 0, act: 0, ore: need.ore, coal: need.coal };
+    mTrekOn(g, m, p, 220);
+    return true;
+  }
+  return false;
+}
+function mCoreName(ore: number, coal: number) {
+  return [ore && ore + " iron ore", coal && coal + " coal"].filter(Boolean).join(" and ");
+}
+function mTaskAuger(g: Game, p: Peasant, k: Task) {
+  var m = bSite(g, k.site), f = bSite(g, k.furnace);
+  var B = mCoreBase(g, m);
+  if (B < 0 || !mWorkingFurnace(f) || f.shortSince == null || p.fire || p.panic ||
+      (g.tick % 60 === 0 && mFlooded(g, m))) return iDone(p, false);
+  var x = Math.floor(p.x), y = Math.floor(p.y);
+  if (!mAtBase(g, m, B, x, y)) {
+    if (++k.t > 3000 + (k.trek || 0) || iWalk(g, p, k, "auger" + m.id + "/" + B, m.col, B, (X, Y) => mAtBase(g, m, B, X, Y))) {
+      m.augerRetry = g.tick + M_SHORT;
+      pGiveUp(g, p, m.col);
+    }
+    return false;
+  }
+  p.dir = x > m.col ? -1 : 1;
+  p.idle = 0;
+  p.pose = (++k.act % 18 < 9) ? "augerA" : "augerB";
+  if (k.act % 36 === 0) { g.fx.pick++; pChips(g, x + 0.5 + p.dir, y, 2, M_CHIPS.stone); }
+  if (k.act < M_AUGER) return true;
+  if (mFlooded(g, m) || !mCoreReturn(g, f, x, y)) { m.augerRetry = g.tick + M_SHORT; return iDone(p, false); }
+  /* Check the pile again on the last stroke. Until then there is nothing to lose. */
+  var need = mCoreOrder(g, f);
+  var ore = clamp(M_POCKET.ore - (p.ore || 0), 0, Math.min(k.ore, need.ore));
+  var coal = clamp(M_POCKET.coal - (p.coal || 0), 0, Math.min(k.coal, need.coal));
+  if (!ore && !coal) return iDone(p, true);
+  p.coreCoal = Math.min(p.coreCoal || 0, p.coal || 0) + coal;
+  p.ore = (p.ore || 0) + ore; p.coal = (p.coal || 0) + coal;
+  g.found.ore = (g.found.ore || 0) + ore; g.found.coal = (g.found.coal || 0) + coal;
+  delete f.shortSince;
+  pChips(g, x + 0.5, y, 6, ore ? M_CHIPS.ore : M_CHIPS.coal);
+  var haul = mCoreName(ore, coal);
+  pSay(g, p, haul + "!", true);
+  feed(g, p.name + " bored below the mine and found " + haul, "#e8c8a0", "auger", p);
+  if (mCrew(g, "smelt", f.id) >= 2) return iDone(p, true);
+  mToFurnace(g, p, f);
+  return true;
+}
+
 /* ore or coal in their pockets: off to the furnace with it. everybody's goes on the one pile, and whoever is there
    works the bellows while there is both */
 /* the furnace's jobs: for anybody within r of it, in a valley one screen wide (as it always was). in a wider one the
@@ -1107,22 +1281,37 @@ var M_TREK = 6;
 function mFurnaceFar(g: Game, f, p: Peasant, r: number) { if (g.gw <= VIEW_GW) return Math.abs(f.cx - p.x) > r; var v = vRange(g); return p.x < v.x0 || p.x > v.x1 + 1; }
 function mTrek(g: Game, f, p: Peasant, r: number) { return g.gw <= VIEW_GW ? 0 : Math.round(Math.max(0, Math.abs(f.cx - p.x) - r) * M_TREK); }
 function mTrekOn(g: Game, f, p: Peasant, r: number) { var t = mTrek(g, f, p, r); if (t > 0) p.task.trek = t; }
-function mGoSmelt(g: Game, p: Peasant) {
-  var s = mSites(g, "furnace", true)[0], st;
-  if (!s || mFurnaceFar(g, s, p, 220) || mCrew(g, "smelt", s.id) >= 2) return false;
-  st = s.stock || {};
-  /* (the coal they would put on the pile: all of it, or all but a fire's worth if the pile has some: as mTaskSmelt) */
-  var ore = p.ore || 0, coal = (st.coal || 0) >= 2 ? Math.max(0, (p.coal || 0) - 3) : (p.coal || 0);
-  /* a pocketful, to be worth the walk; or enough, with what is on the pile already, to make a bar. (and with ore and
-     coal both waiting on the pile, anybody with nothing better to do goes and works the bellows, now and then) */
-  if (ore + coal < 3 && !(ore + (st.ore || 0) >= 1 && coal + (st.coal || 0) - (g.wAny ? hSmeltHold(g) : 0) >= 1 && (ore + coal > 0 || Math.random() < 0.3))) return false;
+/* Keep a fire's worth if there is already coal, but deliver the whole core,
+   even when what is on the pile has been promised to the kiln. */
+function mCoalLoad(f: Site, p: Peasant) {
+  var coal = p.coal || 0;
+  return (f.stock?.coal || 0) >= 2 ? Math.min(coal, Math.max(coal - 3, p.coreCoal || 0)) : coal;
+}
+function mCoreHaul(f: Site, p: Peasant) {
+  return f && p.coreCoal != null ? mCoreName(p.ore, mCoalLoad(f, p)) : "";
+}
+function mToFurnace(g: Game, p: Peasant, s: Site) {
   p.task = { kind: "smelt", site: s.id, t: 0, act: 0, n: 0 };
   mTrekOn(g, s, p, 220);
+}
+function mGoSmelt(g: Game, p: Peasant) {
+  var s = mSites(g, "furnace", true)[0], st;
+  if (!s || !mFurnaceTrip(g, s, p) || mCrew(g, "smelt", s.id) >= 2) return false;
+  if (MINERAL_SUPPLY && !mWorkingFurnace(s)) return false;
+  st = s.stock || {};
+  var ore = p.ore || 0, coal = mCoalLoad(s, p);
+  /* Resume an interrupted delivery even with a partial core. The peddler
+     sells single lumps, so two customers can make a bar between them. */
+  var missing = MINERAL_SUPPLY && ((ore && !st.ore) || (coal && !st.coal) || (p.coreCoal != null && (ore || coal)));
+  /* a pocketful, to be worth the walk; or enough, with what is on the pile already, to make a bar. (and with ore and
+     coal both waiting on the pile, anybody with nothing better to do goes and works the bellows, now and then) */
+  if (!missing && ore + coal < 3 && !(ore + (st.ore || 0) >= 1 && coal + (st.coal || 0) - (g.wAny ? hSmeltHold(g) : 0) >= 1 && (ore + coal > 0 || Math.random() < 0.3))) return false;
+  mToFurnace(g, p, s);
   return true;
 }
 function mTaskSmelt(g: Game, p: Peasant, k: Task) {
   var s = bSite(g, k.site);
-  if (!s || !s.done || s.repair || ++k.t > 3000 + (k.trek || 0)) return iDone(p, false);
+  if (!mWorkingFurnace(s) || ++k.t > 3000 + (k.trek || 0)) return iDone(p, false);
   /* (somewhere to stand at the mouth: about where it was, give or take whatever has piled up there since) */
   if (k.sy == null) k.sy = mSpotRow(g, s);
   var sx = s.sx, sy = k.sy, fy = Math.floor(p.y), st = s.stock || (s.stock = {});
@@ -1133,7 +1322,8 @@ function mTaskSmelt(g: Game, p: Peasant, k: Task) {
   /* there. in it goes */
   if (p.ore) { st.ore = (st.ore || 0) + p.ore; p.ore = 0; }
   /* (a few lumps kept back for a fire of their own, if the furnace has some by it already) */
-  if (p.coal) { var kept = (st.coal || 0) >= 2 ? Math.min(p.coal, 3) : 0; st.coal = (st.coal || 0) + p.coal - kept; p.coal = kept; }
+  if (p.coal) { var load = mCoalLoad(s, p); st.coal = (st.coal || 0) + load; p.coal -= load; }
+  delete p.coreCoal;
   /* (and none of what is kept for the kiln, or for a foundry's cast: heavens.ts hSmeltHold. put on the pile, and left) */
   if (!(st.ore >= 1 && st.coal - (g.wAny ? hSmeltHold(g) : 0) >= 1)) {
     if (!k.n && p.sayT <= 0) pSay(g, p, st.ore >= 1 ? "nocoal" : "noore");
@@ -1348,6 +1538,7 @@ function mStep(g: Game) {
     }
     /* a house being done over in stone that nobody has got any further with in a long while: the rest stays wood */
     if (sDwelling(s) && s.redo && !s.done && g.tick - s.last > 6000) { bUnstone(g, s); s.redo = false; s.last = g.tick; }
+    if (MINERAL_SUPPLY && s.kind === "furnace" && g.tick % 60 === 0) mCoreClock(g, s);
     if (s.kind === "furnace" && s.done && s.hot > g.tick) {
       /* lit: the hearth is hot (not so hot as to set the neighbours going), and the chimney smokes */
       for (y = s.G - 3; y <= s.G - 2; y++) for (x = s.fx0 + 1; x <= s.fx0 + 3; x++) {
@@ -1428,6 +1619,11 @@ function mPockets(p: Peasant) {
 /* what they are up to, for the bar at the bottom: "" if it is none of ours */
 function mMood(g: Game, p: Peasant) {
   var k = p.task, s = k && (k.kind === "build" || k.kind === "smelt" || k.kind === "lookout") ? bSite(g, k.site) : null, pk = mPockets(p);
+  if (k?.kind === "auger") return k.act ? "is boring for " + mCoreName(k.ore, k.coal) + ". " + Math.floor(100 * k.act / M_AUGER) + "%" : "is taking the auger down the mine";
+  if (k?.kind === "smelt" && p.coreCoal != null && s) {
+    var haul = mCoreHaul(s, p);
+    return haul ? "is taking " + haul + " to the furnace" : "is going to the furnace";
+  }
   if (k && k.kind === "forge") return "is forging iron tools at the furnace";
   if (k && k.kind === "smelt") return s && s.hot > g.tick ? "is working the bellows at the furnace" : "is taking " + (pk || "rocks") + " to the furnace";
   if (k && k.kind === "lookout") return s && Math.floor(p.y) === s.T - 1 ? "is up the watchtower, looking out" : "is going up the watchtower";

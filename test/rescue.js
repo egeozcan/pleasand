@@ -307,8 +307,10 @@ module.exports = function (test, check) {
   test("rescue: new scenarios replay the ring, old ones keep the original swim", function () {
     const { h } = launch(); h.step(130);
     const sc = h.scenario(), replay = H.open();
-    check(sc.version === 15 && replay.replay(sc).matches && replay.g.peasants[1].rescue?.pulled, "new rescue did not replay");
-    const old = launch(); old.h.eval("RESCUES = false"); old.h.step(130);
+    check(sc.version >= 15 && replay.replay(sc).matches && replay.g.peasants[1].rescue?.pulled, "new rescue did not replay");
+    const ring = { ...sc, version: 15, hash: "46075da4" };   /* recorded at 6850b25 */
+    check(replay.replay(ring).matches && replay.g.peasants[1].rescue?.pulled, "version 15 lost the ring");
+    const old = launch(); old.h.eval("RESCUES = false; MINERAL_SUPPLY = false"); old.h.step(130);
     const before = old.h.scenario();
     check(before.version === 14 && replay.replay(before).matches && !replay.g.peasants[1].soakedUntil && replay.game.RESCUES, "old swim changed or affected a later game");
   });

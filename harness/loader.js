@@ -197,6 +197,13 @@ function loadGame(opts) {
   };
 }
 
+/* Both test loaders can start a village with the rules from before version 14.
+   The harness can also run a checkout that predates some of these scripts. */
+function usePreMeadowRules(evaluate) {
+  for (var flag of ["MEADOWS", "RESCUES", "MINERAL_SUPPLY"])
+    evaluate("if (typeof " + flag + " !== 'undefined') " + flag + " = false");
+}
+
 /* Apply the recording's climate before resetting the valley. Versions 4 and 5
    exposed air only from above, version 4 had shorter seasons, and versions
    through 7 had no showers or rain drains. */
@@ -213,4 +220,4 @@ function useOriginalClimate(evaluate, version) {
   return function () { set(...previous); };
 }
 
-module.exports = { useOriginalClimate: useOriginalClimate, loadGame: loadGame, gameFiles: gameFiles, gameSource: gameSource, stripTypes: stripTypes, makeRng: makeRng, stubCanvas: stubCanvas, stubCtx: stubCtx, ROOT: ROOT };
+module.exports = { usePreMeadowRules, useOriginalClimate, loadGame, gameFiles, gameSource, stripTypes, makeRng, stubCanvas, stubCtx, ROOT };

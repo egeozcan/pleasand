@@ -1299,7 +1299,10 @@ function hRoofWither(g: Game, s: Site) {
   }
 }
 function hFoundryStep(g: Game, s: Site) {
-  if (!s.done || s.repair) return;
+  if (!s.done || s.repair) {
+    if (MINERAL_SUPPLY && s.coalWait) delete s.coalWait;
+    return;
+  }
   /* (nothing grows on a warm foundry's roof, or up against its faces: a vine up the jacket and across the top is a fuse
      laid to the chimney's mouth, and the stone face on the plates' side is warmer than a leaf can stand. what has crept
      onto it withers, to ash, and falls off) */
@@ -1333,7 +1336,7 @@ function hFoundryStep(g: Game, s: Site) {
     /* (and not without a founder free to come and do it: charged with nobody to light it, it would only sit there) */
     if (s.mould && !mCrew(g, "found", s.id) && !hFounder(g, s)) { s.note = "nobody free who can get to the bellows"; s.mould = ""; }
     if (s.mould) { hMouldSweep(g, s, s.mould); s.phase = 1; s.cutT = 0; }
-  }
+  } else if (MINERAL_SUPPLY && s.coalWait) delete s.coalWait;   /* the order went away: release the pile and stop sending for coal (mines.ts) */
   if (s.phase === 4 && hMouldHot(g, s) < H_PRISE) s.phase = 5;
   if (s.phase === 0 || s.phase === 4 || mCrew(g, "found", s.id)) return;
   var q = hFounder(g, s);

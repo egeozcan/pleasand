@@ -248,6 +248,9 @@ var P_BODY: Record<string, Int8Array> = {
   /* the pick: an iron head (the shoe colour) on a long handle. up over the shoulder, then down into the rock */
   pickA:  pParse(["...fff", "...fC.", ".sseC.", ".sssC.", "scccs.", ".cCc..", ".p.p..", ".f.f.."], 1),
   pickB:  pParse([".sse..", ".sss..", "scccC.", ".cCc.C", ".p.pff", ".f.f.f"], 3),
+  /* a T-handle, turned between both hands. the bit winds into the floor */
+  augerA: pParse([".sse...", ".sss...", ".ccsCs.", ".cC.f..", ".p.pwf.", ".f.ff.."], 3),
+  augerB: pParse([".sse...", ".sss...", "sccsCCs", ".cC.f..", ".p.pfw.", ".f.ff.."], 3),
   /* eyes shut */
   sleep:  pParse([".sss.", ".sss.", "scccs", ".cCc.", ".p.p.", ".f.f."], 3)
 };
@@ -2678,7 +2681,7 @@ function pPickTask(g: Game, p: Peasant) {
   /* iron in their pocket and oil in a tank: a rocket pack (oil.ts) */
   if (oFirst(g, p)) return;
   /* wood in hand and something to build with it: that comes before lunch */
-  if (bCarries(p) && p.cold <= 80 && p.hunger <= P_HUNGRY * 2) {   /* (unless they are really hungry) */ var bs = bNearestSite(g, p, 170); if (bs) { bJoin(g, p, bs); return; } }
+  if (bCarries(p) && p.cold <= 80 && p.hunger <= P_HUNGRY * 2) {   /* (unless they are really hungry) */ var bs = bNearestSite(g, p, B_SITE_RANGE); if (bs) { bJoin(g, p, bs); return; } }
   var choppable = function (g2, x: number, y: number) { return !pAvoid(g2, p, x) && pChoppable(g2, x, y); };
   if (pFoodTask(g, p)) return;
   /* bed, warmth, building, planting: see build.ts. bright ideas, and what came of them: ideas.ts */
@@ -2735,7 +2738,7 @@ function pStuck(p: Peasant, k: Task, d: number) {
   return ++k.since > 320;
 }
 /* jobs a puddle on the way does not end (pWalk): the furnace's errands, walked a long way in a valley four screens wide */
-var P_WADE_ON = { loft: 1, kiln: 1, glassblow: 1, smelt: 1, forge: 1, store: 1, brine: 1, plant: 1 };   /* (and a sapling for the woods, walked a long way to somewhere with room for it: a puddle on the way ended it, nearly every time) */
+var P_WADE_ON = { loft: 1, kiln: 1, glassblow: 1, smelt: 1, auger: 1, forge: 1, store: 1, brine: 1, plant: 1 };   /* (and a sapling for the woods, walked a long way to somewhere with room for it: a puddle on the way ended it, nearly every time) */
 /* a job walked in legs (for sand, then to the furnace; to a pile, then to the furnace, then to the site): each leg's
    closest yet starts afresh, or the next leg, never closer than the last one got, reads as stuck and is given up partway */
 function pLeg(k: Task, leg: string) { if (k.leg !== leg) { k.leg = leg; k.best = null; k.since = 0; k.detours = 0; } }

@@ -1906,7 +1906,11 @@ function pMood(g: Game, p: Peasant) {
   if (p.stun > 0) return "is having a little lie down";
   if (p.slip > 0) return Math.abs(p.ivx || 0) > 0.05 ? "has slipped on the ice, and is still going" : "has slipped on the ice. ow";
   if (p.sleep > 0) return p.inBed ? "is asleep in bed. zzz" : "is asleep on the ground. it is not comfy";
-  if (p.climb) return p.climb.lift ? (p.climb.board ? "is riding the lift" : "is waiting for the lift") : "is climbing a ladder";
+  if (p.climb) {
+    var climb = p.climb.lift ? (p.climb.board ? "is riding the lift" : "is waiting for the lift") : "is climbing a ladder";
+    var core = p.task?.kind === "smelt" && mCoreHaul(bSite(g, p.task.site), p);
+    return core ? climb + " with " + core : climb;
+  }
   if (p.rope && p.rope.mode === "climb") return "is climbing a rope. like a ninja";
   if (p.rope && p.rope.mode === "swing") return "is swinging on a rope";
   if (p.rope) return "is abseiling";
@@ -1937,6 +1941,7 @@ function pMood(g: Game, p: Peasant) {
   if (p.task && p.task.kind === "thank") return "is going to leave something out for the hand";
   if (p.task && p.task.kind === "trade") {
     if (p.task.enquire) return "is asking the price of " + tradeName(p.task.ware);
+    if (p.task.ware === "ore") return p.task.act ? "is bartering for iron ore" : "is off to the peddler for iron ore";
     return p.task.act ? "is making a bargain" : "is off to the peddler";
   }
   if (p.task?.marketChop) return "is cutting a spare log for the peddler";

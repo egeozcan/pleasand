@@ -86,7 +86,7 @@ var VILLAGE_MATERIALS = { wood: "Timber boards", iron: "Iron bars", lump: "Concr
   plate: "Metal plates", bell: "Engine bells", firebrick: "Firebricks", moonrock: "Moon rock", barrel: "Barrels of oil" };
 var MATERIAL_SOURCE = {
   wood: "Peasants cut logs from trees and split them into boards.", stone: "Miners bring up stone from underground.",
-  iron: "A furnace smelts iron ore into bars.", glass: "Glassmakers turn sand into panes.",
+  iron: "Smelters need ore and coal. When seams run out, villagers can bore below an old mine or barter with the peddler.", glass: "Glassmakers turn sand into panes.",
   gold: "Miners look for gold in seams of rock.", firebrick: "The village fires bricks at the furnace.",
   plate: "The foundry casts metal plates.", bell: "The foundry casts the bell for the rocket engine.",
   snow: "Builders gather snow for the walls of the ice palace.", sand: "Workers carry sand to the building site.",

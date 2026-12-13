@@ -1029,9 +1029,46 @@ module.exports = function (test, check, sim) {
     check(s.phase === 0 && s.coalWait && /coal enough/.test(s.note), "charged short of coal: phase " + s.phase + ", " + s.note);
     var o = w.wKilnOrders(g).filter(function (k) { return k.r === "coal"; });
     check(o.length === 1 && o[0].site === r.id, "no charcoal ordered for it, " + (w.H_CASTCOAL - 1) + " coals in hand: " + JSON.stringify(w.wKilnOrders(g)));
+    r.done = true; w.hFoundryStep(g, s);
+    check(!s.coalWait, "still holding coal after the order went away");
+    r.done = false;
     p.coal = w.H_CASTCOAL;
     for (i = 0; i < 12000 && !(p.bell >= 1); i++) { p.hunger = 0; sim.step(w, 1); }
     check(p.bell >= 1, "coal enough, and no bell: " + s.casts + " casts, phase " + s.phase + ", " + s.note);
+  });
+  test.clearSkies("minerals: a repair across a wall does not use up the reserve on the furnace side", function () {
+    var F = fflat(6), w = F.w, g = F.g, p = F.p;
+    w.eval("TRADER_VISITS = false");
+    g.know = { concrete: "TEST", mine: "TEST", smelt: "TEST", dig: "TEST" };
+    Object.assign(p, { x: 46.5, iron: w.I_POST_IRON, coal: 0, ore: 0, fish: 3, mineCD: 1e9 });
+    g.iron = 20;
+    check(w.mPlanMine(g, p), "no mine");
+    var m = sim.build(w, sites(g, "mine")[0]);
+    m.sunk = true; m.out = { 1: true, "-1": true }; m.lv = 1;
+    p.x = 38.5;
+    check(w.mPlanFurnace(g, p), "no furnace");
+    var f = sim.build(w, sites(g, "furnace")[0]);
+    f.stock = {};
+    var fit = w.hRocketFit(g, 210, Array(w.H_RW).fill(150), 150, 150);
+    var r = sim.build(w, w.hRocketAt(g, p, 210, fit.R0, fit.plan));
+    w.heatVanish(g, r.plan.find(e => e.v === F.M.GIRDER && w.bPrice(e)?.r === "iron").i);
+    w.bInspect(g, r, g.sites.indexOf(r));
+    for (var y = 0; y < g.gh; y++) w.sandSet(g, y * g.gw + 100, F.M.INERT);
+    p.task = null;
+    sim.step(w, 16000);
+    check(r.unreached && !p.dead && p.iron === w.I_POST_IRON && g.iron === 20, "replaced bars after a failed trip");
+    check(!w.mCoreOrder(g, f).ore && !w.tradeNeeds(g, p).ore, "still asking for ore with iron to spare");
+  });
+  test("foundry: a damaged foundry releases its hold on the furnace's coal", function () {
+    var F = fflat(6), w = F.w, g = F.g, p = F.p, s = fFoundry(F), r = fRocketWantingBell(F);
+    p.iron = 2; p.coal = 0;
+    w.hFoundryStep(g, s);
+    check(s.coalWait && w.hSmeltHold(g) > 1e6, "not waiting for a cast");
+    w.heatVanish(g, s.plan.find(e => e.v === F.M.FIREBRICK).i);
+    w.bInspect(g, s, g.sites.indexOf(s));
+    r.done = true;
+    w.hFoundryStep(g, s);
+    check(s.repair && !s.coalWait && !w.hSmeltHold(g), "still holding the whole pile during repairs");
   });
   test("foundry: a charge gone cold for want of coal to keep it fed: the next waits on ten more, up to H_CASTCOAL_MAX; not for one let go with coal to hand", function () {
     var F = fflat(1), w = F.w, g = F.g, p = F.p, s = fFoundry(F), i;

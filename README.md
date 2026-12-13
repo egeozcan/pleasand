@@ -145,7 +145,9 @@ until the next dunk. Pick the wearer with CURSOR to see how long is left.
 
 About a minute in, a peddler rolls in from one edge of the valley. Look for the
 teal cart on the valley strip. When the striped awning goes up, villagers walk
-over for salt fish, boards, coal or glass. A quarter gold buys one bundle. So
+over for salt fish, boards, coal or glass. Once the village has a working
+furnace, look for two rusty lumps of iron ore under the awning, a bundle
+apiece. A quarter gold buys one bundle. So
 does a log, four boards, four salt or eight stone. Even an empty-handed villager
 can ask the price and tell the peddler what to bring next time. Between visits,
 look for a woodcutter setting a log aside for salt fish, or a miner saving a
@@ -343,6 +345,13 @@ next idea, and the next:
   whoever is there works the bellows: the hearth glows, the chimney smokes,
   and out comes a bar of iron. And with iron, iron picks: mining goes
   nearly twice as fast
+- **The deep auger**. When the furnace runs short for a while, one peasant
+  takes a hand auger down a dry shaft. They turn it into the rock under the
+  last rung, a good deal slower than swinging a pick. Hover over them to see
+  what they're after and how far they've got. Up comes a sample from deeper
+  down, up to three lumps each of the ore and coal the furnace still needs.
+  The floor stays put. They can do it again, even when the last gallery is
+  worked out. A mine with galleries still going gets longer to turn up a seam first
 - **The forge**: comes of iron to spare. Whoever has no tools goes to the
   furnace and beats a bar of iron into an axe, a hoe and a hammer: chopping,
   hoeing, digging and building all go faster. They wear out, a stroke at a
