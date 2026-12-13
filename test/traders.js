@@ -184,6 +184,8 @@ module.exports = function (test, check, sim) {
     g.peasants.push(buyer); w.traderInvite(g);
     check(!p.task && buyer.task?.pay === "logs", "a price enquiry took the last counter from a buyer");
     w.traderInvite(g); check(!p.task, "two people were called to the counter at once");
+    buyer.task = { kind: "wcool", was: buyer.task };
+    w.traderInvite(g); check(!p.task, "lost the place at the counter while stepping back from heat");
   });
 
   test("traders: a hungry regular looks for fish, then the requested coal, and can open both pockets", function () {

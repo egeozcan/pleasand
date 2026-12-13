@@ -2619,6 +2619,11 @@ function pSafeToLight(g: Game, p: Peasant, x0: number, y0: number) {
 }
 /* how far they are standing from the side of a patch: 0 if they are over it */
 function pClear(p: Peasant, b) { return p.x < b.x1 ? b.x1 - p.x : (p.x > b.x2 + 1 ? p.x - b.x2 - 1 : 0); }
+/* Stepping back from a hot foundry pauses a job until wTask resumes it.
+   The villager still has their place at the counter, camp or bowl. */
+function pReservedTask(p: Peasant): Task {
+  return p.task?.kind === "wcool" ? p.task.was : p.task;
+}
 /* Free for a short errand. Leave entrusted loads on their way. */
 function pCanPause(g: Game, p: Peasant) {
   return !p.dead && p.state === "walk" && !p.sleep && !p.stun && !p.panic && !p.fire && !p.swimming &&
@@ -2637,7 +2642,7 @@ function pCampSurplus(g: Game, p: Peasant) {
 function pGoCamp(g: Game, p: Peasant) {
   if (isWinter(g) || g.tick - g.seasonStart < 1800 || g.nextCamp > g.tick || p.campRetry > g.tick) return false;
   var fuel = pCampSurplus(g, p);
-  if (!fuel || g.peasants.some(q => !q.dead && q.task?.kind === "camp")) return false;
+  if (!fuel || g.peasants.some(q => !q.dead && pReservedTask(q)?.kind === "camp")) return false;
   p.campRetry = g.tick + 600;
   var here = navHere(g, p);
   if (!here || bFindFire(g, p, 60)) return false;

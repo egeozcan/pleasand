@@ -109,6 +109,49 @@ module.exports = function (test, check, sim) {
     check(!w.lMakePowder(g, q), "ignored the fire alarm");
   });
 
+  test("pastimes: a volunteer who steps back from the foundry keeps the job", function () {
+    for (var kind of ["camp", "grind"]) {
+      var { w, g, p, q } = clearing();
+      q.x = 219.5;
+      g.know.mine = g.know.powder = "TEST";
+      for (var v of [p, q]) Object.assign(v, { logs: 6, coal: 1, salt: 1, ash: 2 });
+      var start = kind === "camp" ? w.pGoCamp : w.lMakePowder;
+      check(start(g, p), "no " + kind);
+      var task = p.task, j = 64 * g.gw + 100;
+      w.bNew(g, "foundry", p, [], [90, 58, 98, 64], { done: true, wonder: true });
+      g.T[j] = 170; w.wHeatGuard(g, p);
+      check(p.task?.kind === "wcool" && p.task.was === task, "didn't pause " + kind);
+      check(!start(g, q), "another volunteer took the paused " + kind);
+      g.tick += 120; g.T[j] = 20; w.wTask(g, p, p.task);
+      check(p.task === task, "didn't resume " + kind);
+      p.task = null;
+      check(start(g, q), "didn't release " + kind);
+    }
+  });
+
+  test("pastimes: a trip to the store leaves the volunteer's order together", function () {
+    var { w, g, p, q } = clearing();
+    g.know.mine = g.know.powder = g.know.smelt = "TEST";
+    var f = w.bNew(g, "furnace", null, [], [110, 58, 117, 64], { done: true, G: 65, sx: 110, sy: 64,
+      stock: { ash: 0, salt: 1, coal: 2 } });
+    q.coal = 1;
+    check(w.lGoStore(g, q) && q.task.what === "salt", "no ordinary supply trip");
+    f.stock.ash = 2;
+    check(w.lMakePowder(g, p) && p.task.want < 0, "no complete order");
+    q.x = f.sx + 0.5;
+    w.lTaskStore(g, q, q.task);
+    check(!q.salt && f.stock.salt === 1, "an earlier trip took the last salt");
+    q.lStoreT = 0;
+    check(!w.lGoStore(g, q), "sent somebody else for part of the order");
+    q.lStoreT = 0; f.stock.salt++;
+    check(w.lGoStore(g, q), "the spare salt was unavailable");
+    w.lTaskStore(g, q, q.task);
+    check(q.salt === 1 && f.stock.salt === 1, "didn't leave exactly the reserved amount");
+    p.x = f.sx + 0.5;
+    w.lTaskStore(g, p, p.task);
+    check(p.task?.kind === "grind" && !f.stock.salt && !f.stock.ash && f.stock.coal === 1, "lost the order on arrival");
+  });
+
   test("pastimes: an interrupted store trip leaves the smith's stock intact", function () {
     var { w, g, p } = clearing();
     g.know.mine = g.know.powder = g.know.smelt = "TEST";

@@ -284,7 +284,10 @@ function traderShop(g: Game, p: Peasant, enquire = false) {
       p.swimming || p.climb || p.rope || p.falling || p.jumping || p.cold >= SHELTER_COLD || Math.abs(t.x - p.x) > distance || Math.abs(t.y - p.y) > (TRADER_REQUESTS ? 64 : 36) ||
       pAvoid(g, p, t.x)) return false;
   /* There's one counter. Let the rest of the village get on with its day while someone's coming. */
-  if (g.peasants.some(q => !q.dead && q.state === "walk" && q.task?.kind === "trade" && q.task.visit === t.id)) return false;
+  if (g.peasants.some(q => {
+    var job = VILLAGE_PASTIMES ? pReservedTask(q) : q.task;
+    return !q.dead && q.state === "walk" && job?.kind === "trade" && job.visit === t.id;
+  })) return false;
   if (enquire) {
     if (p.market?.visit === t.id || p.tradedWith === t.id || p.hunger > P_HUNGRY) return false;
     var want = Object.keys(tradeNeeds(g, p))[0];

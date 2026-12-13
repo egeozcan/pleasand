@@ -791,7 +791,10 @@ function lTaskPotash(g: Game, p: Peasant, k: Task) {
    the store as part of the same job, even before anything changes hands. */
 function lPowderWanted(g: Game, p: Peasant) {
   return g.know.powder && g.know.mine && pCanPause(g, p) && lToHand(g, "powder") < 3 &&
-    !g.peasants.some(q => q !== p && !q.dead && (q.task?.kind === "grind" || (q.task?.kind === "store" && q.task.want < 0)));
+    !g.peasants.some(q => {
+      var job = pReservedTask(q);
+      return q !== p && !q.dead && (job?.kind === "grind" || (job?.kind === "store" && job.want < 0));
+    });
 }
 function lPowderKit(g: Game, p: Peasant, f?: Site) {
   var st = f?.stock;
@@ -1256,6 +1259,20 @@ function lTaskGlass(g: Game, p: Peasant, k: Task) {
    some for the bowl or the field fetches it back out
    ------------------------------------------------------------------- */
 var L_KEEP = 4;             /* what they keep in a pocket of ash or salt, when they empty the rest into the store */
+/* Leave a complete order together while its maker walks over. Others
+   can still fetch the surplus, even if they set off before the maker. */
+function lStoreSpare(g: Game, f: Site, r: string) {
+  var n = f.stock?.[r] || 0;
+  if (!VILLAGE_PASTIMES || !n || !g.know.powder || (r !== "salt" && r !== "ash")) return n;
+  for (var q of g.peasants) {
+    var job = pReservedTask(q);
+    if (!q.dead && job?.kind === "store" && job.site === f.id && job.want < 0) {
+      var missing = (r === "salt" ? 1 : 2) - Math.floor(q[r] || 0);
+      return Math.max(0, n - Math.max(0, missing));
+    }
+  }
+  return n;
+}
 function lGoStore(g: Game, p: Peasant, forPowder = false) {
   if (p.lStoreT > g.tick) return false;
   var f = mSites(g, "furnace", true)[0], K = g.know;
@@ -1265,6 +1282,7 @@ function lGoStore(g: Game, p: Peasant, forPowder = false) {
   p.lStoreT = g.tick + 600 + irnd(600);
   if (!f || mFurnaceFar(g, f, p, 220) || mCrew(g, "store", f.id) >= 2) return false;
   var st = f.stock || {}, what = null, put = false, want = 0;
+  var salt = lStoreSpare(g, f, "salt"), ash = lStoreSpare(g, f, "ash");
   if (kit) { what = "the makings of black powder"; want = -1; }
   /* full up: the rest goes in */
   else if ((p.ash || 0) >= L_POCKET.ash - 2) { what = "ash"; put = true; }
@@ -1277,12 +1295,12 @@ function lGoStore(g: Game, p: Peasant, forPowder = false) {
   else if (!VILLAGE_PASTIMES && K.powder && K.mine && lToHand(g, "powder") < 3 && (st.salt || 0) + (p.salt || 0) >= 1 && (st.ash || 0) + (p.ash || 0) >= 2 &&
            (st.coal || 0) + (p.coal || 0) >= 1 && Math.random() < 0.6) { what = "the makings of black powder"; want = -1; }
   /* the makings of a charge, all but this: fetched */
-  else if (K.powder && (p.coal || 0) >= 1 && (p.powder || 0) < 2 && (p.salt || 0) < 1 && (st.salt || 0) >= 1) { what = "salt"; want = 2; }
-  else if (K.powder && (p.coal || 0) >= 1 && (p.powder || 0) < 2 && (p.ash || 0) < 2 && (st.ash || 0) >= 2) { what = "ash"; want = 4; }
+  else if (K.powder && (p.coal || 0) >= 1 && (p.powder || 0) < 2 && (p.salt || 0) < 1 && salt >= 1) { what = "salt"; want = 2; }
+  else if (K.powder && (p.coal || 0) >= 1 && (p.powder || 0) < 2 && (p.ash || 0) < 2 && ash >= 2) { what = "ash"; want = 4; }
   /* salt for the ice, the fish and the pot, when they have none and the store has some */
-  else if (K.salt && (p.salt || 0) < 1 && (st.salt || 0) >= 1 && Math.random() < 0.5) { what = "salt"; want = 3; }
+  else if (K.salt && (p.salt || 0) < 1 && salt >= 1 && Math.random() < 0.5) { what = "salt"; want = 3; }
   /* ash for a field that has none on it */
-  else if (K.potash && (p.ash || 0) < L_POTASH_ASH && (st.ash || 0) >= L_POTASH_ASH && lFieldWanting(g)) { what = "ash"; want = L_POTASH_ASH; }
+  else if (K.potash && (p.ash || 0) < L_POTASH_ASH && ash >= L_POTASH_ASH && lFieldWanting(g)) { what = "ash"; want = L_POTASH_ASH; }
   if (!what) return false;
   p.task = { kind: "store", site: f.id, what: what, put: put, want: want, t: 0 };
   mTrekOn(g, f, p, 220);
@@ -1318,7 +1336,11 @@ function lTaskStore(g: Game, p: Peasant, k: Task) {
     return true;
   }
   if (k.put) { n = Math.max(0, Math.floor((p[r] || 0) - L_KEEP)); p[r] -= n; st[r] = (st[r] || 0) + n; }
-  else { n = Math.min(k.want, r === "iron" ? (st[r] || 0) : Math.floor(st[r] || 0)); st[r] -= n; p[r] = (p[r] || 0) + n; }
+  else {
+    n = Math.min(k.want, r === "iron" ? (st[r] || 0) : Math.floor(lStoreSpare(g, s, r)));
+    if (VILLAGE_PASTIMES && !n) return iDone(p, false);
+    st[r] -= n; p[r] = (p[r] || 0) + n;
+  }
   if (n > 0) {
     pChips(g, sx + 0.5, sy - 1, 3, [SAND_PAL[r === "ash" ? MAT.ASH : MAT.SALT][0], SAND_PAL[r === "ash" ? MAT.ASH : MAT.SALT][120]]);
     if (k.put && !g.storeT) { g.storeT = g.tick; feed(g, p.name + " emptied their pockets into the store by the furnace: " + n + " " + r, "#d8d0c0", "store"); }
