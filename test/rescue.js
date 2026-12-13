@@ -283,6 +283,27 @@ module.exports = function (test, check) {
     }
   });
 
+  test("rescue: drying starts over after a retreat from hot work", function () {
+    const { h, w, g, p } = road();
+    Object.assign(p, { soakedUntil: 720, anim: 0 });
+    g.wAny = true;
+    w.bNew(g, "foundry", p, [], [61, 79, 66, 84], { wonder: true });
+    h.place(67, 75, "EMBER");
+    /* Step just the walker so the ember stays put until we take it away. */
+    function walk(ticks) {
+      for (let i = 0; i < ticks; i++) { g.tick++; w.pStep(g, p); w.rescueStep(g); }
+    }
+    walk(70);
+    check(p.task?.kind === "toast" && p.task.act === w.SCARF_DRY - 1, "not about to finish drying");
+    h.setTemp(61, 77, 900); walk(1);
+    check(p.task?.kind === "wcool", "did not step back from the heat");
+    h.setTemp(61, 77, 20); h.place(67, 75, "EMPTY"); walk(120);
+    h.place(67, 75, "EMBER"); walk(40);
+    check(!p.snugUntil && p.soakedUntil > g.tick, "returned to a relit fire with the old drying time");
+    walk(80);
+    check(p.snugUntil > g.tick, "could not dry the scarf again");
+  });
+
   test("rescue: new scenarios replay the ring, old ones keep the original swim", function () {
     const { h } = launch(); h.step(130);
     const sc = h.scenario(), replay = H.open();

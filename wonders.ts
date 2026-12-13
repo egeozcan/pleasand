@@ -483,8 +483,8 @@ function wHeatGuard(g: Game, p: Peasant) {
   if (!k || !W_KINDS[k.kind] || W_AWAY[k.kind]) {
     if (wHotWork(g, fx0, fy0, p)) {
       /* (standing in it, or it come up under them, a casting just poured: off it, now, the way with the least heat on it.
-         the job they had waits; they are back for it in a moment) */
-      var kc: Task = { kind: "wcool", t: 0, was: k || null };
+         most jobs can wait. A throw or a stretch of continuous drying has to start over.) */
+      var kc: Task = { kind: "wcool", t: 0, was: k?.kind === "toast" || k?.kind === "rescue" ? null : k || null };
       wStepBack(g, p, kc); kc.hotX = fx0; kc.hotY = fy0; p.task = kc; p.dir = kc.backX < p.x ? -1 : 1;
     }
     return;   /* (and a step into it is never taken: peasants.ts, where they step) */
