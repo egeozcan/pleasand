@@ -1392,7 +1392,8 @@ function tBrushPart(c: number) { return c === MAT.PLANT || c === MAT.FLOWER || c
    something somebody built */
 function tHolds(g: Game, j: number) {
   var m = g.m, gw = g.gw, x = j % gw, y = (j / gw) | 0, c = y < g.gh - 1 ? m[j + gw] : MAT.STONE;
-  if (m[j] === MAT.WOOD && (pBuilt(g, x, y) || bMarked(g, x, y) || pGrowing(g, x, y))) return true;
+  if (m[j] === MAT.WOOD && (pBuilt(g, x, y) || bMarked(g, x, y) || pGrowing(g, x, y) ||
+      (VILLAGE_PASTIMES && pStackedFuel(g, x, y)))) return true;
   /* (on anything that is not more of it, water too: a bush grown out over a pond is the pond's) */
   if (!((SOLID[c] || LIQUID[c]) && !tBrushPart(c))) return false;
   if (m[j] !== MAT.WOOD) return true;

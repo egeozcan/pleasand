@@ -35,6 +35,9 @@ module.exports = function (test, check, sim) {
     w.saveLoad(g, w.saveDocument(g));
     [p, q] = g.peasants;
     check(g.nextCamp === due && q.task?.resting, "lost the gathering or its cooldown");
+    q.x -= 7;
+    w.gameTick(g);
+    check(q.task?.visitCamp && !q.task.resting && w.pMood(g, q).includes("heading"), "a displaced guest was still warming up");
     q.hunger = w.P_HUNGRY + 1;
     w.gameTick(g);
     check(!q.task?.visitCamp, "a hungry guest stayed");
@@ -73,6 +76,25 @@ module.exports = function (test, check, sim) {
     check(!p.task?.social && p.logs === 6 && !g.nextCamp, "ignored the new hazard or charged for a failed attempt");
     g.seasonStart = g.tick - w.SEASON_TICKS; p.campRetry = 0;
     check(!w.pGoCamp(g, p), "a summer break in winter");
+  });
+
+  test("pastimes: the builder walks past a fallen thatch roof", function () {
+    var { w, g, p } = clearing();
+    for (var x = 95; x <= 111; x++) w.sandSet(g, 65 * g.gw + x, w.MAT.THATCH);
+    check(w.pGoCamp(g, p) && (p.task.x < 90 || p.task.x > 116), "chose a hearth on or beside thatch");
+  });
+
+  test("pastimes: nobody chops or tidies a paid stack, even while the builder steps back", function () {
+    var { w, g, p } = clearing();
+    check(w.pGoCamp(g, p), "didn't find a spot");
+    var { x, y } = p.task, j = y * g.gw + x;
+    sim.step(w, 20);
+    check(p.logs === 3 && g.m[j] === w.MAT.WOOD && !w.tClumpSmall(g, j), "treated the stack as brush");
+    w.bNew(g, "foundry", p, [], [90, 58, 98, 64], { done: true, wonder: true });
+    g.T[64 * g.gw + 100] = 170; w.wHeatGuard(g, p);
+    check(p.task?.kind === "wcool" && !w.pChoppable(g, x, y) && !w.tClumpSmall(g, j), "lost the stack while cooling");
+    p.task = null;
+    check(w.pChoppable(g, x, y) && w.tClumpSmall(g, j) === 3, "held an abandoned pile forever");
   });
 
   test("pastimes: miners can share spare coal until the smith needs it", function () {

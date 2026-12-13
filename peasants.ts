@@ -2480,8 +2480,11 @@ function pBuilt(g: Game, x0: number, y0: number) {
 }
 /* Timber somebody has already stacked and is trying to light belongs to the hearth. */
 function pStackedFuel(g: Game, x: number, y: number) {
-  return g.peasants.some(q => !q.dead && q.task && q.task.kind === "camp" && q.task.act >= 20 &&
-    Math.abs(x - q.task.x) <= 1 && y <= q.task.y && y >= q.task.y - 1);
+  return g.peasants.some(q => {
+    var job = VILLAGE_PASTIMES ? pReservedTask(q) : q.task;
+    return !q.dead && job?.kind === "camp" && job.act >= 20 &&
+      Math.abs(x - job.x) <= 1 && y <= job.y && y >= job.y - 1;
+  });
 }
 function pChoppable(g: Game, x: number, y: number) { return !bMarked(g, x, y) && !pBuilt(g, x, y) && !pGrowing(g, x, y) && !pStackedFuel(g, x, y); }
 /* A straight line through air, up to the surface of the target cell. */
@@ -2685,6 +2688,8 @@ function pCampGround(g: Game, p: Peasant, x: number, fy: number, stacked = false
     if (y >= fy - 1 && Math.abs(k) <= 1 && pFuel(c) && (!strict || (stacked && y <= fy))) continue;
     if (P_FLAM[c] || (y < fy - 1 && SOLID[c] && Math.abs(k) <= 2)) return false;
     if (strict && (c === MAT.TURF || c === MAT.LITTER || c === MAT.LINEN || WOODY[c] || navBad(c))) return false;
+    /* A fallen roof can be solid long after the house is gone. */
+    if (strict && c === MAT.THATCH && VILLAGE_PASTIMES && !isWinter(g)) return false;
   }
   if (MEADOWS && meadowRushNearCamp(g, x, fy)) return false;
   for (k = 0; k < g.peasants.length; k++) {

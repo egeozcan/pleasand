@@ -1595,7 +1595,7 @@ function bTaskWarm(g: Game, p: Peasant, k: Task) {
     if (++k.t > 600 || isWinter(g) || p.hunger > P_HUNGRY || p.cold >= SHELTER_COLD || g.blaze.length ||
         (k.t % 15 === 0 && (!bHotNear(g, k.x, k.y, 3) || seasonFireAt(g, k.standX, k.standY, false) < 0)))
       return iDone(p, true);
-    if (!seasonWalkToFire(g, p, k)) return false;
+    if (!seasonWalkToFire(g, p, k)) { k.resting = false; return false; }
     p.dir = p.x < k.x ? 1 : -1;
     p.pose = "handsOut";
     if (!k.resting && p.sayT <= 0) pSay(g, p, "camp");
