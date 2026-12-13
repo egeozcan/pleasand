@@ -270,6 +270,9 @@ module.exports = function (test, check) {
     h.step(60);
     check(h.scenario().version >= 14 && H.open().replay(h.scenario()).matches, "the new valley did not replay");
     var old = H.open({ seed: 3, gw: 1088, meadows: false });
+    var sim = require("./sim").load(3, { gw: 1088, meadows: false });
+    for (var world of [old.game, sim])
+      check(!world.MEADOWS && !world.RESCUES && !world.MINERAL_SUPPLY, "a pre-meadow valley gained newer rules");
     old.select("ERASE"); old.step(60);
     var sc = old.scenario(); sc.picks = sc.picks.filter(n => !w.meadowPlant(h.mat[n]));
     check(sc.version === 13 && h.replay(sc).matches && !h.g.m.some(v => w.meadowPlant(v)), "an old valley gained a meadow");

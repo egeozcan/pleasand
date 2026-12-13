@@ -1924,7 +1924,8 @@ function pMood(g: Game, p: Peasant) {
   if (p.state === "fly") return "is airborne";
   if (p.fire) return p.roll ? "is on fire. rolling in the dirt to put it out" : "is on fire";
   if (p.acid > 0) return "is dissolving, a bit";
-  if (p.breath < P_BREATH - 20) return "is drowning. slowly. " + Math.ceil(p.breath / 60) + "s of air left";
+  if (p.breath < P_BREATH - 20) return (p.rescue?.ring ? "is reaching for the ring. " :
+    RESCUES && p.swimming && rescueKick(g, p) ? "is kicking for air. " : "is drowning. slowly. ") + Math.ceil(p.breath / 60) + "s of air left";
   if (p.zap > 0) return "is being electrocuted";
   if (p.stun > 0) return "is having a little lie down";
   if (p.slip > 0) return Math.abs(p.ivx || 0) > 0.05 ? "has slipped on the ice, and is still going" : "has slipped on the ice. ow";
@@ -1940,6 +1941,10 @@ function pMood(g: Game, p: Peasant) {
   if (p.chute && p.chute.fail) return "is falling. the parachute did not open";
   if (p.chute) return "is parachuting";
   if (p.jumping) return "is jumping";
+  if (RESCUES) {
+    var saving = rescueMood(g, p);
+    if (saving) return saving;
+  }
   if (p.swimming) return "is swimming";
   if (p.task?.loft) return loftMood(p.task);
   if (p.task && p.task.kind === "shelter") return p.task.resting ? "is warming up indoors" : "is heading inside to warm up";

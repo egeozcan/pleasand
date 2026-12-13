@@ -811,6 +811,8 @@ function curLines(g: Game, c, t, n: number) {
   if (c.k === "p") {
     var p = t;
     text(curMood(g, c, p));
+    if (p.soakedUntil > g.tick) lab("SCARF", "wet. one fire or " + Math.ceil((p.soakedUntil - g.tick) / 60) + "s");
+    else if (p.snugUntil > g.tick) lab("SCARF", "half the chill for " + Math.ceil((p.snugUntil - g.tick) / 60) + "s");
     if (p.stingUntil > g.tick) lab("STUNG", "limping. needs balm or " + Math.ceil((p.stingUntil - g.tick) / 60) + "s");
     else if (p.thornSafe > g.tick) lab("BRIARS", "protected for " + Math.ceil((p.thornSafe - g.tick) / 60) + "s");
     if (p.honeyUntil > g.tick) lab("BOOTS", "sticky with honey. " + Math.ceil((p.honeyUntil - g.tick) / 60) + "s left");

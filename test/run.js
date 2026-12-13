@@ -41,7 +41,7 @@ function withFixture(name, fn, prepare, leafRoofs = false) {
 test.fixedClimate = function (name, fn, recordedVillage) {
   withFixture(name, fn, function (w) {
     require("../harness/loader").useOriginalClimate(expr => w.eval(expr));
-    if (recordedVillage) w.eval("PLANT_LIFE = false; TRADER_VISITS = false; MINERAL_SUPPLY = false");
+    if (recordedVillage) w.eval("PLANT_LIFE = false; TRADER_VISITS = false");
     w.eval("heatReset(g)");
   }, recordedVillage);
 };
@@ -3920,6 +3920,7 @@ require("./wasm.js")(test, check, sim);
 require("./fluids.js")(test, check, sim);
 require("./fizz.js")(test, check);
 require("./honey-boots.js")(test, check, sim);
+require("./rescue.js")(test, check);
 require("./pressure.js")(test, check, sim);
 /* escaping caves with an axe (peasants.ts) */
 require("./tunnel.js")(test, check, sim);
