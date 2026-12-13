@@ -130,6 +130,19 @@ started with, plus any you make yourself). There are ducks, too: they
 waddle, swim, dabble, fly, eat seeds, push through bushes and flowers, and
 sometimes bring ducklings. Now and then another duck waddles in from the edge, unless the valley is full of them.
 
+Keep an eye on a swimmer short of air. Those bubbles at their boots mean
+they're kicking hard for the surface. A neighbour on the bank can throw a
+**life ring** and haul them in, one heave at a time. A long swim or a dive
+to put out a fire can earn a lift too. They need a clear throw, open water
+and a bank low enough to scramble up. Put a wall across the line and they're
+back to paddling.
+
+A good dunk in fresh or salt water leaves a **wet scarf**. For twelve
+seconds they can put themselves or a neighbour out with it, once. Or
+they can hold it up to a fire and watch the blue stripes turn gold. They
+carry the warmth away with them. Half the chill for twenty seconds, or
+until the next dunk. Pick the wearer with CURSOR to see how long is left.
+
 About a minute in, a peddler rolls in from one edge of the valley. Look for the
 teal cart on the valley strip. When the striped awning goes up, villagers walk
 over for salt fish, boards, coal or glass. A quarter gold buys one bundle. So
@@ -910,6 +923,14 @@ see `harness/README.md`) say whether the two still agree.
 
 ## Things to try
 
+- **Return the favour.** Pause by an open pool about four peasants deep
+  and level with the bank. With PEASANT, click just above the bank about
+  ten cells back from the edge. Click again deep under water about twenty
+  cells out. Unpause and watch the red and white ring. When they wave,
+  pause, pick the rescuer with CURSOR and press BURN. Watch who saves
+  whom. Try again with the smallest TORCH brush instead of BURN.
+  Put it at chest height about seventeen cells inland, beyond the
+  rescuer. Look for the swimmer holding out the dripping scarf.
 - **Make it rain twice.** Pause, use the smallest brush and Shift-drag a
   glass trough with a divider in it. Leave six cells inside on the left,
   eleven on the right. Put three rows of fizz in each. Give the left pool
@@ -1023,6 +1044,7 @@ see `harness/README.md`) say whether the two still agree.
 - `heat.ts`: temperature: conduction, convection, melting, boiling, freezing and burning points, and how hot things look
 - `pressure.ts`: steam shut in, and what it does about it: pots that rattle, strain and burst, safety valves that sing, and water pushed up a pipe
 - `peasants.ts`: the villagers, what they say, how they die, and how they are drawn
+- `rescue.ts` handles life rings, burst kicks, wet scarves and fireside drying
 - `paths.ts`: how the villagers find their way: A* over everywhere a peasant could stand, using the moves a peasant really makes (steps, drops, leaps, jumps, ladders, ropes, swims)
 - `build.ts`: what the villagers build (houses, doors, beds, stairs, ladders, bridges, saplings), and living in it
 - `ideas.ts`: what a well-fed village thinks of, and what comes of it: fields of wheat, lanterns, the bucket brigade, ponds dug and filled, graves, forestry, jetties and fishing, scarecrows, fireworks shows, the statue
