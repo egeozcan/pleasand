@@ -119,6 +119,23 @@ module.exports = function (test, check, sim) {
     check(!p.dead, "starved with a fish to hand");
   });
 
+  test("traders: a starving villager checks nearby food before walking to the cart", function () {
+    for (var wheat of [true, false]) {
+      var w = village(1088), g = w.g, p = g.peasants[0], t = shop(w);
+      Object.assign(p, { x: t.x + 500, fish: 0, hunger: wheat ? w.P_STARVE - 30 : w.P_HUNGRY * 2 + 1, anim: 19 });
+      g.tick += 59 - g.tick % 60;
+      if (wheat) w.sandSet(g, 64 * g.gw + p.x + 1, w.MAT.WHEAT);
+      w.gameTick(g);
+      if (wheat) {
+        check(p.task?.kind === "eat", "walked past the wheat");
+        sim.step(w, 60);
+        check(!p.dead && p.hunger < w.P_STARVE - 30, "starved next to food");
+      } else {
+        check(p.task?.kind === "trade" && p.task.ware === "fish" && p.eatCD, "didn't try the cart after looking for a meal");
+      }
+    }
+  });
+
   test("traders: a fire alarm suspends sales even when there is no water to carry", function () {
     var w = village(), g = w.g, p = g.peasants[0], t = shop(w);
     p.x = t.x + 1;

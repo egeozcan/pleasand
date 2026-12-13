@@ -933,9 +933,13 @@ function pStep(g: Game, p: Peasant) {
      to the bank, and a chase still on there would walk them straight back in after it, for as long as it is held: its
      clock, hand.ts handTask, does not go round while they swim) */
   if (p.swimming && p.task && p.task.kind === "chase") iDone(p, true);
-  /* Swimming bypasses pWalk. Free the counter as soon as the buyer
-     is out of their depth, even if they still have plenty of breath. */
-  if (VILLAGE_PASTIMES && p.swimming && pReservedTask(p)?.kind === "trade") iDone(p, false);
+  /* Swimming bypasses pWalk. Free the counter, camp or bowl while
+     they make for the bank, even if they have plenty of breath. */
+  if (VILLAGE_PASTIMES && p.swimming && p.task) {
+    var errand = pReservedTask(p);
+    if (errand?.kind === "trade" || errand?.visitCamp || (errand?.kind === "camp" && errand.social) ||
+        errand?.kind === "grind" || (errand?.kind === "store" && errand.want < 0)) iDone(p, false);
+  }
   if ((cf === MAT.HONEY || cf === MAT.FIZZ) && pBoots(g, p, fx, fy, cf)) return;
   if (p.swimming) { pSwim(g, p, sub); return; }
   if (!ground) { pFall(g, p); return; }

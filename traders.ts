@@ -267,7 +267,10 @@ function traderOffer(g: Game, t: Trader, p: Peasant) {
 function traderInvite(g: Game) {
   if (g.know.bucket && g.blaze.length) return;
   var t = g.trader;
-  var nearby = g.peasants.filter(p => !p.task || p.task.kind === "explore");
+  /* Let very hungry neighbours look for a meal first. pPickTask can
+     still send them for fish if there's nothing within reach. */
+  var nearby = g.peasants.filter(p => (!p.task || p.task.kind === "explore") &&
+    (!VILLAGE_PASTIMES || p.hunger <= P_HUNGRY * 2));
   nearby.sort((a, b) => Math.abs(a.x - t.x) - Math.abs(b.x - t.x));
   for (var p of nearby) {
     if (traderShop(g, p)) { p.idle = 0; return; }
@@ -276,8 +279,7 @@ function traderInvite(g: Game) {
     if (traderShop(g, p, true)) { p.idle = 0; return; }
   }
 }
-/* A call from the cart can reach a wanderer before their next meal
-   check. Let them eat what's in hand before starting a long walk. */
+/* A meal in hand or a call to the bucket brigade can cut a walk short. */
 function traderMustWait(g: Game, p: Peasant) {
   return VILLAGE_PASTIMES && (p.acid > 0 || (g.know.bucket && g.blaze.length > 0) ||
     (p.hunger > P_HUNGRY * 2 && (p.fish >= 1 || p.sheaves >= 1)));

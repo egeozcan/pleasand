@@ -252,6 +252,22 @@ module.exports = function (test, check, sim) {
     check(w.lMakePowder(g, p), "the opening went unused");
   });
 
+  test("pastimes: a swimmer frees the camp and the store for a dry volunteer", function () {
+    for (var kind of ["camp", "store"]) {
+      var { w, g, p, q } = clearing();
+      q.x = 210.5; q.logs = 6;
+      g.know.mine = g.know.powder = g.know.smelt = "TEST";
+      w.bNew(g, "furnace", null, [], [170, 58, 177, 64], { done: true, G: 65, sx: 170, sy: 64,
+        stock: { ash: 2, salt: 1, coal: 2 } });
+      var start = kind === "camp" ? w.pGoCamp : w.lMakePowder;
+      check(start(g, p) && p.task.kind === kind && !start(g, q), "no reservation for " + kind);
+      for (var y = 60; y <= 75; y++)
+        for (var x = 94; x <= 106; x++) w.sandSet(g, y * g.gw + x, w.MAT.WATER);
+      w.pStep(g, p);
+      check(p.swimming && !p.task && start(g, q), "a swimmer still held the " + kind);
+    }
+  });
+
   test("pastimes: a hungry volunteer releases the order before reaching the store", function () {
     var { w, g, p, q } = clearing();
     g.know.mine = g.know.powder = g.know.smelt = "TEST";
