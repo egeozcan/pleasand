@@ -48,6 +48,7 @@ interface Game {
 /* (what this file keeps on a villager) */
 interface Peasant {
   iron?: number; tools?: number; coal?: number; ore?: number; worn?: number; wear?: number;
+  coreCoal?: number;   /* part of the pocket promised to the furnace, even if the delivery is interrupted */
   ironRoute?: { furnace: number; until: number; blocked: boolean };
 }
 /* (what this file keeps on a site) */
@@ -1258,6 +1259,7 @@ function mTaskAuger(g: Game, p: Peasant, k: Task) {
   var ore = clamp(M_POCKET.ore - (p.ore || 0), 0, Math.min(k.ore, need.ore));
   var coal = clamp(M_POCKET.coal - (p.coal || 0), 0, Math.min(k.coal, need.coal));
   if (!ore && !coal) return iDone(p, true);
+  p.coreCoal = Math.min(p.coreCoal || 0, p.coal || 0) + coal;
   p.ore = (p.ore || 0) + ore; p.coal = (p.coal || 0) + coal;
   g.found.ore = (g.found.ore || 0) + ore; g.found.coal = (g.found.coal || 0) + coal;
   delete f.shortSince;
@@ -1267,7 +1269,6 @@ function mTaskAuger(g: Game, p: Peasant, k: Task) {
   feed(g, p.name + " bored below the mine and found " + haul, "#e8c8a0", "auger", p);
   if (mCrew(g, "smelt", f.id) >= 2) return iDone(p, true);
   mToFurnace(g, p, f);
-  p.task.coreCoal = coal;
   return true;
 }
 
@@ -1284,7 +1285,10 @@ function mTrekOn(g: Game, f, p: Peasant, r: number) { var t = mTrek(g, f, p, r);
    even when what is on the pile has been promised to the kiln. */
 function mCoalLoad(f: Site, p: Peasant) {
   var coal = p.coal || 0;
-  return (f.stock?.coal || 0) >= 2 ? Math.min(coal, Math.max(coal - 3, p.task?.coreCoal || 0)) : coal;
+  return (f.stock?.coal || 0) >= 2 ? Math.min(coal, Math.max(coal - 3, p.coreCoal || 0)) : coal;
+}
+function mCoreHaul(f: Site, p: Peasant) {
+  return f && p.coreCoal != null ? mCoreName(p.ore, mCoalLoad(f, p)) : "";
 }
 function mToFurnace(g: Game, p: Peasant, s: Site) {
   p.task = { kind: "smelt", site: s.id, t: 0, act: 0, n: 0 };
@@ -1296,8 +1300,9 @@ function mGoSmelt(g: Game, p: Peasant) {
   if (MINERAL_SUPPLY && !mWorkingFurnace(s)) return false;
   st = s.stock || {};
   var ore = p.ore || 0, coal = mCoalLoad(s, p);
-  /* The peddler sells single lumps. Two customers can make a bar between them. */
-  var missing = MINERAL_SUPPLY && ((ore && !st.ore) || (coal && !st.coal));
+  /* Resume an interrupted delivery even with a partial core. The peddler
+     sells single lumps, so two customers can make a bar between them. */
+  var missing = MINERAL_SUPPLY && ((ore && !st.ore) || (coal && !st.coal) || (p.coreCoal != null && (ore || coal)));
   /* a pocketful, to be worth the walk; or enough, with what is on the pile already, to make a bar. (and with ore and
      coal both waiting on the pile, anybody with nothing better to do goes and works the bellows, now and then) */
   if (!missing && ore + coal < 3 && !(ore + (st.ore || 0) >= 1 && coal + (st.coal || 0) - (g.wAny ? hSmeltHold(g) : 0) >= 1 && (ore + coal > 0 || Math.random() < 0.3))) return false;
@@ -1318,7 +1323,7 @@ function mTaskSmelt(g: Game, p: Peasant, k: Task) {
   if (p.ore) { st.ore = (st.ore || 0) + p.ore; p.ore = 0; }
   /* (a few lumps kept back for a fire of their own, if the furnace has some by it already) */
   if (p.coal) { var load = mCoalLoad(s, p); st.coal = (st.coal || 0) + load; p.coal -= load; }
-  delete k.coreCoal;
+  delete p.coreCoal;
   /* (and none of what is kept for the kiln, or for a foundry's cast: heavens.ts hSmeltHold. put on the pile, and left) */
   if (!(st.ore >= 1 && st.coal - (g.wAny ? hSmeltHold(g) : 0) >= 1)) {
     if (!k.n && p.sayT <= 0) pSay(g, p, st.ore >= 1 ? "nocoal" : "noore");
@@ -1615,8 +1620,8 @@ function mPockets(p: Peasant) {
 function mMood(g: Game, p: Peasant) {
   var k = p.task, s = k && (k.kind === "build" || k.kind === "smelt" || k.kind === "lookout") ? bSite(g, k.site) : null, pk = mPockets(p);
   if (k?.kind === "auger") return k.act ? "is boring for " + mCoreName(k.ore, k.coal) + ". " + Math.floor(100 * k.act / M_AUGER) + "%" : "is taking the auger down the mine";
-  if (k?.kind === "smelt" && k.coreCoal != null && s) {
-    var haul = mCoreName(p.ore, mCoalLoad(s, p));
+  if (k?.kind === "smelt" && p.coreCoal != null && s) {
+    var haul = mCoreHaul(s, p);
     return haul ? "is taking " + haul + " to the furnace" : "is going to the furnace";
   }
   if (k && k.kind === "forge") return "is forging iron tools at the furnace";

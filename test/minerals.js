@@ -32,7 +32,7 @@ module.exports = function (test, check, sim) {
         check(g.tick >= w.M_SHORT && Math.floor(q.y) === m.B && Math.abs(Math.floor(q.x) - m.col) <= 1, "worked away from the floor");
         down++;
       }
-      var carrier = g.peasants.find(q => q.climb && q.task?.kind === "smelt" && q.task.coreCoal > 0 && q.y < m.B - 10);
+      var carrier = g.peasants.find(q => q.climb && q.task?.kind === "smelt" && q.coreCoal > 0 && q.y < m.B - 10);
       if (carrier && !up) {
         check(w.pMood(g, carrier).includes("iron ore and 3 coal"), "no haul shown on the climb");
         w.drawWorld(g, true);
@@ -172,6 +172,14 @@ module.exports = function (test, check, sim) {
     check(!p.task && !p.ore && !p.coal, "credited a broken furnace");
   });
 
+  function alarm(w, g, p, m) {
+    g.know.bucket = "TEST"; p.pail = 1;
+    var house = w.bNew(g, "house", null, [], [m.col + 9, m.B - 9, m.col + 15, m.B], { done: true });
+    w.sandSet(g, (m.B - 5) * g.gw + house.x0, w.MAT.EMBER);
+    g.tick += 20 - g.tick % 20; w.ideasStep(g);
+    check(p.task?.kind === "bucket", "ignored the fire alarm");
+  }
+
   test("minerals: save either side of the final stroke, get one core, see it and deliver it after an alarm", function () {
     var { w, g, p, m, f } = ready();
     check(w.mGoAuger(g, p) && w.pMood(g, p).includes("auger"), "no trip announced");
@@ -179,14 +187,7 @@ module.exports = function (test, check, sim) {
     check(p.task.act === w.M_AUGER - 1 && !p.coal && !p.ore && w.pMood(g, p).includes("99%"), "paid early or progress unclear");
     check(p.pose.startsWith("auger") && w.P_BODY[p.pose] && g.fx.pick, "no visible work");
     var before = w.saveDocument(g);
-    function alarm() {
-      g.know.bucket = "TEST"; p.pail = 1;
-      var house = w.bNew(g, "house", null, [], [m.col + 9, m.B - 9, m.col + 15, m.B], { done: true });
-      w.sandSet(g, (m.B - 5) * g.gw + house.x0, w.MAT.EMBER);
-      g.tick += 20 - g.tick % 20; w.ideasStep(g);
-      check(p.task?.kind === "bucket", "ignored the fire alarm");
-    }
-    alarm();
+    alarm(w, g, p, m);
     check(!p.ore && !p.coal && g.found.ore === 36, "interrupted work produced a core");
     w.saveLoad(g, before); p = g.peasants[0];
     w.pTask(g, p);
@@ -201,14 +202,40 @@ module.exports = function (test, check, sim) {
       check(!p.task && p.ore === 3 && p.coal === 3 && !f.stock.ore, "delivered to an unavailable furnace " + flag);
     }
     w.saveLoad(g, after); p = g.peasants[0]; f = w.bSite(g, f.id);
-    check(p.task.kind === "smelt" && p.task.coreCoal === 3 && !f.stock.ore, "load duplicated the delivery");
-    alarm();
+    check(p.task.kind === "smelt" && p.coreCoal === 3 && !f.stock.ore, "load duplicated the delivery");
+    alarm(w, g, p, m);
     check(p.ore === 3 && p.coal === 3, "lost the haul to the alarm");
     p.task = null;
     check(w.mGoSmelt(g, p), "no return trip after the interruption");
     p.x = f.sx + 0.5; p.y = f.sy;
     for (n = 0; n < w.M_SMELT; n++) w.pTask(g, p);
     check(!p.ore && !p.coal && f.stock.ore === 2 && f.stock.coal === 2 && p.iron === 1 && g.found.ore === 39, "one core did not balance");
+  });
+
+  test("minerals: coal for the furnace survives an alarm or a full crew, even with a partial load", function () {
+    for (var busy of [false, true]) {
+      var { w, g, p, m, f } = ready();
+      g.wAny = true; g.kiln = [{ r: "firebrick", n: 4 }];
+      f.stock = { ore: 3, coal: 2 };
+      check(w.mGoAuger(g, p), "no trip for coal");
+      if (busy) for (var q of g.peasants.slice(1, 3)) q.task = { kind: "smelt", site: f.id };
+      p.task.act = w.M_AUGER - 1;
+      w.pTask(g, p);
+      check(p.coal === 3 && !p.ore, "wrong load at the foot of the shaft");
+      if (busy) {
+        check(!p.task, "joined a full furnace crew");
+        w.iChipIn(g, "coal", 2);
+      } else alarm(w, g, p, m);
+      w.saveLoad(g, w.saveDocument(g)); p = g.peasants[0]; f = w.bSite(g, f.id);
+      for (var worker of g.peasants) worker.task = null;
+      check(w.mGoSmelt(g, p), "mistook undelivered coal for personal fuel");
+      var load = busy ? 1 : 3;
+      check(w.mFurnaceSupply(g, f, false).coal === 2 + load, "miscounted coal on the way");
+      p.x = f.sx + 0.5; p.y = f.sy; w.pTask(g, p);
+      check(!p.coal && f.stock.coal === 2 + load, "lost or duplicated coal");
+      p.task = null; p.coal = 1;
+      check(!w.mCoalLoad(f, p), "the next personal lump was still owed to the furnace");
+    }
   });
 
   test("minerals: deliver coal above the kiln reserve, keep personal fuel and stop at one foundry charge", function () {
@@ -219,6 +246,10 @@ module.exports = function (test, check, sim) {
     p.task.act = w.M_AUGER - 1;
     w.pTask(g, p);
     check(p.coal === 5 && !p.ore, "the core wasn't just coal");
+    p.climb = {};
+    check(w.pMood(g, p).includes("with 3 coal"), "the ladder counted personal fuel in the delivery");
+    p.climb = null;
+    check(w.pMood(g, p).includes("taking 3 coal"), "the walk counted personal fuel in the delivery");
     p.x = f.sx + 0.5; p.y = f.sy;
     for (var n = 0; n < w.M_SMELT * 3; n++) w.pTask(g, p);
     check(p.coal === 2 && p.iron === 3 && f.stock.coal === 2, "burnt the reserve or kept back the delivery");
