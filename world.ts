@@ -147,9 +147,8 @@ var PICK = [
   { m: MAT.HONEYBELL,  name: "HONEYBELL", key: "", desc: "water one golden bell. watch the ring run along the row, drip honey and ripen breadberries." },
   { m: MAT.RAINCUP,    name: "RAINCUP",   key: "", desc: "catches a drop of water and spills it towards a fire. fill a row before you light the rushes." },
   { m: MAT.EMPTY,      name: "ERASE",     key: "E", desc: "removes whatever it touches. right-drag erases from anywhere, too." },
-  /* and MORE, under ERASE (game.ts): a row that opens onto these, the rock the mines find and the stone the great works
-     are built of. (saves and recordings keep the brush by its name, and the list they were made with: a brush may go in
-     anywhere. CURSOR went in at the top) */
+  /* Keep the original MORE tags and order for old recordings. The menus in game.ts
+     now give these brushes their own places in Tools and Build & Mine. */
   { m: MAT.COAL,       name: "COAL",      key: "", more: "rock",  desc: "black rock that burns. slow to catch, at 400, then smoulders a long while. it is what a mine is for." },
   { m: MAT.ORE,        name: "IRON ORE",  key: "", more: "rock",  desc: "rock shot through with rust. runs at 1250, and what runs out of it sets as iron." },
   { m: MAT.GOLD,       name: "GOLD",      key: "", more: "rock",  desc: "soft, heavy and shiny. does not burn or rust. carries heat well. the peasants will want it." },

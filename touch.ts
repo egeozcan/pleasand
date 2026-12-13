@@ -180,18 +180,20 @@ function tpButton(c, b, label: string, on: boolean, hot: boolean, warn?: boolean
   box(c, b.x, b.y, b.w, b.h, warn ? "#e05a3a" : (on ? "#c87a2a" : "#3a4e72"));
   if (label) tpLabel(c, label, b.x + b.w / 2, b.y + b.h / 2, b.w - 4, 8, "#ffffff");
 }
-/* a label, centred on (x, y), shrunk (and then cut short) to fit w. two lines with a \n in it */
+/* Fit labels without dropping the end of a brush name in a narrow recent slot. */
 function tpLabel(c, s: string, x: number, y: number, w: number, size: number, col: string, align?: CanvasTextAlign) {
-  var L = s.split("\n"), sz = size, k;
+  var lines = s.split("\n"), sz = size;
   c.font = "bold " + sz + "px " + UI_FONT;
-  var wid = function () { var m = 0; for (k = 0; k < L.length; k++) m = Math.max(m, c.measureText(L[k]).width); return m; };
-  while (sz > 6 && wid() > w) { sz--; c.font = "bold " + sz + "px " + UI_FONT; }
-  for (k = 0; k < L.length; k++) {
-    var t = L[k];
-    if (c.measureText(t).width > w) { while (t.length > 2 && c.measureText(t + "..").width > w) t = t.slice(0, -1); t += ".."; }
-    var ly = y + (k - (L.length - 1) / 2) * (sz + 1) + sz * 0.36;
-    txt(c, t, x, ly, sz, col, align || "center", true);
+  while (sz > 6 && lines.some(line => c.measureText(line).width > w)) c.font = "bold " + (--sz) + "px " + UI_FONT;
+  c.fillStyle = col; c.textAlign = align || "center";
+  for (var k = 0; k < lines.length; k++) {
+    var ly = y + (k - (lines.length - 1) / 2) * (sz + 1) + sz * 0.36;
+    c.fillText(lines[k], x, ly, w);
   }
+  c.textAlign = "left";
+}
+function tpName(name: string, width: number) {
+  return name.length * 4 > width ? name.replace(" ", "\n") : name;
 }
 /* a brush's square, s game pixels across */
 function tpSwatch(c, pk, x: number, y: number, s: number) {
@@ -211,9 +213,9 @@ function drawTouchPanel(g: Game, c) {
       if (id === "brush") {
         pk = curPick(g);
         tpButton(c, b, "", TUI.open, hot);
-        var s = Math.min(16, b.h - 12), fun = g.sel < FUN_N;
+        var s = Math.min(16, b.h - 12), fun = brushTool(g.sel);
         tpSwatch(c, pk, b.x + 5, b.y + (b.h - s) / 2 - 3, s);
-        tpLabel(c, pk.name, b.x + 9 + s + (b.w - 13 - s) / 2, b.y + b.h / 2 - 3, b.w - 15 - s, 9, fun ? "#f0c060" : "#ffffff");
+        tpLabel(c, tpName(pk.name, b.w - 15 - s), b.x + 9 + s + (b.w - 13 - s) / 2, b.y + b.h / 2 - 3, b.w - 15 - s, 9, fun ? "#f0c060" : "#ffffff");
         txt(c, TUI.open ? "▲ CLOSE" : "▼ ALL BRUSHES", b.x + b.w / 2, b.y + b.h - 4, 6, "#9aa6b8", "center", true);
       } else if (id.charAt(0) === "r" && id.length === 2) {
         var sk = slots[+id.charAt(1)];
@@ -222,12 +224,12 @@ function drawTouchPanel(g: Game, c) {
         rct(c, b.x, b.y, b.w, b.h, sel ? "#2a3d5e" : (hot ? "#2f4670" : "#141b2a"));
         box(c, b.x, b.y, b.w, b.h, sel ? "#8aa6d8" : "#3a4e72");
         var ss = Math.min(10, b.h - 14);
-        if (b.w > b.h * 1.6) {   /* (wide: the square, and the name beside it) */
+        if (b.w > b.h * 1.6 && b.w - 10 - ss >= pk.name.length * 4) {   /* (wide: the square, and the name beside it) */
           tpSwatch(c, pk, b.x + 4, b.y + (b.h - ss) / 2, ss);
           tpLabel(c, pk.name, b.x + 7 + ss + (b.w - 9 - ss) / 2, b.y + b.h / 2, b.w - 10 - ss, 7, sel ? "#ffffff" : "#c8d0dc");
         } else {
           tpSwatch(c, pk, b.x + (b.w - ss) / 2, b.y + 3, ss);
-          tpLabel(c, pk.name, b.x + b.w / 2, b.y + b.h - 6, b.w - 4, 7, sel ? "#ffffff" : "#c8d0dc");
+          tpLabel(c, tpName(pk.name, b.w - 4), b.x + b.w / 2, b.y + (b.h + ss + 2) / 2, b.w - 4, 7, sel ? "#ffffff" : "#c8d0dc");
         }
       } else if (id === "sizev") {
         tpLabel(c, "SIZE\n" + g.size, b.x + b.w / 2, b.y + b.h / 2, b.w, 8, "#ffd94a");
@@ -259,27 +261,48 @@ function tpHint(id: string) {
 /* -------------------------------------------------------------------
    THE BOX OF BRUSHES: the same groups as the side panel, one page at a time
    ------------------------------------------------------------------- */
-var PAL = { x: 0, y: 0, w: 0, h: 0, cols: 1, tw: 0, th: 0, top: 0, key: "", tiles: [] as BrushTile[] };
+interface PaletteTile extends BrushTile { x: number; y: number; w: number; h: number }
+var PAL_WIDE = 6 * 78;   /* enough room for both six-brush sections in one row each */
+var PAL = { x: 0, y: 0, w: 0, h: 0, key: "", tiles: [] as PaletteTile[], headings: [] as { title: string; y: number }[] };
 function palLayout() {
   var key = VW + "x" + VH + ":" + PANEL + ":" + TUI.group;
   if (PAL.key === key) return PAL;
-  PAL.tiles = BRUSH_MENU;
+  var sections: { title: string; tiles: BrushTile[] }[] = [];
   if (TUI.group) {
-    PAL.tiles = [{ k: -1, group: 0 }];   /* back to the main palette */
-    for (var k of BRUSH_GROUPS[TUI.group].picks) PAL.tiles.push({ k, group: 0 });
+    var members = BRUSH_GROUPS[TUI.group].picks;
+    sections.push({ title: "", tiles: [-1, ...members].map(k => ({ k, group: 0 })) });   /* BACK first */
+  } else {
+    for (var row of BRUSH_MENU) {
+      if (row.section) sections.push({ title: row.section, tiles: [] });
+      sections[sections.length - 1].tiles.push(row);
+    }
   }
-  var n = PAL.tiles.length, x0 = PANEL + 4, w = VW - PANEL - 8, top = 16;
-  var cols = clamp(Math.floor(w / 82), 3, Math.min(7, n)), rows = Math.ceil(n / cols);
-  cols = Math.ceil(n / rows);   /* spread short groups evenly over the available rows */
-  var th = Math.min(40, Math.floor((PLAY_H - top - 6) / rows));
-  PAL.x = x0; PAL.y = PLAY_Y + 3; PAL.w = w; PAL.h = top + rows * th + 3; PAL.cols = cols; PAL.tw = w / cols; PAL.th = th; PAL.top = top; PAL.key = key;
+  /* Each section starts on a new line. Spread its tiles across whole rows, so four
+     utilities on a phone form two pairs. Drawing and tapping use the same rectangles. */
+  var x = PANEL + 4, y = PLAY_Y + 3, w = VW - PANEL - 8, wide = w >= PAL_WIDE;
+  var top = wide ? 20 : 16, head = TUI.group ? 0 : wide ? 16 : 12;
+  var cols = clamp(Math.floor(w / 78), 3, 6);
+  var rows = sections.reduce((n, section) => n + Math.ceil(section.tiles.length / cols), 0);
+  var th = Math.min(wide ? 52 : 42, Math.floor((PLAY_H - top - head * sections.length - 6) / rows));
+  PAL = { key, x, y, w, h: top + head * sections.length + th * rows + 3, tiles: [], headings: [] };
+  y += top;
+  for (var section of sections) {
+    if (section.title) { PAL.headings.push({ title: section.title, y: y + head - 3 }); y += head; }
+    var i = 0, tiles = section.tiles;
+    for (var left = Math.ceil(tiles.length / cols); left > 0; left--) {
+      var n = Math.ceil((tiles.length - i) / left);
+      for (var j = 0; j < n; j++) {
+        var x0 = Math.round(j * w / n), x1 = Math.round((j + 1) * w / n), tile = tiles[i++];
+        PAL.tiles.push({ k: tile.k, group: tile.group, x: x + x0 + 1, y: y + 1, w: x1 - x0 - 2, h: th - 2 });
+      }
+      y += th;
+    }
+  }
   return PAL;
 }
 function palAt(x: number, y: number) {
   if (!TUI.open) return null;
-  var P = palLayout(), cx = Math.floor((x - P.x) / P.tw), cy = Math.floor((y - P.y - P.top) / P.th);
-  if (x < P.x || x >= P.x + P.w || cx < 0 || cx >= P.cols || cy < 0) return null;
-  return P.tiles[cy * P.cols + cx] || null;
+  return palLayout().tiles.find(t => x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + t.h) || null;
 }
 function palIn(x: number, y: number) { var P = palLayout(); return TUI.open && x >= P.x && x < P.x + P.w && y >= P.y && y < P.y + P.h; }
 function drawPalette(g: Game, c) {
@@ -292,19 +315,20 @@ function drawPalette(g: Game, c) {
 function drawBrushTiles(g: Game, c, P: typeof PAL, hov: BrushTile) {
   rct(c, P.x, P.y, P.w, P.h, "#080b14");
   box(c, P.x, P.y, P.w, P.h, "#3a4e72");
-  txt(c, TUI.group ? BRUSH_GROUPS[TUI.group].title : "BRUSHES", P.x + 5, P.y + 11, 8, "#ffd94a", "left", true);
-  txt(c, "tap outside to close", P.x + P.w - 5, P.y + 11, 6, "#8397b8", "right");
-  for (var i = 0; i < P.tiles.length; i++) {
-    var tile = P.tiles[i], tx = P.x + (i % P.cols) * P.tw, ty = P.y + P.top + Math.floor(i / P.cols) * P.th;
-    var x0 = Math.round(tx + 1), y0 = Math.round(ty + 1), tw = Math.round(tx + P.tw - 1) - x0, th = P.th - 2;
-    if (tile.k < 0) { tpButton(c, { x: x0, y: y0, w: tw, h: th }, "◀ BACK", false, tile === hov); continue; }
-    var sel = brushSelected(tile, g.sel), fun = tile.k < FUN_N, pk = PICK[sel ? g.sel : tile.k];
+  var wide = P.w >= PAL_WIDE, baseline = P.y + (wide ? 14 : 11);
+  txt(c, TUI.group ? BRUSH_GROUPS[TUI.group].title : "BRUSHES", P.x + 5, baseline, wide ? 11 : 9, "#ffd94a", "left", true);
+  txt(c, "tap outside to close", P.x + P.w - 5, baseline, wide ? 9 : 7, "#9cafc9", "right");
+  for (var head of P.headings) brushHeading(c, head.title, P.x + 5, head.y, P.x + P.w - 5, wide ? 9 : 7);
+  for (var tile of P.tiles) {
+    if (tile.k < 0) { tpButton(c, tile, "◀ BACK", false, tile === hov); continue; }
+    var { x: x0, y: y0, w: tw, h: th } = tile;
+    var sel = brushSelected(tile, g.sel), fun = brushTool(tile.k), pk = PICK[sel ? g.sel : tile.k];
     rct(c, x0, y0, tw, th, sel ? (fun ? "#5a3a14" : "#2a3d5e") : (tile === hov ? "#26385a" : (fun ? "#1a140c" : "#111827")));
     box(c, x0, y0, tw, th, sel ? "#ffd94a" : (tile.group ? "#536d96" : "#26344e"));
-    var mid = x0 + tw / 2;
-    tpSwatch(c, pk, Math.round(mid - 7), y0 + 5, 14);
-    if (tile.group) txt(c, "▶", x0 + tw - 5, y0 + 12, 8, "#adc2df", "right");
-    tpLabel(c, tile.group ? BRUSH_GROUPS[tile.group].title : pk.name, mid, y0 + th - 10, tw - 4, 8,
+    var mid = x0 + tw / 2, icon = wide ? 18 : 14, label = wide ? 12 : 10;
+    tpSwatch(c, pk, Math.round(mid - icon / 2), y0 + Math.floor((th - icon - label - 2) / 2), icon);
+    if (tile.group) txt(c, "▶", x0 + tw - 5, y0 + label + 3, label - 1, "#adc2df", "right");
+    tpLabel(c, tile.group ? BRUSH_GROUPS[tile.group].title : pk.name, mid, y0 + th - label + 1, tw - 5, label,
       sel ? "#ffffff" : (fun ? "#f0c060" : "#c8d0dc"));
   }
 }

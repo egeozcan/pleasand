@@ -27,8 +27,7 @@ interface Game {
 var UI_FONT = '"Menlo", "Consolas", "DejaVu Sans Mono", "Courier New", monospace';
 /* (the field's size is in world.ts: VIEW_GW columns on screen, GH rows, a valley g.gw wide) */
 var ROW0 = PLAY_Y + 2, ROWH = 10, FUN_N = 8, FUN_GAP = 4;
-/* (the picker runs down to 360, and MORE's row under it to 370. the four rows of buttons under that are 10 apart, and
-   end at the bottom of the game: before CURSOR went in at the top of the list they were 12 apart, from 361) */
+/* The picker ends just above the four fixed rows of controls. */
 var SIZE_Y = 370, BTN_Y = 380, BTN2_Y = 390, BTN3_Y = 400, BTN_H = 10;
 /* how fast time goes: sand ticks per frame, slowest first. SPEED_1 is normal */
 var SPEEDS = [0.25, 0.5, 1, 2, 4], SPEED_NAMES = ["1/4", "1/2", "1x", "2x", "4x"], SPEED_1 = 2;
@@ -83,7 +82,7 @@ var TIPS = [
   "tip: the peasants pick up what is left over: ash, salt, lumps of glass. hover over one to see their pockets",
   "tip: COOL a field and the wheat stops growing. a village that makes glass knows what to do about that",
   "tip: coal, salt and ash, ground fine, go bang. the peasants will work that out. eventually",
-  "tip: MORE, under ERASE: coal, ore, gold, building stone, turf. paint some near a mine",
+  "tip: open ROCK & ORE for coal, iron ore and gold. paint some near a mine",
   "tip: press Y, and pick up the pond",
   "tip: shut some water in iron and put a torch under it. then put a SAFETY VALVE in the lid, and try again"
 ];
@@ -618,7 +617,7 @@ function cellReadout(g: Game, j: number) {
 function sandBrush(g: Game) { return g.btn === 2 ? MAT.EMPTY : curPick(g).m; }   /* right button always erases */
 /* (the cell under the cursor is one in view: past the edge of it, while a stroke is carried along, the edge's) */
 function sandCell(g: Game) { var c = g.camI || 0; return { x: clamp(g.cx, c, Math.min(g.gw, c + SCR_GW) - 1), y: clamp(g.cy, 0, g.gh - 1) }; }
-function inPlay(g: Game) { return g.mx >= PANEL && g.mx < VW && g.my >= PLAY_Y && g.my < PLAY_B && !moreIn(g, g.mx, g.my); }   /* (MORE's flyout is not the field) */
+function inPlay(g: Game) { return g.mx >= PANEL && g.mx < VW && g.my >= PLAY_Y && g.my < PLAY_B && !moreIn(g, g.mx, g.my); }   /* (a flyout covers the field) */
 function painting(g: Game) { var p = curPick(g); if (p.tool === "cursor") return false; return g.btn === 2 || (!p.tool && p.m !== MAT.NUKE); }   /* (CURSOR paints nothing, with any button: cursor.ts) */
 
 function sandPaint(g: Game) {
@@ -691,11 +690,8 @@ function sandEyedrop(g: Game) {
 /* a brush's place in the list, by its name (-1: none such). nothing counts on a brush's place: the list changes */
 function pickIdx(name: string) { for (var k = 0; k < PICK.length; k++) if (PICK[k].name === name) return k; return -1; }
 
-/* MORE: the row under ERASE, and what it opens onto, a flyout over the field beside it with the rest of the brushes
-   in (PICK's entries with .more: the rock the mines find, and what the great works are built of). the row is a slot: it
-   shows the last of them picked, and a click on it picks that again and opens the flyout. a click on the row with the
-   flyout open, Esc, or a click anywhere else closes it (that click going on to do what it does: it paints, in the
-   field). a press on the flyout is used up, all of it: nothing paints till it is let go */
+/* The retired MORE flyout still matters to recordings. Its opening action restores the last
+   pick from it, and its original bounds determine whether a click or wheel reached the field. */
 var MORE_Y = SIZE_Y - ROWH, MORE_W = 98, MORE_PAD = 4, MORE_TITLE = 15, MORE_HEAD = 9, MORE_GAP = 3;
 var MORE_GROUPS = [["rock", "FROM THE ROCK"], ["build", "BUILDING"], ["hand", "THE HAND"]];
 /* the flyout's rows, top to bottom: {k: the brush, y}, and its sub-headers, {head, y}; and how tall it is. its bottom is
@@ -724,51 +720,39 @@ var BRUSH_GROUPS: BrushGroup[] = [null, {
   get top() { return MORE_TOP; }, get h() { return MORE_H; }, step: ROWH, get tab() { return MORE_Y; }, tabH: ROWH
 }];
 var BRUSH_MENU: BrushRow[] = (function () {
-  var menu: BrushRow[] = [], section = "", space = MORE_Y - ROW0, direct = 0;
-  function heading(name: string) { section = name; space -= 16; }
-  function add(name: string, names?: string[]) {
-    /* Retain the old PLANT and SEED rows' combined height. Recorded wheel events
-       over the other flyouts still land in the same place. */
-    var h = names ? (name === "PLANTS" ? 28 : 18) : 0, group = 0, k = pickIdx(name);
-    if (names) {
-      var picks = names.map(pickIdx), step = 14;
-      k = picks[0];
-      space -= h;
-      group = BRUSH_GROUPS.length;
-      BRUSH_GROUPS.push({ title: name, hint: name + "  " + names.join(", ").toLowerCase(), picks,
-        rows: picks.map((k, i) => ({ k, y: MORE_TITLE + i * step })),
-        top: 0, h: MORE_TITLE + picks.length * step + MORE_PAD, step, tab: 0, tabH: h });
-    } else direct++;
-    menu.push({ k, group, y: 0, h, section });
-    section = "";
+  var menu: BrushRow[] = [], section = "", y = ROW0, groupHeight = 16;
+  function heading(name: string) { section = name; y += 12; }
+  function row(k: number, group = 0) {
+    var h = group ? groupHeight : 12;
+    menu.push({ k, group, y, h, section });
+    y += h; section = "";
+  }
+  function brush(name: string) { row(pickIdx(name)); }
+  /* IDs stay independent of display order. Both menus use the first member as the swatch. */
+  function group(id: number, title: string, names: string[]) {
+    var picks = names.map(pickIdx), step = 14, h = MORE_TITLE + picks.length * step + MORE_PAD;
+    BRUSH_GROUPS[id] = { title, hint: title + "  " + names.join(", ").toLowerCase(), picks,
+      rows: picks.map((k, i) => ({ k, y: MORE_TITLE + i * step })),
+      top: Math.min(y, PLAY_B - h), h, step, tab: y, tabH: groupHeight };
+    row(picks[0], id);
   }
   heading("TOOLS");
-  add("CURSOR"); add("PEASANT"); add("DUCK");
-  add("DISASTERS", ["LIGHTNING", "FIREWORK", "NUKE"]);
-  add("HEAT & COLD", ["HEAT", "COOL", "FIRE", "LAVA", "TORCH", "ICE", "SNOW"]);
-  heading("MATERIALS");
-  add("SAND"); add("WATER"); add("WOOD");
-  add("PLANTS", ["PLANT", "SEED", "BREADBERRY", "BALM", "BRIAR", "MATCHRUSH", "FRAMECANE", "HONEYBELL", "RAINCUP"]);
-  add("STONE"); add("GLASS"); add("METAL");
-  add("POWDERS", ["GUNPOWDER", "ASH", "SALT"]);
-  add("FLUIDS", ["OIL", "SALT WATER", "HONEY", "FIZZ", "ACID", "GAS", "WET CONCRETE"]);
+  brush("CURSOR"); brush("HAND"); brush("ERASE");
+  heading("LIFE");
+  brush("PEASANT"); brush("DUCK");
+  group(4, "PLANTS", ["PLANT", "SEED", "BREADBERRY", "BALM", "BRIAR", "MATCHRUSH", "FRAMECANE", "HONEYBELL", "RAINCUP"]);
+  heading("ELEMENTS");
+  brush("SAND"); brush("WATER");
+  group(5, "POWDERS", ["GUNPOWDER", "ASH", "SALT"]);
+  group(6, "FLUIDS", ["OIL", "SALT WATER", "HONEY", "FIZZ", "ACID", "GAS", "WET CONCRETE"]);
+  group(3, "HEAT & COLD", ["HEAT", "COOL", "FIRE", "LAVA", "TORCH", "ICE", "SNOW"]);
+  group(2, "DISASTERS", ["LIGHTNING", "FIREWORK", "NUKE"]);
+  heading("BUILD & MINE");
+  brush("WOOD"); brush("STONE"); brush("GLASS"); brush("METAL");
+  group(7, "ROCK & ORE", ["COAL", "IRON ORE", "GOLD", "ROCK SALT", "RUBBLE", "RIMESTONE"]);
+  group(8, "BUILDING", ["STONEWORK", "CONCRETE", "FIREBRICK", "STAINED GLASS", "TRESTLE", "TURF", "SAFETY VALVE"]);
   heading("UTILITIES");
-  add("FAUCET"); add("DRAIN"); add("CLONER"); add("INERT"); add("ERASE");
-  /* Divide the remaining height between individual brushes, so another row can fit without moving the controls. */
-  var y = ROW0;
-  for (var row of menu) {
-    if (row.section) y += 16;
-    row.y = y;
-    if (row.group) {
-      var fly = BRUSH_GROUPS[row.group];
-      fly.tab = y; fly.top = Math.min(y, PLAY_B - fly.h);
-    } else {
-      row.h = Math.round(space / direct);
-      space -= row.h; direct--;
-    }
-    y += row.h;
-  }
-  menu.push({ k: PICK_N, group: 1, y: MORE_Y, h: ROWH });
+  brush("FAUCET"); brush("DRAIN"); brush("CLONER"); brush("INERT");
   return menu;
 })();
 function brushRowAt(x: number, y: number) {
@@ -783,7 +767,7 @@ function rowY(k: number, L?) {
   return ROW0 + k * ROWH + (k >= (L.fun != null ? L.fun : FUN_N) ? FUN_GAP : 0);
 }
 function isMore(k: number) { return k >= PICK_N && k < PICK.length; }
-/* the brush MORE's row shows: the one picked, if it is one of MORE's, or the last of them that was (-1: none yet).
+/* the brush a recorded MORE action restores: the one picked, if it is one of MORE's, or the last of them that was (-1: none yet).
    (moreNote keeps the last: once an update, and before every tap, wheel and key, whatever changed the brush since. never
    in the drawing, so a village played headless remembers what one played on the screen does) */
 function moreNote(g: Game) { if (isMore(g.sel)) g.moreLast = g.sel; }
@@ -810,7 +794,7 @@ function moreStep(g: Game, d: number) {
   g.sel = picks[(d > 0 ? i + 1 : Math.max(0, i) + picks.length - 1) % picks.length];
 }
 /* the side panel, as a click on it means: "row:<k>" (the k'th brush in the list), "size-", "size+", "pause", "clear",
-   "slower", "faster", "new", "thermal", "hush", "more" (MORE's row), or "tip". L is a layout of the panel (how many rows, and where the
+   "slower", "faster", "new", "thermal", "hush", "group:<name>", "more" (legacy) or "tip". L is a layout of the panel (how many rows, and where the
    buttons are), for a recording made with another (harness.js); with none, the panel as it is */
 /* (L.BH: how tall a row of buttons is, 12 before CURSOR; L.fun: rowY's; L.moreY: where MORE's row is. a layout without
    them is one from before CURSOR, whose own numbers they are) */
@@ -820,7 +804,7 @@ function panelAt(x: number, y: number, L?) {
   var bh = L.BH || 12, my = L.moreY != null ? L.moreY : MORE_Y;
   if (L.n == null) {
     var row = brushRowAt(x, y);
-    if (row) return row.group === 1 ? "more" : row.group ? "group:" + BRUSH_GROUPS[row.group].title : "row:" + row.k;
+    if (row) return row.group ? "group:" + BRUSH_GROUPS[row.group].title : "row:" + row.k;
   } else if (x < PANEL && y >= ROW0) {
     for (var k = 0; k < L.n; k++) if (y >= rowY(k, L) && y < rowY(k, L) + ROWH) return "row:" + k;
     if (L.more && y >= my && y < my + ROWH) return "more";
@@ -1646,32 +1630,22 @@ function drawSwatch(c, pk, x: number, y: number) {
     if (SAND_SHADES[pk.m].length > 1) rct(c, x + 4, y + 4, 4, 4, SAND_SHADES[pk.m][1]);
   }
 }
-/* a row of the picker (the panel's, or MORE's flyout's): the swatch and the name, x being the row's left edge */
+/* The picker and touch palette share the heading rule and the warm colour of the tools. */
+function brushTool(k: number) { return k < FUN_N || PICK[k].tool === "hand" || PICK[k].m === MAT.EMPTY; }
+function brushHeading(c, label: string, x: number, y: number, right: number, size = 6) {
+  txt(c, label, x, y, size, "#96adce", "left", true);
+  var left = x + c.measureText(label).width + 5;
+  rct(c, left, y - Math.round(size * .4), right - left, 1, "#2a3851");
+}
 function drawPickRow(c, pk, x: number, ry, sel: boolean, fun: boolean) {
   drawSwatch(c, pk, x + 5, ry + 1);
-  txt(c, pk.name, x + 17, ry + 7.5, 7, sel ? "#ffffff" : (fun ? "#f0c060" : "#9aa6b8"), "left", sel || fun);
+  txt(c, pk.name, x + 17, ry + 7.5, 7, sel ? "#ffffff" : (fun ? "#f0c060" : "#becbdd"), "left", sel || fun);
 }
-/* MORE's little triangle, in the key column: pointing out to the flyout (d 1), or back, while it is open (d -1). the same
+/* The group triangle, in the key column: pointing out to the flyout (d 1), or back, while it is open (d -1). the same
    three columns either way, so it does not shift when it turns round */
 function moreArrow(c, d: number, y: number, col: string) {
   var x0 = PANEL - 10;
   for (var i = 0; i < 3; i++) rct(c, d > 0 ? x0 + i : x0 + 2 - i, y + i, 1, 5 - 2 * i, col);
-}
-/* the four colours on MORE's row while nothing has been picked from it: a 2x2 of what is in there */
-var MORE_ICON = [SAND_SHADES[MAT.COAL][3], SAND_SHADES[MAT.GOLD][0], SAND_SHADES[MAT.STAINED][0], SAND_SHADES[MAT.FIREBRICK][0]];
-function drawMoreRow(g: Game, c, hovered: boolean) {
-  var ry = MORE_Y, slot = moreSlot(g), sel = slot >= 0 && slot === g.sel, open = g.moreOpen === 1;
-  /* (its light starts a pixel down, under the rule; open, it runs out over the panel's edge to the flyout's tab) */
-  if (open) rct(c, 2, ry + 1, PANEL - 2, ROWH - 1, sel ? "#2a3d5e" : "#17202f");
-  else if (sel) rct(c, 2, ry + 1, PANEL - 5, ROWH - 1, "#2a3d5e");
-  else if (hovered) rct(c, 2, ry + 1, PANEL - 5, ROWH - 1, "#17202f");
-  rct(c, 4, ry, PANEL - 9, 1, "#26344e");   /* (the rule under ERASE: after the light, so the light never hides it) */
-  if (slot >= 0) drawPickRow(c, PICK[slot], 0, ry, sel, false);
-  else {
-    for (var q = 0; q < 4; q++) rct(c, 5 + (q & 1) * 4, ry + 1 + (q >> 1) * 4, 4, 4, MORE_ICON[q]);
-    txt(c, "MORE", 17, ry + 7.5, 7, "#9aa6b8", "left", false);
-  }
-  moreArrow(c, open ? -1 : 1, ry + 3, sel || open || hovered ? "#ffffff" : "#56698a");
 }
 /* The open group's flyout, over the field beside its row. */
 function drawMore(g: Game, c) {
@@ -1686,7 +1660,7 @@ function drawBrushGroup(c, group: BrushGroup, sel: number, hov: number) {
   var lit = group.picks.includes(sel) ? "#2a3d5e" : "#17202f";
   rct(c, x, y, w, h, "#080b14");
   box(c, x, y, w, h, "#3a4e72");
-  /* the tab: MORE's row runs on into the flyout, through the panel's edge and the flyout's left border, its outline
+  /* the tab: the row runs on into the flyout, through the panel's edge and the flyout's left border, its outline
      carried across top and bottom */
   rct(c, PANEL - 1, group.tab + 1, x - PANEL + 2, group.tabH - 2, lit);
   rct(c, PANEL - 1, group.tab, x - PANEL + 2, 1, "#3a4e72");
@@ -1736,12 +1710,12 @@ function uiCached(c, key: string, sig: string, x: number, y: number, w: number, 
 
 function drawPanel(g: Game, c) {
   var row = brushRowAt(g.mx, g.my), k, tui = tuiOn();
-  var hov = row && !row.group ? row.k : -1, overMore = row && row.group === 1;
+  var hov = row && !row.group ? row.k : -1;
   var mh = moreAt(g, g.mx, g.my), inMore = moreIn(g, g.mx, g.my);
   /* the picker, size and the buttons: what it shows is what is picked, hovered and set (and, over the buttons, where the
      pointer is exactly: they light up under it) */
   var btns = g.mx >= 0 && g.mx < PANEL && g.my >= SIZE_Y ? g.mx + ":" + g.my : "";
-  var psig = [g.sel, row && row.y, g.moreOpen, moreSlot(g), g.size, g.paused ? 1 : 0, g.speed, g.thermal ? 1 : 0,
+  var psig = [g.sel, row && row.y, g.moreOpen, g.size, g.paused ? 1 : 0, g.speed, g.thermal ? 1 : 0,
               g.hush ? 1 : 0, btns].join(",");
   if (tui) drawTouchPanel(g, c);
   else uiCached(c, "panel", psig, 0, PLAY_Y, PANEL, VH - PLAY_Y, function (c) { drawPanelPicker(g, c, row); });
@@ -1752,11 +1726,13 @@ function drawPanel(g: Game, c) {
   var nh = 0;
   for (k = 0; k < g.sites.length; k++) if (g.sites[k].kind === "house" && g.sites[k].done) nh++;
   var ni = iKnown(g, true);   /* (the plain ideas: the great works are counted on their own. wonders.ts) */
-  var segs = [["peasants", "PEASANTS " + alive], ["needs", "NEEDS"], ["rip", "RIP " + g.rip]];
-  if (nh) segs.push(["houses", "HOUSES " + nh]);
-  segs.push(["ideas", "IDEAS " + ni + "/" + iPlain()]);
-  segs.push(["wonders", "WONDERS " + wCount(g) + "/" + W_TOTAL]);
-  if (space) segs.push(["peasants", "IN SPACE " + space]);
+  var ducks = 0;
+  for (k = 0; k < g.ducks.length; k++) if (!g.ducks[k].dead) ducks++;
+  var segs = [
+    ["peasants", "PEASANTS " + alive + (space ? " ↑" + space : "")], ["ducks", "DUCKS " + ducks], ["rip", "RIP " + g.rip],
+    ["needs", "NEEDS"], ["houses", "HOUSES " + nh],
+    ["ideas", "IDEAS " + ni + "/" + iPlain()], ["wonders", "WONDERS " + wCount(g) + "/" + W_TOTAL]
+  ];
   var hsig = segs.map(function (s) { return s[1]; }).join("|") + "|" + MUTED + "|" + g.pop + "|" + (g.my < PLAY_Y ? g.mx : "-") + "|" + VW + LAYOUT;
   /* (g.hdrHit, where the counts are for a click, is made with the header: made again if it is not the one made with it) */
   var hc = UI_CACHE.header;
@@ -1772,8 +1748,7 @@ function drawPanel(g: Game, c) {
   }
 
   /* description bar */
-  var ms = moreSlot(g);
-  var info = hov >= 0 ? PICK[hov] : (mh >= 0 ? PICK[mh] : (overMore && ms >= 0 ? PICK[ms] : curPick(g)));
+  var info = hov >= 0 ? PICK[hov] : (mh >= 0 ? PICK[mh] : curPick(g));
   var hp = inPlay(g) && !TUI.open ? peasantAt(g, g.cx, g.cy, 2) : null, line, tb = tui && g.down ? tpAt(g.mx, g.my) : null;
   var hd = inPlay(g) && !hp ? duckAt(g, g.cx, g.cy, 1) : null, cl;
   var cart = inPlay(g) && traderAt(g, g.cx, g.cy);
@@ -1786,8 +1761,6 @@ function drawPanel(g: Game, c) {
   else if (hp) line = hp.name + "  " + pMood(g, hp);
   else if (hd) line = (hd.baby ? "DUCKLING" : hd.kind.name) + "  " + dMood(hd, g);
   else if (g.my < PLAY_Y && g.mx >= PANEL) line = iSummary(g);   /* over the header: what the village knows */
-  else if (overMore && ms < 0) line = "MORE  click for RIMESTONE, coal, ores, building materials and THE HAND (Y)";
-  else if (overMore) line = info.name + "  " + info.desc;
   else if (row && row.group) line = BRUSH_GROUPS[row.group].hint;
   else if (inMore && mh < 0) line = BRUSH_GROUPS[g.moreOpen].title + "  pick a brush or press Esc to close";
   else if (g.mx < PANEL && hov < 0 && !tui) line = tipLine(g);
@@ -1803,13 +1776,8 @@ function drawPanelPicker(g: Game, c, hovered: BrushRow) {
   rct(c, 0, PLAY_Y, PANEL - 1, VH - PLAY_Y, "#0a0d16");
   rct(c, PANEL - 1, PLAY_Y, 1, VH - PLAY_Y, "#26344e");
   for (var row of BRUSH_MENU) {
-    if (row.group === 1) { drawMoreRow(g, c, row === hovered); continue; }
-    if (row.section) {
-      txt(c, row.section, 5, row.y - 5, 6, "#849aba", "left", true);
-      var left = 10 + c.measureText(row.section).width;
-      rct(c, left, row.y - 8, PANEL - left - 6, 1, "#26344e");
-    }
-    var sel = brushSelected(row, g.sel), fun = row.k < FUN_N, pk = PICK[sel ? g.sel : row.k];
+    if (row.section) brushHeading(c, row.section, 5, row.y - 3, PANEL - 6);
+    var sel = brushSelected(row, g.sel), fun = brushTool(row.k), pk = PICK[sel ? g.sel : row.k];
     var open = row.group && g.moreOpen === row.group, ry = row.y + (row.h - ROWH) / 2;
     if (sel || open || row === hovered || row.group) {
       var fill = sel ? (fun && !row.group ? "#5a3a14" : "#2a3d5e") : (open || row === hovered ? "#17202f" : "#101826");
@@ -1819,7 +1787,10 @@ function drawPanelPicker(g: Game, c, hovered: BrushRow) {
     if (row.group) {
       drawSwatch(c, pk, 5, ry + 1);
       txt(c, BRUSH_GROUPS[row.group].title, 17, ry + (sel ? 3.5 : 7.5), 7, fun ? "#f0c060" : "#bdd2f0", "left", true);
-      if (sel) txt(c, pk.name + (pk.key ? "  " + pk.key : ""), 17, ry + 11, 6, "#ffffff", "left", true);
+      if (sel) {
+        txt(c, pk.name, 17, ry + 10.5, 6, "#ffffff", "left", true);
+        if (pk.key) txt(c, pk.key, PANEL - 15, ry + 10.5, 6, "#bdd2f0", "right", true);
+      }
       moreArrow(c, open ? -1 : 1, ry + 3, open || row === hovered ? "#ffffff" : "#8397b8");
     } else {
       drawPickRow(c, pk, 0, ry, sel, fun);
@@ -1827,6 +1798,7 @@ function drawPanelPicker(g: Game, c, hovered: BrushRow) {
     }
   }
   /* size, and the buttons */
+  rct(c, 4, SIZE_Y - 2, PANEL - 9, 1, "#354867");
   var bh = g.my >= SIZE_Y && g.mx < PANEL, H = BTN_H;
   txt(c, "SIZE", 5, SIZE_Y + H - 2, 7, "#9aa6b8", "left", true);
   button(c, 44, SIZE_Y, 14, "-", false, bh && g.my < SIZE_Y + H && g.mx >= 44 && g.mx < 58, H - 1);
@@ -1848,10 +1820,9 @@ function drawHeader(g: Game, c, segs) {
   var k;
   rct(c, 0, 0, VW, PLAY_Y, "#0a0d16");
   rct(c, 0, PLAY_Y - 1, VW, 1, "#26344e");
-  /* (with the big buttons up, SAVE, LOAD and the sound are buttons of their own: the header is the counts, and the name
-     if there is room for it. touch.ts) */
+  /* Touch has its own controls for files and sound, leaving the full header for the village. */
   var tui = tuiOn(), left = 0;
-  if (!tui || VW >= 520) { txt(c, "PLEASAND", 5, 10, 9, "#ffd94a", "left", true); c.font = "bold 9px " + UI_FONT; left = 5 + c.measureText("PLEASAND").width + 8; }
+  if (!tui) { txt(c, "PLEASAND", 5, 10, 9, "#ffd94a", "left", true); c.font = "bold 9px " + UI_FONT; left = 5 + c.measureText("PLEASAND").width + 8; }
   g.hdrHit = [];
   if (!tui) txt(c, (MUTED ? "M: SOUND OFF" : "M: SOUND ON"), VW - 5, 10, 7, "#8892a8", "right");
   /* SAVE and LOAD, left of the sound: a file to keep, a file to open (or drop one on the game) */
@@ -1869,26 +1840,31 @@ function drawHeader(g: Game, c, segs) {
   });
   /* the counts sit centred in what is left between the panel and LOAD, never under it */
   c.font = "bold 8px " + UI_FONT;
-  var gap = c.measureText("     ").width, tw = -gap, right = fx + 10 - 3 - gap, lo = Math.max(tui ? 4 : PANEL, left);
+  var lo = Math.max(tui ? 4 : PANEL, left);
   if (villageNav) {
-    villageHeader(g, segs, lo, tui ? VW - 3 : fx + 4);
+    villageHeader(g, segs, tui ? 0 : lo, tui ? VW : fx + 4);
     return;
   }
+  var gap = c.measureText("     ").width, tw = -gap, right = tui ? VW - 4 : fx + 10 - 3 - gap;
   for (k = 0; k < segs.length; k++) tw += c.measureText(segs[k][1]).width + gap;
   /* (and where they do not fit, closer together, and then in short) */
   if (tw > right - lo) {
     gap = c.measureText("  ").width;
-    segs = segs.map(function (sg) { return [sg[0], sg[1].replace("PEASANTS", "FOLK").replace("HOUSES", "HOMES").replace("WONDERS", "WONDER").replace("IN SPACE", "SPACE")]; });
+    segs = segs.map(function (sg) { return [sg[0], sg[1].replace("PEASANTS", "FOLK").replace("HOUSES", "HOMES").replace("WONDERS", "WORKS")]; });
     tw = -gap; for (k = 0; k < segs.length; k++) tw += c.measureText(segs[k][1]).width + gap;
   }
-  var hx = Math.max(lo, lo + (right - lo - tw) / 2);
+  /* Fit the canvas-only labels and their hit areas together, even with large counts. */
+  var fit = Math.min(1, (right - lo) / tw), pad = Math.min(3, gap * fit / 2);
+  var hx = lo + (right - lo - tw * fit) / 2;
+  c.textAlign = "left";
   for (k = 0; k < segs.length; k++) {
-    var sw = c.measureText(segs[k][1]).width, on = g.pop === segs[k][0];
-    var over = g.my < PLAY_Y && g.mx >= hx - 3 && g.mx < hx + sw + 3;
-    if (on || over) rct(c, hx - 3, 2, sw + 6, PLAY_Y - 4, on ? "#2a3d5e" : "#17202f");
-    txt(c, segs[k][1], hx, 10, 8, on ? "#ffd94a" : (over ? "#ffffff" : "#d8dde6"), "left", true);
-    g.hdrHit.push({ key: segs[k][0], x0: hx - 3, x1: hx + sw + 3 });
-    hx += sw + gap;
+    var sw = c.measureText(segs[k][1]).width * fit, on = g.pop === segs[k][0];
+    var over = g.my < PLAY_Y && g.mx >= hx - pad && g.mx < hx + sw + pad;
+    if (on || over) rct(c, hx - pad, 2, sw + 2 * pad, PLAY_Y - 4, on ? "#2a3d5e" : "#17202f");
+    c.fillStyle = on ? "#ffd94a" : (over ? "#ffffff" : "#d8dde6");
+    c.fillText(segs[k][1], hx, 10, sw);
+    g.hdrHit.push({ key: segs[k][0], x0: hx - pad, x1: hx + sw + pad });
+    hx += sw + gap * fit;
   }
 }
 /* the description bar: line on the left (cut short if it must be), rd on the right */
@@ -2094,7 +2070,7 @@ function gameTap(g: Game, x: number, y: number, act?) {
   /* the big buttons, and the box of brushes over the field, where they are up (touch.ts) */
   if (tuiTap(g, x, y)) { g.pop = null; return; }
   /* the counts along the top open (and close) their popups. a click anywhere else closes it; a click on it is eaten */
-  if (y < PLAY_Y && x >= PANEL) {
+  if (y < PLAY_Y && (tuiOn() || x >= PANEL)) {
     moreClose(g);   /* (one popup at a time) */
     for (var h = 0; h < g.hdrHit.length; h++) if (x >= g.hdrHit[h].x0 && x < g.hdrHit[h].x1) {
       if (g.hdrHit[h].key === "save") { g.pop = null; saveDownload(g); return; }
@@ -2105,8 +2081,8 @@ function gameTap(g: Game, x: number, y: number, act?) {
     }
     g.pop = null; return;
   }
-  /* MORE's flyout: a press on it is used up (a brush on it picked, and the flyout shut); one anywhere but on it, or on
-     MORE's row (which shuts it itself), shuts it, and goes on to do what it does */
+  /* The flyout consumes the whole press. An outside click closes it and carries on.
+     Group rows handle their own toggle or switch. */
   if (g.moreOpen) {
     if (act !== "" && moreIn(g, x, y)) {   /* ("": a press journalled as the field's, the flyout open or not by then) */
       g.eaten = 1;
@@ -2319,7 +2295,7 @@ function stripMove(g: Game, last?: boolean) {
 function gameSpeed(g: Game, d: number) { g.speed = clamp(g.speed + d, 0, SPEEDS.length - 1); g.speedAcc = 0; }
 /* a wheel event, either way: sideways looks along the valley, up and down is what it always was (camWheelGesture) */
 function gameWheelXY(g: Game, dx: number, dy: number, mode, shift, now: number, scale: number) {
-  /* (over MORE's flyout: up and down it, whichever way the wheel went. it neither pans nor sizes the brush) */
+  /* A wheel over an open group changes only its selection. */
   /* (a sideways gesture already going, that drifts over it, goes on panning) */
   if (moreIn(g, g.mx, g.my) && !(g.whlAxis === "x" && now - g.whlT <= 150)) { if (dy) gameWheel(g, dy > 0 ? 1 : -1); return; }   /* (sideways: nothing) */
   var d = camWheelGesture(g, dx || 0, dy || 0, mode || 0, !!shift, now, scale || 1);
@@ -2329,7 +2305,7 @@ function gameWheel(g: Game, d: number) {
   camJournal(g);
   moreNote(g);
   saveInput(g, "wheel", { d: d });
-  if (moreIn(g, g.mx, g.my)) moreStep(g, d);   /* over MORE's flyout: up and down that */
+  if (moreIn(g, g.mx, g.my)) moreStep(g, d);
   else if (g.mx < PANEL) { var n = PICK.length; g.sel = (g.sel + n + d) % n; }   /* over the list: scroll the list */
   else g.size = clamp(g.size - d, 1, SAND_MAXSIZE);
   moreNote(g);
@@ -2364,7 +2340,7 @@ function gameKey(g: Game, k: string) {
   else if (k === "`") g.debug = !g.debug;
   else if (k === "t") g.thermal = !g.thermal;
   else if (k === "b") g.hush = !g.hush;   /* speech bubbles off (and on again) */
-  else if (k === "escape") { if (g.moreOpen || g.pop || TUI.open) { moreClose(g); g.pop = null; TUI.open = false; } else if (g.cur) curDo(g, "cur:close"); }   /* (one thing at a time: MORE's flyout, a count's popup, the box of brushes; then what CURSOR has selected) */   /* (MORE's flyout, or a count's popup, shut) */
+  else if (k === "escape") { if (g.moreOpen || g.pop || TUI.open) { moreClose(g); g.pop = null; TUI.open = false; } else if (g.cur) curDo(g, "cur:close"); }   /* close the menu before the cursor card */
 }
 
 /* -------------------------------------------------------------------
@@ -2445,12 +2421,12 @@ function resize() {
   /* (headless, the harness's stubs: the game as it always was, 640 by 410) */
   var real = typeof HTMLCanvasElement !== "undefined" && cv instanceof HTMLCanvasElement;
   var stage = real ? document.getElementById("stage") : null, room = real ? roomFor() : null;
-  /* On a portrait phone the menu counts get a second line and a finger-sized tap target. */
-  var menuRoom = room && TOUCH_UI && room.w <= 600 && room.h > room.w + 24 ? 24 : 0;
+  /* Narrow menus stack their counts. Allow a full tap target on touch screens in either orientation. */
+  var menuRoom = room ? villageFit(room.w, room.h) : 0;
   if (real) layoutFit(room.w, room.h - menuRoom);
   if (stage) {
     var k = Math.min(room.w / VW, (room.h - menuRoom) / VH);
-    stage.classList.toggle("village-portrait", !!menuRoom);
+    stage.classList.toggle("village-room", !!menuRoom);
     stage.style.setProperty("--menu-room", menuRoom + "px");
     stage.style.top = (menuRoom / 2) + "px";
     stage.style.width = Math.floor(VW * k) + "px"; stage.style.height = Math.floor(VH * k) + "px";

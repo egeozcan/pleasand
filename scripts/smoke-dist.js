@@ -7,7 +7,8 @@
      1. Default /      : WASM active, ticks advance, non-zero pixels, 0 errors/warnings
      2. /?gl           : WebGL2 + WASM zero-copy active (#gl visible), ticks advance, non-zero pixels
      3. /?2d&js        : 2D JS fallback active, ticks advance, non-zero ImageData pixels
-     4. /?touch offline: cached title and game, Load Game opens an older village
+     4. /?desk         : load an older village in short desktop windows
+     5. /?touch offline: cached title and game, Load Game opens an older village
    ===================================================================== */
 "use strict";
 var http = require("http"), fs = require("fs"), path = require("path"), os = require("os"), cp = require("child_process");
@@ -71,7 +72,14 @@ function startChrome(bin, profileDir) {
     ];
     var proc = cp.spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
     var buf = "", done = false;
-    var timer = setTimeout(function () { if (!done) { done = true; proc.kill("SIGKILL"); reject(new Error("smoke-dist: Chrome failed to start:\n" + buf)); } }, 15000);
+    /* A fresh profile can take over 15 seconds to start on a busy CI runner.
+       Keep the page and gameplay deadlines separate from browser startup. */
+    var timer = setTimeout(function () {
+      if (done) return;
+      done = true;
+      proc.kill("SIGKILL");
+      reject(new Error("smoke-dist: Chrome failed to start within 45 seconds:\n" + buf));
+    }, 45000);
     proc.stderr.on("data", function (chunk) {
       buf += chunk.toString("utf8");
       var m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(buf);
@@ -116,6 +124,54 @@ function cdpConnect(wsUrl) {
 }
 
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+/* Run inside the built page after each resize. The headless game harness has no DOM menus. */
+async function checkVillageMenus() {
+  function rendered() { return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); }
+  await rendered();
+  var nav = document.getElementById("village-nav"), panel = document.getElementById("village-panel");
+  var back = document.getElementById("village-back"), stage = document.getElementById("stage").getBoundingClientRect();
+  var tabs = Array.from(nav.querySelectorAll("button"));
+  if (tabs.map(t => t.dataset.page).join() !== "peasants,ducks,rip,needs,houses,ideas,wonders") throw Error("missing village page");
+  if (nav.scrollWidth > nav.clientWidth || nav.scrollHeight > nav.clientHeight) throw Error("village counts overflow");
+  function expectPage(page) {
+    var active = nav.querySelectorAll('[aria-expanded="true"]');
+    if (panel.hidden || active.length !== 1 || active[0].dataset.page !== page || PLEASAND.game().pop !== page)
+      throw Error("wrong active page for " + page);
+    var r = panel.getBoundingClientRect(), header = nav.getBoundingClientRect();
+    if (r.x < header.x && stage.right - header.x >= r.width + 8) throw Error("village panel covers the picker");
+    if (r.x < stage.x || r.right > stage.right || r.y < header.bottom || r.bottom > stage.bottom)
+      throw Error("panel outside play area for " + page);
+  }
+  for (var tab of tabs) {
+    var b = tab.getBoundingClientRect();
+    if (document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest("button") !== tab) throw Error("covered village tab");
+    tab.click(); expectPage(tab.dataset.page);
+    if (!back.hidden) throw Error("unexpected Back on a top-level page");
+  }
+  var peasants = tabs[0];
+  peasants.click();
+  /* Live counts must fit without replacing the open page or stealing focus. */
+  var game = PLEASAND.game(), person = game.peasants.find(p => !p.dead && p.state !== "space");
+  var saved = [game.paused, game.rip, person.state];
+  try {
+    game.paused = 1; game.rip = 12345; person.state = "space";
+    await rendered();
+    expectPage("peasants");
+    if (!peasants.getAttribute("aria-label").includes("IN SPACE") || tabs[2].textContent !== "RIP 12345" ||
+        nav.scrollWidth > nav.clientWidth || document.activeElement.id !== "village-title") throw Error("live village counts or focus");
+  } finally {
+    [game.paused, game.rip, person.state] = saved;
+  }
+  panel.querySelector('[data-key="ducks"]').click(); expectPage("ducks");
+  if (back.hidden) throw Error("no way back to Peasants");
+  back.click(); expectPage("peasants");
+  if (document.activeElement.dataset.key !== "ducks") throw Error("lost focus on Back");
+  panel.querySelector('[data-key="ducks"]').click();
+  peasants.click(); expectPage("peasants");
+  document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  if (!panel.hidden || nav.querySelector('[aria-expanded="true"]') || document.activeElement !== peasants) throw Error("Escape lost focus");
+}
 
 async function runMode(cdp, url, modeName, expect) {
   var t = await cdp.send("Target.createTarget", { url: "about:blank" });
@@ -179,6 +235,11 @@ async function runMode(cdp, url, modeName, expect) {
     probe = r.result && r.result.value;
     if (probe && probe.tick >= (expect.load ? 605 : 5) && (probe.nzPx || probe.nzImg)) break;
   }
+  for (var [width, height] of expect.sizes || []) {
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sid);
+    var menus = await cdp.send("Runtime.evaluate", { expression: "(" + checkVillageMenus + ")()", awaitPromise: true }, sid);
+    if (menus.exceptionDetails) throw Error("village menus " + width + "x" + height + ": " + menus.exceptionDetails.exception.description);
+  }
   await cdp.send("Target.closeTarget", { targetId: t.targetId });
   if (errors.length) throw new Error(modeName + ": browser errors: " + errors.join("; "));
   if (warnings.length) throw new Error(modeName + ": browser warnings: " + warnings.join("; "));
@@ -202,11 +263,12 @@ async function runMode(cdp, url, modeName, expect) {
     chrome = await startChrome(bin, profileDir);
     cdp = await cdpConnect(chrome.wsUrl);
     var base = "http://127.0.0.1:" + srvObj.port + "/pleasand";
-    await runMode(cdp, base + "/", "default", { wasm: true });
+    await runMode(cdp, base + "/", "default", { wasm: true, sizes: [[1280, 820], [720, 500], [320, 568]] });
     await runMode(cdp, base + "/?gl", "webgl+wasm", { wasm: true, gl: true });
     await runMode(cdp, base + "/?2d&js", "2d+js", { wasm: false, canvas2d: true });
+    await runMode(cdp, base + "/?desk", "desktop load", { wasm: true, load: true, sizes: [[1024, 320], [900, 300]] });
     srvObj.srv.close();
-    await runMode(cdp, base + "/?touch", "offline load", { wasm: true, load: true });
+    await runMode(cdp, base + "/?touch", "offline load", { wasm: true, load: true, sizes: [[320, 568], [390, 844], [844, 390]] });
   } finally {
     if (cdp) try { cdp.close(); } catch (e) {}
     if (chrome) try { chrome.proc.kill("SIGKILL"); } catch (e) {}

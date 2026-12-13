@@ -10,13 +10,13 @@ torch, faucet, drain, cloner, wet concrete, and inert: a magic block that stays 
 it, carries no heat and ignores everything but the eraser), plus fireworks, a
 nuke and lightning. And under the sand, in the rock: seams of coal, lumps of iron ore, beds of rock salt and,
 deep down, the odd speck of gold, and here and there a pool of oil sealed in the stone, waiting for somebody
-to drill for it. MORE, under ERASE, opens onto the rest you can paint: that rock (coal, iron ore, gold, rock
-salt) and the peasants' building stone (stonework, concrete, firebrick, stained glass), and trestle, the
+to drill for it. Open **Rock & Ore** to paint those seams yourself. **Building** holds the peasants'
+building stone (stonework, concrete, firebrick and stained glass) and trestle, the
 cross-braced timber their platforms stand on: sand and water rest on it, and peasants walk straight through it
 (and so fall straight through it, if it is all there is under them). And turf: sand held by roots. It does not
 move; fire and salt turn it back to sand; wet sand next to it greens over, and flowers come up on it. A field of it
-painted on the ground is a grass fire waiting to happen: set one end alight and watch it go. And, at the bottom of
-it, the hand.
+painted on the ground is a grass fire waiting to happen: set one end alight and watch it go. To lift a patch of it,
+pick **Hand** under **Tools**.
 
 Open **Plants** and draw **Honeybell** along a bare bank. Draw **Breadberry** over the
 same line. Give them five seconds, then pour a little water on the first gold bell.
@@ -70,7 +70,7 @@ plants and gas catch on their own when hot enough, and salt water boils down
 to salt. Coal catches late and burns a long while; iron ore runs, and what
 runs out of it sets as iron.
 
-Pick RIMESTONE under MORE → FROM THE ROCK, or ALL BRUSHES → MORE on touch.
+Pick RIMESTONE under ROCK & ORE. On touch, open ALL BRUSHES first.
 Set a seam into the bank of a shallow pond, touching the water.
 A pale slush appears first, then a shelf
 of ice grows out from the bank. Peasants can walk on it, until their feet
@@ -88,7 +88,7 @@ bottom is a fountain, as long as it is kept hot, and while there is steam over i
 the pipe flat through the heat and it fills with bubbles that cannot get out, and chokes. Hot air does not push: it
 gets out through the chinks, as it does from a house. Anybody near a rattling pot backs away from it. A fountain that
 starts up again after a rest gets an ooh, one that keeps on playing gets people standing about watching it, and a duck
-sitting on its mouth goes up with it. A SAFETY VALVE (MORE, under BUILDING) holds the steam in until it cannot, and then
+sitting on its mouth goes up with it. A SAFETY VALVE (under BUILDING) holds the steam in until it cannot, and then
 lets it out, whistling, at the pot's own note: a big pot hoots and a small one shrieks. With nothing but iron beyond it,
 it is only iron.
 
@@ -399,7 +399,7 @@ next idea, and the next:
   of it (a miner whose pockets are full of stone lets the next one go).
   Once somebody thinks of it, the rubble forms a heap at the mine head. RUBBLE
   falls when its footing gives way and sinks through water. You can pour it from
-  MORE → FROM THE ROCK, or break pieces off stone with a large blast. Villagers
+  ROCK & ORE, or break pieces off stone with a large blast. Villagers
   can pocket loose pieces. Haulers carry stone from the heap a pocketful at a
   time, for the hill or for anything else
   that wants stone. Near it, on level ground everybody can walk to from the heap
@@ -747,7 +747,7 @@ wheel spins. Now the baskets run twice as fast and supper moves to the very top.
 get the winch going again. Take the rooms down from the top. Left to themselves, a crowded village can
 build upwards for a bed, and neighbours with a surplus can put up their own stores.
 
-And there is the hand. They have always said it looked like one. Pick HAND (under MORE, or press Y) and press:
+And there is the hand. They have always said it looked like one. Pick HAND (under TOOLS, or press Y) and press:
 whatever is under the brush comes up, ground and all, and anybody standing on it comes too, and sits down (a duck
 too, feet tucked, as if it were on the pond, until you throw it, when it flaps, for all the good it does). Nothing
 in it cools, ticks or grows while you hold it: a nuke in the hand waits, and a lump of lava keeps its heat to itself
@@ -881,12 +881,22 @@ see `harness/README.md`) say whether the two still agree.
 - **Install App** opens the browser's install prompt or shows the steps for your device.
   The production build caches the game for offline play after the first visit over HTTPS
   or localhost. Saves still live in your own files.
-- **Brush groups** have an arrow beside their name. Open **Disasters** for lightning, fireworks and nukes,
-  **Heat & Cold** for temperature tools, fire, lava, torches, ice and snow, **Plants** for Plant (5), Seed and the seven
-  meadow brushes, **Powders** for gunpowder, ash and salt,
-  and **Fluids** for oil, salt water, honey, fizz, acid, gas and wet concrete. **More** holds the mined materials, building
-  brushes and Hand. On desktop, hover over a group to see its contents in the bottom bar. Click to open,
-  then pick a brush or press **Esc** to close. Keyboard shortcuts work with the groups closed.
+- **The village header** groups Peasants, Ducks and RIP together, then Needs and Houses,
+  then Ideas and Wonders. Tap any of them to see the details. A gold line marks the open page.
+  The number after ↑ shows how many peasants are in space. Click the same page again or press **Esc** to close.
+- **The brush picker** has the same five sections on desktop and in **All Brushes** on touch.
+  An arrow opens a group. Hover over it on desktop to see the contents in the bottom bar.
+  Pick a brush or press **Esc** to close. Shortcuts work with the groups closed.
+  - **Tools** has Cursor, Hand and Erase.
+  - **Life** has Peasant, Duck and **Plants** (Plant, Seed and the seven meadow brushes).
+  - **Elements** has Sand, Water, **Powders** (gunpowder, ash and salt),
+    **Fluids** (oil, salt water, honey, fizz, acid, gas and wet concrete),
+    **Heat & Cold** (temperature tools, fire, lava, torches, ice and snow)
+    and **Disasters** (lightning, fireworks and nukes).
+  - **Build & Mine** has Wood, Stone, Glass and Metal. **Rock & Ore** holds coal, iron ore, gold,
+    rock salt, rubble and rimestone. **Building** holds stonework, concrete, firebrick,
+    stained glass, trestle, turf and the safety valve.
+  - **Utilities** has Faucet, Drain, Cloner and Inert.
 - **Looking along the valley** (it is four screens wide): swipe sideways on a trackpad,
   **Shift-wheel**, or hold **←/→** (**Shift-←/→** a screen at a time, **Home**/**End**
   the ends, **G** back to the village). The strip under the field is the whole valley,
@@ -911,7 +921,7 @@ see `harness/README.md`) say whether the two still agree.
   click one to pick it up, drag and let go to throw
 - **LIGHTNING** (L): click or hold to strike whatever is under the cursor
 - **HEAT** (H) / **COOL** (K): hold to pour heat into things, or draw it out
-- **HAND** (Y, at the bottom of MORE, with its Y on its row): press to pick up what is under the brush, ground and all, and whoever is
+- **HAND** (Y, under TOOLS): press to pick up what is under the brush, ground and all, and whoever is
   standing on it; let go to put it down, or let go moving to throw it. Carried into the edge of the view, it brings
   the view along
 - **B** (or the BUBBLES button) turns the speech bubbles off and on
