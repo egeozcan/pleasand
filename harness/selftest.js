@@ -391,6 +391,21 @@ test("the ore cart replays alongside version 14 and 15 visits without ore", func
   check(h.replay(sc).matches && h.g.trader.stock.ore === 2, "the new cargo didn't replay");
 });
 
+test("the village hash includes campfire timers, the paid stack and the guest", function () {
+  var h = open({ seed: 7, gw: 272 }), p = h.g.peasants[0];
+  var before = h.hash();
+  p.campRetry = 600;
+  check(h.hash() !== before, "builder's cooldown missing");
+  p.task = { kind: "camp", social: true, act: 19 };
+  before = h.hash(); p.task.act++;
+  check(h.hash() !== before, "paid stack missing");
+  before = h.hash(); h.g.nextCamp = 2700;
+  check(h.hash() !== before, "village cooldown missing");
+  p.task = { kind: "warm", visitCamp: true };
+  before = h.hash(); p.task.resting = true;
+  check(h.hash() !== before, "guest's arrival missing");
+});
+
 test("the return cart keeps its old date in version 16, and new errands replay", function () {
   var h = open({ seed: 7, gw: 272 });
   h.step(12100);

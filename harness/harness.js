@@ -153,10 +153,14 @@ Harness.prototype.hash = function () {
   mixArr(g.m); mixArr(g.aux); mixArr(g.sh); mixArr(g.vy); mixArr(g.stamp); mixF(g.T); mixF(g.lat);
   if (g.bmark) mixArr(g.bmark);
   mix(g.tick); mix(Math.round(g.t * 1e6)); mix(this.loaded.rng.state);
+  if (g.nextCamp != null) mix(g.nextCamp);
   (g.peasants || []).forEach(function (p) {
     mix(p.id); mix(p.dead ? -1 : 1); mix(Math.round(p.x * 4096)); mix(Math.round(p.y * 4096));
     mixStr(String(p.state)); mix(p.task ? 1 : 0); if (p.task) mixStr(String(p.task.kind));
     if (p.market) mixStr(JSON.stringify(p.market));
+    if (p.campRetry != null) mix(p.campRetry);
+    var job = p.task?.kind === "wcool" ? p.task.was : p.task;
+    if (job?.visitCamp || (job?.kind === "camp" && job.social)) mixStr(JSON.stringify(job));
     if (p.coreCoal != null) { mix(p.coreCoal); mix(p.coal); mix(p.ore); }
     if (p.task?.kind === "auger") mixStr(JSON.stringify(p.task));
     if (p.task && p.task.loft) mixStr(JSON.stringify(p.task));

@@ -152,6 +152,44 @@ module.exports = function (test, check, sim) {
     check(p.task?.kind === "grind" && !f.stock.salt && !f.stock.ash && f.stock.coal === 1, "lost the order on arrival");
   });
 
+  test("pastimes: the smith's delivery keeps its fuel even if the volunteer arrives first", function () {
+    for (var alreadyWalking of [false, true]) {
+      var { w, g, p, q } = clearing();
+      g.know.mine = g.know.powder = g.know.smelt = "TEST";
+      var f = w.bNew(g, "furnace", null, [], [110, 58, 117, 64], { done: true, G: 65, sx: 110, sy: 64,
+        mouth: 1, stock: { ash: 2, salt: 1, coal: 1 } });
+      if (alreadyWalking) check(w.lMakePowder(g, p), "didn't start for the store");
+      q.ore = 1;
+      check(w.mGoSmelt(g, q), "no delivery");
+      if (alreadyWalking) {
+        p.x = f.sx + 0.5;
+        w.lTaskStore(g, p, p.task);
+        check(!p.task && f.stock.ash === 2 && f.stock.salt === 1 && f.stock.coal === 1, "spent the delivery's fuel");
+      } else {
+        check(!w.lMakePowder(g, p), "overlooked the incoming ore");
+        q.task = { kind: "wcool", was: q.task };
+        check(!w.lMakePowder(g, p), "overlooked a paused delivery");
+        q.task = q.task.was;
+      }
+      q.x = f.sx + 0.5;
+      w.mTaskSmelt(g, q, q.task);
+      check(q.task?.act === 1 && f.stock.ore === 1 && f.stock.coal === 1, "smith couldn't start work");
+    }
+  });
+
+  test("pastimes: a paused visit counts towards the store's two-person limit", function () {
+    var { w, g, p, q } = clearing();
+    g.know.mine = g.know.powder = g.know.smelt = "TEST";
+    var f = w.bNew(g, "furnace", null, [], [110, 58, 117, 64], { done: true, G: 65, sx: 110, sy: 64,
+      stock: { ash: 2, salt: 1, coal: 1 } });
+    q.task = { kind: "store", site: f.id, put: true, what: "ash" };
+    var paused = { ...q, id: 100, task: { kind: "wcool", was: { ...q.task } } };
+    g.peasants.push(paused);
+    check(!w.lMakePowder(g, p), "a third trip while someone stepped back");
+    paused.task = null; p.lStoreT = 0;
+    check(w.lMakePowder(g, p), "the opening went unused");
+  });
+
   test("pastimes: an interrupted store trip leaves the smith's stock intact", function () {
     var { w, g, p } = clearing();
     g.know.mine = g.know.powder = g.know.smelt = "TEST";

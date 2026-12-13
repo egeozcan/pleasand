@@ -802,10 +802,10 @@ function lPowderKit(g: Game, p: Peasant, f?: Site) {
       !(p.salt >= 1 || st?.salt >= 1) || !(p.coal >= 1 || st?.coal >= 1)) return false;
   var furnace = f || mSites(g, "furnace", true)[0];
   if (!mWorkingFurnace(furnace)) return !f;
-  /* Let the smith have the ore and its fuel, and leave the kiln's
-     orders alone. A miner can still use their own spare lump. */
-  var keep = (furnace.stock?.ore || 0) + (g.wAny ? hSmeltHold(g) : 0);
+  /* Hold fuel for ore already on its way as well as ore on the pile.
+     Only spend coal that's here, after the smith and kiln have theirs. */
   if (p.ore || (p.coal && !furnace.stock?.coal)) return false;
+  var keep = mFurnaceSupply(g, furnace, false).ore + (g.wAny ? hSmeltHold(g) : 0);
   return (furnace.stock?.coal || 0) + (p.coal || 0) >= keep + 1;
 }
 function lMakePowder(g: Game, p: Peasant) {
