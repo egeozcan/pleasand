@@ -18,7 +18,7 @@
 /* (what this file keeps in g) */
 interface Game {
   pid?: number; rip?: number; astronauts?: number; burnt?: boolean; hadPeasants?: boolean; sTalk?: number;
-  emptyNoted?: boolean; slips?: any; slipT?: number; bootFizz?: boolean;
+  emptyNoted?: boolean; slips?: any; slipT?: number; bootFizz?: boolean; nextCamp?: number;
 }
 
 /* a villager: a little bag of numbers (peasantSpawn makes one). each file says here what it keeps on one */
@@ -36,7 +36,7 @@ interface Peasant {
   shoved?: number; lava?: number; fireTo?: any; ropeTries?: number; ropeTry?: number; roamT?: number; roamLo?: number; roamHi?: number; catchCD?: number; chuteCD?: number;
   chopCD?: number; eatCD?: number; sinkT?: number; buried?: number; swimT?: any; byFire?: boolean; airDir?: number;
   airX?: number; airStuck?: number; airNo?: number; jx?: number; wet?: number; pins?: number; born?: number;
-  roll?: number; brushT?: number; honeyUntil?: number; honeyBiteT?: number; fizzHopT?: number;
+  roll?: number; brushT?: number; honeyUntil?: number; honeyBiteT?: number; fizzHopT?: number; campRetry?: number;
   wadeT?: any; handOut?: any; chat?: number; noField?: any; noFood?: any; landT?: number; overJ?: any; seed?: number; caveT?: number; caveCD?: number;
 }
 /* what a villager is doing: kind says what, the rest is that job's own */
@@ -46,6 +46,7 @@ interface Task {
 }
 
 var P_MAX = 120, P_BREATH = 300;
+var VILLAGE_PASTIMES = true;   /* the harness replays earlier villages with their old errands */
 /* jumping: gravity per tick, the tallest ledge a peasant can jump up, the widest gap it will leap */
 var P_GRAV = 0.09, P_JUMP = 10, P_GAP = 12;
 /* the ninja rope: how far it reaches, how fast the hook flies, how fast they climb and let themselves down */
@@ -932,6 +933,13 @@ function pStep(g: Game, p: Peasant) {
      to the bank, and a chase still on there would walk them straight back in after it, for as long as it is held: its
      clock, hand.ts handTask, does not go round while they swim) */
   if (p.swimming && p.task && p.task.kind === "chase") iDone(p, true);
+  /* Swimming bypasses pWalk. Free the counter, camp or bowl while
+     they make for the bank, even if they have plenty of breath. */
+  if (VILLAGE_PASTIMES && p.swimming && p.task) {
+    var errand = pReservedTask(p);
+    if (errand?.kind === "trade" || errand?.visitCamp || (errand?.kind === "camp" && errand.social) ||
+        errand?.kind === "grind" || (errand?.kind === "store" && errand.want < 0)) iDone(p, false);
+  }
   if ((cf === MAT.HONEY || cf === MAT.FIZZ) && pBoots(g, p, fx, fy, cf)) return;
   if (p.swimming) { pSwim(g, p, sub); return; }
   if (!ground) { pFall(g, p); return; }
@@ -2064,7 +2072,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
   if (!helping && p.idle > 0 && !scared && !(p.cold > 150 && !p.byFire)) { p.idle--; if (Math.random() < 0.008) p.dir = -p.dir; if (p.ivx) pGlide(g, p); }
   else if (!helping) {
     /* look where you are going */
-    var fireside = p.task && p.task.kind === "warm" && p.task.winterFire;
+    var fireside = p.task && p.task.kind === "warm" && (p.task.winterFire || p.task.visitCamp);
     var atFire = fireside && fx === p.task.standX && fy === p.task.standY;
     if (!p.fire && !atFire) {
       /* (a bucket in hand makes them braver: only flames a couple of steps ahead turn them back, not hot air. they
@@ -2132,8 +2140,11 @@ function pWalk(g: Game, p: Peasant, wading: number) {
     /* (nor is splashing through a puddle or the shallows on the way to work, in a village with great works going on: the
        long way to the furnace crosses the edge of a pond, with the water not up to their middle. P_WADE_ON. other work in
        the water, and a village with none, keeps to its old ways) */
-    /* An irrigator has to step over the first wet furrow to get to the next. */
-    var shallows = wading && p.task && (p.task.irrigate || (g.wAny && P_WADE_ON[p.task.kind])) && !p.swimming && !LIQUID[pCell(g, fx, fy - 4)];
+    /* A wet furrow doesn't end a watering trip. It's worth getting wet
+       for a purchase or a fire, less so just to ask the price. */
+    var shallows = wading && p.task && (p.task.irrigate || (VILLAGE_PASTIMES &&
+      ((p.task.kind === "trade" && !p.task.enquire) || (p.task.kind === "camp" && p.task.social) || p.task.visitCamp)) ||
+      (g.wAny && P_WADE_ON[p.task.kind])) && !p.swimming && !LIQUID[pCell(g, fx, fy - 4)];
     /* (nor is running after their house, carried off over a puddle or the edge of the pond: they splash through after it,
        and give up only once they are swimming. a chase is only ever after a lift: hand.ts) */
     if (!scared && !struggling && (!wading || shallows || p.wadeT > 300 || p.hunger > P_HUNGRY || (p.task && (p.task.src || p.task.winterFire || p.task.kind === "tidy" || p.task.kind === "pfill" || p.task.kind === "chase" || p.task.kind === "shelter" || p.task.kind === "digout" || hlErrand(p.task)) && !p.swimming))) {
@@ -2282,10 +2293,10 @@ function pSlide(g: Game, p: Peasant) {
 
 /* -------------------------------------------------------------------
    CHORES AND MISCHIEF. a hungry peasant goes and eats a plant. a bored
-   one goes and chops some wood, and keeps the logs. a really bored one
+   one goes and chops some wood, or makes a campfire. a really bored one
    goes and sets fire to something: but only something small, with
    nothing explosive near it, nobody standing next to it and nothing
-   above it to catch. failing that, if they have the logs, a campfire.
+   above it to catch.
    ------------------------------------------------------------------- */
 var P_FOOD = new Uint8Array(NMAT); P_FOOD[MAT.BREADBERRY] = P_FOOD[MAT.PLANT] = P_FOOD[MAT.FLOWER] = P_FOOD[MAT.SEED] = P_FOOD[MAT.WHEAT] = 1;
 var P_WOOD = new Uint8Array(NMAT); P_WOOD[MAT.WOOD] = 1;
@@ -2473,8 +2484,11 @@ function pBuilt(g: Game, x0: number, y0: number) {
 }
 /* Timber somebody has already stacked and is trying to light belongs to the hearth. */
 function pStackedFuel(g: Game, x: number, y: number) {
-  return g.peasants.some(q => !q.dead && q.task && q.task.kind === "camp" && q.task.act >= 20 &&
-    Math.abs(x - q.task.x) <= 1 && y <= q.task.y && y >= q.task.y - 1);
+  return g.peasants.some(q => {
+    var job = VILLAGE_PASTIMES ? pReservedTask(q) : q.task;
+    return !q.dead && job?.kind === "camp" && job.act >= 20 &&
+      Math.abs(x - job.x) <= 1 && y <= job.y && y >= job.y - 1;
+  });
 }
 function pChoppable(g: Game, x: number, y: number) { return !bMarked(g, x, y) && !pBuilt(g, x, y) && !pGrowing(g, x, y) && !pStackedFuel(g, x, y); }
 /* A straight line through air, up to the surface of the target cell. */
@@ -2615,17 +2629,64 @@ function pSafeToLight(g: Game, p: Peasant, x0: number, y0: number) {
 }
 /* how far they are standing from the side of a patch: 0 if they are over it */
 function pClear(p: Peasant, b) { return p.x < b.x1 ? b.x1 - p.x : (p.x > b.x2 + 1 ? p.x - b.x2 - 1 : 0); }
-/* somewhere they could build a campfire at x: flat ground, open sky over it, nothing flammable near, nobody else
-   close, and them a few cells off to one side of it */
+/* Stepping back from a hot foundry pauses a job until wTask resumes it.
+   The villager still has their place at the counter, camp or bowl. */
+function pReservedTask(p: Peasant): Task {
+  return p.task?.kind === "wcool" ? p.task.was : p.task;
+}
+/* Free for a short errand. Leave entrusted loads on their way. */
+function pCanPause(g: Game, p: Peasant) {
+  return !p.dead && p.state === "walk" && !p.sleep && !p.stun && !p.panic && !p.fire && !p.swimming && !p.acid &&
+    !p.climb && !p.rope && !p.falling && !p.jumping && p.cold < SHELTER_COLD && p.hunger <= P_HUNGRY &&
+    p.tired <= B_SLEEPY && !g.blaze.length && !p.hlWood && !p.hlChop && !p.rubble && p.coreCoal == null &&
+    !navHazard(g, Math.floor(p.x), Math.floor(p.y));
+}
+/* A summer fire takes just three. Leave a working log, or half a full
+   load if there's building to do. The smith and great works get first
+   call on coal, even when there are no logs. */
+function pCampSurplus(g: Game, p: Peasant) {
+  if (p.kindling >= 3) return "kindling";
+  if (p.logs >= 4 && (!bWoodWanted(g, p) || p.logs >= P_LOGS)) return "logs";
+  if (p.coal >= 6 && !g.wAny && !g.know.smelt) return "coal";
+  return null;
+}
+function pGoCamp(g: Game, p: Peasant) {
+  if (isWinter(g) || g.tick - g.seasonStart < 1800 || g.nextCamp > g.tick || p.campRetry > g.tick) return false;
+  var fuel = pCampSurplus(g, p);
+  if (!fuel || g.peasants.some(q => !q.dead && pReservedTask(q)?.kind === "camp")) return false;
+  p.campRetry = g.tick + 600;
+  var here = navHere(g, p);
+  if (!here || bFindFire(g, p, 60)) return false;
+  /* Look just down the road, in walking order. Use the same clearances
+     and standing places as a stranded traveller would in winter. */
+  var stands: PathStep[] = [];
+  navFind(g, here.x, here.y, (x, y) => {
+    if (Math.abs(x - here.x) <= 48 && Math.abs(y - here.y) <= 16 && navStand(g, x, y) === 1 && !pWater(g, x, y))
+      stands.push({ x, y, c: g.navCost[y * g.gw + x] });
+    return false;
+  }, null, null, 112);
+  var camp = seasonLayFire(g, p, stands, fuel);
+  if (!camp) return false;
+  p.task = camp;
+  return true;
+}
 /* what a campfire is built of: logs, coal out of the mine or a sheaf of dry rushes */
 function pFuel(c) { return c === MAT.WOOD || c === MAT.COAL || c === MAT.KINDLING; }
-function pCampOk(g: Game, p: Peasant, x: number, fy: number, stacked?: boolean, winter = false) {
+/* somewhere they could build a campfire at x: flat ground, open sky over it, nothing flammable near, nobody else
+   close, and them a few cells off to one side of it */
+function pCampOk(g: Game, p: Peasant, x: number, fy: number, stacked?: boolean, strict = false) {
   var clear = pClear(p, { x1: x - 1, x2: x + 1 });
   if (clear < 2.5 || clear > 5 || Math.abs(p.y - fy) > 1.5) return false;
-  return pCampGround(g, p, x, fy, stacked, winter);
+  return pCampGround(g, p, x, fy, stacked, strict);
 }
-function pCampGround(g: Game, p: Peasant, x: number, fy: number, stacked = false, winter = false) {
+function pCampGround(g: Game, p: Peasant, x: number, fy: number, stacked = false, strict = false) {
   if (x < 2 || x >= g.gw - 2 || fy < 2 || fy >= g.gh) return false;
+  /* At selection and again before spending the logs, look for rain
+     over the clearing. A cloud at the other end of the valley is fine. */
+  if (strict && !stacked && VILLAGE_PASTIMES && showerFalling(g) && !isWinter(g)) {
+    var cloud = seasonShower(g);
+    if (cloud && Math.abs(cloud.center - x) <= SHOWER_WIDTH / 2) return false;
+  }
   var k, y, c;
   if (bSiteAround(g, x, fy, null, 3)) return false;   /* not on somebody's field, or by their cross: the bucket brigade would only put it out */
   for (k = -1; k <= 1; k++) {
@@ -2635,9 +2696,11 @@ function pCampGround(g: Game, p: Peasant, x: number, fy: number, stacked = false
   }
   for (y = fy - 20; y <= fy + 1; y++) for (k = -5; k <= 5; k++) {
     c = pCell(g, x + k, y);
-    if (y >= fy - 1 && Math.abs(k) <= 1 && pFuel(c) && (!winter || (stacked && y <= fy))) continue;
+    if (y >= fy - 1 && Math.abs(k) <= 1 && pFuel(c) && (!strict || (stacked && y <= fy))) continue;
     if (P_FLAM[c] || (y < fy - 1 && SOLID[c] && Math.abs(k) <= 2)) return false;
-    if (winter && (c === MAT.TURF || c === MAT.LITTER || c === MAT.LINEN || WOODY[c] || navBad(c))) return false;
+    if (strict && (c === MAT.TURF || c === MAT.LITTER || c === MAT.LINEN || WOODY[c] || navBad(c))) return false;
+    /* A fallen roof can be solid long after the house is gone. */
+    if (strict && c === MAT.THATCH && VILLAGE_PASTIMES && !isWinter(g)) return false;
   }
   if (MEADOWS && meadowRushNearCamp(g, x, fy)) return false;
   for (k = 0; k < g.peasants.length; k++) {
@@ -2690,7 +2753,7 @@ function pPickTask(g: Game, p: Peasant) {
   if (p.bored > P_BORED_FIRE && Math.random() < 0.25) {
     t = pFind(g, p, P_TINDER, 40);
     if (t && (b = pSafeToLight(g, p, t.x, t.y))) { p.task = { kind: "light", x: t.x, y: t.y, b: b, t: 0, act: 0 }; return; }
-    if ((p.logs || 0) >= 3 || (p.coal || 0) >= 3) {
+    if (!VILLAGE_PASTIMES && ((p.logs || 0) >= 3 || (p.coal || 0) >= 3)) {
       var cx = Math.floor(p.x) + p.dir * 5;   /* the near log three to four cells off */
       if (pCampOk(g, p, cx, Math.floor(p.y))) { p.task = { kind: "camp", x: cx, y: Math.floor(p.y), t: 0, act: 0, coal: (p.logs || 0) < 3 }; return; }
     }
@@ -2784,7 +2847,8 @@ function pTask(g: Game, p: Peasant) {
     k.x = t.x; k.y = t.y; j = k.y * gw + k.x;
   }
   if (k.kind === "eat" && g.m[j] === MAT.BREADBERRY) return meadowTask(g, p, k);
-  if (k.kind === "camp" && k.winterFire && !seasonWalkToFire(g, p, k)) return false;
+  if (k.kind === "camp" && k.social && (isWinter(g) || !pCanPause(g, p) || seasonSnowHearth(g, k.x, k.y))) return iDone(p, true);
+  if (k.kind === "camp" && (k.winterFire || k.social) && !seasonWalkToFire(g, p, k)) return false;
   if ((k.kind === "light" || k.kind === "camp") && (k.y < fy - 10 || k.y > fy + 2)) {
     /* out of reach up or down: forget it once close enough to see that */
     if (Math.abs(k.x + 0.5 - p.x) < 6) { p.task = null; return false; }
@@ -2871,12 +2935,17 @@ function pTask(g: Game, p: Peasant) {
     }
   } else if (k.kind === "camp") {
     /* stack the logs, then light them, then stand about enjoying it. looking again before each */
-    if ((k.act === 20 || k.act === 60) && !pCampOk(g, p, k.x, k.y, k.act === 60, k.winterFire)) { p.task = null; return false; }
+    var hearth = k.winterFire || k.social;
+    if ((k.act === 20 || k.act === 60) && !pCampOk(g, p, k.x, k.y, k.act === 60, hearth)) { p.task = null; return false; }
     if (k.act === 20) {
       var slots = [j - 1, j + 1, j, j - gw].filter(i => g.m[i] === MAT.EMPTY);
       var fuel = k.rush ? "kindling" : k.coal ? "coal" : "logs";
       var count = Math.min(slots.length, p[fuel] || 0);
-      if (k.winterFire && (count < 3 || !seasonFireClear(g, fx, fy, k.x, k.y))) return iDone(p, true);
+      if (hearth && (count < 3 || !seasonFireClear(g, fx, fy, k.x, k.y))) return iDone(p, true);
+      if (k.social) {
+        if (pCampSurplus(g, p) !== fuel) return iDone(p, true);
+        count = 3;
+      }
       if (!count) { p.task = null; return false; }
       for (var s = 0; s < count; s++) { sandSet(g, slots[s], k.rush ? MAT.KINDLING : k.coal ? MAT.COAL : MAT.WOOD); p[fuel]--; }
       g.fx.thud++;
@@ -2886,7 +2955,7 @@ function pTask(g: Game, p: Peasant) {
       /* Strike the exposed centre so the fire is visible from both sides.
          A new wall can cut off the builder's reach after the stack is paid. */
       var log = -1;
-      if (k.winterFire) {
+      if (hearth) {
         for (var cell of [j - gw, j, j - 1, j + 1]) {
           if (pFuel(g.m[cell]) && seasonFireClear(g, fx, fy, cell % gw, Math.floor(cell / gw))) { log = cell; break; }
         }
@@ -2909,7 +2978,8 @@ function pTask(g: Game, p: Peasant) {
         seasonSeek(g, p);   /* stand back from the embers, on reachable ground */
         p.idle = 0;
       }
-      bGather(g, p, k.x, k.y);   /* and the neighbours come over */
+      if (k.social) g.nextCamp = g.tick + 2700;
+      bGather(g, p, k.x, k.y, k.social);   /* and the neighbours come over */
     }
   }
   return true;

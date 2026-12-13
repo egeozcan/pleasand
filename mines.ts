@@ -992,8 +992,11 @@ function mGoLookout(g: Game, p: Peasant) {
   return true;
 }
 function mCrew(g: Game, kind: string, id: number) {
-  var n = 0;
-  for (var k = 0; k < g.peasants.length; k++) { var t = g.peasants[k].task; if (t && t.kind === kind && t.site === id && !g.peasants[k].dead) n++; }
+  var n = 0, reserved = VILLAGE_PASTIMES && kind === "store";
+  for (var p of g.peasants) {
+    var t = reserved ? pReservedTask(p) : p.task;
+    if (!p.dead && t?.kind === kind && t.site === id) n++;
+  }
   return n;
 }
 function mTaskLookout(g: Game, p: Peasant, k: Task) {
@@ -1153,7 +1156,8 @@ function mFurnaceSupply(g: Game, f: Site, includeLoose: boolean) {
   var ore = f.stock?.ore || 0, coal = f.stock?.coal || 0;
   for (var p of g.peasants) {
     if (p.dead || p.state !== "walk" || !(p.ore || p.coal)) continue;
-    if (p.task?.kind !== "smelt" || p.task.site !== f.id) {
+    var job = VILLAGE_PASTIMES ? pReservedTask(p) : p.task;
+    if (job?.kind !== "smelt" || job.site !== f.id) {
       if (!includeLoose || !mFurnaceTrip(g, f, p)) continue;
     }
     ore += p.ore || 0;

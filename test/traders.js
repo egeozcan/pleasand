@@ -46,6 +46,46 @@ module.exports = function (test, check, sim) {
     check(!w.traderShop(g, p), "the same customer immediately emptied the cart");
   });
 
+  test("traders: a buyer crosses a puddle and gets hungry on the long walk to market", function () {
+    var w = village(1088), g = w.g, p = g.peasants[0], t = shop(w), initial = t.stock.fish;
+    p.x = t.x + 500;
+    for (var x = p.x - 12; x <= p.x + 12; x++)
+      for (var y = 63; y <= 64; y++) w.sandSet(g, y * g.gw + x, w.MAT.WATER);
+    check(w.traderShop(g, p), "didn't leave enough time for a wide valley");
+    var job = p.task, wet = false;
+    for (var i = 0; i < 4000 && p.task === job; i++) {
+      w.gameTick(g);
+      if (p.wadeT && p.task === job) wet = true;
+    }
+    check(wet && p.hunger > w.P_HUNGRY && p.tradedWith === t.id, "lost the errand or didn't cross the water");
+    check(p.logs === 1 && p.fish === 1 && t.takings.logs === 1 && t.stock.fish === initial - 1, "wrong receipt");
+    w.traderLeave(t);
+    while (g.trader) advance(w, 1);
+    check(g.traderDue - g.tick === 3600, "missed the earlier return");
+  });
+
+  test("traders: struggling for breath ends a shopping trip", function () {
+    var w = village(), g = w.g, p = g.peasants[0], t = shop(w);
+    p.x = t.x + 30;
+    check(w.traderShop(g, p), "no errand");
+    p.breath = w.P_BREATH - 80;
+    w.pWalk(g, p, 1);
+    check(!p.task && p.logs === 2 && !t.takings.logs, "put a bargain before getting out of the water");
+  });
+
+  test("traders: a buyer who has to swim gives up the counter", function () {
+    var w = village(), g = w.g, p = g.peasants[0], t = shop(w);
+    var next = { ...p, id: p.id + 1, x: t.x + 3 };
+    g.peasants.push(next);
+    p.x = t.x + 30;
+    check(w.traderShop(g, p) && !w.traderShop(g, next), "no queue");
+    for (var y = 60; y <= 75; y++)
+      for (var x = p.x - 6; x <= p.x + 6; x++) w.sandSet(g, y * g.gw + x, w.MAT.WATER);
+    w.pStep(g, p);
+    check(p.swimming && !p.task && w.traderShop(g, next), "the swimmer held the counter");
+    check(p.logs === 2 && !t.takings.logs, "charged the swimmer");
+  });
+
   test("traders: gold buys four bundles, stone buys one for eight, only full bundles change hands", function () {
     var w = village(), g = w.g, t = shop(w), p = g.peasants[0];
     Object.assign(p, { gold: 1.1, logs: 0, stone: 16, boards: 0 });
@@ -67,6 +107,45 @@ module.exports = function (test, check, sim) {
     check(!w.tradePayment(p, "boards"), "traded lumber for lumber");
     p.logs = 0; p.boards = 0; p.salt = 4;
     check(w.tradePayment(p, "coal") === "salt", "salt couldn't buy fuel");
+  });
+
+  test("traders: a starving villager eats the ration in hand before accepting an invitation", function () {
+    var w = village(1088), g = w.g, p = g.peasants[0], t = shop(w);
+    Object.assign(p, { x: t.x + 500, fish: 1, hunger: w.P_STARVE - 30, anim: 19 });
+    g.tick += 59 - g.tick % 60;
+    w.gameTick(g);
+    check(!p.fish && p.hunger < w.P_STARVE - 1000 && p.task?.kind !== "trade", "set out before eating");
+    sim.step(w, 60);
+    check(!p.dead, "starved with a fish to hand");
+  });
+
+  test("traders: a starving villager checks nearby food before walking to the cart", function () {
+    for (var wheat of [true, false]) {
+      var w = village(1088), g = w.g, p = g.peasants[0], t = shop(w);
+      Object.assign(p, { x: t.x + 500, fish: 0, hunger: wheat ? w.P_STARVE - 30 : w.P_HUNGRY * 2 + 1, anim: 19 });
+      g.tick += 59 - g.tick % 60;
+      if (wheat) w.sandSet(g, 64 * g.gw + p.x + 1, w.MAT.WHEAT);
+      w.gameTick(g);
+      if (wheat) {
+        check(p.task?.kind === "eat", "walked past the wheat");
+        sim.step(w, 60);
+        check(!p.dead && p.hunger < w.P_STARVE - 30, "starved next to food");
+      } else {
+        check(p.task?.kind === "trade" && p.task.ware === "fish" && p.eatCD, "didn't try the cart after looking for a meal");
+      }
+    }
+  });
+
+  test("traders: a fire alarm suspends sales even when there is no water to carry", function () {
+    var w = village(), g = w.g, p = g.peasants[0], t = shop(w);
+    p.x = t.x + 1;
+    check(w.traderShop(g, p), "didn't start shopping");
+    g.know.bucket = "TEST";
+    g.blaze = [{ site: 1 }];
+    w.traderTask(g, p, p.task);
+    check(!p.task && !w.traderShop(g, p) && p.logs === 2 && !t.takings.logs, "ignored the alarm");
+    g.blaze = [];
+    check(w.traderShop(g, p), "the counter stayed shut");
   });
 
   test("traders: a shopper puts the bargain aside and takes a bucket to a burning building", function () {
@@ -157,6 +236,8 @@ module.exports = function (test, check, sim) {
     g.peasants.push(buyer); w.traderInvite(g);
     check(!p.task && buyer.task?.pay === "logs", "a price enquiry took the last counter from a buyer");
     w.traderInvite(g); check(!p.task, "two people were called to the counter at once");
+    buyer.task = { kind: "wcool", was: buyer.task };
+    w.traderInvite(g); check(!p.task, "lost the place at the counter while stepping back from heat");
   });
 
   test("traders: a hungry regular looks for fish, then the requested coal, and can open both pockets", function () {

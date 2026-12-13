@@ -16,13 +16,18 @@ interface Trader {
 }
 var TRADER_VISITS = true;   /* the harness replays older recordings with their original visitors */
 var TRADER_REQUESTS = true;
-var TRADER_FIRST = 3600, TRADER_RETURN = 5400, TRADER_STAY = 2700, TRADER_STRANDED = 900;
+var TRADER_FIRST = 3600, TRADER_RETURN = 3600, TRADER_STAY = 2700, TRADER_STRANDED = 900;
 var TRADE_WARES: TradeWare[] = ["fish", "boards", "coal", "glass", "ore"];
 var TRADE_BUNDLE = { fish: 1, boards: 2, coal: 1, glass: 1, ore: 1 };
 var TRADE_MONEY: TradeMoney[] = ["gold", "stone", "salt", "boards", "logs"];
 var TRADE_PRICE = { gold: 0.25, logs: 1, boards: B_BOARDS, salt: 4, stone: 8 };
 var TRADE_COLOR = "#72daca";
 
+/* The road can end half a valley from the village. Leave time to walk
+   round a pond as well as across the flats, up to 75 seconds in all. */
+function traderStay(g: Game) {
+  return TRADER_STAY + (VILLAGE_PASTIMES ? Math.min(1800, Math.max(0, g.gw - VIEW_GW) * 3) : 0);
+}
 function traderReset(g: Game) {
   delete g.trader;
   delete g.traderLastSide;
@@ -75,7 +80,7 @@ function traderArrival(g: Game): Trader | null {
   var dice = rngMake(g.tick + 31 * best.y + 137 * best.stop);
   var load = Math.floor(dice.random() * 3);
   var cart: Trader = { x: best.x, y: best.y, dir: best.dir, stop: best.stop, id: g.tick, homeDir: -best.dir, phase: "arriving",
-    closeAt: g.tick + 3 * Math.abs(best.stop - best.x) + TRADER_STAY, blockedAt: -1,
+    closeAt: g.tick + 3 * Math.abs(best.stop - best.x) + traderStay(g), blockedAt: -1,
     stock: { fish: 4 + load, boards: (4 - load) * TRADE_BUNDLE.boards,
       coal: 2 + Math.floor(dice.random() * 4), glass: 2 + Math.floor(dice.random() * 4) }, takings: {} };
   if (MINERAL_SUPPLY && g.know.smelt && g.sites.some(mWorkingFurnace)) cart.stock.ore = 2;
@@ -121,7 +126,7 @@ function traderGone(g: Game, stranded: boolean) {
   feed(g, stranded ? "the road stayed blocked. the peddler has gone" : "the peddler rolled out of the valley", TRADE_COLOR, "trader", g.trader.x);
   if (TRADER_REQUESTS) g.traderLastVisit = g.trader.id;
   delete g.trader;
-  g.traderDue = g.tick + TRADER_RETURN;
+  g.traderDue = g.tick + (VILLAGE_PASTIMES ? TRADER_RETURN : 5400);
 }
 function traderStep(g: Game) {
   if (!TRADER_VISITS) return;
@@ -157,7 +162,7 @@ function traderStep(g: Game) {
     }
     var next = t.x + t.dir, row = cartRoad(g, next, y);
     if (t.phase === "arriving" && (t.x === t.stop || row < 0)) {
-      t.phase = "open"; t.closeAt = g.tick + TRADER_STAY;
+      t.phase = "open"; t.closeAt = g.tick + traderStay(g);
       feed(g, t.extra ? "the peddler brought extra " + tradeName(t.extra) + ", just as the village asked" :
         "the peddler put up the awning. salt fish and supplies for sale", TRADE_COLOR, "trader", t.x);
       return;
@@ -262,7 +267,10 @@ function traderOffer(g: Game, t: Trader, p: Peasant) {
 function traderInvite(g: Game) {
   if (g.know.bucket && g.blaze.length) return;
   var t = g.trader;
-  var nearby = g.peasants.filter(p => !p.task || p.task.kind === "explore");
+  /* Let very hungry neighbours look for a meal first. pPickTask can
+     still send them for fish if there's nothing within reach. */
+  var nearby = g.peasants.filter(p => (!p.task || p.task.kind === "explore") &&
+    (!VILLAGE_PASTIMES || p.hunger <= P_HUNGRY * 2));
   nearby.sort((a, b) => Math.abs(a.x - t.x) - Math.abs(b.x - t.x));
   for (var p of nearby) {
     if (traderShop(g, p)) { p.idle = 0; return; }
@@ -271,15 +279,23 @@ function traderInvite(g: Game) {
     if (traderShop(g, p, true)) { p.idle = 0; return; }
   }
 }
+/* A meal in hand or a call to the bucket brigade can cut a walk short. */
+function traderMustWait(g: Game, p: Peasant) {
+  return VILLAGE_PASTIMES && (p.acid > 0 || (g.know.bucket && g.blaze.length > 0) ||
+    (p.hunger > P_HUNGRY * 2 && (p.fish >= 1 || p.sheaves >= 1)));
+}
 function traderShop(g: Game, p: Peasant, enquire = false) {
   var t = g.trader;
   /* The peddler calls out when the awning goes up. Set off only while there is time to walk there. */
   var distance = TRADER_REQUESTS && t ? Math.max(5, (t.closeAt - g.tick - 24) * 0.18) : 160;
   if (!t || t.phase !== "open" || p.dead || p.state !== "walk" || p.sleep || p.fire || p.stun || p.panic ||
       p.swimming || p.climb || p.rope || p.falling || p.jumping || p.cold >= SHELTER_COLD || Math.abs(t.x - p.x) > distance || Math.abs(t.y - p.y) > (TRADER_REQUESTS ? 64 : 36) ||
-      pAvoid(g, p, t.x)) return false;
+      traderMustWait(g, p) || pAvoid(g, p, t.x)) return false;
   /* There's one counter. Let the rest of the village get on with its day while someone's coming. */
-  if (g.peasants.some(q => !q.dead && q.state === "walk" && q.task?.kind === "trade" && q.task.visit === t.id)) return false;
+  if (g.peasants.some(q => {
+    var job = VILLAGE_PASTIMES ? pReservedTask(q) : q.task;
+    return !q.dead && q.state === "walk" && job?.kind === "trade" && job.visit === t.id;
+  })) return false;
   if (enquire) {
     if (p.market?.visit === t.id || p.tradedWith === t.id || p.hunger > P_HUNGRY) return false;
     var want = Object.keys(tradeNeeds(g, p))[0];
@@ -303,6 +319,7 @@ function traderReach(g: Game, t: Trader, x: number, y: number) {
 }
 function traderTask(g: Game, p: Peasant, k: Task) {
   var t = g.trader;
+  if (traderMustWait(g, p)) return iDone(p, true);
   if (!t || t.id !== k.visit || t.phase !== "open" || p.fire || p.panic || navHazard(g, t.x, t.y)) return iDone(p, false);
   var x = Math.floor(p.x), y = Math.floor(p.y);
   if (!traderReach(g, t, x, y)) {

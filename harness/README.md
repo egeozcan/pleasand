@@ -423,7 +423,9 @@ const sc = h.scenario();       // { seed, ticks, hash, ops: [{at, op, args}] }
 h.replay(sc);                  // resets, replays, compares hashes
 ```
 Every harness action that changes the world (paint, heat, spawn, input,
-`set`) is recorded with the tick it happened on. Version 16 adds the deep
+`set`) is recorded with the tick it happened on. Version 17 gives shoppers
+more time on long roads, lets villagers meet around a summer fire and
+changes when they take a turn at the bowl. Version 16 adds the deep
 auger, ore carts and small deliveries to the furnace. Version 15 adds
 life rings, burst kicks and scarves. Version 14 adds wild
 meadows and the Plants group. Earlier recordings keep their original valley
