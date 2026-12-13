@@ -109,6 +109,28 @@ module.exports = function (test, check, sim) {
     check(w.tradePayment(p, "coal") === "salt", "salt couldn't buy fuel");
   });
 
+  test("traders: a starving villager eats the ration in hand before accepting an invitation", function () {
+    var w = village(1088), g = w.g, p = g.peasants[0], t = shop(w);
+    Object.assign(p, { x: t.x + 500, fish: 1, hunger: w.P_STARVE - 30, anim: 19 });
+    g.tick += 59 - g.tick % 60;
+    w.gameTick(g);
+    check(!p.fish && p.hunger < w.P_STARVE - 1000 && p.task?.kind !== "trade", "set out before eating");
+    sim.step(w, 60);
+    check(!p.dead, "starved with a fish to hand");
+  });
+
+  test("traders: a fire alarm suspends sales even when there is no water to carry", function () {
+    var w = village(), g = w.g, p = g.peasants[0], t = shop(w);
+    p.x = t.x + 1;
+    check(w.traderShop(g, p), "didn't start shopping");
+    g.know.bucket = "TEST";
+    g.blaze = [{ site: 1 }];
+    w.traderTask(g, p, p.task);
+    check(!p.task && !w.traderShop(g, p) && p.logs === 2 && !t.takings.logs, "ignored the alarm");
+    g.blaze = [];
+    check(w.traderShop(g, p), "the counter stayed shut");
+  });
+
   test("traders: a shopper puts the bargain aside and takes a bucket to a burning building", function () {
     var w = village(), g = w.g, p = g.peasants[0], t = shop(w);
     p.x = t.x + 30; p.task = null;

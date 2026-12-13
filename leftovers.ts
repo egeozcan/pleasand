@@ -1320,6 +1320,8 @@ function lFieldWanting(g: Game) {
 function lTaskStore(g: Game, p: Peasant, k: Task) {
   var s = bSite(g, k.site);
   if (!s || !s.done || ++k.t > 2400 + (k.trek || 0)) return iDone(p, false);
+  /* Free the bowl and the order as soon as the volunteer needs to stop. */
+  if (VILLAGE_PASTIMES && k.want < 0 && !lPowderWanted(g, p)) return iDone(p, true);
   var sx = s.sx, sy = mSpotRow(g, s);
   if (Math.abs(p.x - sx - 0.5) > 1.5 || !mBySpot(g, Math.floor(p.y), sy)) {
     if (iWalk(g, p, k, "store" + s.id, sx, sy, function (x, y) { return Math.abs(x - sx) <= 1 && mBySpot(g, y, sy); })) pGiveUp(g, p, sx);
@@ -1328,7 +1330,7 @@ function lTaskStore(g: Game, p: Peasant, k: Task) {
   }
   var st = s.stock || (s.stock = {}), r = k.what, n;
   if (k.want < 0) {
-    if (VILLAGE_PASTIMES && (!lPowderWanted(g, p) || !lPowderKit(g, p, s))) return iDone(p, false);
+    if (VILLAGE_PASTIMES && !lPowderKit(g, p, s)) return iDone(p, false);
     /* coal, salt and ash, whatever they are short of, off the pile: and a bowl, a few steps off from the hearth */
     var need = { coal: 1, salt: 1, ash: 2 }, got = 0;
     for (var q in need) { var take = Math.max(0, Math.min(need[q] - Math.floor(p[q] || 0), Math.floor(st[q] || 0))); st[q] = (st[q] || 0) - take; p[q] = (p[q] || 0) + take; got += take; }

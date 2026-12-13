@@ -252,6 +252,17 @@ module.exports = function (test, check, sim) {
     check(w.lMakePowder(g, p), "the opening went unused");
   });
 
+  test("pastimes: a hungry volunteer releases the order before reaching the store", function () {
+    var { w, g, p, q } = clearing();
+    g.know.mine = g.know.powder = g.know.smelt = "TEST";
+    var f = w.bNew(g, "furnace", null, [], [170, 58, 177, 64], { done: true, G: 65, sx: 170, sy: 64,
+      stock: { ash: 2, salt: 1, coal: 2 } });
+    Object.assign(p, { hunger: w.P_HUNGRY - 1, fish: 1 });
+    check(w.lMakePowder(g, p) && p.task?.want < 0, "didn't set out");
+    sim.step(w, 3);
+    check(p.task?.kind !== "store" && f.stock.salt === 1 && w.lMakePowder(g, q), "held an unwanted reservation");
+  });
+
   test("pastimes: an interrupted store trip leaves the smith's stock intact", function () {
     var { w, g, p } = clearing();
     g.know.mine = g.know.powder = g.know.smelt = "TEST";
