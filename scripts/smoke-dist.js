@@ -7,7 +7,8 @@
      1. Default /      : WASM active, ticks advance, non-zero pixels, 0 errors/warnings
      2. /?gl           : WebGL2 + WASM zero-copy active (#gl visible), ticks advance, non-zero pixels
      3. /?2d&js        : 2D JS fallback active, ticks advance, non-zero ImageData pixels
-     4. /?touch offline: cached title and game, Load Game opens an older village
+     4. /?desk         : load an older village in short desktop windows
+     5. /?touch offline: cached title and game, Load Game opens an older village
    ===================================================================== */
 "use strict";
 var http = require("http"), fs = require("fs"), path = require("path"), os = require("os"), cp = require("child_process");
@@ -71,7 +72,14 @@ function startChrome(bin, profileDir) {
     ];
     var proc = cp.spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
     var buf = "", done = false;
-    var timer = setTimeout(function () { if (!done) { done = true; proc.kill("SIGKILL"); reject(new Error("smoke-dist: Chrome failed to start:\n" + buf)); } }, 15000);
+    /* A fresh profile can take over 15 seconds to start on a busy CI runner.
+       Keep the page and gameplay deadlines separate from browser startup. */
+    var timer = setTimeout(function () {
+      if (done) return;
+      done = true;
+      proc.kill("SIGKILL");
+      reject(new Error("smoke-dist: Chrome failed to start within 45 seconds:\n" + buf));
+    }, 45000);
     proc.stderr.on("data", function (chunk) {
       buf += chunk.toString("utf8");
       var m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(buf);
