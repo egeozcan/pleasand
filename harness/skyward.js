@@ -1,0 +1,360 @@
+/* =====================================================================
+   PLEASAND  --  harness/skyward.js
+
+   the soak for villages that build up (skyward.ts,
+   docs/ambitious-platforms-plan.md §7.3). every village runs on
+   harness/soak.js's worker, so every standard invariant is checked
+   every tick, and is watched for falls, stuck villagers on the towers,
+   the structure of its decks (audit) and the cane's wood.
+
+     node harness/skyward.js --quick         seeds 4, 7, 10 and 11, 120000 ticks: the hard gates, and the pins
+     node harness/skyward.js --full          twelve seeds, three runs each, flag on and off; early starts; presets
+     node harness/skyward.js --repin         --full, then the pins written from its runs, if every gate is met
+       --jobs N   villages at a time (default: the cores, at most 12)
+
+   the hard part of --quick (invariants, exceptions, falls, stuck on a
+   tower, the audit, four boards a pole, a highest floor of 4) is never
+   re-pinned. the pinned part (each village's highest floor and finished
+   decks) is in harness/skyward-pins.json, written only by --repin.
+   ===================================================================== */
+"use strict";
+var fs = require("fs"), path = require("path"), cp = require("child_process"), os = require("os");
+var args = require("./args.js");
+
+var PINS = path.join(__dirname, "skyward-pins.json");
+var QUICK = [4, 7, 10, 11], TICKS = 120000;
+var LEDGER = "window.__skyLedger = { cuts: 0, boards: 0 };" +
+  "meadowTaskOne = (function (f) { return function (g, p, k) { var b = p.boards || 0, r = f(g, p, k), d = (p.boards || 0) - b;" +
+  " if (k.crop === MAT.FRAMECANE && d > 0) { window.__skyLedger.cuts++; window.__skyLedger.boards += d; } return r; }; })(meadowTaskOne)";
+
+/* -------------------------------------------------------------------
+   the audit (§4.7): what a tower should never have, and the strict
+   counts gate H compares with the unmodified game. W: the game's names
+   (a harness's h.game, or test/sim.js's lookup)
+   ------------------------------------------------------------------- */
+function audit(W, g) {
+  var M = W.MAT, gw = g.gw, own = new Map(), overlap = 0, under = W.PL_UNDER;
+  var decks = g.sites.filter(function (s) { return s.kind === "deck"; });
+  /* plan cells a deck and another site both claim (the floors of one stack, and a street, excepted) */
+  g.sites.forEach(function (s) {
+    s.plan.forEach(function (e) {
+      if (e.v === M.EMPTY) return;
+      var o = own.get(e.i);
+      if (o && o !== s && (o.kind === "deck" || s.kind === "deck") &&
+          !(o.kind === "deck" && s.kind === "deck" && (o.below === s.id || s.below === o.id || (s.joins || []).indexOf(o.id) >= 0 || (o.joins || []).indexOf(s.id) >= 0))) overlap++;
+      own.set(e.i, s);
+    });
+  });
+  /* rungs and braces nobody's plan owns, in a tower's own air: two columns either side of a deck, from twelve rows over
+     it to its lowest foot */
+  var boxes = decks.map(function (s) { return [s.xa - 2, s.P - 12, s.xb + 2, Math.max(s.fy >= 0 ? s.fy : s.P, s.P + 2)]; }), orphans = 0;
+  for (var i = 0; i < g.m.length; i++) {
+    if ((g.m[i] !== M.LADDER && g.m[i] !== M.TRESTLE) || own.has(i)) continue;
+    var ox = i % gw, oy = (i - ox) / gw;
+    if (boxes.some(function (b) { return ox >= b[0] && ox <= b[2] && oy >= b[1] && oy <= b[3]; })) orphans++;
+  }
+  var finished = decks.filter(function (s) { return s.done && !s.repair; }), missing = 0, wet = 0, hanging4 = 0, airDecks = 0, airCols = 0;
+  finished.forEach(function (s) {
+    var low = {}, x;
+    s.plan.forEach(function (e) {
+      if (e.v !== M.LADDER && e.v !== M.TRESTLE) return;
+      if (g.m[e.i] !== e.v) { if (W.LIQUID[g.m[e.i]]) wet++; else missing++; }
+      var ex = e.i % gw, ey = (e.i - ex) / gw;
+      if (low[ex] == null || ey > low[ex]) low[ex] = ey;
+    });
+    var air = false, four = false;
+    for (x in low) {
+      var n = 0;
+      while (n < 6 && g.m[(low[x] + 1 + n) * gw + (+x)] === M.EMPTY) n++;
+      if (n) { air = true; airCols++; }
+      if (n >= 4) four = true;
+    }
+    if (air) airDecks++;
+    if (four) hanging4++;
+  });
+  /* a deck's board, rung or brace with another site's cell beside it or over it (the house on it, and what a foot stands
+     on, excepted); and, of those, any a deck may not cover (PL_UNDER) */
+  var touch = 0, touchUnder = 0, seen = {};
+  decks.forEach(function (s) {
+    s.plan.forEach(function (e) {
+      if (e.v === M.EMPTY || g.m[e.i] !== e.v) return;
+      [-1, 1, -gw, gw].forEach(function (d) {
+        var o = own.get(e.i + d);
+        if (!o || o === s || o.kind === "deck" || o.deck === s.id) return;
+        if (d === gw && (e.v === M.TRESTLE || e.v === M.LADDER)) return;
+        if (o.deck) { var od = W.bSite(g, o.deck); if (od && (od.below === s.id || s.below === od.id)) return; }
+        var key = s.id + ":" + o.id;
+        if (seen[key]) return;
+        seen[key] = 1; touch++;
+        if (under[o.kind]) touchUnder++;
+      });
+    });
+  });
+  return { decks: finished.length, orphans: orphans, overlap: overlap, missing: missing, wet: wet, hanging4: hanging4,
+    airDecks: airDecks, airCols: airCols, touch: touch, touchUnder: touchUnder };
+}
+function auditClean(a) { return !a.orphans && !a.overlap && !a.missing && !a.hanging4 && !a.touchUnder; }
+
+/* is somebody at (x, y) up on a tower: on a deck's boards, on a rung of one, or on a cane bed */
+function onTower(W, g, x, y) {
+  var fx = Math.floor(x), fy = Math.floor(y), M = W.MAT;
+  return g.sites.some(function (s) {
+    if (s.kind !== "deck") return false;
+    if (fy <= s.P - 1 && fy >= s.P - 3 && fx >= s.xa - 1 && fx <= s.xb + 1) return true;
+    return fx >= s.x0 && fx <= s.x1 && fy >= s.y0 && fy <= s.y1 && (W.pCell(g, fx, fy) === M.LADDER || W.pCell(g, fx, fy + 1) === M.LADDER);
+  });
+}
+
+/* -------------------------------------------------------------------
+   one village: spec {seed, ticks, gw, on, jitter, teach, preset}
+   ------------------------------------------------------------------- */
+function village(spec) {
+  var W = null, know = {}, maxOpen = 0, sleep = { home: 0, away: 0, wHome: 0, wAway: 0 }, ring = {}, blame = {}, lastDead = {};
+  var res = require("./soak.js").worker(spec.seed, spec.ticks, spec.preset || "plain", {
+    gw: spec.gw || 272,
+    setup: function (h) {
+      W = h.game;
+      if (!spec.on) h.eval("SKYWARD = false");
+      h.eval(LEDGER);
+    },
+    sample: function (h) {
+      var g = h.g, k;
+      if (spec.jitter && !spec.jittered && g.tick >= 30000) {
+        spec.jittered = true;
+        h.eval("(function () { for (var i = 0; i < " + (+spec.jitter) + "; i++) Math.random(); })()");
+      }
+      if (spec.teach && g.tick >= spec.teach && !g.know.deck) h.eval("g.know.masonry = g.know.masonry || 'THE HAND'; g.know.storey = g.know.storey || 'THE HAND'; g.know.deck = 'THE HAND'");
+      for (k in g.know) if (!(k in know)) know[k] = g.tick;
+      var open = 0;
+      g.sites.forEach(function (s) { if (s.kind === "deck" && !s.done) open++; });
+      if (open > maxOpen) maxOpen = open;
+      var winter = W.isWinter(g);
+      g.peasants.forEach(function (p) {
+        if (p.dead) {
+          if (!lastDead[p.id]) { lastDead[p.id] = 1; var r = ring[p.id] || []; blame[p.id] = r.length ? r.filter(Boolean).length / r.length : 0; }
+          return;
+        }
+        var r2 = ring[p.id] || (ring[p.id] = []);
+        r2.push(!!(p.task && (p.task.sky || (p.task.site != null && (W.bSite(g, p.task.site) || {}).kind === "deck"))) || onTower(W, g, p.x, p.y));
+        if (r2.length > 100) r2.shift();
+        if (!(p.sleep > 0)) return;
+        var hm = W.bHome(g, p), dk = hm && hm.deck && W.bSite(g, hm.deck);
+        if (!dk || (dk.level || 1) < 2) return;
+        var inside = W.bInside(hm, p);
+        if (inside) sleep.home++; else sleep.away++;
+        if (winter) { if (inside) sleep.wHome++; else sleep.wAway++; }
+      });
+    },
+    finish: function (h, out) {
+      var g = h.g, decks = g.sites.filter(function (s) { return s.kind === "deck"; });
+      var done = decks.filter(function (s) { return s.done; });
+      out.spec = { seed: spec.seed, ticks: spec.ticks, gw: spec.gw || 272, on: !!spec.on, jitter: spec.jitter || 0, teach: spec.teach || 0, preset: spec.preset || "plain" };
+      out.storeyT = know.storey == null ? null : know.storey;
+      out.deckT = know.deck == null ? null : know.deck;
+      out.floors = Math.max(0, ...done.map(function (s) { return s.level || 1; }));
+      out.decks = done.length;
+      out.maxOpen = maxOpen;
+      var homes = g.sites.filter(function (s) { return s.kind === "house" && s.deck && s.done && s.owner && (W.bSite(g, s.deck) || {}).level >= 2; });
+      out.skyHomes = homes.length;
+      out.sleep = sleep;
+      out.ledger = h.eval("window.__skyLedger");
+      out.audit = audit(W, g);
+      out.causes = {};
+      var ev = h.events({ kind: "death" });
+      ev.forEach(function (e) { out.causes[e.cause] = (out.causes[e.cause] || 0) + 1; });
+      out.falls = ev.filter(function (e) { return e.cause === "fall" || e.cause === "chute"; }).length;
+      out.blame = ev.filter(function (e) { return e.cause === "freeze" || e.cause === "starve"; }).map(function (e) { return blame[e.id] || 0; });
+      out.stuckSky = (out.stuck || []).filter(function (s) { return s.entity === "peasant" && onTower(W, g, s.x, s.y); });
+    }
+  });
+  return res;
+}
+
+/* the gates every --quick village must meet, whatever the pins say. a list of what failed */
+function hardFails(r) {
+  var bad = [];
+  if (r.stop) bad.push("invariant " + r.stop.kind + " " + (r.stop.id || "") + " at " + r.stop.tick);
+  if (r.threw) bad.push("threw: " + r.threw.message);
+  if (r.timeout) bad.push("hung");
+  if (!r.audit) return bad;
+  if (r.falls) bad.push(r.falls + " deaths by fall or parachute");
+  if (r.stuckSky.length) bad.push("stuck on a tower: " + r.stuckSky.map(function (s) { return s.name + " " + s.task + " @" + s.x + "," + s.y; }).join("; "));
+  if (!auditClean(r.audit)) bad.push("audit " + JSON.stringify(r.audit));
+  if (r.ledger.boards !== 4 * r.ledger.cuts) bad.push(r.ledger.boards + " boards from " + r.ledger.cuts + " poles");
+  if (r.spec.on && r.maxOpen > 2) bad.push(r.maxOpen + " unfinished decks at once");
+  return bad;
+}
+
+/* -------------------------------------------------------------------
+   many villages, in child processes
+   ------------------------------------------------------------------- */
+function runAll(specs, jobs, cb) {
+  var results = new Array(specs.length), next = 0, live = 0, t0 = Date.now();
+  function launch() {
+    while (live < jobs && next < specs.length) {
+      (function (i) {
+        live++;
+        var child = cp.fork(__filename, ["--worker", JSON.stringify(specs[i])], { stdio: ["ignore", "pipe", "pipe", "ipc"] }), buf = "", err = "";
+        child.stdout.on("data", function (d) { buf += d; });
+        child.stderr.on("data", function (d) { err += d; });
+        child.on("close", function (code) {
+          live--;
+          try { results[i] = JSON.parse(buf.trim().split("\n").pop()); }
+          catch (e) { results[i] = { spec: specs[i], threw: { message: "no result (" + (err.trim().split("\n").pop() || code) + ")" } }; }
+          if (process.stderr.isTTY) process.stderr.write("\r" + results.filter(Boolean).length + "/" + specs.length + " villages, " + ((Date.now() - t0) / 1000).toFixed(0) + "s ");
+          if (next < specs.length) launch();
+          else if (!live) { if (process.stderr.isTTY) process.stderr.write("\n"); cb(results); }
+        });
+      })(next++);
+    }
+  }
+  launch();
+}
+
+function readPins() { try { return JSON.parse(fs.readFileSync(PINS, "utf8")); } catch (e) { return {}; } }
+function pinOf(r) { return { floors: r.floors, decks: r.decks }; }
+
+function quick(jobs) {
+  var pins = readPins().quick || {};
+  runAll(QUICK.map(function (s) { return { seed: s, ticks: TICKS, on: true }; }), jobs, function (rs) {
+    var failed = 0;
+    console.log("PLEASAND skyward · quick · seeds " + QUICK.join(", ") + " · " + TICKS + " ticks");
+    rs.forEach(function (r) {
+      var seed = r.spec.seed, bad = hardFails(r), pin = pins[seed];
+      if (r.audit && r.floors < 4) bad.push("highest floor " + r.floors + ", under 4");
+      if (r.audit && (!pin || pin.floors !== r.floors || pin.decks !== r.decks))
+        bad.push("pinned " + JSON.stringify(pin || null) + ", now " + JSON.stringify(pinOf(r)) + " (a change that moves the dice: node harness/skyward.js --repin)");
+      if (bad.length) failed++;
+      console.log((bad.length ? "!! " : "   ") + String(seed).padStart(3) + "  " + (r.audit ? r.floors + " floors, " + r.decks + " decks, " + r.ledger.cuts + " poles, " +
+        r.state.counts.alive + " alive, " + (r.msPerTick || 0).toFixed(2) + "ms/t" : "") + (bad.length ? "\n        " + bad.join("\n        ") : ""));
+    });
+    console.log(failed ? failed + " of " + rs.length + " villages failed" : "all " + rs.length + " villages clean");
+    process.exit(failed ? 1 : 0);
+  });
+}
+
+/* -------------------------------------------------------------------
+   the full soak: the tables of §4 and gates A to H, L, M, N (§7.3)
+   ------------------------------------------------------------------- */
+function fullSpecs() {
+  var out = [], s, j;
+  for (var on = 1; on >= 0; on--) {
+    for (j = 0; j < 3; j++) for (s = 1; s <= 12; s++) out.push({ set: "one", seed: s, ticks: TICKS, on: !!on, jitter: j });
+    for (s of [3, 5]) out.push({ set: "early", seed: s, ticks: TICKS, on: !!on, teach: 20000 });
+    for (var preset of ["rich", "chaos"]) for (s = 1; s <= 6; s++) out.push({ set: preset, seed: s, ticks: TICKS, on: !!on, preset: preset });
+    for (s = 1; s <= 6; s++) out.push({ set: "taught chaos", seed: s, ticks: TICKS, on: !!on, preset: "chaos", teach: 20000 });
+  }
+  return out;
+}
+function median(a) { a = a.slice().sort(function (x, y) { return x - y; }); var n = a.length; return !n ? 0 : n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2; }
+function sum(a, f) { return a.reduce(function (n, r) { return n + (f(r) || 0); }, 0); }
+function gates(rs) {
+  var G = [], pick = function (set, on) { return rs.filter(function (r) { return r.spec && r.spec.on === on && (r.set || r.specSet) === set; }); };
+  rs.forEach(function (r, i) { r.set = r.set || (r.spec && r.spec.teach && r.spec.preset === "chaos" ? "taught chaos" : r.spec && r.spec.preset !== "plain" ? r.spec.preset : r.spec && r.spec.teach ? "early" : "one"); });
+  var on = pick("one", true), off = pick("one", false);
+  function gate(id, ok, what) { G.push({ id: id, ok: !!ok, what: what }); }
+  var byRun = function (set, j) { return set.filter(function (r) { return r.spec.jitter === j; }); };
+  var spread = function (f) { var t = [0, 1, 2].map(function (j) { return sum(byRun(off, j), f); }); return Math.max.apply(null, t) - Math.min.apply(null, t); };
+  var c = function (cause) { return function (r) { return (r.causes || {})[cause] || 0; }; };
+  var notOld = function (r) { var n = 0; for (var k in r.causes || {}) if (k !== "old") n += r.causes[k]; return n; };
+  /* A */
+  var learn = on.filter(function (r) { return r.storeyT != null; }), soon = learn.filter(function (r) { return r.deckT != null && r.deckT - r.storeyT <= 10000; });
+  gate("A", learn.every(function (r) { return r.deckT != null; }) && soon.length * 4 >= learn.length * 3,
+    learn.filter(function (r) { return r.deckT != null; }).length + " of " + learn.length + " have the idea; " + soon.length + " within 10000 ticks");
+  /* B */
+  var fl = on.map(function (r) { return r.floors || 0; }), early = on.filter(function (r) { return r.deckT != null && r.deckT <= 60000; });
+  var b3 = fl.filter(function (f) { return f >= 3; }).length, b5 = fl.filter(function (f) { return f >= 5; }).length, e3 = early.filter(function (r) { return r.floors >= 3; }).length;
+  gate("B", median(fl) >= 4 && b3 >= 24 && b5 >= 12 && e3 * 5 >= early.length * 4,
+    "median floor " + median(fl) + " (unmodified " + median(off.map(function (r) { return r.floors || 0; })) + "); 3+ in " + b3 + "; 5+ in " + b5 + "; idea by 60000: " + e3 + " of " + early.length + " reach 3");
+  /* C */
+  var homes = sum(on, function (r) { return r.skyHomes; }), two = on.filter(function (r) { return r.skyHomes >= 2; }).length;
+  var sh = sum(on, function (r) { return r.sleep && r.sleep.home; }), sa = sum(on, function (r) { return r.sleep && r.sleep.away; });
+  var wh = sum(on, function (r) { return r.sleep && r.sleep.wHome; }), wa = sum(on, function (r) { return r.sleep && r.sleep.wAway; });
+  var worst = Math.min.apply(null, on.filter(function (r) { return r.sleep && r.sleep.home + r.sleep.away >= 100; }).map(function (r) { return r.sleep.home / (r.sleep.home + r.sleep.away); }).concat([1]));
+  gate("C", homes >= 60 && two >= 18 && sh >= 0.9 * (sh + sa) && wh >= 0.9 * (wh + wa) && worst >= 0.55,
+    homes + " sky homes; 2+ in " + two + " villages; asleep at home " + (100 * sh / Math.max(1, sh + sa)).toFixed(1) + "%, winter " + (100 * wh / Math.max(1, wh + wa)).toFixed(1) + "%, worst " + (100 * worst).toFixed(0) + "%");
+  /* D */
+  var falls = sum(on, function (r) { return r.falls; }), fzOn = sum(on, c("freeze")), fzOff = sum(off, c("freeze")), allOn = sum(on, notOld), allOff = sum(off, notOld), stOn = sum(on, c("starve"));
+  gate("D", !falls && fzOn <= fzOff + spread(c("freeze")) && allOn <= allOff + spread(notOld) && stOn <= 9,
+    falls + " falls; freezing " + fzOn + " against " + fzOff + " (spread " + spread(c("freeze")) + "); all but old age " + allOn + " against " + allOff + " (spread " + spread(notOld) + "); starving " + stOn + " against " + sum(off, c("starve")));
+  /* E */
+  var victims = [];
+  on.forEach(function (r) { if (r.decks) victims = victims.concat(r.blame || []); });
+  var blamed = victims.filter(function (b) { return b >= 0.25; }).length;
+  gate("E", blamed * 10 <= victims.length, blamed + " of " + victims.length + " who died of cold or hunger spent a quarter of their last 3000 ticks up a tower");
+  /* F */
+  var skyStuck = sum(on, function (r) { return (r.stuckSky || []).length; }), stOnAll = sum(on, function (r) { return (r.stuck || []).length; }), stOffAll = sum(off, function (r) { return (r.stuck || []).length; });
+  gate("F", !skyStuck && stOnAll <= stOffAll, skyStuck + " stuck on a tower; " + stOnAll + " stuck reports against " + stOffAll);
+  /* G */
+  var odd = rs.filter(function (r) { return r.ledger && r.ledger.boards !== 4 * r.ledger.cuts; }).length, invOn = rs.filter(function (r) { return r.spec.on && r.stop && r.stop.kind === "invariant" && r.set !== "taught chaos"; }).length;
+  gate("G", !odd && !invOn, odd + " villages with cane boards other than four a pole; " + invOn + " stopped on an invariant (taught chaos: gate M)");
+  /* H */
+  var dirty = rs.filter(function (r) { return r.spec.on && r.audit && !auditClean(r.audit) && r.set !== "early"; });
+  var dOn = sum(on, function (r) { return r.audit && r.audit.decks; }), aOn = sum(on, function (r) { return r.audit && r.audit.airDecks; });
+  var dOff = sum(off, function (r) { return r.audit && r.audit.decks; }), aOff = sum(off, function (r) { return r.audit && r.audit.airDecks; });
+  var tOn = sum(on, function (r) { return r.audit && r.audit.touch; }), tOff = sum(off, function (r) { return r.audit && r.audit.touch; });
+  var hangEarly = function (o) { return sum(pick("early", o), function (r) { return r.audit && r.audit.hanging4; }); };
+  gate("H", !dirty.length && aOn <= 0.15 * dOn && aOn / Math.max(1, dOn) <= aOff / Math.max(1, dOff) + 1e-9 && tOn / Math.max(1, dOn) <= tOff / Math.max(1, dOff) + 1e-9 && hangEarly(true) <= hangEarly(false),
+    dirty.length + " villages with an audit finding" + (dirty.length ? " (" + dirty.map(function (r) { return r.set + " " + r.spec.seed + "/" + r.spec.jitter; }).join(", ") + ")" : "") +
+    "; air under a foot " + aOn + " of " + dOn + " decks against " + aOff + " of " + dOff + "; touches " + tOn + " against " + tOff + "; early starts hanging " + hangEarly(true) + " against " + hangEarly(false));
+  /* L */
+  var eOn = pick("early", true), eOff = pick("early", false);
+  gate("L", eOn.length && eOn.every(function (r) { return r.decks >= 5 && r.floors >= 4; }) && eOn.every(function (r) { var o = eOff.filter(function (q) { return q.spec.seed === r.spec.seed; })[0]; return !o || c("freeze")(r) <= c("freeze")(o) + 2; }),
+    eOn.map(function (r) { var o = eOff.filter(function (q) { return q.spec.seed === r.spec.seed; })[0] || {}; return "seed " + r.spec.seed + ": " + r.decks + " decks, " + r.floors + " floors, freezing " + c("freeze")(r) + " against " + c("freeze")(o); }).join("; "));
+  /* M */
+  var pre = rs.filter(function (r) { return r.set === "rich" || r.set === "chaos"; }), preBad = pre.filter(function (r) { return r.spec.on && (r.stop || r.threw || r.timeout); });
+  var stP = function (o) { return sum(pre.filter(function (r) { return r.spec.on === o; }), function (r) { return (r.stuck || []).length; }); };
+  var tc = pick("taught chaos", true), tcOff = pick("taught chaos", false);
+  var tcBad = tc.filter(function (r) { if (r.threw || r.timeout) return true; if (!r.stop) return false; var o = tcOff.filter(function (q) { return q.spec.seed === r.spec.seed; })[0]; return !(o && o.stop && o.stop.id === r.stop.id) && r.stop.id !== "inventory"; });
+  gate("M", !preBad.length && stP(true) <= stP(false) && !tcBad.length,
+    preBad.length + " preset villages in trouble; stuck " + stP(true) + " against " + stP(false) + "; taught chaos stops " + tc.filter(function (r) { return r.stop; }).length + " against " + tcOff.filter(function (r) { return r.stop; }).length + " (" + tcBad.length + " not on the inventory invariant nor made unmodified)");
+  /* N */
+  var msOn = sum(on, function (r) { return r.ms; }), msOff = sum(off, function (r) { return r.ms; }), open = Math.max.apply(null, on.map(function (r) { return r.maxOpen || 0; }));
+  gate("N", open <= 2 && msOn <= 1.15 * msOff, "at most " + open + " unfinished decks at once; cpu " + (msOn / 1000).toFixed(0) + "s against " + (msOff / 1000).toFixed(0) + "s");
+  return G;
+}
+function table(rs) {
+  var on = rs.filter(function (r) { return r.set === "one" && r.spec.on; }), off = rs.filter(function (r) { return r.set === "one" && !r.spec.on; });
+  console.log("seed  floors (unmodified; rules)       decks (rules)   sky homes (rules)   not old age (unmodified; rules)");
+  for (var s = 1; s <= 12; s++) {
+    var a = function (set, f) { return [0, 1, 2].map(function (j) { var r = set.filter(function (q) { return q.spec.seed === s && q.spec.jitter === j; })[0]; return r ? f(r) : "-"; }).join(", "); };
+    var nob = function (r) { var n = 0; for (var k in r.causes || {}) if (k !== "old") n += r.causes[k]; return n; };
+    console.log(String(s).padStart(4) + "  " + (a(off, function (r) { return r.floors; }) + "; " + a(on, function (r) { return r.floors; })).padEnd(32) +
+      a(on, function (r) { return r.decks; }).padEnd(16) + a(on, function (r) { return r.skyHomes; }).padEnd(20) + a(off, nob) + "; " + a(on, nob));
+  }
+}
+function full(jobs, repin) {
+  runAll(fullSpecs(), jobs, function (rs) {
+    var specs = fullSpecs();
+    rs.forEach(function (r, i) { r.set = specs[i].set; r.spec = r.spec || specs[i]; });
+    console.log("PLEASAND skyward · full · " + rs.length + " villages");
+    table(rs);
+    var G = gates(rs), failed = G.filter(function (q) { return !q.ok; });
+    G.forEach(function (q) { console.log((q.ok ? "   " : "!! ") + q.id + "  " + q.what); });
+    var hard = rs.filter(function (r) { return r.spec.on && r.set === "one" && hardFails(r).length; });
+    hard.forEach(function (r) { console.log("!! seed " + r.spec.seed + " run " + (r.spec.jitter + 1) + ": " + hardFails(r).join("; ")); });
+    if (repin) {
+      if (failed.length || hard.length) { console.log("not re-pinned: a gate failed"); process.exit(1); }
+      var quickPins = {};
+      QUICK.forEach(function (s) { var r = rs.filter(function (q) { return q.set === "one" && q.spec.on && q.spec.seed === s && !q.spec.jitter; })[0]; quickPins[s] = pinOf(r); });
+      fs.writeFileSync(PINS, JSON.stringify({ quick: quickPins }, null, 1) + "\n");
+      console.log("pinned " + JSON.stringify(quickPins));
+    }
+    console.log(failed.length || hard.length ? failed.length + " gates failed" : "every gate met");
+    process.exit(failed.length || hard.length ? 1 : 0);
+  });
+}
+
+function main() {
+  var opts = args.parseArgs(process.argv.slice(2));
+  if (opts.worker) { process.stdout.write(JSON.stringify(village(JSON.parse(String(opts.worker)))) + "\n"); process.exit(0); }
+  var jobs = Math.max(1, args.num(opts.jobs, Math.min(12, os.availableParallelism ? os.availableParallelism() : os.cpus().length)));
+  if (opts.quick) return quick(jobs);
+  if (opts.full || opts.repin) return full(jobs, !!opts.repin);
+  console.log("usage: node harness/skyward.js --quick | --full | --repin [--jobs N]");
+  process.exit(2);
+}
+
+if (require.main === module) main();
+
+module.exports = { audit: audit, auditClean: auditClean, onTower: onTower, village: village, hardFails: hardFails };

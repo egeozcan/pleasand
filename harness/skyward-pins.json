@@ -1,0 +1,20 @@
+{
+ "quick": {
+  "4": {
+   "floors": 6,
+   "decks": 8
+  },
+  "7": {
+   "floors": 5,
+   "decks": 9
+  },
+  "10": {
+   "floors": 7,
+   "decks": 7
+  },
+  "11": {
+   "floors": 7,
+   "decks": 7
+  }
+ }
+}

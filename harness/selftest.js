@@ -410,10 +410,23 @@ test("the return cart keeps its old date in version 16, and new errands replay",
   var h = open({ seed: 7, gw: 272 });
   h.step(12100);
   var sc = h.scenario(), visit = h.g.trader?.id;
-  check(sc.version === 17, "missing new village rules");
+  check(sc.version >= 17, "missing new village rules");
   var old = { ...sc, version: 16, hash: "d1ece9da" };  /* recorded at 7a6205d */
   check(h.replay(old).matches && h.g.trader?.id === 11784, "version 16 market day moved");
   check(h.game.VILLAGE_PASTIMES && h.replay(sc).matches && h.g.trader?.id === visit, "new errands didn't replay");
+});
+
+test("a version 17 village plans no platform of its own, and a version 18 one replays its first", function () {
+  var h = open({ seed: 3, gw: 272 });
+  h.give(["masonry", "storey", "deck", "forest"]);
+  h.step(3000);
+  var decks = function () { return h.g.sites.filter(function (s) { return s.kind === "deck"; }).length; };
+  var sc = h.scenario();
+  check(sc.version === 18 && decks() === 1, "the skyward village planned no platform");
+  var old = { ...sc, version: 17, hash: "f9c8bc35" };  /* recorded at 1c9c650 */
+  check(h.replay(old).matches && decks() === 0, "the version 17 village changed");
+  check(h.game.SKYWARD, "an older replay changed the next game's rules");
+  check(h.replay(sc).matches && decks() === 1, "the skyward village didn't replay");
 });
 
 test("a crash keeps the run that caused it", function () {

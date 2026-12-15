@@ -41,8 +41,11 @@ function validSites(g) {
   });
 }
 
-function worker(seed, ticks, preset) {
-  var h = lib.open({ seed: seed, trail: false }), stuck = createWatcher(), t0 = Date.now();
+/* (opts, for a soak built on this one, harness/skyward.js: gw, the valley's width; setup(h) after the preset; sample(h)
+   every 30 ticks; finish(h, out) to add to the result) */
+function worker(seed, ticks, preset, opts) {
+  opts = opts || {};
+  var h = lib.open({ seed: seed, trail: false, gw: opts.gw }), stuck = createWatcher(), t0 = Date.now();
   var inv = function (id, expr, every) { h.invariant(id, expr, { every: every || 1 }); };
 
   h.standardInvariants({ every: 1, temps: 30, grid: 60 });
@@ -58,6 +61,7 @@ function worker(seed, ticks, preset) {
   inv("resources", "g.rip >= 0 && (g.iron || 0) >= 0 && (g.barrels || 0) >= 0");
 
   applyPreset(h, preset);
+  if (opts.setup) opts.setup(h);
 
   /* Sample often enough to see shuffles and work strokes, rather than
      aliasing them into apparent progress (or an idle productive worker). */
@@ -73,6 +77,7 @@ function worker(seed, ticks, preset) {
         break;
       }
       stuck.sample(h);
+      if (opts.sample) opts.sample(h);
     }
   } catch (e) {
     threw = { message: String(e && e.message || e), tick: h.ticks, crash: h.crashReport() };
@@ -89,6 +94,7 @@ function worker(seed, ticks, preset) {
     stuck: stuck.report(),
     context: stop && stop.tick ? h.events({ since: Math.max(0, stop.tick - 200), limit: 6 }) : null
   };
+  if (opts.finish) opts.finish(h, out);
   return out;
 }
 

@@ -381,6 +381,14 @@ stalled peasants or ducks. Otherwise stalls are warnings, not a clean result.
 dead-end-ladder bugs below were found; a recorded baseline is in
 `harness/soak-baseline.txt`.
 
+`skyward.js` is that soak for villages that build up (skyward.ts): `--quick`
+(seeds 4, 7, 10, 11 to 120000; run by scripts/verify.sh) fails on an invariant,
+a fall, anybody stuck up a tower, an audit finding (stray rungs, shared plan
+cells, missing or hanging rungs), cane boards other than four a pole, or a
+highest floor under 4, and on each village's floors and decks differing from
+`harness/skyward-pins.json`. `--full` runs the tables and gates of
+docs/ambitious-platforms-plan.md §7.3; `--repin` writes the pins from it.
+
 **Somebody sent a save.**
 The game's SAVE button (or `h.save(path)`) writes one json file: the readable
 parts first (`meta`, `summary` with every peasant/duck/site's plain fields,

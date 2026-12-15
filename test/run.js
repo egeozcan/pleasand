@@ -41,7 +41,7 @@ function withFixture(name, fn, prepare, leafRoofs = false) {
 test.fixedClimate = function (name, fn, recordedVillage) {
   withFixture(name, fn, function (w) {
     require("../harness/loader").useOriginalClimate(expr => w.eval(expr));
-    if (recordedVillage) w.eval("PLANT_LIFE = false; TRADER_VISITS = false");
+    if (recordedVillage) w.eval("PLANT_LIFE = false; TRADER_VISITS = false; SKYWARD = false");
     w.eval("heatReset(g)");
   }, recordedVillage);
 };
