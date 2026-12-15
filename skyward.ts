@@ -43,11 +43,11 @@ P_SAY.skyWinter = ["not in this. in spring", "the cane's asleep. so am i"];
 P_ACHIEVE.skyCane = ["UPSTAIRS WOOD", "a bed of cane on a platform. the woods grow on legs now"];
 P_ACHIEVE.skyBridge = ["SKY BRIDGE", "two towers, one plank. the neighbours come round by air"];
 P_ACHIEVE.skyMoveUp = ["MOVING UP", "somebody left a hut for a house with a view"];
-/* a line of the rules' own: its words from the side dice (rng.ts), which nobody but the player sees, so the village's
-   dice are not drawn for it */
+/* a line of the rules' own: its words chosen by the hour, as skyReword's are, so no die is drawn for it, the village's or
+   the side's (what a line sets, sayT, is the village's, and the side dice differ between a browser and the harness) */
 function skySay(g: Game, p: Peasant, kind: string, force?: boolean) {
-  var keep = Math.random;
-  Math.random = RNG_SIDE.random;
+  var L = P_SAY[kind], r = ((g.tick % L.length) + 0.5) / L.length, keep = Math.random;
+  Math.random = function () { return r; };
   try { pSay(g, p, kind, force); } finally { Math.random = keep; }
 }
 /* (in place of what plCommit just had the planner say, which drew the dice: the words differ and nothing else does, so the
@@ -157,7 +157,7 @@ function caneKeep(g: Game) {
   var beds = caneDecks(g);
   for (var k = 0; k < beds.length; k++) {
     var D = beds[k], x, i;
-    if (!D.done || D.repair) continue;
+    if (!D.done || D.repair || D.handH || D.handD || D.burning) continue;   /* (in the Hand, or on fire: no sand comes back) */
     for (x = D.hx0; x <= D.hx0 + 10; x++) { i = (D.P - 1) * g.gw + x; if (g.m[i] === MAT.EMPTY) heatBecome(g, i, MAT.SAND); }
     var cols = caneCols(D);
     for (var c = 0; c < cols.length; c++) {

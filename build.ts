@@ -217,8 +217,8 @@ function bRemove(g: Game, idx) {
   if ((s.below || s.commissioned) && s.curBy !== "raze") loftCrumble(g, s);
   lMarkMen(g);   /* (and the snowmen, which are nobody's to dig up: leftovers.ts) */
   if (s.whole) hlRuined(g, s);   /* (the hill gone: hill.ts) */
-  /* (a first platform given up before it was ever finished takes its rungs with it, as a flight does: skyward.ts) */
-  if (SKYWARD && g.know.deck && s.kind === "deck" && !s.done && !s.repair && !s.below && !s.commissioned && !s.span && s.curBy !== "raze") loftCrumble(g, s);
+  /* (a first platform, or a bridge, given up before it was ever finished takes its rungs and boards with it, as a flight does: skyward.ts) */
+  if (SKYWARD && g.know.deck && s.kind === "deck" && !s.done && !s.repair && !s.below && !s.commissioned && s.curBy !== "raze") loftCrumble(g, s);
   /* (a floor given up before it was up: its stack may take another once rested, not when this one would have been up) */
   if (SKYWARD && g.know.deck && s.kind === "deck" && s.below && !s.done) {
     var base = loftBase(g, s);

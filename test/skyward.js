@@ -161,6 +161,22 @@ module.exports = function (test, check, sim) {
     check(ages() === a0, "the cane grew frozen: " + a0 + " to " + ages());
   });
 
+  test("skyward: no sand comes back to a bed in the Hand, or burning", () => {
+    for (let held of ["handH", "burning"]) {
+      let T = town(-1, 19, true), { w, g, M } = T, s = bed(T);
+      g.tick += 600 - g.tick % 600; w.caneKeep(g);
+      let i = (s.P - 1) * g.gw + s.hx0;
+      check(g.m[i] === M.SAND, "(the test wants the bed's sand)");
+      w.sandSet(g, i, M.EMPTY);
+      s[held] = held === "handH" ? 1 : true;
+      g.tick += 600; w.caneKeep(g);
+      check(g.m[i] === M.EMPTY, "sand back on a bed " + (held === "handH" ? "in the Hand" : "burning"));
+      delete s[held];
+      g.tick += 600; w.caneKeep(g);
+      check(g.m[i] === M.SAND, "(and back once let go, or out)");
+    }
+  });
+
   /* a plot off to the right, wanting wood (somewhere the forester has not put a sapling) */
   function plot(T) {
     for (let x = 140; x < 220; x += 7) { let r = T.w.plPlan(T.g, x, 19, 1, true, {}); if (r) return r; }
@@ -714,6 +730,28 @@ module.exports = function (test, check, sim) {
     check(!s.plan.some(e => g.m[e.i] === M.PLANK || g.m[e.i] === M.BRICK), "a plank of the bridge left in its columns");
   });
 
+  /* (the abandon rule, build.ts buildStep: 20000 ticks untouched) */
+  test("skyward: a half-built bridge given up takes its boards down, its pile to the nearest villager", () => {
+    let T = town(1), { w, g, M, p } = T, X = twins(T);
+    /* (planned by somebody, as the village's plan does: one the player commissioned crumbles as a floor does) */
+    let r = w.skyBridge(g, X.A2, X.B2), s = w.plCommit(g, p, r);
+    check(!s.commissioned, "(the test wants a bridge the village planned)");
+    s.span = r.span; s.level = r.level;
+    s.plan.filter(e => e.v !== M.EMPTY).slice(0, 4).forEach(e => { w.sandSet(g, e.i, e.v); g.aux[e.i] = e.a; });
+    s.stock = { wood: 5 };
+    p.boards = 3; p.task = null;
+    check(s.plan.filter(e => e.v !== M.EMPTY && g.m[e.i] === e.v).length === 4, "(the test wants four boards laid)");
+    s.last = g.tick - 25000;
+    for (let t = 0; t < 60 && g.sites.includes(s); t++) { g.tick++; w.buildStep(g); }
+    check(!g.sites.includes(s), "the bridge not given up");
+    check(p.boards === 8, "boards in hand " + p.boards);
+    check(!s.plan.some(e => e.v !== M.EMPTY && g.m[e.i] === e.v && !g.bmark[e.i]), "a board of the given-up bridge left hanging");
+    /* and, once what fell has fallen, the gap can be bridged again (the village's plan may well have begun it already) */
+    sim.step(w, 600);
+    let again = g.sites.find(t => t.span && t !== s && t.xa === r.xa && t.xb === r.xb);
+    check(again || w.skyBridge(g, X.A2, X.B2), "the gap not bridged again · " + w.PL_WHY);
+  });
+
   test("skyward: CURSOR's + CANE lays a bed; the bed's, the bridge's and a hut-dweller's house's cards; no room on a bridge", () => {
     let T = town(), { w, g, M } = T;
     w.curDo(g, "cur:up-cane:s:" + T.base.id);
@@ -824,6 +862,26 @@ module.exports = function (test, check, sim) {
     check(S(u.id).moveUp === s.id, "the move up lost");
     check(b.peasants.find(q => q.id === p.id).caneCD === p.caneCD, "the cutter's rest lost");
     check(b.skyWinter === 3, "the winter's word lost");
+  });
+
+  /* (a rules' line sets sayT, which is the village's: its words are the hour's, never the side dice's, so the village goes on
+     the same whatever the side dice have rolled) */
+  test("skyward: a rules' line leaves the village the same whatever the side dice say", () => {
+    let h = H.open({ seed: 4, trail: false });
+    h.step(3000);
+    let doc = h.saveDoc(), run = side => {
+      let a = H.open({ seed: 4, trail: false });
+      a.load(doc);
+      a.eval("RNG_SIDE.state = " + side + "; for (var i = 0; i < " + (side % 7) + "; i++) RNG_SIDE.random()");
+      let p = a.g.peasants.find(q => !q.dead);
+      a.game.skySay(a.g, p, "skyEdge", true);
+      let said = p.say;
+      a.step(3000);
+      return { said, hash: a.hash() };
+    };
+    let x = run(1), y = run(987654321);
+    check(x.said && x.said === y.said, "the line differs with the side dice: " + x.said + " / " + y.said);
+    check(x.hash === y.hash, "the village went on otherwise with other side dice");
   });
 
   test("skyward: saved and loaded with a floor going up, a village goes on as it would have", () => {

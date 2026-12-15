@@ -218,6 +218,8 @@ function loftOrder(g: Game, t: Site, what: string) {
     if (!r) { feed(g, "no room nearby for a platform. clear a way for the ladder", "#ffb070", "noDeck", t); return; }
     if (!g.know.deck) { g.know.deck = "the sky"; g.wAny = true; banner(g, "PLATFORMS", "the sky showed us how to build upstairs"); }
     target = plCommit(g, null, r);
+    /* (the player's order, forestry known or not: the village waits for forestry before it lays a bed of its own, caneWanted,
+       but a player may plant cane where they please, as they may sow anything anywhere) */
     if (what === "up-cane") skyCaneBegun(g, target, null);
   }
   g.curCard = null;
