@@ -223,12 +223,11 @@ function caneCall(g: Game) {
   }
 }
 /* (meadowTask, for a cutter sent up to a bed) the cut, then the next pole along while they are up there; one who gave up
-   is not asked again for a while. a cutter grown hungry comes down to eat */
+   is not asked again for a while */
 function caneTask(g: Game, p: Peasant, k: Task) {
-  if (p.hunger > P_HUNGRY * 2) { p.task = null; p.taskDone = true; return false; }   /* (hungry: food first, and the cane can wait) */
   var b0 = p.boards || 0, stale = meadowHarvestRoot(g, k.y * g.gw + k.x, k.crop) < 0, r = meadowTaskOne(g, p, k);
   if ((p.boards || 0) > b0) {
-    if (p.task || p.hunger >= P_HUNGRY) return r;   /* (the next pole along only for one who is not hungry) */
+    if (p.task) return r;
     var H = meadowHeight(k.crop), D = caneDecks(g).filter(function (c) { return k.x >= c.xa && k.x <= c.xb && Math.abs(c.P - 2 - H - k.y) < 1; })[0];
     if (D) caneCols(D).some(function (cx) {
       if (meadowHarvestRoot(g, k.y * g.gw + cx, k.crop) < 0 || caneTaken(g, cx, k.y)) return false;

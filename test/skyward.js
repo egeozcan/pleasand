@@ -205,30 +205,6 @@ module.exports = function (test, check, sim) {
     check(most === 2, most + " cutters at once");
   });
 
-  /* (the M2 soak's starving: a cutter kept on the cane, pole after pole, until they starved. seed 10) */
-  test.clearSkies("skyward: a cutter grown hungry leaves the cane to eat, and is not sent on to the next pole", () => {
-    let T = town(-1, 19, true), { w, g, p } = T, s = ripeBed(T);
-    w.plCommit(g, null, plot(T));
-    g.tick += 150 - g.tick % 150;
-    p.task = null;
-    w.caneCall(g);
-    check(p.task && p.task.sky, "nobody called up to the bed");
-    p.hunger = 2 * w.P_HUNGRY + 1;
-    let k = p.task;
-    w.caneTask(g, p, k);
-    check(!(p.task && p.task.sky), "a hungry cutter kept on the cane");
-    /* hungry, though not yet very: the pole in hand is cut, and no next one */
-    let U = town(-1, 19, true), u = ripeBed(U);
-    U.w.plCommit(U.g, null, plot(U));
-    U.g.tick += 150 - U.g.tick % 150;
-    U.p.task = null;
-    U.w.caneCall(U.g);
-    U.p.hunger = U.w.P_HUNGRY;
-    let b0 = U.p.boards || 0;
-    for (let t = 0; t < 4000 && U.p.task && U.p.task.sky; t++) { sim.step(U.w, 1); U.p.hunger = Math.min(U.p.hunger, U.w.P_HUNGRY); }
-    check(U.p.boards - b0 === 4 && poles(U, u) === 2, (U.p.boards - b0) + " boards cut hungry, " + poles(U, u) + " poles left");
-  });
-
   /* ---------------- ladders that can be walked to ---------------- */
 
   test("skyward: a ladder whose foot is behind a six-column pit is set aside; the next is taken", () => {
