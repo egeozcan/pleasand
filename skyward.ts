@@ -43,6 +43,13 @@ P_SAY.skyWinter = ["not in this. in spring", "the cane's asleep. so am i"];
 P_ACHIEVE.skyCane = ["UPSTAIRS WOOD", "a bed of cane on a platform. the woods grow on legs now"];
 P_ACHIEVE.skyBridge = ["SKY BRIDGE", "two towers, one plank. the neighbours come round by air"];
 P_ACHIEVE.skyMoveUp = ["MOVING UP", "somebody left a hut for a house with a view"];
+/* a line of the rules' own: its words from the side dice (rng.ts), which nobody but the player sees, so the village's
+   dice are not drawn for it */
+function skySay(g: Game, p: Peasant, kind: string, force?: boolean) {
+  var keep = Math.random;
+  Math.random = RNG_SIDE.random;
+  try { pSay(g, p, kind, force); } finally { Math.random = keep; }
+}
 /* (in place of what plCommit just had the planner say, which drew the dice: the words differ and nothing else does, so the
    village goes on as it would have) */
 function skyReword(g: Game, p: Peasant, kind: string) {
@@ -216,11 +223,12 @@ function caneCall(g: Game) {
   }
 }
 /* (meadowTask, for a cutter sent up to a bed) the cut, then the next pole along while they are up there; one who gave up
-   is not asked again for a while */
+   is not asked again for a while. a cutter grown hungry comes down to eat */
 function caneTask(g: Game, p: Peasant, k: Task) {
+  if (p.hunger > P_HUNGRY * 2) { p.task = null; p.taskDone = true; return false; }   /* (hungry: food first, and the cane can wait) */
   var b0 = p.boards || 0, stale = meadowHarvestRoot(g, k.y * g.gw + k.x, k.crop) < 0, r = meadowTaskOne(g, p, k);
   if ((p.boards || 0) > b0) {
-    if (p.task) return r;
+    if (p.task || p.hunger >= P_HUNGRY) return r;   /* (the next pole along only for one who is not hungry) */
     var H = meadowHeight(k.crop), D = caneDecks(g).filter(function (c) { return k.x >= c.xa && k.x <= c.xb && Math.abs(c.P - 2 - H - k.y) < 1; })[0];
     if (D) caneCols(D).some(function (cx) {
       if (meadowHarvestRoot(g, k.y * g.gw + cx, k.crop) < 0 || caneTaken(g, cx, k.y)) return false;
@@ -294,16 +302,18 @@ function skyFind(g: Game, fx: number, resident: Peasant) {
   if (r) return r;
   return skyNew(g, resident, function () { return plFindAny(g, fx, resident); });
 }
-/* (plPlan's last word) no ladder or leg on a sapling's tip (plTop refuses a deck over one already), and no ladder whose
-   column skyNew has set aside */
+/* (plPlan's last word) no ladder or leg on a sapling's tip (plTop refuses a deck over one already), nor on what will not
+   stay under it: a sown seed (it is wheat, and then reaped), snow (it melts) or ash (it is swept up, and blows); and no
+   ladder whose column skyNew has set aside */
 var SKY_BAN: Record<number, number> = null;
+function skyFootBad(c: number) { return c === MAT.SAPLING || c === MAT.SEED || c === MAT.SNOW || c === MAT.PACKSNOW || c === MAT.ASH; }
 function skyPlanBad(g: Game, r) {
   var y0 = r.P + (r.inside ? 1 : 0), k, f;
   if (r.lad >= 0) for (k = -1; k <= 1; k++) {
     f = plFoot(g, r.lad + k, y0, PL_LAD);
-    if (f >= 0 && pCell(g, r.lad + k, f) === MAT.SAPLING) return true;
+    if (f >= 0 && skyFootBad(pCell(g, r.lad + k, f))) return true;
   }
-  for (k = 0; k < r.legs.length; k++) if (pCell(g, r.legs[k].x, r.legs[k].gy) === MAT.SAPLING) return true;
+  for (k = 0; k < r.legs.length; k++) if (skyFootBad(pCell(g, r.legs[k].x, r.legs[k].gy))) return true;
   return !!(SKY_BAN && r.lad >= 0 && SKY_BAN[r.lad]);
 }
 /* a route of steps, drops and ladders only: no rope, no leap */
@@ -383,7 +393,7 @@ function moveUpStep(g: Game) {
       if (hut && hut.owner === o.id) {
         hut.owner = 0;
         feed(g, o.name + " moved up out of the hut", "#a8e08a");
-        pSay(g, o, "skyMoveUp", true);
+        skySay(g, o, "skyMoveUp", true);
         achieve(g, "skyMoveUp");
       }
       o.home = h.id; h.moveUp = 0;
@@ -454,7 +464,7 @@ function skyWintry(g: Game, homeless: Peasant) {
   var p = homeless || skyPlanner(g, null);
   if (!p) return;
   g.skyWinter = n;
-  pSay(g, p, "skyWinter");
+  skySay(g, p, "skyWinter");
 }
 function skyStep(g: Game) {
   if (g.tick % SKY_EVERY || g.blaze.length) return;
@@ -639,6 +649,6 @@ function skyTurnBack(g: Game, p: Peasant, fx: number, fy: number) {
   for (var k = 0; k <= SKY_KILL - 1 && fy + k < g.gh - 1; k++) if (pGround(g, x, fy + k) || LIQUID[pCell(g, x, fy + k)]) return false;
   if (fy + SKY_KILL - 1 >= g.gh - 1) return false;
   pathStale(p); p.dir = -p.dir;
-  pSay(g, p, "skyEdge");
+  skySay(g, p, "skyEdge");
   return true;
 }

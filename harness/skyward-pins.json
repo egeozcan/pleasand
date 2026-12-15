@@ -1,20 +1,20 @@
 {
  "quick": {
   "4": {
-   "floors": 5,
+   "floors": 6,
    "decks": 6,
    "bridges": 0,
    "crossings": 0
   },
   "7": {
    "floors": 4,
-   "decks": 8,
+   "decks": 9,
    "bridges": 1,
-   "crossings": 18
+   "crossings": 28
   },
   "10": {
-   "floors": 7,
-   "decks": 7,
+   "floors": 5,
+   "decks": 6,
    "bridges": 0,
    "crossings": 0
   },
