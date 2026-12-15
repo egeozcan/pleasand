@@ -38,6 +38,7 @@ var NAV_CAP = 4000;                 /* places looked at, at most, per search */
 var NAV_REPLAN = 240;               /* ticks a route is trusted for */
 var NAV_NOROPE = false;             /* set while looking for a route for somebody who cannot use a rope just now */
 var NAV_NOLEAP = false;             /* and for somebody burning: no leaps, no ladders */
+var NAV_PLAIN = false;              /* and for a way that must be walked: no leaps (skyward.ts navPlain) */
 var NAV_LADNO = null;               /* and for somebody a ladder would not have: {column: until}, no climbing it (build.ts bClimbStart) */
 var NAV_HOTOK = false;              /* (while finding where a burning peasant starts from: hot ground will do) */
 var NAV_WETOK = false;              /* (while finding where a swimmer starts from, under an overhang: the bottom will do. navHere) */
@@ -142,7 +143,7 @@ function navEdges(g: Game, x: number, y: number, add) {
   /* the end of a ledge overhead: hook it and climb up past it (pTryHook) */
   for (s = -1; s <= 1 && !NAV_NOROPE; s += 2) {
     var hk = pHookGeom(g, x, y, s, NAV_HOOK_OUT);
-    if (hk && navStand(g, x + s, hk.stand)) add(x + s, hk.stand, 25 + hk.h * 0.6, NAV_HOOK);
+    if (hk && navStand(g, x + s, hk.stand)) skyNoJump(g, x, hk.stand, s) || add(x + s, hk.stand, 25 + hk.h * 0.6, NAV_HOOK);   /* (nor over a fatal drop: skyward.ts) */
   }
   /* up through a bush or a tree overhead, onto the top of it (pTryUp), and down through the one underfoot (pTrySink) */
   var up = navUp(g, x, y);
@@ -230,7 +231,7 @@ function navSidesQ(g: Game, x: number, y: number, add) {
       if (d > 30 && d <= NAV_ABSEIL_MAX && ny === y) navAbseil(g, x, y, s, d, add);
       /* or leap it (navCanLeap: rows y - 9 to y - 17 of their own column) */
       hit = false;
-      if (d > 6 && !NAV_NOLEAP) {
+      if (d > 6 && !NAV_NOLEAP && !skyNoLeap(g, x, y)) {
         for (k = 0, jj = (y - 9) * gw + x; k <= 8 && !P_BODYM[m[jj]]; k++, jj -= gw);
         if (k > 8 && pLeapOver(g, x + s, y) && pLeapOver(g, x + 2 * s, y)) for (j = 3; j <= P_GAP; j++) {
           lx = x + s * j; hit = false;
@@ -258,7 +259,7 @@ function navSidesQ(g: Game, x: number, y: number, add) {
     room = !P_BODYM[m[jj - 9 * gw]] && !P_BODYM[m[jj - 10 * gw]] && !P_BODYM[m[jj - 11 * gw]];
     if (room) for (k = 4; k <= P_JUMP; k++) {
       if (P_BODYM[m[jj - (k + 8) * gw]]) break;
-      if (navRoomQ(m, gw, (y - k) * gw + nx)) { if (navStand(g, nx, y - k)) add(nx, y - k, 4, NAV_JUMP); break; }
+      if (navRoomQ(m, gw, (y - k) * gw + nx)) { if (navStand(g, nx, y - k)) skyNoJump(g, x, y - k, s) || add(nx, y - k, 4, NAV_JUMP); break; }
     }
     /* or rope up it */
     if (y >= P_ROPE + 9) {
@@ -266,14 +267,14 @@ function navSidesQ(g: Game, x: number, y: number, add) {
       if (k > P_JUMP && k <= P_ROPE) {
         for (j = 9; j <= k + 9 && !P_BODYM[m[jj - j * gw]]; j++);
         top = y - k + 1; c = m[top * gw + nx];
-        if (!NAV_NOROPE && j > k + 9 && SOLID[c] === 1 && !P_PASS[c] && c !== MAT.INERT && navStand(g, nx, y - k)) add(nx, y - k, 25 + k * 0.6, NAV_ROPE);
+        if (!NAV_NOROPE && j > k + 9 && SOLID[c] === 1 && !P_PASS[c] && c !== MAT.INERT && navStand(g, nx, y - k)) skyNoJump(g, x, y - k, s) || add(nx, y - k, 25 + k * 0.6, NAV_ROPE);
       }
     } else {
       for (k = 4; k <= P_ROPE; k++) if (pRoom(g, nx, y - k)) break;
       if (k > P_JUMP && k <= P_ROPE) {
         for (j = 9; j <= k + 9 && !pBody(g, x, y - j); j++);
         top = y - k + 1;
-        if (!NAV_NOROPE && j > k + 9 && pSolid(g, nx, top) && pCell(g, nx, top) !== MAT.INERT && navStand(g, nx, y - k)) add(nx, y - k, 25 + k * 0.6, NAV_ROPE);
+        if (!NAV_NOROPE && j > k + 9 && pSolid(g, nx, top) && pCell(g, nx, top) !== MAT.INERT && navStand(g, nx, y - k)) skyNoJump(g, x, y - k, s) || add(nx, y - k, 25 + k * 0.6, NAV_ROPE);
       }
     }
   }
@@ -328,14 +329,14 @@ function navSides(g: Game, x: number, y: number, add) {
     for (j = 9; j < 12; j++) if (pBody(g, x, y - j)) room = false;
     if (room) for (k = 4; k <= P_JUMP; k++) {
       if (pBody(g, x, y - k - 8)) break;
-      if (pRoom(g, nx, y - k)) { if (navStand(g, nx, y - k)) add(nx, y - k, 4, NAV_JUMP); break; }
+      if (pRoom(g, nx, y - k)) { if (navStand(g, nx, y - k)) skyNoJump(g, x, y - k, s) || add(nx, y - k, 4, NAV_JUMP); break; }
     }
     /* or rope up it (pTryClimb): the dear way, so stairs and ladders win when there are any */
     for (k = 4; k <= P_ROPE; k++) if (pRoom(g, nx, y - k)) break;
     if (k > P_JUMP && k <= P_ROPE) {
       for (j = 9; j <= k + 9 && !pBody(g, x, y - j); j++);
       top = y - k + 1;
-      if (!NAV_NOROPE && j > k + 9 && pSolid(g, nx, top) && pCell(g, nx, top) !== MAT.INERT && navStand(g, nx, y - k)) add(nx, y - k, 25 + k * 0.6, NAV_ROPE);
+      if (!NAV_NOROPE && j > k + 9 && pSolid(g, nx, top) && pCell(g, nx, top) !== MAT.INERT && navStand(g, nx, y - k)) skyNoJump(g, x, y - k, s) || add(nx, y - k, 25 + k * 0.6, NAV_ROPE);
     }
   }
 }
@@ -430,7 +431,7 @@ function navSwingAdd(g: Game, x: number, y: number, s: number, add) {
   var o = pSwingAt(g, x + 0.5, y, s, NAV_SWING_OUT);
   if (o && navStand(g, o.x, o.y)) add(o.x, o.y, 30 + Math.abs(o.x - x), NAV_SWING);
 }
-function navCanLeap(g: Game, x: number, y: number) { for (var k = 0; k <= 8; k++) if (pBody(g, x, y - 9 - k)) return false; return true; }
+function navCanLeap(g: Game, x: number, y: number) { if (skyNoLeap(g, x, y)) return false; for (var k = 0; k <= 8; k++) if (pBody(g, x, y - 9 - k)) return false; return true; }
 
 /* A*, from (sx, sy) to anywhere goal(x, y) likes, guided towards (tx, ty). a list of {x, y, m} (m: the move that gets
    there) not including the start, or null */

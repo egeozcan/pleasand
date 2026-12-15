@@ -41,7 +41,7 @@ function withFixture(name, fn, prepare, leafRoofs = false) {
 test.fixedClimate = function (name, fn, recordedVillage) {
   withFixture(name, fn, function (w) {
     require("../harness/loader").useOriginalClimate(expr => w.eval(expr));
-    if (recordedVillage) w.eval("PLANT_LIFE = false; TRADER_VISITS = false");
+    if (recordedVillage) w.eval("PLANT_LIFE = false; TRADER_VISITS = false; SKYWARD = false");
     w.eval("heatReset(g)");
   }, recordedVillage);
 };
@@ -3893,6 +3893,7 @@ require("./storeys.js")(test, check, sim);
 /* and when the roofs will take no more: platforms on trestle legs (platforms.ts) */
 require("./platforms.js")(test, check, sim);
 require("./lofts.js")(test, check, sim);
+require("./skyward.js")(test, check, sim);
 /* turf: sand held together by roots (world.ts turfStep, docs/hill-plan.md section 2) */
 require("./turf.js")(test, check, sim);
 require("./plants.js")(test, check);

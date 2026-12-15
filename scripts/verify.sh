@@ -20,6 +20,7 @@ case "${1:-all}" in
   --shard=*) exec node test/run.js "$1" ;;
 esac
 node harness/cli.js selftest
+node harness/skyward.js --quick
 npm run typecheck
 npm run build
 grep -q AGFzbQ dist/assets/*.js

@@ -455,7 +455,8 @@ MEADOW_BALM[MAT.BALM] = MEADOW_CANE[MAT.FRAMECANE] = 1;
 function meadowFind(g: Game, p: Peasant, crop: number) {
   var cane = crop === MAT.FRAMECANE, set = cane ? MEADOW_CANE : MEADOW_BALM;
   var t = pFind(g, p, set, cane ? 65 : 38, (g, x, y) => !pAvoid(g, p, x) && meadowHarvestRoot(g, y * g.gw + x, crop) >= 0, 20);
-  if (!t || (cane && !g.sites.some(s => !s.done && !s.free && Math.abs(s.cx - t.x) <= 160 && bNeed(g, s, "wood") > 0))) return false;
+  if (!t || (cane && !g.sites.some(s => !s.done && !s.free && Math.abs(s.cx - t.x) <= 160 && bNeed(g, s, "wood") > 0)))
+    return SKYWARD && cane && g.know.deck && caneFind(g, p);   /* (or a pole on a cane bed upstairs: skyward.ts) */
   p.task = { kind: "forage", crop, x: t.x, y: t.y, act: 0, t: 0 };
   return true;
 }
@@ -475,6 +476,9 @@ function meadowSting(g: Game, p: Peasant, x: number, y: number) {
   }
 }
 function meadowTask(g: Game, p: Peasant, k: Task) {
+  return SKYWARD && k.sky ? caneTask(g, p, k) : meadowTaskOne(g, p, k);   /* (a cutter sent up to a cane bed: skyward.ts) */
+}
+function meadowTaskOne(g: Game, p: Peasant, k: Task) {
   var v = k.crop || MAT.BREADBERRY, j = k.y * g.gw + k.x, i = meadowHarvestRoot(g, j, v);
   if (i < 0 || (k.winterFire && (!isWinter(g) || p.kindling >= 3)) ||
       (v === MAT.BALM && !(p.stingUntil > g.tick || p.acid > 0))) return iDone(p, true);

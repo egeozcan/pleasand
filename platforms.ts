@@ -45,6 +45,7 @@ function plRoofed(g: Game, x: number, y: number) {
    or shines up (the observatory, the lighthouse), what grows (the heap), and another deck. anything else is cleared by
    three rows if it is a roof (PL_ROOFED), by twelve if not */
 var PL_UNDER = { deck: 1, foundry: 1, furnace: 1, moonrocket: 1, observatory: 1, lighthouse: 1, heap: 1 };
+var SKYWARD = true;   /* villages that build up (skyward.ts). the harness replays recordings before version 18 without it */
 
 /* -------------------------------------------------------------------
    WHERE A DECK GOES
@@ -151,9 +152,11 @@ function plPlan(g: Game, xa: number, W: number, d: number, inside: boolean, tops
   if (!legs) return null;
   var low = fy + 1;
   legs.forEach(function (L) { if (L.gy > low) low = L.gy; });
-  return { xa: xa, xb: xb, P: P, d: d, inside: !!inside, lad: cx, fy: fy, legs: legs,
+  var r = { xa: xa, xb: xb, P: P, d: d, inside: !!inside, lad: cx, fy: fy, legs: legs,
            hx0: hx0,
            box: [Math.min(xa, cx - 1), P, Math.max(xb, cx + 1), low - 1], tall: low - P };
+  if (SKYWARD && g.know.deck && skyPlanBad(g, r)) return null;   /* (a foot on a sapling, or a ladder nobody can walk to: skyward.ts) */
+  return r;
 }
 /* the legs of a deck at xa .. xb, row P, held up at its near end d (by its ladder, or the deck it meets): one wherever
    a span with nothing under it would be too long, and one under the far end. rest: columns of its own (an inside
@@ -292,22 +295,28 @@ function plStreetRow(g: Game, r, tops0) {
 /* everywhere within reach of x, best first: a deck run on from one already there (the high street), then the shortest
    legs, then the shortest deck, then the nearest */
 /* the best deck run on from one already there, within reach of x: the high street (or null). cheap: a handful of plJoins */
-function plFindJoin(g: Game, fx: number, tops?) {
+/* (cap: the village's own plan, skyward.ts. no street of cap decks or more is run on, and the widest is best) */
+function plFindJoin(g: Game, fx: number, tops?, cap?: number) {
   var best = null, bs = 1e9;
   tops = tops || {};
   for (var k = 0; k < g.sites.length; k++) {
     var D = g.sites[k];
-    if (D.kind !== "deck" || D.below || Math.abs(D.cx - fx) > PL_NEAR + 31) continue;
+    if (D.kind !== "deck" || D.below || (SKYWARD && D.span) || Math.abs(D.cx - fx) > PL_NEAR + 31) continue;
+    if (cap && plStreet(g, D).length >= cap) continue;
     for (var jj = 0; jj < PL_WIDTHS.length; jj++) {
       var rj = plJoin(g, D, PL_WIDTHS[jj], tops);
       if (!rj) continue;
-      var sj = -1000 + rj.tall + (rj.xb - rj.xa) * 0.5 + Math.abs(rj.hx0 + 5.5 - fx) * 0.15;
+      var sj = -1000 + rj.tall + (rj.xb - rj.xa) * (cap ? -3 : 0.5) + Math.abs(rj.hx0 + 5.5 - fx) * 0.15;
       if (sj < bs) { bs = sj; best = rj; }
     }
   }
   return best;
 }
 function plFind(g: Game, fx: number, resident?: Peasant) {
+  if (SKYWARD && resident && g.know.deck) return skyFind(g, fx, resident);
+  return plFindAny(g, fx, resident);
+}
+function plFindAny(g: Game, fx: number, resident?: Peasant) {
   var tops = {}, best = plFindJoin(g, fx, tops), bs = 1e9;
   if (!best && resident) best = loftHome(g, resident);
   if (best) return best;
@@ -347,14 +356,17 @@ IDEAS.push({ id: "deck", fresh: true, name: "the platform", title: "PLATFORMS",
   ready: function (g) { return plReady(g); } });
 
 function plReady(g: Game) {
-  return !!g.know.storey && g.noStoreyT != null && g.tick - g.noStoreyT < S_CROWD_T && sCrowded(g) && plSomewhere(g);
+  if (!g.know.storey) return false;
+  if (g.noStoreyT != null && g.tick - g.noStoreyT < S_CROWD_T && sCrowded(g) && plSomewhere(g)) return true;
+  return SKYWARD && skyReady(g);   /* (or soon after storeys, with a house up and the roofs in use or the ground full: skyward.ts) */
 }
 /* is there anywhere, near somebody sleeping rough, for a deck: nobody thinks of one there is no room for (looked for
    once in a while: plFind is not cheap) */
 function plSomewhere(g: Game) {
   if (g.plSpotT != null && g.tick - g.plSpotT < 3000) return !!g.plSpotOk;
   var ok = false, n = 0;
-  for (var k = 0; k < g.peasants.length && !ok && n < 3; k++) {
+  if (SKYWARD) ok = skySomewhere(g);
+  else for (var k = 0; k < g.peasants.length && !ok && n < 3; k++) {
     var p = g.peasants[k];
     if (!p.dead && !bHome(g, p)) { n++; if (plFind(g, Math.floor(p.x))) ok = true; }
   }
@@ -368,6 +380,7 @@ function plGoingUp(g: Game) {
 /* somebody homeless, crowded out of the ground and the roofs, with the wood to start: a deck, the best within reach.
    (cd0: their planCD before sTry looked for a storey this tick, and set it when it found none) */
 function plTry(g: Game, p: Peasant, cd0: number) {
+  if (SKYWARD && g.know.deck) return skyTry(g, p, arguments.length > 2 ? cd0 : p.planCD);
   if (!g.know.deck || (arguments.length > 2 ? cd0 : p.planCD) || bHome(g, p) || bOwnsSite(g, p) || !sCrowded(g)) return false;
   if (sGoingUp(g) || plGoingUp(g) || bOpenCount(g) >= B_OPEN) return false;
   /* (with the wood to start, anywhere; without it, only the high street run on: the cheap one, no ladder to the ground,
@@ -431,12 +444,14 @@ function plCommit(g: Game, p: Peasant, r) {
 }
 /* finished: a house goes up on it, for whoever planned it (or whoever has no home) */
 function plFinish(g: Game, s: Site, p: Peasant) {
-  if (s.below) loftFinish(g, s);
+  if (SKYWARD && skyFinished(g, s)) {}   /* (a bridge or a cane bed: skyward.ts) */
+  else if (s.below) loftFinish(g, s);
   else feed(g, (p ? p.name : "the village") + " finished the platform", "#a8e08a", "plan" + s.id);
   if (s.joins.length) achieve(g, "highstreet");
   plHouseOn(g, s);
 }
 function plHouseOn(g: Game, s: Site) {
+  if (SKYWARD && (s.span || (g.know.deck && s.cane))) return null;   /* (a bridge, or a cane bed: skyward.ts) */
   if (s.loft || (s.house && bSite(g, s.house))) return null;
   if ((s.below || s.commissioned) && !loftRun(g, s)) return null;
   var q = bOwner(g, s);
@@ -451,7 +466,7 @@ function plHouseOn(g: Game, s: Site) {
       if (d < bd) { bd = d; q = c; }
     }
   }
-  if (!q) return null;
+  if (!q) return SKYWARD && g.know.deck && !skyHomeless(g) ? skyMoveUp(g, s) : null;   /* (nobody without a roof: somebody from a hut. skyward.ts) */
   var h = bHousePlan(g, q, s.hx0, s.P, [], [], { deck: s.id });
   s.house = h.id;
   return h;
@@ -461,9 +476,12 @@ function plHouseOn(g: Game, s: Site) {
    THE GOINGS ON: every 30 ticks, from sStep
    ------------------------------------------------------------------- */
 function plStep(g: Game) {
+  if (SKYWARD) skySpark(g);
   if (!g.know.deck) return;
+  if (SKYWARD) { caneKeep(g); caneCall(g); skyBridgesLost(g); }
   plChatter(g);
-  loftExpand(g);
+  if (SKYWARD) { moveUpStep(g); skyStep(g); }   /* (the village's own plan, in place of the rooms' surplus: skyward.ts) */
+  else loftExpand(g);
   for (var k = g.sites.length - 1; k >= 0; k--) {
     var s = g.sites[k];
     if (s.handH || s.handD) continue;   /* (in the hand, or in the lake and not yet out: looked at when it comes down. hand.ts) */
@@ -522,7 +540,7 @@ function plTrim(g: Game, s: Site) {
 function plAnyHome(g: Game) {
   for (var k = 0; k < g.sites.length; k++) {
     var s = g.sites[k];
-    if (s.kind === "deck" && !s.loft && (!s.done || !(s.house && bSite(g, s.house)))) return true;
+    if (s.kind === "deck" && !s.loft && !(SKYWARD && (s.cane || s.span)) && (!s.done || !(s.house && bSite(g, s.house)))) return true;
   }
   return false;
 }
@@ -532,7 +550,7 @@ function plCarries(g: Game, s: Site) {
   /* The first flight or street link must stay even when only a store stands beyond it. */
   return !!((s.house && bSite(g, s.house)) || loftAbove(g, s) || plNext(g, s));
 }
-function plLabel(s: Site) { if (s.loft) return "the " + LOFT_NAMES[s.loft]; return s.who ? pTitle(s.who) + "'s platform" : "the platform"; }
+function plLabel(s: Site) { if (SKYWARD && (s.span || s.cane)) return skyLabel(null, s); if (s.loft) return "the " + LOFT_NAMES[s.loft]; return s.who ? pTitle(s.who) + "'s platform" : "the platform"; }
 /* the decks of the street deck s is in, from its ladder's end (s itself, alone, if it meets no other) */
 function plStreet(g: Game, s: Site) {
   var out = [s], b = s, n = 0, nx;
