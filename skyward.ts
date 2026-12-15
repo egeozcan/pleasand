@@ -302,10 +302,10 @@ function skyFind(g: Game, fx: number, resident: Peasant) {
   return skyNew(g, resident, function () { return plFindAny(g, fx, resident); });
 }
 /* (plPlan's last word) no ladder or leg on a sapling's tip (plTop refuses a deck over one already), nor on what will not
-   stay under it: a sown seed (it is wheat, and then reaped), snow (it melts) or ash (it is swept up, and blows); and no
+   stay under it: a sown seed (it is wheat, and then reaped), snow or ice (they melt) or ash (it is swept up, and blows); and no
    ladder whose column skyNew has set aside */
 var SKY_BAN: Record<number, number> = null;
-function skyFootBad(c: number) { return c === MAT.SAPLING || c === MAT.SEED || c === MAT.SNOW || c === MAT.PACKSNOW || c === MAT.ASH; }
+function skyFootBad(c: number) { return c === MAT.SAPLING || c === MAT.SEED || c === MAT.SNOW || c === MAT.PACKSNOW || c === MAT.ICE || c === MAT.ASH; }
 function skyPlanBad(g: Game, r) {
   var y0 = r.P + (r.inside ? 1 : 0), k, f;
   if (r.lad >= 0) for (k = -1; k <= 1; k++) {

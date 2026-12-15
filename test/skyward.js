@@ -347,9 +347,9 @@ module.exports = function (test, check, sim) {
     }
   });
 
-  /* (and none on a sown seed, snow or ash: seed 12's second run put a leg on a seed, and the reaped field left it over air) */
-  test("skyward: no ladder or leg is planned onto a sapling, a seed, snow or ash; flag off, it is", () => {
-    for (let on of [true, false]) for (let v of ["SAPLING", "SEED", "SNOW", "PACKSNOW", "ASH"]) {
+  /* (and none on a sown seed, snow, ice or ash: seed 12's second run put a leg on a seed, and the reaped field left it over air; wide seed 11 a ladder on a frozen pond) */
+  test("skyward: no ladder or leg is planned onto a sapling, a seed, snow, ice or ash; flag off, it is", () => {
+    for (let on of [true, false]) for (let v of ["SAPLING", "SEED", "SNOW", "PACKSNOW", "ICE", "ASH"]) {
       let T = town(), { w, g, M } = T;
       w.eval("SKYWARD = " + on);
       let r = w.plPlan(g, 150, 19, 1, false, {});
