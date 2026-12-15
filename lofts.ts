@@ -61,6 +61,7 @@ function loftWheel(g: Game, s: Site) {
    village's own plan (skyward.ts), which rises SKY_RISE whatever is
    under it and builds through a puddle. CURSOR's orders do not pass it. */
 function loftPlan(g: Game, D: Site, room: Landing, sky?: boolean) {
+  if (SKYWARD && D.span) return plWhy("a bridge carries no room");   /* (skyward.ts) */
   if (loftAbove(g, D)) return plWhy("pick the floor above");
   if (D.summit) return plWhy("at the top of the map");
   if (!loftRun(g, D)) return plWhy("finish or mend the way up first");
@@ -72,6 +73,7 @@ function loftPlan(g: Game, D: Site, room: Landing, sky?: boolean) {
     rise += (floors.length - 1) * S_ROWS;
   }
   var home = room === "home", head = home ? 14 : 11, P = D.P - rise;
+  if (sky && rise === SKY_RISE) P = skyLevel(g, D, D.hx0 - 4, D.hx0 - 4 + PL_W - 1, P);   /* (level with a floor across the way) */
   if (P <= head) return plWhy("no more sky");
   /* Take up the remainder on the last climb. Row zero stays clear. */
   if (P < (home ? 18 : 14) + 15 && D.P - head - 1 <= PL_LEG) P = head + 1;
@@ -83,7 +85,7 @@ function loftPlan(g: Game, D: Site, room: Landing, sky?: boolean) {
     return true;
   }
   for (var x = xa; x <= xb; x++) if (!clear(x, P - head, P)) return plWhy("something overhead");
-  for (var d of sky ? skyDs(D) : [-D.d, D.d]) {
+  for (var d of sky ? skyDs(g, D, P, xa, xb) : [-D.d, D.d]) {
     var lad = d < 0 ? xa + 1 : xb - 1;
     var ok = true;
     for (x = lad - 1; x <= lad + 1; x++) {

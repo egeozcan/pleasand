@@ -544,17 +544,18 @@ module.exports = function (test, check, sim) {
   });
   /* ---------------- whole villages ---------------- */
 
-  /* (the plan's figures for this, a crown and a rise by 60000, were not reproduced: in this valley, in its old climate,
-     the crown comes at 67200 with the rules and 75930 without, and the rise, at 87000 without, has not come by 120000
-     with them. what is held here is the step and the crown, in order) */
-  test.fixedClimate("skyward: a wide valley under today's rules begins its hill and crowns it, in order, platforms and all", () => {
+  /* (the plan's figures, a crown and a rise by 60000, were not reproduced. in this valley, in its old climate, the crown
+     and the rise come at 79050 and 118800 with the rules, against 75930 and 87000 without) */
+  test.fixedClimate("skyward: a wide valley under today's rules begins its hill, crowns it and rises, in order, platforms and all", () => {
     let w = sim.load(3, { gw: 1088 }), g = w.g, at = {};
     let first = (k, ok) => { if (ok && at[k] == null) at[k] = g.tick; };
-    for (let t = 0; t < 70000 && at.crown == null; t += 30) {
+    for (let t = 0; t < 125000 && at.rise == null; t += 30) {
       sim.step(w, 30);
-      first("step", !!g.hill); first("crown", g.hill && g.hill.built >= 2); first("deck", !!g.know.deck);
+      let H = g.hill;
+      first("step", !!H); first("crown", H && H.built >= 2); first("deck", !!g.know.deck);
+      first("rise", H && H.stage && w.bSite(g, H.stage) && w.bSite(g, H.stage).stage === 3);
     }
-    check(at.step != null && at.crown > at.step && at.deck != null, "step, crown and platforms at " + JSON.stringify(at));
+    check(at.step != null && at.crown > at.step && at.rise > at.crown && at.deck != null, "step, crown, rise and platforms at " + JSON.stringify(at));
   });
 
   test("skyward: short soak: seed 4 to 60000 ticks has five floors, no fall, nobody stuck, a clean audit, four boards a pole", () => {

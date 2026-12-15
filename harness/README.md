@@ -386,7 +386,8 @@ dead-end-ladder bugs below were found; a recorded baseline is in
 a fall, anybody stuck up a tower, an audit finding (stray rungs, shared plan
 cells, missing or hanging rungs), cane boards other than four a pole, or a
 highest floor under 4, and on each village's floors and decks differing from
-`harness/skyward-pins.json`. `--full` runs the tables and gates of
+`harness/skyward-pins.json` (and on seed 7 having no finished bridge somebody has crossed).
+`--full` runs the tables and gates of
 docs/ambitious-platforms-plan.md §7.3; `--repin` writes the pins from it.
 
 **Somebody sent a save.**

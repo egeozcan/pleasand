@@ -15,7 +15,7 @@
    ===================================================================== */
 "use strict";
 
-interface Site { cane?: boolean; moveUp?: number; }
+interface Site { cane?: boolean; moveUp?: number; span?: number[]; inside?: boolean; }
 interface Peasant { caneCD?: number; }
 
 var SKY_EVERY = 300;     /* ticks between the village's looks */
@@ -28,6 +28,8 @@ var CANE_BEDS = 2;       /* cane beds within CANE_REACH */
 var SKY_HUT = 170;       /* columns from which a hut-dweller is offered a plot */
 var SKY_KILL = 86;       /* rows of drop that kill (pLand, peasants.ts: more than 85) */
 var SKY_HOP = [2, 8];    /* columns beyond a lip looked at before a jump, a rope climb or a hook */
+var SKY_GAP = 4;         /* the least gap a bridge spans (the most: PL_SPAN) */
+var SKY_TWIN_AT = 2;     /* floors a stack stands before a second tower is looked for across the way */
 
 /* -------------------------------------------------------------------
    1. THE IDEA: soon after storeys
@@ -77,7 +79,7 @@ function caneWanted(g: Game, x: number) {
   var beds = caneDecks(g).filter(function (D) { return Math.abs(D.cx - x) <= CANE_REACH; });
   if (beds.length >= CANE_BEDS) return false;
   if (beds.length && (!beds.every(function (D) { return D.done; }) ||
-      !g.sites.some(function (t) { return t.kind === "deck" && t.done && !t.cane; }))) return false;
+      !g.sites.some(function (t) { return t.kind === "deck" && t.done && !t.cane && !t.span; }))) return false;
   return iWoods(g, x, 150, I_WOODS) < I_WOODS;
 }
 /* every 600 ticks: the bed's sand laid where it is missing, and a stool sown at columns 1, 5 and 9 where there is none */
@@ -170,10 +172,41 @@ function caneTask(g: Game, p: Peasant, k: Task) {
 /* -------------------------------------------------------------------
    3. WHERE: the floor plan, a home, and the way to the ladder's foot
    ------------------------------------------------------------------- */
-/* the ends a village floor's ladder tries, in order: away from the street's join on the first deck of a street run on */
-function skyDs(D: Site) {
-  if (!D.below && D.joins && D.joins.length) return [D.d, -D.d];
-  return [-D.d, D.d];
+/* the floors across the way from a floor at columns xa .. xb over deck D: decks whose near end is a bridge's reach from
+   it. [{ N, side }] */
+function skyAcross(g: Game, D: Site, xa: number, xb: number) {
+  var out = [];
+  for (var k = 0; k < g.sites.length; k++) {
+    var N = g.sites[k];
+    if (N.kind !== "deck" || N.span || N === D) continue;
+    var na = N.below ? N.xa : N.hx0 - 4, nb = na + PL_W - 1;   /* (a floor, or the part of a first deck a floor would stand over) */
+    var gapR = na - xb - 1, gapL = xa - nb - 1;
+    if (gapR >= SKY_GAP && gapR <= PL_SPAN) out.push({ N: N, side: 1 });
+    else if (gapL >= SKY_GAP && gapL <= PL_SPAN) out.push({ N: N, side: -1 });
+  }
+  return out;
+}
+/* (loftPlan's row, for a village floor at columns xa .. xb over D) level with a floor across the way, if one stands 18 to
+   30 rows over D */
+function skyLevel(g: Game, D: Site, xa: number, xb: number, P: number) {
+  var ac = skyAcross(g, D, xa, xb), best = null;
+  for (var k = 0; k < ac.length; k++) {
+    var np = ac[k].N.P;
+    if (np <= D.P - SKY_RISE && np >= D.P - 30 && (best == null || np > best)) best = np;
+  }
+  return best != null ? best : P;
+}
+/* is there a hatch (the floor's own ladder) at end e of deck D */
+function skyHatch(D: Site, e: number) { return D.inside && D.lad >= 0 && (e > 0 ? D.lad >= D.xb - 2 : D.lad <= D.xa + 2); }
+/* the ends a village floor's ladder tries, in order: as a floor across the way on the same row has it, so that the facing
+   ends are free; else at the end away from where the street runs on */
+function skyDs(g: Game, D: Site, P: number, xa: number, xb: number) {
+  var ac = skyAcross(g, D, xa, xb);
+  for (var k = 0; k < ac.length; k++) if (ac[k].N.P === P && ac[k].N.below) {
+    var sd = ac[k].side;
+    return skyHatch(ac[k].N, -sd) ? [sd, -sd] : [-sd, sd];
+  }
+  return !D.below && D.joins && D.joins.length ? [-D.d, D.d] : [D.d, -D.d];
 }
 /* (loftSound, for a deck) every cell as planned, or let be, or standing in a liquid the builders shove aside: a rung the
    builders left under water is not a broken way up */
@@ -186,15 +219,16 @@ function skyWhole(g: Game, s: Site) {
 }
 /* (loftHome) the floor above the lowest top near p, at the village's rise. none while a plot near p is waiting */
 function skyLoftHome(g: Game, p: Peasant) {
-  var near = g.sites.filter(function (s) { return s.kind === "deck" && Math.abs(s.cx - p.x) <= LOFT_NEAR; });
+  var near = g.sites.filter(function (s) { return s.kind === "deck" && !s.span && Math.abs(s.cx - p.x) <= LOFT_NEAR; });
   if (near.some(function (s) { return !s.loft && !s.cane && !bSite(g, s.house); })) return null;
   near.sort(function (a, b) { return (a.level || 1) - (b.level || 1) || Math.abs(a.cx - p.x) - Math.abs(b.cx - p.x); });
   for (var k = 0; k < near.length; k++) { var r = loftPlan(g, near[k], "home", true); if (r) return r; }
   return null;
 }
-/* (plFind, for somebody who needs a home) the street run on, the floor above, or anywhere with a ladder they can walk to */
+/* (plFind, for somebody who needs a home) the street run on, the floor above, a lot across the way, or anywhere with a
+   ladder they can walk to */
 function skyFind(g: Game, fx: number, resident: Peasant) {
-  var r = plFindJoin(g, fx, {}, SKY_STREET) || loftHome(g, resident);
+  var r = plFindJoin(g, fx, {}, SKY_STREET) || loftHome(g, resident) || skyNew(g, resident, function () { return skyTwin(g, fx); });
   if (r) return r;
   return skyNew(g, resident, function () { return plFindAny(g, fx, resident); });
 }
@@ -319,7 +353,7 @@ function skyPlanner(g: Game, cx: number, pref?: Peasant) {
 /* finished tops that can take a floor, rested, lowest first */
 function skyTops(g: Game) {
   return g.sites.filter(function (s) {
-    if (s.kind !== "deck" || !s.done || s.summit || loftAbove(g, s)) return false;
+    if (s.kind !== "deck" || !s.done || s.summit || s.span || loftAbove(g, s)) return false;
     var hh = s.house && bSite(g, s.house);
     if (hh && !hh.done) return false;
     var base = loftBase(g, s);
@@ -352,7 +386,12 @@ function skyStep(g: Game) {
   var going = function (kind: string) { return g.sites.some(function (t) { return t.kind === kind && !t.done && g.tick - t.last < SKY_STALL; }); };
   if (going("deck") || going("storey")) return;
   var decks = g.sites.filter(function (s) { return s.kind === "deck"; }), r, b, s, k;
-  if (!hlFed(g)) return;   /* (a third of the village hungry: nothing is begun) */
+  /* a bridge wherever two towers' floors face each other: a morning's work, begun hungry or not, but not in the frost */
+  if (!isWinter(g) && (r = skyBridgePlan(g))) {
+    b = skyPlanner(g, (r.xa + r.xb) / 2);
+    if (b) { s = plCommit(g, b, r); s.span = r.span; s.level = r.level; return; }
+  }
+  if (!hlFed(g)) return;   /* (a third of the village hungry: nothing else is begun) */
   var homeless = null;
   for (k = 0; k < g.peasants.length; k++) { var q = g.peasants[k]; if (!q.dead && q.state === "walk" && !bHome(g, q) && !bOwnsSite(g, q)) { homeless = q; break; } }
   var crowded = sCrowded(g), ref = decks.length ? decks[0].cx : homeless ? homeless.x : null;
@@ -369,11 +408,14 @@ function skyStep(g: Game) {
     }
   }
   if (winter) return;
-  /* somebody without a home, and no plot waiting: along the street, up, or anywhere */
+  /* somebody without a home, and no plot waiting: along the street; once a stack is two floors up, a lot across the way;
+     up; such a lot in any case; or anywhere */
   if (homeless && crowded) {
     if (plAnyHome(g)) return;
-    var x = Math.floor(homeless.x);
-    r = plFindJoin(g, x, {}, SKY_STREET) || loftHome(g, homeless) || skyNew(g, homeless, function () { return plFindAny(g, x); });
+    var x = Math.floor(homeless.x), tall = decks.some(function (d) { return d.done && (d.level || 1) >= SKY_TWIN_AT; });
+    var twin = function () { return skyNew(g, homeless, function () { return skyTwin(g, x); }); };
+    r = plFindJoin(g, x, {}, SKY_STREET) || (tall && twin()) || loftHome(g, homeless) || twin() ||
+      skyNew(g, homeless, function () { return plFindAny(g, x); });
     b = r && skyPlanner(g, (r.xa + r.xb) / 2, homeless);
     if (r && b) plCommit(g, b, r);
     return;
@@ -382,6 +424,12 @@ function skyStep(g: Game) {
   /* everybody housed: a plot kept ready on the street for whoever comes next */
   var spare = !homeless && !plAnyHome(g) && bAlive(g) < S_CROWD_MAX;
   if (spare) {
+    /* (a tower two floors up and nobody across the way: the plot is the foot of its twin, a bridge's reach off) */
+    if (skyHeads(g).length < 2 && decks.some(function (d) { return d.done && (d.level || 1) >= SKY_TWIN_AT; })) {
+      var tp = skyPlanner(g, null);
+      r = tp && skyNew(g, tp, function () { return skyTwin(g, Math.floor(ref)); });
+      if (r) { plCommit(g, skyPlanner(g, (r.xa + r.xb) / 2) || tp, r); return; }
+    }
     r = plFindJoin(g, Math.floor(ref), {}, SKY_STREET);
     b = r && skyPlanner(g, (r.xa + r.xb) / 2);
     if (r && b) { plCommit(g, b, r); return; }
@@ -392,6 +440,78 @@ function skyStep(g: Game) {
   var room = skyRoom(g, tops[0]);
   if (room && skyFloor(g, room, false)) return;
   if (spare) skyFloor(g, "home", false);
+}
+
+/* -------------------------------------------------------------------
+   5b. TWO STACKS, AND THE BRIDGE BETWEEN
+   ------------------------------------------------------------------- */
+/* the heads of the streets (a first deck with its own ladder), left to right */
+function skyHeads(g: Game) {
+  return g.sites.filter(function (s) { return s.kind === "deck" && !s.below && !s.span && !(s.joins && s.joins.length); })
+    .sort(function (a, b) { return a.cx - b.cx; });
+}
+/* a lot for another tower, a bridge's reach from the outer end of a street, best at that street's row */
+function skyTwin(g: Game, fx: number) {
+  var heads = skyHeads(g), best = null, bs = 1e9;
+  if (heads.length >= Math.max(3, Math.floor(g.gw / 90))) return null;
+  for (var i = 0; i < heads.length; i++) {
+    var st = plStreet(g, heads[i]).sort(function (a, b) { return a.cx - b.cx; });
+    for (var e = 0; e < 2; e++) {
+      var D = e ? st[st.length - 1] : st[0], side = e ? 1 : -1;
+      if (plGrow(D) === side && !plNext(g, D) && st.length < SKY_STREET) continue;   /* (the street is still to grow that way) */
+      if (heads.some(function (o) { return o !== heads[i] && (o.cx - D.cx) * side > 0 && Math.abs(o.cx - D.cx) < 80; })) continue;
+      for (var gap = SKY_GAP + 2; gap <= PL_SPAN; gap++) for (var n = 0; n < 2; n++) for (var q = 0; q < 2; q++) for (var same = 0; same < 2; same++) {
+        var xa = side > 0 ? D.xb + 1 + gap : D.xa - gap - PL_W;
+        var r = same ? plPlan(g, xa, PL_W, q ? -side : side, n === 1, {}, D.P) : plPlan(g, xa, PL_W, q ? -side : side, n === 1, {});
+        if (!r || hlOn(g, r.xa) || hlOn(g, r.xb) || (same && r.P !== D.P)) continue;
+        var sc = r.tall + gap + q * 3 + (r.P === D.P ? -20 : 0) + Math.abs(r.hx0 + 5.5 - fx) * 0.05;
+        if (sc < bs) { bs = sc; best = r; }
+      }
+    }
+  }
+  return best;
+}
+/* a bridge between finished floors A and B of different stacks: the same row, SKY_GAP to PL_SPAN columns apart, no hatch
+   at either facing end, open air nobody's over and just under the span, and nothing under it a deck may not cover. a
+   deck's plan with no legs and no ladder, for plCommit; or null */
+function skyBridge(g: Game, A: Site, B: Site) {
+  if (A.xa > B.xa) { var t = A; A = B; B = t; }
+  var xa = A.xb + 1, xb = B.xa - 1, P = A.P, x, y;
+  if (A.P !== B.P || xb - xa + 1 < SKY_GAP || xb - xa + 1 > PL_SPAN) return plWhy("reach");
+  if (skyHatch(A, 1) || skyHatch(B, -1)) return plWhy("a hatch at that end");
+  for (x = xa; x <= xb; x++) {
+    for (y = P - 11; y <= P + PL_OVER_SITE; y++) if (!AIRY[pCell(g, x, y)] || bMarked(g, x, y)) return plWhy("over");
+    for (var k = 0; k < g.sites.length; k++) {
+      var s = g.sites[k];
+      if (s.kind !== "deck" && PL_UNDER[s.kind] && x >= s.x0 && x <= s.x1 && s.y1 > P) return plWhy("under");
+    }
+  }
+  return { xa: xa, xb: xb, P: P, d: -1, grow: 1, inside: false, lad: -1, fy: -1, legs: [], rise: [], xn: xa, jl: null,
+    hx0: xa, box: [xa, P, xb, P], tall: 1, span: [A.id, B.id], level: A.level || 1 };
+}
+function skyBridged(g: Game, A: Site, B: Site) {
+  return g.sites.some(function (s) { return s.span && s.P === A.P && s.span.indexOf(A.id) >= 0 && s.span.indexOf(B.id) >= 0; });
+}
+/* the first bridge to be had between two sound floors */
+function skyBridgePlan(g: Game) {
+  var F = g.sites.filter(function (s) { return s.kind === "deck" && s.below && !s.span && s.done && loftSound(g, s) && loftRun(g, s); });
+  for (var i = 0; i < F.length; i++) for (var j = 0; j < F.length; j++) {
+    var A = F[i], B = F[j];
+    if (A.xb >= B.xa || A.P !== B.P || skyBridged(g, A, B)) continue;
+    var r = skyBridge(g, A, B);
+    if (r) return r;
+  }
+  return null;
+}
+/* every 30 ticks: a bridge with an end that has ceased to be a site goes, its boards to the nearest villager and its cells
+   let fall. (one in the hand, or in the lake, waits till it is let go: hand.ts) */
+function skyBridgesLost(g: Game) {
+  for (var k = g.sites.length - 1; k >= 0; k--) {
+    var s = g.sites[k];
+    if (!s.span || s.handH || s.handD) continue;
+    if (bSite(g, s.span[0]) && bSite(g, s.span[1])) continue;
+    bGiveBack(s, bNearestLiving(g, s)); bRemove(g, k); loftCrumble(g, s);
+  }
 }
 
 /* -------------------------------------------------------------------

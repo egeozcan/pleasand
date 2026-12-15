@@ -8,7 +8,8 @@
    the structure of its decks (audit) and the cane's wood.
 
      node harness/skyward.js --quick         seeds 4, 7, 10 and 11, 120000 ticks: the hard gates, and the pins
-     node harness/skyward.js --full          twelve seeds, three runs each, flag on and off; early starts; presets
+     node harness/skyward.js --full          twelve seeds, three runs each, flag on and off; early starts; four wide
+                                             valleys to 200000; presets
      node harness/skyward.js --repin         --full, then the pins written from its runs, if every gate is met
        --jobs N   villages at a time (default: the cores, at most 12)
 
@@ -109,7 +110,7 @@ function onTower(W, g, x, y) {
    one village: spec {seed, ticks, gw, on, jitter, teach, preset}
    ------------------------------------------------------------------- */
 function village(spec) {
-  var W = null, know = {}, maxOpen = 0, sleep = { home: 0, away: 0, wHome: 0, wAway: 0 }, ring = {}, blame = {}, lastDead = {};
+  var W = null, know = {}, maxOpen = 0, crossings = 0, onBridge = {}, bridgeT = null, sleep = { home: 0, away: 0, wHome: 0, wAway: 0 }, ring = {}, blame = {}, lastDead = {};
   var res = require("./soak.js").worker(spec.seed, spec.ticks, spec.preset || "plain", {
     gw: spec.gw || 272,
     setup: function (h) {
@@ -128,6 +129,15 @@ function village(spec) {
       var open = 0;
       g.sites.forEach(function (s) { if (s.kind === "deck" && !s.done) open++; });
       if (open > maxOpen) maxOpen = open;
+      if (bridgeT == null && g.sites.some(function (s) { return s.span && s.done; })) bridgeT = g.tick;
+      /* (a crossing: somebody on a bridge's boards who was not, at the last look) */
+      g.peasants.forEach(function (p) {
+        if (p.dead || p.state !== "walk") return;
+        var fx = Math.floor(p.x), fy = Math.floor(p.y);
+        var on = g.sites.some(function (s) { return s.kind === "deck" && s.span && fx >= s.xa && fx <= s.xb && fy === s.P - 1; });
+        if (on && !onBridge[p.id]) crossings++;
+        onBridge[p.id] = on;
+      });
       var winter = W.isWinter(g);
       g.peasants.forEach(function (p) {
         if (p.dead) {
@@ -154,6 +164,9 @@ function village(spec) {
       out.floors = Math.max(0, ...done.map(function (s) { return s.level || 1; }));
       out.decks = done.length;
       out.maxOpen = maxOpen;
+      out.bridges = done.filter(function (s) { return s.span; }).length;
+      out.crossings = crossings;
+      out.bridgeT = bridgeT;
       var homes = g.sites.filter(function (s) { return s.kind === "house" && s.deck && s.done && s.owner && (W.bSite(g, s.deck) || {}).level >= 2; });
       out.skyHomes = homes.length;
       out.sleep = sleep;
@@ -212,7 +225,8 @@ function runAll(specs, jobs, cb) {
 }
 
 function readPins() { try { return JSON.parse(fs.readFileSync(PINS, "utf8")); } catch (e) { return {}; } }
-function pinOf(r) { return { floors: r.floors, decks: r.decks }; }
+function pinOf(r) { return { floors: r.floors, decks: r.decks, bridges: r.bridges, crossings: r.crossings }; }
+var BRIDGE_SEED = 7;   /* the quick soak's village that must have a finished bridge, and have crossed it */
 
 function quick(jobs) {
   var pins = readPins().quick || {};
@@ -222,10 +236,11 @@ function quick(jobs) {
     rs.forEach(function (r) {
       var seed = r.spec.seed, bad = hardFails(r), pin = pins[seed];
       if (r.audit && r.floors < 4) bad.push("highest floor " + r.floors + ", under 4");
-      if (r.audit && (!pin || pin.floors !== r.floors || pin.decks !== r.decks))
+      if (r.audit && seed === BRIDGE_SEED && !(r.bridges && r.crossings)) bad.push("no finished and crossed bridge");
+      if (r.audit && (!pin || JSON.stringify(pin) !== JSON.stringify(pinOf(r))))
         bad.push("pinned " + JSON.stringify(pin || null) + ", now " + JSON.stringify(pinOf(r)) + " (a change that moves the dice: node harness/skyward.js --repin)");
       if (bad.length) failed++;
-      console.log((bad.length ? "!! " : "   ") + String(seed).padStart(3) + "  " + (r.audit ? r.floors + " floors, " + r.decks + " decks, " + r.ledger.cuts + " poles, " +
+      console.log((bad.length ? "!! " : "   ") + String(seed).padStart(3) + "  " + (r.audit ? r.floors + " floors, " + r.decks + " decks, " + r.ledger.cuts + " poles, " + r.bridges + " bridges crossed " + r.crossings + " times, " +
         r.state.counts.alive + " alive, " + (r.msPerTick || 0).toFixed(2) + "ms/t" : "") + (bad.length ? "\n        " + bad.join("\n        ") : ""));
     });
     console.log(failed ? failed + " of " + rs.length + " villages failed" : "all " + rs.length + " villages clean");
@@ -241,6 +256,7 @@ function fullSpecs() {
   for (var on = 1; on >= 0; on--) {
     for (j = 0; j < 3; j++) for (s = 1; s <= 12; s++) out.push({ set: "one", seed: s, ticks: TICKS, on: !!on, jitter: j });
     for (s of [3, 5]) out.push({ set: "early", seed: s, ticks: TICKS, on: !!on, teach: 20000 });
+    for (s of [3, 5, 7, 11]) out.push({ set: "wide", seed: s, ticks: 200000, gw: 1088, on: !!on });
     for (var preset of ["rich", "chaos"]) for (s = 1; s <= 6; s++) out.push({ set: preset, seed: s, ticks: TICKS, on: !!on, preset: preset });
     for (s = 1; s <= 6; s++) out.push({ set: "taught chaos", seed: s, ticks: TICKS, on: !!on, preset: "chaos", teach: 20000 });
   }
@@ -250,7 +266,6 @@ function median(a) { a = a.slice().sort(function (x, y) { return x - y; }); var 
 function sum(a, f) { return a.reduce(function (n, r) { return n + (f(r) || 0); }, 0); }
 function gates(rs) {
   var G = [], pick = function (set, on) { return rs.filter(function (r) { return r.spec && r.spec.on === on && (r.set || r.specSet) === set; }); };
-  rs.forEach(function (r, i) { r.set = r.set || (r.spec && r.spec.teach && r.spec.preset === "chaos" ? "taught chaos" : r.spec && r.spec.preset !== "plain" ? r.spec.preset : r.spec && r.spec.teach ? "early" : "one"); });
   var on = pick("one", true), off = pick("one", false);
   function gate(id, ok, what) { G.push({ id: id, ok: !!ok, what: what }); }
   var byRun = function (set, j) { return set.filter(function (r) { return r.spec.jitter === j; }); };
@@ -289,14 +304,27 @@ function gates(rs) {
   var odd = rs.filter(function (r) { return r.ledger && r.ledger.boards !== 4 * r.ledger.cuts; }).length, invOn = rs.filter(function (r) { return r.spec.on && r.stop && r.stop.kind === "invariant" && r.set !== "taught chaos"; }).length;
   gate("G", !odd && !invOn, odd + " villages with cane boards other than four a pole; " + invOn + " stopped on an invariant (taught chaos: gate M)");
   /* H */
-  var dirty = rs.filter(function (r) { return r.spec.on && r.audit && !auditClean(r.audit) && r.set !== "early"; });
+  var wideClean = function (a) { return !a.orphans && !a.overlap && !a.missing && !a.touchUnder; };
+  var dirty = rs.filter(function (r) { return r.spec.on && r.audit && r.set !== "early" && !(r.set === "wide" ? wideClean(r.audit) : auditClean(r.audit)); });
+  var hangW = function (o) { return sum(pick("wide", o), function (r) { return r.audit && r.audit.hanging4; }); };
   var dOn = sum(on, function (r) { return r.audit && r.audit.decks; }), aOn = sum(on, function (r) { return r.audit && r.audit.airDecks; });
   var dOff = sum(off, function (r) { return r.audit && r.audit.decks; }), aOff = sum(off, function (r) { return r.audit && r.audit.airDecks; });
   var tOn = sum(on, function (r) { return r.audit && r.audit.touch; }), tOff = sum(off, function (r) { return r.audit && r.audit.touch; });
   var hangEarly = function (o) { return sum(pick("early", o), function (r) { return r.audit && r.audit.hanging4; }); };
-  gate("H", !dirty.length && aOn <= 0.15 * dOn && aOn / Math.max(1, dOn) <= aOff / Math.max(1, dOff) + 1e-9 && tOn / Math.max(1, dOn) <= tOff / Math.max(1, dOff) + 1e-9 && hangEarly(true) <= hangEarly(false),
+  gate("H", !dirty.length && aOn <= 0.15 * dOn && aOn / Math.max(1, dOn) <= aOff / Math.max(1, dOff) + 1e-9 && tOn / Math.max(1, dOn) <= tOff / Math.max(1, dOff) + 1e-9 && hangEarly(true) <= hangEarly(false) && hangW(true) <= hangW(false),
     dirty.length + " villages with an audit finding" + (dirty.length ? " (" + dirty.map(function (r) { return r.set + " " + r.spec.seed + "/" + r.spec.jitter; }).join(", ") + ")" : "") +
-    "; air under a foot " + aOn + " of " + dOn + " decks against " + aOff + " of " + dOff + "; touches " + tOn + " against " + tOff + "; early starts hanging " + hangEarly(true) + " against " + hangEarly(false));
+    "; air under a foot " + aOn + " of " + dOn + " decks against " + aOff + " of " + dOff + "; touches " + tOn + " against " + tOff + "; early starts hanging " + hangEarly(true) + " against " + hangEarly(false) + "; wide hanging " + hangW(true) + " against " + hangW(false));
+  /* J */
+  var crossed = on.filter(function (r) { return r.bridges && r.crossings; });
+  gate("J", crossed.length >= 3, crossed.length + " of " + on.length + " one-screen villages with a finished, crossed bridge (" +
+    crossed.map(function (r) { return "seed " + r.spec.seed + " run " + (r.spec.jitter + 1) + ": " + r.crossings; }).join(", ") + ")");
+  /* K (raised in milestone 3) */
+  var wOn = pick("wide", true), wOff = pick("wide", false);
+  var wfz = function (set) { return sum(set, c("freeze")); };
+  gate("K", wOn.length === 4 && wOn.every(function (r) { return r.deckT != null && r.decks >= 1 && !r.falls && !(r.stuckSky || []).length; }) &&
+    wOn.filter(function (r) { return r.floors >= 2; }).length >= 3 && wfz(wOn) <= wfz(wOff) * 1.25,
+    wOn.map(function (r) { return "seed " + r.spec.seed + ": idea " + r.deckT + ", " + r.decks + " decks, " + r.floors + " floors, " + r.falls + " falls, " + (r.stuckSky || []).length + " stuck up"; }).join("; ") +
+    "; freezing " + wfz(wOn) + " against " + wfz(wOff));
   /* L */
   var eOn = pick("early", true), eOff = pick("early", false);
   gate("L", eOn.length && eOn.every(function (r) { return r.decks >= 5 && r.floors >= 4; }) && eOn.every(function (r) { var o = eOff.filter(function (q) { return q.spec.seed === r.spec.seed; })[0]; return !o || c("freeze")(r) <= c("freeze")(o) + 2; }),
@@ -315,12 +343,12 @@ function gates(rs) {
 }
 function table(rs) {
   var on = rs.filter(function (r) { return r.set === "one" && r.spec.on; }), off = rs.filter(function (r) { return r.set === "one" && !r.spec.on; });
-  console.log("seed  floors (unmodified; rules)       decks (rules)   sky homes (rules)   not old age (unmodified; rules)");
+  console.log("seed  floors (unmodified; rules)       decks (rules)   bridges·crossings   sky homes (rules)   not old age (unmodified; rules)");
   for (var s = 1; s <= 12; s++) {
     var a = function (set, f) { return [0, 1, 2].map(function (j) { var r = set.filter(function (q) { return q.spec.seed === s && q.spec.jitter === j; })[0]; return r ? f(r) : "-"; }).join(", "); };
     var nob = function (r) { var n = 0; for (var k in r.causes || {}) if (k !== "old") n += r.causes[k]; return n; };
     console.log(String(s).padStart(4) + "  " + (a(off, function (r) { return r.floors; }) + "; " + a(on, function (r) { return r.floors; })).padEnd(32) +
-      a(on, function (r) { return r.decks; }).padEnd(16) + a(on, function (r) { return r.skyHomes; }).padEnd(20) + a(off, nob) + "; " + a(on, nob));
+      a(on, function (r) { return r.decks; }).padEnd(16) + a(on, function (r) { return r.bridges + "·" + r.crossings; }).padEnd(20) + a(on, function (r) { return r.skyHomes; }).padEnd(20) + a(off, nob) + "; " + a(on, nob));
   }
 }
 function full(jobs, repin) {

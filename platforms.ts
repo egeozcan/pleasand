@@ -295,18 +295,18 @@ function plStreetRow(g: Game, r, tops0) {
 /* everywhere within reach of x, best first: a deck run on from one already there (the high street), then the shortest
    legs, then the shortest deck, then the nearest */
 /* the best deck run on from one already there, within reach of x: the high street (or null). cheap: a handful of plJoins */
-/* (cap: the village's own plan, skyward.ts. no street of cap decks or more is run on, and only the narrowest is tried) */
+/* (cap: the village's own plan, skyward.ts. no street of cap decks or more is run on, and the widest is best) */
 function plFindJoin(g: Game, fx: number, tops?, cap?: number) {
   var best = null, bs = 1e9;
   tops = tops || {};
   for (var k = 0; k < g.sites.length; k++) {
     var D = g.sites[k];
-    if (D.kind !== "deck" || D.below || Math.abs(D.cx - fx) > PL_NEAR + 31) continue;
+    if (D.kind !== "deck" || D.below || (SKYWARD && D.span) || Math.abs(D.cx - fx) > PL_NEAR + 31) continue;
     if (cap && plStreet(g, D).length >= cap) continue;
-    for (var jj = 0; jj < (cap ? 1 : PL_WIDTHS.length); jj++) {
+    for (var jj = 0; jj < PL_WIDTHS.length; jj++) {
       var rj = plJoin(g, D, PL_WIDTHS[jj], tops);
       if (!rj) continue;
-      var sj = -1000 + rj.tall + (rj.xb - rj.xa) * 0.5 + Math.abs(rj.hx0 + 5.5 - fx) * 0.15;
+      var sj = -1000 + rj.tall + (rj.xb - rj.xa) * (cap ? -3 : 0.5) + Math.abs(rj.hx0 + 5.5 - fx) * 0.15;
       if (sj < bs) { bs = sj; best = rj; }
     }
   }
@@ -450,7 +450,7 @@ function plFinish(g: Game, s: Site, p: Peasant) {
   plHouseOn(g, s);
 }
 function plHouseOn(g: Game, s: Site) {
-  if (SKYWARD && g.know.deck && s.cane) return null;   /* (a cane bed: skyward.ts) */
+  if (SKYWARD && (s.span || (g.know.deck && s.cane))) return null;   /* (a bridge, or a cane bed: skyward.ts) */
   if (s.loft || (s.house && bSite(g, s.house))) return null;
   if ((s.below || s.commissioned) && !loftRun(g, s)) return null;
   var q = bOwner(g, s);
@@ -477,7 +477,7 @@ function plHouseOn(g: Game, s: Site) {
 function plStep(g: Game) {
   if (SKYWARD) skySpark(g);
   if (!g.know.deck) return;
-  if (SKYWARD) { caneKeep(g); caneCall(g); }
+  if (SKYWARD) { caneKeep(g); caneCall(g); skyBridgesLost(g); }
   plChatter(g);
   if (SKYWARD) { moveUpStep(g); skyStep(g); }   /* (the village's own plan, in place of the rooms' surplus: skyward.ts) */
   else loftExpand(g);
@@ -539,7 +539,7 @@ function plTrim(g: Game, s: Site) {
 function plAnyHome(g: Game) {
   for (var k = 0; k < g.sites.length; k++) {
     var s = g.sites[k];
-    if (s.kind === "deck" && !s.loft && !(SKYWARD && s.cane) && (!s.done || !(s.house && bSite(g, s.house)))) return true;
+    if (s.kind === "deck" && !s.loft && !(SKYWARD && (s.cane || s.span)) && (!s.done || !(s.house && bSite(g, s.house)))) return true;
   }
   return false;
 }
