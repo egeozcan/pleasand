@@ -349,7 +349,7 @@ function skyNew(g: Game, p: Peasant, find: () => any) {
 function skyTry(g: Game, p: Peasant, cd: number) {
   if (bHome(g, p) || bOwnsSite(g, p) || cd || !sCrowded(g)) return false;
   var winter = isWinter(g);
-  if (winter && caneDecks(g).length) return false;
+  if (winter && (caneDecks(g).length || !caneWanted(g, p.x))) return false;   /* (before any looking: a search is dear) */
   if (sGoingUp(g) || plGoingUp(g) || bGoingUp(g)) return false;
   var poor = bWood(p) < 2;
   if (poor && g.plJoinNo != null && g.tick - g.plJoinNo < 300) return false;
@@ -358,7 +358,7 @@ function skyTry(g: Game, p: Peasant, cd: number) {
   if (!r) { g.noDeckT = g.tick; p.planCD = 2400; return false; }
   var mid = (r.xa + r.xb) / 2;
   var cane = caneWanted(g, mid) && !caneDecks(g).some(function (D) { return Math.abs(D.cx - mid) <= CANE_REACH; });
-  if (winter && !cane) return false;
+  if (winter && !cane) { p.planCD = 2400; return false; }
   var s = plCommit(g, p, r);
   if (cane) skyCaneBegun(g, s, p);
   return true;
