@@ -219,6 +219,11 @@ function bRemove(g: Game, idx) {
   if (s.whole) hlRuined(g, s);   /* (the hill gone: hill.ts) */
   /* (a first platform given up before it was ever finished takes its rungs with it, as a flight does: skyward.ts) */
   if (SKYWARD && g.know.deck && s.kind === "deck" && !s.done && !s.repair && !s.below && !s.commissioned && !s.span && s.curBy !== "raze") loftCrumble(g, s);
+  /* (a floor given up before it was up: its stack may take another once rested, not when this one would have been up) */
+  if (SKYWARD && g.know.deck && s.kind === "deck" && s.below && !s.done) {
+    var base = loftBase(g, s);
+    if (base && base !== s && base.loftAfter > g.tick + SKY_REST) base.loftAfter = g.tick + SKY_REST;
+  }
 }
 function bMarked(g: Game, x: number, y: number) { return !!(g.bmark && x >= 0 && y >= 0 && x < g.gw && y < g.gh && g.bmark[y * g.gw + x]); }
 /* anything of anybody's in column x, rows a .. b: bMarked of any of them. with a plot's share S (wonders.ts W_GSHARE), each

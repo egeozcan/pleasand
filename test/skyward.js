@@ -533,6 +533,49 @@ module.exports = function (test, check, sim) {
     check(g.sites.length > n, "(the test wants the plan to begin something fed)");
   });
 
+  /* (rule 9 for the homeless with wood, or none, too: plTry) */
+  test("skyward: in winter a homeless villager begins nothing through plTry but a first cane bed; in spring they do", () => {
+    let go = (forest, winter, bed) => {
+      let T = town(-1, 19, forest), { w, g, q } = T;
+      w.eval("sCrowded = function () { return true; }");
+      g.peasants = [T.p, q]; stand(q, 70, 111); q.boards = 30;
+      if (bed) finish(w, w.plCommit(g, null, w.plFindJoin(g, T.base.cx, {}))).cane = true;
+      if (winter) g.seasonStart = g.tick - w.SEASON_TICKS;
+      check(w.isWinter(g) === winter, "(the test wants " + (winter ? "winter" : "spring") + ")");
+      let n = g.sites.length, ok = w.plTry(g, q, 0);
+      return { ok: ok && g.sites.length > n, cane: ok && g.sites[g.sites.length - 1].cane };
+    };
+    check(go(false, false).ok, "nothing begun in spring");
+    check(!go(false, true).ok, "begun in winter with no need of cane");
+    let c = go(true, true);
+    check(c.ok && c.cane, "no first bed in winter: " + JSON.stringify(c));
+    check(!go(true, true, true).ok, "begun in winter with a bed");
+  });
+
+  /* (a floor given up before it was up: rested, its stack takes another; it does not wait 60000 ticks) */
+  test("skyward: a floor removed unfinished frees its stack after a rest", () => {
+    let T = town(), { w, g } = T;
+    let r = w.loftPlan(g, T.base, "home", true), s = w.plCommit(g, null, r);
+    check(T.base.loftAfter > g.tick + 50000, "(the test wants the stack held) " + (T.base.loftAfter - g.tick));
+    w.bRemove(g, g.sites.indexOf(s));
+    check(T.base.loftAfter <= g.tick + w.SKY_REST, "the stack held " + (T.base.loftAfter - g.tick) + " ticks by a floor given up");
+  });
+
+  test("skyward: a bridge's card offers no room; a house on a plot is for a homeless villager busy at a bucket, not for a hut-dweller", () => {
+    let V = town(1), X = twins(V), r = V.w.skyBridge(V.g, X.A2, X.B2), b = V.w.plCommit(V.g, null, r);
+    b.span = r.span; b.level = r.level;
+    let acts = V.w.loftActs(V.g, b).map(a => a.what);
+    check(!acts.some(a => /^up-/.test(a)), "a room offered on a bridge: " + acts);
+    let U = town(), { w, g, p, q, z } = U;
+    g.peasants = [p, q, z];
+    stand(q, 60, 111); stand(z, 70, 111);
+    finish(w, w.bHut(g, 50, 11, 112, 11, q, []));
+    z.task = { kind: "bucket" };
+    let s = finish(w, w.plCommit(g, null, w.plFindJoin(g, U.base.cx, {})));
+    let h = w.bSite(g, s.house);
+    check(!(h && h.moveUp), "the house given to the hut-dweller with somebody homeless");
+  });
+
   test("skyward: in winter nothing is begun but a first cane bed, and a site already open is still built", () => {
     let T = town(-1, 19, true), { w, g, p } = T;
     g.seasonStart = g.tick - w.SEASON_TICKS;
@@ -765,6 +808,22 @@ module.exports = function (test, check, sim) {
     let r = SKY.village({ seed: 5, ticks: 60000, gw: 1088, on: true });
     check(!r.stop && !r.threw && r.audit.decks >= 1, "stopped, or no deck: " + JSON.stringify(r.stop || r.threw || r.audit));
     check(SKY.auditClean(r.audit) && !r.falls, "audit " + JSON.stringify(r.audit) + ", " + r.falls + " falls");
+  });
+
+  test("skyward: a save keeps a bed's cane, a bridge's span, a move up, a cutter's rest and the winter's word", () => {
+    let h = H.open({ seed: 4, trail: false }), g = h.g;
+    for (let t = 0; t < 60000 && g.sites.length < 3; t += 600) h.step(600);
+    let [s, t, u] = g.sites, p = g.peasants[0];
+    check(s && t && u, "(the test wants three sites)");
+    s.cane = true; t.span = [s.id, u.id]; u.moveUp = s.id; p.caneCD = g.tick + 2400; g.skyWinter = 3;
+    let a = H.open({ seed: 4, trail: false });
+    a.load(h.saveDoc());
+    let b = a.g, S = id => b.sites.find(x => x.id === id);
+    check(S(s.id).cane === true, "the cane lost");
+    check(JSON.stringify(S(t.id).span) === JSON.stringify([s.id, u.id]), "the span lost: " + JSON.stringify(S(t.id).span));
+    check(S(u.id).moveUp === s.id, "the move up lost");
+    check(b.peasants.find(q => q.id === p.id).caneCD === p.caneCD, "the cutter's rest lost");
+    check(b.skyWinter === 3, "the winter's word lost");
   });
 
   test("skyward: saved and loaded with a floor going up, a village goes on as it would have", () => {

@@ -176,7 +176,7 @@ function loftActs(g: Game, t: Site) {
   if (D.loft === "cistern") out.push({ what: "shower", label: "SHOWER", full: "SHOWER  tip water over the edge" });
   if (D === t && h && !h.done) out.push({ what: "tenant", label: "HOUSE", full: "HOUSE  select the house being built here" });
   if (loftAbove(g, D)) out.push({ what: "higher", label: "UP", full: "UP  select the next platform" });
-  else if (!D.summit) out.push(...LOFT_MENU.filter(a => SKYWARD || a.what !== "up-cane"));
+  else if (!D.summit && !(SKYWARD && D.span)) out.push(...LOFT_MENU.filter(a => SKYWARD || a.what !== "up-cane"));   /* (a bridge carries no room: skyward.ts) */
   if (D.below) out.push({ what: "lower", label: "DOWN", full: "DOWN  select the platform below" });
   return out;
 }

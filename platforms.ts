@@ -466,7 +466,7 @@ function plHouseOn(g: Game, s: Site) {
       if (d < bd) { bd = d; q = c; }
     }
   }
-  if (!q) return SKYWARD && g.know.deck ? skyMoveUp(g, s) : null;   /* (nobody without a roof: somebody from a hut. skyward.ts) */
+  if (!q) return SKYWARD && g.know.deck && !skyHomeless(g) ? skyMoveUp(g, s) : null;   /* (nobody without a roof: somebody from a hut. skyward.ts) */
   var h = bHousePlan(g, q, s.hx0, s.P, [], [], { deck: s.id });
   s.house = h.id;
   return h;

@@ -344,9 +344,12 @@ function skyNew(g: Game, p: Peasant, find: () => any) {
    4. WHO: a homeless villager with wood (plTry), and somebody from a
    hut
    ------------------------------------------------------------------- */
-/* (plTry) as plTry, with no limit on open sites, and a house going up in the way. it may make the village's first bed */
+/* (plTry) as plTry, with no limit on open sites, and a house going up in the way. it may make the village's first bed.
+   in winter nothing is begun but that first bed (rule 9, as skyStep) */
 function skyTry(g: Game, p: Peasant, cd: number) {
   if (bHome(g, p) || bOwnsSite(g, p) || cd || !sCrowded(g)) return false;
+  var winter = isWinter(g);
+  if (winter && caneDecks(g).length) return false;
   if (sGoingUp(g) || plGoingUp(g) || bGoingUp(g)) return false;
   var poor = bWood(p) < 2;
   if (poor && g.plJoinNo != null && g.tick - g.plJoinNo < 300) return false;
@@ -355,9 +358,14 @@ function skyTry(g: Game, p: Peasant, cd: number) {
   if (!r) { g.noDeckT = g.tick; p.planCD = 2400; return false; }
   var mid = (r.xa + r.xb) / 2;
   var cane = caneWanted(g, mid) && !caneDecks(g).some(function (D) { return Math.abs(D.cx - mid) <= CANE_REACH; });
+  if (winter && !cane) return false;
   var s = plCommit(g, p, r);
   if (cane) skyCaneBegun(g, s, p);
   return true;
+}
+/* is anybody alive without a home or a site of their own (if only busy just now: on fire, at a bucket) */
+function skyHomeless(g: Game) {
+  return g.peasants.some(function (c) { return !c.dead && c.state !== "space" && !bHome(g, c) && !bOwnsSite(g, c); });
 }
 /* (plHouseOn, with nobody homeless) the plot's house is for whoever nearest still lives in a hut, outside winter. they
    live in the hut while it goes up (moveUpStep) */
