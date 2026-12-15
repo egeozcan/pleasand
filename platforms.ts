@@ -444,7 +444,8 @@ function plCommit(g: Game, p: Peasant, r) {
 }
 /* finished: a house goes up on it, for whoever planned it (or whoever has no home) */
 function plFinish(g: Game, s: Site, p: Peasant) {
-  if (s.below) loftFinish(g, s);
+  if (SKYWARD && skyFinished(g, s)) {}   /* (a bridge or a cane bed: skyward.ts) */
+  else if (s.below) loftFinish(g, s);
   else feed(g, (p ? p.name : "the village") + " finished the platform", "#a8e08a", "plan" + s.id);
   if (s.joins.length) achieve(g, "highstreet");
   plHouseOn(g, s);
@@ -549,7 +550,7 @@ function plCarries(g: Game, s: Site) {
   /* The first flight or street link must stay even when only a store stands beyond it. */
   return !!((s.house && bSite(g, s.house)) || loftAbove(g, s) || plNext(g, s));
 }
-function plLabel(s: Site) { if (s.loft) return "the " + LOFT_NAMES[s.loft]; return s.who ? pTitle(s.who) + "'s platform" : "the platform"; }
+function plLabel(s: Site) { if (SKYWARD && (s.span || s.cane)) return skyLabel(null, s); if (s.loft) return "the " + LOFT_NAMES[s.loft]; return s.who ? pTitle(s.who) + "'s platform" : "the platform"; }
 /* the decks of the street deck s is in, from its ladder's end (s itself, alone, if it meets no other) */
 function plStreet(g: Game, s: Site) {
   var out = [s], b = s, n = 0, nx;

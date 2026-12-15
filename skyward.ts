@@ -17,6 +17,7 @@
 
 interface Site { cane?: boolean; moveUp?: number; span?: number[]; inside?: boolean; }
 interface Peasant { caneCD?: number; }
+interface Game { skyWinter?: number; }
 
 var SKY_EVERY = 300;     /* ticks between the village's looks */
 var SKY_REST = 1200;     /* ticks a stack rests after a floor */
@@ -30,6 +31,67 @@ var SKY_KILL = 86;       /* rows of drop that kill (pLand, peasants.ts: more tha
 var SKY_HOP = [2, 8];    /* columns beyond a lip looked at before a jump, a rope climb or a hook */
 var SKY_GAP = 4;         /* the least gap a bridge spans (the most: PL_SPAN) */
 var SKY_TWIN_AT = 2;     /* floors a stack stands before a second tower is looked for across the way */
+
+/* -------------------------------------------------------------------
+   0. WHAT THEY SAY, AND WHAT THE PLAYER IS TOLD
+   ------------------------------------------------------------------- */
+P_SAY.skyCane = ["no room for a wood. so: a wood UPSTAIRS", "timber, on legs", "it grows faster than we can argue"];
+P_SAY.skyBridge = ["i'll come round to yours. over THERE", "mind the gap. we're closing it"];
+P_SAY.skyEdge = ["that's a long way down", "i like my knees"];
+P_SAY.skyMoveUp = ["the hut was fine. the view is better", "i've kept the key. there was no key"];
+P_SAY.skyWinter = ["not in this. in spring", "the cane's asleep. so am i"];
+P_ACHIEVE.skyCane = ["UPSTAIRS WOOD", "a bed of cane on a platform. the woods grow on legs now"];
+P_ACHIEVE.skyBridge = ["SKY BRIDGE", "two towers, one plank. the neighbours come round by air"];
+P_ACHIEVE.skyMoveUp = ["MOVING UP", "somebody left a hut for a house with a view"];
+/* (in place of what plCommit just had the planner say, which drew the dice: the words differ and nothing else does, so the
+   village goes on as it would have) */
+function skyReword(g: Game, p: Peasant, kind: string) {
+  if (!p || p.dead || !p.say) return;
+  var L = P_SAY[kind];
+  p.say = L[g.tick % L.length];
+}
+/* a deck just committed is a cane bed: so marked, and said */
+function skyCaneBegun(g: Game, s: Site, p: Peasant) {
+  s.cane = true;
+  var who = p ? p.name : "the village";
+  feed(g, who + " is laying a cane bed on " + (s.below ? "floor " + s.level : "a platform of its own"), "#a8e08a", "plan" + s.id, s);
+  skyReword(g, p, "skyCane");
+}
+/* (plLabel) */
+function skyLabel(g: Game, s: Site) {
+  if (s.span) return "the sky bridge";
+  return s.cane ? "the cane bed" : null;
+}
+/* (plFinish) a bridge or a bed finished: said so, and remembered */
+function skyFinished(g: Game, s: Site) {
+  if (s.span) {
+    var A = bSite(g, s.span[0]), B = bSite(g, s.span[1]);
+    feed(g, "there is a bridge between " + (A ? plLabel(A) : "a floor") + " and " + (B ? plLabel(B) : "a floor") + " now", "#a8e08a", "plan" + s.id, s);
+    achieve(g, "skyBridge");
+    return true;
+  }
+  if (s.cane) achieve(g, "skyCane");
+  return false;
+}
+/* (loftCard, and a house's card: loftDeck) what a bed, a bridge, or a house for a hut-dweller has to say */
+function skyCard(g: Game, t: Site, D: Site, out: string[][]) {
+  if (t.kind === "house" && t.moveUp && !t.done) {
+    var o = bOwner(g, t);
+    if (o) out.push(["FOR", pTitle(o.short) + ", from the hut"]);
+  }
+  if (t !== D) return false;
+  if (D.span) {
+    var A = bSite(g, D.span[0]), B = bSite(g, D.span[1]);
+    out.push(["SKY BRIDGE", "between " + (A ? plLabel(A) : "nothing") + " and " + (B ? plLabel(B) : "nothing")]);
+    return true;
+  }
+  if (D.cane) {
+    var H = meadowHeight(MAT.FRAMECANE), y = D.P - 2 - H;
+    var ready = caneCols(D).filter(function (x) { return meadowHarvestRoot(g, y * g.gw + x, MAT.FRAMECANE) >= 0; }).length;
+    out.push(["CANE BED", ready + " of 3 poles ready"]);
+  }
+  return false;
+}
 
 /* -------------------------------------------------------------------
    1. THE IDEA: soon after storeys
@@ -285,7 +347,7 @@ function skyTry(g: Game, p: Peasant, cd: number) {
   var mid = (r.xa + r.xb) / 2;
   var cane = caneWanted(g, mid) && !caneDecks(g).some(function (D) { return Math.abs(D.cx - mid) <= CANE_REACH; });
   var s = plCommit(g, p, r);
-  if (cane) s.cane = true;
+  if (cane) skyCaneBegun(g, s, p);
   return true;
 }
 /* (plHouseOn, with nobody homeless) the plot's house is for whoever nearest still lives in a hut, outside winter. they
@@ -318,7 +380,12 @@ function moveUpStep(g: Game) {
     var hut = bSite(g, h.moveUp), o = bOwner(g, h);
     if (!o) { h.moveUp = 0; continue; }
     if (h.done) {
-      if (hut && hut.owner === o.id) { hut.owner = 0; feed(g, o.name + " moved up out of the hut", "#a8e08a"); }
+      if (hut && hut.owner === o.id) {
+        hut.owner = 0;
+        feed(g, o.name + " moved up out of the hut", "#a8e08a");
+        pSay(g, o, "skyMoveUp", true);
+        achieve(g, "skyMoveUp");
+      }
       o.home = h.id; h.moveUp = 0;
     }
   }
@@ -375,10 +442,19 @@ function skyFloor(g: Game, room: Landing, cane: boolean, want?: (top: Site) => b
     var b = skyPlanner(g, tops[k].cx);
     if (!b) continue;
     var s = plCommit(g, b, r);
-    if (cane) s.cane = true;
+    if (cane) skyCaneBegun(g, s, b);
     return true;
   }
   return false;
+}
+/* once a winter, somebody says why nothing is going up */
+function skyWintry(g: Game, homeless: Peasant) {
+  var n = Math.floor((g.tick - g.seasonStart) / SEASON_TICKS);
+  if (g.skyWinter === n) return;
+  var p = homeless || skyPlanner(g, null);
+  if (!p) return;
+  g.skyWinter = n;
+  pSay(g, p, "skyWinter");
 }
 function skyStep(g: Game) {
   if (g.tick % SKY_EVERY || g.blaze.length) return;
@@ -389,14 +465,14 @@ function skyStep(g: Game) {
   /* a bridge wherever two towers' floors face each other: a morning's work, begun hungry or not, but not in the frost */
   if (!isWinter(g) && (r = skyBridgePlan(g))) {
     b = skyPlanner(g, (r.xa + r.xb) / 2);
-    if (b) { s = plCommit(g, b, r); s.span = r.span; s.level = r.level; return; }
+    if (b) { s = plCommit(g, b, r); s.span = r.span; s.level = r.level; skyReword(g, b, "skyBridge"); return; }
   }
   if (!hlFed(g)) return;   /* (a third of the village hungry: nothing else is begun) */
   var homeless = null;
   for (k = 0; k < g.peasants.length; k++) { var q = g.peasants[k]; if (!q.dead && q.state === "walk" && !bHome(g, q) && !bOwnsSite(g, q)) { homeless = q; break; } }
   var crowded = sCrowded(g), ref = decks.length ? decks[0].cx : homeless ? homeless.x : null;
   var winter = isWinter(g);
-  if (winter && caneDecks(g).length) return;   /* (nothing new is begun in the frost but the first bed, for the spring) */
+  if (winter && caneDecks(g).length) return skyWintry(g, homeless);   /* (nothing new is begun in the frost but the first bed, for the spring) */
   /* the woods gone and nowhere to plant them: the cane goes up first */
   if (decks.length || crowded) {
     var anyone = skyPlanner(g, null, homeless);
@@ -404,10 +480,10 @@ function skyStep(g: Game) {
       if (skyFloor(g, "home", true, function (top) { return caneWanted(g, top.cx); })) return;
     } else if (anyone && caneWanted(g, ref != null ? ref : anyone.x)) {
       r = skyNew(g, anyone, function () { return plFindAny(g, Math.floor(anyone.x)); });
-      if (r) { s = plCommit(g, anyone, r); s.cane = true; return; }
+      if (r) { skyCaneBegun(g, plCommit(g, anyone, r), anyone); return; }
     }
   }
-  if (winter) return;
+  if (winter) return skyWintry(g, homeless);
   /* somebody without a home, and no plot waiting: along the street; once a stack is two floors up, a lot across the way;
      up; such a lot in any case; or anywhere */
   if (homeless && crowded) {
@@ -563,5 +639,6 @@ function skyTurnBack(g: Game, p: Peasant, fx: number, fy: number) {
   for (var k = 0; k <= SKY_KILL - 1 && fy + k < g.gh - 1; k++) if (pGround(g, x, fy + k) || LIQUID[pCell(g, x, fy + k)]) return false;
   if (fy + SKY_KILL - 1 >= g.gh - 1) return false;
   pathStale(p); p.dir = -p.dir;
+  pSay(g, p, "skyEdge");
   return true;
 }

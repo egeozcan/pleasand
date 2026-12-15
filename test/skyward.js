@@ -430,6 +430,44 @@ module.exports = function (test, check, sim) {
     check(stools(T, s) === 3, "the bed not sown again: " + stools(T, s) + " stools");
   });
 
+  /* (plan §4.8: a bed lit high up takes the wood of the floors around it; what it may not do is kill, or bring a stone
+     floor down. the burnt floors are reopened for mending, and the bed is sown again once it is whole) */
+  test.clearSkies("skyward: a cane bed lit on floor 3 of five: nobody dies, every stone floor stands, the burnt floors are offered for mending, the bed sown again once whole", () => {
+    let T = town(-1, 19, true), { w, g, M, p } = T;
+    w.eval("skyStep = function () {}");
+    delete g.know.forest;
+    /* (the upper floors of stone, as a mason's village lays them: platforms.ts) */
+    g.know.masonry = "TEST";
+    w.eval("window.__stone = bStoneToHand; bStoneToHand = function () { return 99; }");
+    let F2 = floorOn(T, T.base);
+    w.curDo(g, "cur:up-cane:s:" + F2.id);
+    let s = g.sites.find(t => t.kind === "deck" && t.below === F2.id);
+    check(s && s.cane, "no cane bed ordered on floor 2 · " + w.PL_WHY);
+    finish(w, s);
+    let F4 = floorOn(T, s), F5 = floorOn(T, F4), tower = [T.base, F2, s, F4, F5];
+    w.eval("bStoneToHand = window.__stone");
+    for (let t = 0; t < 3000 && poles(T, s) < 3; t++) sim.step(w, 1);
+    check(poles(T, s) === 3, "(the test wants three ripe poles)");
+    let stone = tower.flatMap(u => u.plan.filter(e => e.v === M.BRICK)), lost = u => u.plan.filter(e => e.v !== M.EMPTY && g.m[e.i] !== e.v).length;
+    check(stone.length > 0, "(the test wants stone floors) " + [...new Set(tower.flatMap(u => u.plan.map(e => w.MAT_NAME[e.v])))]);
+    let y = s.P - 2 - w.meadowHeight(M.FRAMECANE);
+    for (let x of w.caneCols(s)) w.sandSet(g, (y + 2) * g.gw + x, M.FIRE);
+    let burnt = 3, burned = new Set(), offered = new Set();
+    for (let t = 0; t < 6000; t++) {
+      sim.step(w, 1);
+      burnt = Math.min(burnt, poles(T, s), stools(T, s));
+      check(!p.dead, "died in the fire at " + g.tick);
+      for (let e of stone) check(g.m[e.i] === M.BRICK, "a stone floor's cell gone at " + g.tick);
+      for (let u of tower) { if (lost(u)) burned.add(u.id); if (u.repair) offered.add(u.id); }
+    }
+    check(burnt < 3, "(the test wants the cane burnt)");
+    for (let id of burned) check(offered.has(id) || !lost(tower.find(u => u.id === id)), "burnt floor " + id + " not offered for mending");
+    /* mended (the wood is the village's to find: §4.8), the bed is sown again */
+    for (let u of tower) if (lost(u)) finish(w, u);
+    g.tick += 600 - g.tick % 600; w.caneKeep(g);
+    check(stools(T, s) === 3, "the mended bed not sown again: " + stools(T, s) + " stools");
+  });
+
   test.clearSkies("skyward: the wood ledger: with a bed and a floor going up, wood changes only by cane cut and cells laid at their cost", () => {
     let T = town(-1, 19, true), { w, g, M, p } = T;
     w.eval("TRADER_VISITS = false");   /* (nobody sells a board to a peddler) */
@@ -542,6 +580,161 @@ module.exports = function (test, check, sim) {
     let T = town();
     check(T.w.skyRoom(T.g, T.base) === null, "a store with nothing to put in it");
   });
+  /* ---------------- even floors, two stacks, and the bridge ---------------- */
+
+  /* a village floor on D, finished: the village's own (sky), or as CURSOR orders one */
+  function floorOn(T, D, room = "home", sky = true) {
+    let r = T.w.loftPlan(T.g, D, room, sky);
+    check(r, "no floor on " + D.id + " · " + T.w.PL_WHY);
+    return finish(T.w, T.w.plCommit(T.g, null, r));
+  }
+  /* town(1): its deck's ladder at its right end. and a second tower six columns off that end, on the same row, its ladder
+     at its left; and a floor on each, their hatches at the far ends (a floor's ladder comes up at the other end from the
+     one below it), the second's mirroring the first's */
+  function twins(T) {
+    let { w, g } = T, B = finish(w, w.plCommit(g, null, w.plPlan(g, 105, 19, -1, true, {}, 100)));
+    let A2 = floorOn(T, T.base), B2 = floorOn(T, B);
+    return { A: T.base, B, A2, B2 };
+  }
+  function planks(T, xa, xb, P) { let n = 0; for (let x = xa; x <= xb; x++) if (T.g.m[P * T.g.gw + x] !== T.M.EMPTY) n++; return n; }
+
+  test("skyward: village floors rise 18 and match a floor across the way, hatches free on alternate floors; a CURSOR order keeps today's rise", () => {
+    let T = town(1), { w, g, M } = T, X = twins(T);
+    check(X.A2.P === X.A.P - 18 && X.B2.P === X.A2.P, "floors at " + [X.A.P, X.A2.P, X.B2.P]);
+    check(w.skyHatch(X.A2, -1) && !w.skyHatch(X.A2, 1) && w.skyHatch(X.B2, 1) && !w.skyHatch(X.B2, -1), "hatches at " + X.A2.lad + " of " + [X.A2.xa, X.A2.xb] + ", " + X.B2.lad + " of " + [X.B2.xa, X.B2.xb]);
+    /* a floor over a store: the village's rises 18, CURSOR's 14 as today */
+    let U = town(), store = floorOn(U, U.base, "timber");
+    let sky = U.w.loftPlan(U.g, store, "home", true), cur = U.w.loftPlan(U.g, store, "home");
+    check(sky && cur && store.P - sky.P === 18 && store.P - cur.P === 14, "over a store: the village's rises " + (sky && store.P - sky.P) + ", CURSOR's " + (cur && store.P - cur.P));
+    /* a wide street: the widest second deck, and floors over both plots on one row, 4, 8 or 12 apart, hatches at the outer ends */
+    let V = town(1), r = V.w.plFindJoin(V.g, V.base.cx, {}, V.w.SKY_STREET);
+    check(r && r.xb - r.xa + 1 === Math.max(...V.w.PL_WIDTHS.filter(W => V.w.plJoin(V.g, V.base, W, {}))), "the street did not take its widest second deck: " + (r && r.xb - r.xa + 1));
+    let J = finish(V.w, V.w.plCommit(V.g, null, r)), F1 = floorOn(V, V.base), F2 = floorOn(V, J);
+    let [L, R] = F1.xa < F2.xa ? [F1, F2] : [F2, F1], gap = R.xa - L.xb - 1;
+    check(F1.P === F2.P && [4, 8, 12].includes(gap), "floors over the street at rows " + [F1.P, F2.P] + ", " + gap + " apart");
+    /* (each floor's hatch at the other end from the one below's: the facing ends are free on alternate floors) */
+    let L3 = floorOn(V, L), R3 = floorOn(V, R);
+    check(L3.P === R3.P && V.w.skyHatch(L3, -1) && V.w.skyHatch(R3, 1), "the third floors' hatches are not at the outer ends: " + [L3.lad, R3.lad]);
+    check(V.w.skyHatch(L, 1) && V.w.skyHatch(R, -1), "the second floors' hatches are not at the inner ends: " + [L.lad, R.lad]);
+  });
+
+  test("skyward: two towers' facing floors get a bridge at the next look: no legs, walked across both ways; refused for a hatch, a row, the air, a furnace", () => {
+    let T = town(1), { w, g, M, p } = T, X = twins(T);
+    g.tick += w.SKY_EVERY - g.tick % w.SKY_EVERY;
+    w.skyStep(g);
+    let s = g.sites.find(t => t.span);
+    check(s && s.span.includes(X.A2.id) && s.span.includes(X.B2.id) && s.level === 2, "no bridge planned between the floors");
+    check(!s.plan.some(e => e.v === M.LADDER || e.v === M.TRESTLE), "a bridge with legs or a ladder");
+    finish(w, s);
+    check(planks(T, s.xa, s.xb, s.P) === s.xb - s.xa + 1, "the bridge's boards are not all down");
+    for (let [a, b] of [[X.A2, X.B2], [X.B2, X.A2]]) {
+      let route = w.navFind(g, a.hx0 + 5, a.P - 1, (x, y) => x >= b.hx0 && x <= b.hx0 + 10 && y === b.P - 1, b.hx0 + 5, b.P - 1, 12000);
+      check(route && route.some(n => n.x >= s.xa && n.x <= s.xb && n.y === s.P - 1), "no way across the bridge from " + a.id + " to " + b.id);
+    }
+    check(!w.skyBridgePlan(g), "a second bridge between the same floors");
+    w.bRemove(g, g.sites.indexOf(s));
+    s.plan.forEach(e => w.sandPlace(g, e.i, M.EMPTY));
+    /* refusals */
+    let why = () => { let r = w.skyBridge(g, X.A2, X.B2); return r ? "planned" : w.PL_WHY; };
+    check(why() === "planned", "(the test wants a bridge to be had) " + why());
+    let lad = X.A2.lad; X.A2.lad = X.A2.xb - 1;
+    check(why() === "a hatch at that end", "a hatch at the facing end: " + why());
+    X.A2.lad = lad;
+    let P = X.B2.P; X.B2.P = P - 1;
+    check(why() === "reach", "another row: " + why());
+    X.B2.P = P;
+    let mid = (X.A2.xb + X.B2.xa) >> 1;
+    w.sandPlace(g, (P - 6) * g.gw + mid, M.PLANK);
+    check(why() === "over", "a roof in its air: " + why());
+    w.sandPlace(g, (P - 6) * g.gw + mid, M.EMPTY);
+    g.sites.push({ kind: "furnace", id: 999, x0: mid, x1: mid + 1, y0: P + 20, y1: P + 30, plan: [] });
+    check(why() === "under", "a furnace under it: " + why());
+    g.sites.pop();
+  });
+
+  test("skyward: a bridge whose end goes goes at the next look, its boards to the nearest villager, no plank left, the wood the same", () => {
+    let T = town(1), { w, g, M, p } = T, X = twins(T);
+    let r = w.skyBridge(g, X.A2, X.B2), s = w.plCommit(g, null, r);
+    s.span = r.span; s.level = r.level;
+    /* half laid, five boards on its pile */
+    s.plan.slice(0, 4).forEach(e => { w.sandSet(g, e.i, e.v); g.aux[e.i] = e.a; });
+    s.stock = { wood: 5 };
+    p.boards = 3;
+    let wood = () => g.peasants.reduce((n, q) => n + (q.boards || 0), 0) + g.sites.reduce((n, t) => n + (t.stock && t.stock.wood || 0), 0), w0 = wood();
+    w.bRemove(g, g.sites.indexOf(X.B2));
+    check(g.sites.includes(s), "(the bridge went with its end, not at the next look)");
+    g.tick += 30 - g.tick % 30;
+    w.plStep(g);
+    check(!g.sites.includes(s), "the bridge is still there");
+    check(p.boards === 8 && wood() === w0, "boards in hand " + p.boards + ", wood " + wood() + " against " + w0);
+    check(!s.plan.some(e => g.m[e.i] === M.PLANK || g.m[e.i] === M.BRICK), "a plank of the bridge left in its columns");
+  });
+
+  test("skyward: CURSOR's + CANE lays a bed; the bed's, the bridge's and a hut-dweller's house's cards; no room on a bridge", () => {
+    let T = town(), { w, g, M } = T;
+    w.curDo(g, "cur:up-cane:s:" + T.base.id);
+    let s = g.sites.find(t => t.kind === "deck" && t.below === T.base.id);
+    check(s && s.cane && T.base.P - s.P === 18, "no cane bed ordered");
+    finish(w, s);
+    g.tick += 600 - g.tick % 600; w.caneKeep(g);
+    check(stools(T, s) === 3, "the ordered bed not sown");
+    let rows = w.curKind(g, s).map(r => r.join(" · "));
+    check(rows.includes("CANE BED · 0 of 3 poles ready"), "the bed's card: " + rows.join(" | "));
+    check(w.bLabel(s) === "the cane bed", "the bed is called " + w.bLabel(s));
+    let V = town(1), X = twins(V), r = V.w.skyBridge(V.g, X.A2, X.B2), b = V.w.plCommit(V.g, null, r);
+    b.span = r.span; b.level = r.level;
+    rows = V.w.curKind(V.g, b).map(r => r.join(" · "));
+    check(rows.some(t => /^SKY BRIDGE · between .+ and .+/.test(t)), "the bridge's card: " + rows.join(" | "));
+    check(V.w.loftWhy(V.g, b, "up-home") === "a bridge carries no room" && V.w.loftWhy(V.g, b, "up-cane") === "a bridge carries no room", "a room on a bridge: " + V.w.loftWhy(V.g, b, "up-home"));
+    /* a house going up for somebody from a hut */
+    let U = town(), { q } = U;
+    U.g.peasants = [U.p, q];
+    stand(q, 60, 111);
+    finish(U.w, U.w.bHut(U.g, 50, 11, 112, 11, q, []));
+    let plot = finish(U.w, U.w.plCommit(U.g, null, U.w.plFindJoin(U.g, U.base.cx, {}))), h = U.w.bSite(U.g, plot.house);
+    rows = U.w.curKind(U.g, h).map(r => r.join(" · "));
+    check(rows.includes("FOR · " + U.w.pTitle(q.short) + ", from the hut"), "the house's card: " + rows.join(" | "));
+  });
+
+  test("skyward: a burnt bridge is mended; held in the hand, it or an end, it is left be; let go, mended, or gone if an end is", () => {
+    /* burnt: mended by whoever has the wood */
+    let T = town(1), { w, g, M, p } = T, X = twins(T);
+    w.eval("skyStep = function () {}");
+    let r = w.skyBridge(g, X.A2, X.B2), s = finish(w, w.plCommit(g, null, r));
+    s.span = r.span; s.level = r.level;
+    p.boards = 40;
+    s.plan.slice(1, 4).forEach(e => w.sandSet(g, e.i, M.FIRE));
+    let t = 0;
+    for (; t < 8000 && !(s.done && !s.repair && w.curWhole(g, s)); t++) sim.step(w, 1);
+    check(t > 0 && t < 8000 && g.sites.includes(s), "the burnt bridge not mended in " + t + " ticks");
+    /* held */
+    for (let what of ["bridge", "end", "gone"]) {
+      let U = town(1), { w: u, g: ug, p: up } = U, Y = twins(U);
+      u.eval("skyStep = function () {}");
+      let rr = u.skyBridge(ug, Y.A2, Y.B2), b = finish(u, u.plCommit(ug, null, rr));
+      b.span = rr.span; b.level = rr.level;
+      up.boards = 40;
+      let held = what === "end" ? Y.B2 : b;
+      ug.size = 1; ug.cx = what === "end" ? Y.B2.hx0 + 5 : (b.xa + b.xb) / 2; ug.cy = held.P;
+      u.handLift(ug);
+      check(held.handH, "(the test wants " + what + " held)");
+      if (what === "gone") u.bRemove(ug, ug.sites.indexOf(Y.B2));
+      let box = () => { let o = []; for (let y = b.y0 - 2; y <= b.y1 + 2; y++) for (let x = b.x0; x <= b.x1; x++) o.push(ug.m[y * ug.gw + x]); return o.join(); }, was = box();
+      for (let k = 0; k < 1000; k++) sim.step(u, 1);
+      check(ug.sites.includes(b) && box() === was && !b.repair, what + " held: the bridge did not stay as it was");
+      u.handLetGo(ug, [0, 0]);
+      for (let k = 0; k < 600 && ug.hand.fly; k++) sim.step(u, 1);
+      let k = 0;
+      if (what === "gone") {
+        for (; k < 60 && ug.sites.includes(b); k++) sim.step(u, 1);
+        check(!ug.sites.includes(b) && !b.plan.some(e => ug.m[e.i] === e.v), "let go with an end gone: the bridge is still there, or a plank of it");
+      } else {
+        for (; k < 8000 && !(b.done && !b.repair && u.curWhole(ug, b) && u.curWhole(ug, Y.B2)); k++) sim.step(u, 1);
+        check(ug.sites.includes(b) && k < 8000, what + " let go: not mended in " + k + " ticks " + JSON.stringify({ done: b.done, repair: b.repair, hH: b.handH, hX: b.handX, hT: b.handT, hD: b.handD, bad: b.plan.filter(e => !u.curOk(ug, e)).map(e => [e.i % ug.gw, (e.i / ug.gw) | 0, e.v, ug.m[e.i]]), B2: u.curWhole(ug, Y.B2), boards: up.boards, task: up.task && up.task.kind }));
+      }
+    }
+  });
+
   /* ---------------- whole villages ---------------- */
 
   /* (the plan's figures, a crown and a rise by 60000, were not reproduced. in this valley, in its old climate, the crown

@@ -130,7 +130,7 @@ function loftInit(g: Game, s: Site, r) {
 }
 function loftFinish(g: Game, s: Site) {
   if (s.summit) achieve(g, "skyStreet");
-  feed(g, "floor " + s.level + " is up. " + (s.loft ? "the " + LOFT_NAMES[s.loft] + " is open" : "room for a house") +
+  feed(g, "floor " + s.level + " is up. " + (s.loft ? "the " + LOFT_NAMES[s.loft] + " is open" : SKYWARD && s.cane ? "a cane bed, for the builders' boards" : "room for a house") +
     (s.summit ? ". the wind has the winch!" : ""), "#a8e08a", "plan" + s.id, s);
   if (SKYWARD && g.know.deck) { var base = loftBase(g, s); if (base) base.loftAfter = g.tick + SKY_REST; }
 }
@@ -153,8 +153,11 @@ var LOFT_MENU = [
   { what: "up-pantry", label: "+ PANTRY", full: "PANTRY  keep sheaves for hunger and ring for supper" },
   { what: "up-cistern", label: "+ CISTERN", full: "CISTERN  catch rain for fires or shower the street" },
   { what: "up-stone", label: "+ STONE", full: "STONE YARD  stone and iron for the builders" },
-  { what: "up-timber", label: "+ TIMBER", full: "TIMBER LOFT  spare boards for building and repairs" }
+  { what: "up-timber", label: "+ TIMBER", full: "TIMBER LOFT  spare boards for building and repairs" },
+  { what: "up-cane", label: "+ CANE", full: "CANE BED  framing cane for the builders, four boards a pole" }   /* (skyward.ts) */
 ];
+/* the room an order is for: a cane bed is a plot's floor, with a bed of sand on it */
+function loftRoomOf(what: string): Landing { return what === "up-cane" ? "home" : what.slice(3) as Landing; }
 function loftCount(s: Site) {
   var b = s.bins;
   if (s.loft === "stone") return b.stone + "/" + LOFT_CAP.stone + " stone, " + b.iron + "/" + LOFT_CAP.iron + " iron";
@@ -173,7 +176,7 @@ function loftActs(g: Game, t: Site) {
   if (D.loft === "cistern") out.push({ what: "shower", label: "SHOWER", full: "SHOWER  tip water over the edge" });
   if (D === t && h && !h.done) out.push({ what: "tenant", label: "HOUSE", full: "HOUSE  select the house being built here" });
   if (loftAbove(g, D)) out.push({ what: "higher", label: "UP", full: "UP  select the next platform" });
-  else if (!D.summit) out.push(...LOFT_MENU);
+  else if (!D.summit) out.push(...LOFT_MENU.filter(a => SKYWARD || a.what !== "up-cane"));
   if (D.below) out.push({ what: "lower", label: "DOWN", full: "DOWN  select the platform below" });
   return out;
 }
@@ -196,9 +199,9 @@ function loftWhy(g: Game, t: Site, what: string) {
     if (loftInviting(g, D)) return "supper is already called";
     return loftRun(g, D) ? null : "mend the stairs first";
   }
-  if (!LOFT_MENU.some(a => a.what === what)) return "no such room";
+  if (!LOFT_MENU.some(a => a.what === what) || (what === "up-cane" && !SKYWARD)) return "no such room";
   if (!bAlive(g)) return "nobody left to build it";
-  return loftPlan(g, D, what.slice(3) as Landing) ? null : PL_WHY;
+  return loftPlan(g, D, loftRoomOf(what)) ? null : PL_WHY;
 }
 function loftOrder(g: Game, t: Site, what: string) {
   var D = loftDeck(g, t), target: Site;
@@ -211,10 +214,11 @@ function loftOrder(g: Game, t: Site, what: string) {
     feed(g, loftWheel(g, loftBase(g, D)) ? "supper at the top! mind the last step" : "supper on the first landing!", "#ffe08a", "supper", D);
   } else if (what === "shower") loftShower(g, D);
   else {
-    var r = what === "platform" ? plFind(g, Math.floor(t.cx)) : loftPlan(g, D, what.slice(3) as Landing);
+    var r = what === "platform" ? plFind(g, Math.floor(t.cx)) : loftPlan(g, D, loftRoomOf(what));
     if (!r) { feed(g, "no room nearby for a platform. clear a way for the ladder", "#ffb070", "noDeck", t); return; }
     if (!g.know.deck) { g.know.deck = "the sky"; g.wAny = true; banner(g, "PLATFORMS", "the sky showed us how to build upstairs"); }
     target = plCommit(g, null, r);
+    if (what === "up-cane") skyCaneBegun(g, target, null);
   }
   g.curCard = null;
   if (target) { curSelect(g, { k: "s", id: target.id }); camGo(g, target.cx); }
@@ -223,7 +227,8 @@ function loftCard(g: Game, t: Site, out: string[][]) {
   var D = loftDeck(g, t);
   if (!D) return;
   var base = loftBase(g, D), wheel = loftWheel(g, base);
-  out.push(["FLOOR", (D.level || 1) + (D.loft ? " · " + LOFT_NAMES[D.loft] : D.house && bSite(g, D.house) ? " · house" : " · house plot")]);
+  if (SKYWARD && skyCard(g, t, D, out)) return;   /* (a bridge, a cane bed, a house for a hut-dweller: skyward.ts) */
+  out.push(["FLOOR", (D.level || 1) + (D.loft ? " · " + LOFT_NAMES[D.loft] : SKYWARD && D.cane ? " · cane bed" : D.house && bSite(g, D.house) ? " · house" : " · house plot")]);
   if (D.commissioned && !D.done) out.push(["PLAN", "by the sky"]);
   if (D.loft) {
     out.push(["STORED", loftCount(D)]);
