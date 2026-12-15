@@ -245,7 +245,8 @@ function sTry(g: Game, p: Peasant) {
     /* (the first storey's ladder at whichever end will do, the right if both; the second's at the other) */
     var ds = st.length === 1 ? [1, -1] : [-st[1].d];
     for (var j = 0; j < ds.length; j++) {
-      var r = sPlan(g, H[k].h, T, ds[j], st.length + 1);
+      /* (a house on a platform: the next home is the floor above it, at the street's own rise. skyward.ts) */
+      var r = SKYWARD && g.know.deck && H[k].h.deck ? sWhy("the next floor is a platform's") : sPlan(g, H[k].h, T, ds[j], st.length + 1);
       if (!r) continue;
       sCommit(g, p, H[k].h, T, r);
       return true;

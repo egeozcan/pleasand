@@ -1083,6 +1083,9 @@ function peasantThrow(g: Game, p: Peasant) {
 }
 
 function pFall(g: Game, p: Peasant) {
+  /* (somebody falling to their death throws the hook whenever it is ready, not now and then: skyward.ts) */
+  if (SKYWARD && g.know.deck && p.falling && p.y - p.fallY > 25 && !p.chute && !p.rope &&
+      p.y - p.fallY + pDropBelow(g, Math.floor(p.x), Math.floor(p.y), 90) > 85 && pTryCatch(g, p)) return;
   if (!p.falling) { p.falling = true; p.fallY = p.y; p.vy = 0; }
   p.vy = Math.min(p.vy + 0.09, 3);
   var fx = Math.floor(p.x), target = p.y + p.vy, cy = Math.floor(p.y);
@@ -1172,6 +1175,13 @@ function pLeap(p: Peasant, vy: number, jx: number) {
 }
 /* in the air on purpose. the same gravity as falling, but you keep going the way you jumped */
 function pJump(g: Game, p: Peasant) {
+  /* (a leap come down a long way past where it began has missed: it is a fall, with a fall's chances. skyward.ts) */
+  if (SKYWARD && g.know.deck && p.jumping && p.vy > 0 && p.y - p.fallY > 12 && pDropBelow(g, Math.floor(p.x), Math.floor(p.y), 30) >= 30) {
+    p.jumping = false; p.jx = 0;
+    var top = p.fallY;
+    pFall(g, p); p.fallY = Math.min(p.fallY, top);
+    return;
+  }
   var fx = Math.floor(p.x), target, cy;
   if (p.vy < 0) {
     if (pBody(g, fx, Math.floor(p.y + p.vy) - 9)) p.vy = 0;   /* bumped your head (on anything but leaves) */
@@ -1197,6 +1207,7 @@ function pJump(g: Game, p: Peasant) {
 }
 /* a wall too tall to step up: jump it, if it is not too tall to jump and there is room overhead */
 function pTryJump(g: Game, p: Peasant, fx: number, fy: number) {
+  if (SKYWARD && g.know.deck && !p.fire && skyJumpBad(g, p, fx, fy)) return false;   /* (over a fatal drop: skyward.ts) */
   if (p.cold > 400) return false;
   var nfx = fx + p.dir, k, j;
   for (j = 9; j < 12; j++) if (pBody(g, fx, fy - j)) return false;
@@ -1243,6 +1254,10 @@ function pDropBad(g: Game, p: Peasant, x: number, y: number) {
 }
 /* the ground ends and the drop is a long one: leap to the other side, if there is one close enough */
 function pTryGap(g: Game, p: Peasant, fx: number, fy: number) {
+  /* (and with nothing taken, a drop that would kill: turn back. skyward.ts) */
+  return pTryGapOne(g, p, fx, fy) || (SKYWARD && g.know.deck && !p.fire && skyTurnBack(g, p, fx, fy));
+}
+function pTryGapOne(g: Game, p: Peasant, fx: number, fy: number) {
   if (p.fire || p.cold > 400) return false;   /* burning peasants want to land in the pond, not over it */
   var d;
   for (d = 1; d <= 6; d++) if (pGround(g, fx + p.dir, fy + d)) return false;   /* only a little drop: just walk off */
@@ -1254,6 +1269,7 @@ function pTryGap(g: Game, p: Peasant, fx: number, fy: number) {
   return pTryAbseil(g, p, fx, fy);
 }
 function pTryLeap(g: Game, p: Peasant, fx: number, fy: number) {
+  if (SKYWARD && g.know.deck && !p.fire && skyLeapBad(g, fx, fy, p.dir)) return false;   /* (beside a fatal drop: skyward.ts) */
   if (p.fire || p.cold > 400) return false;   /* (as pTryGap: and a route that says leap does not change that) */
   var dir = p.dir, d, dy, x, k;
   for (k = 0; k <= 8; k++) if (pBody(g, fx, fy - 9 - k)) return false;    /* no room to jump */
@@ -1336,6 +1352,7 @@ function pRopeDrop(g: Game, p: Peasant, snapped?: boolean) {
 }
 /* a wall too tall to jump: hook the top of it and climb */
 function pTryClimb(g: Game, p: Peasant, fx: number, fy: number) {
+  if (SKYWARD && g.know.deck && !p.fire && skyRopeBad(g, p, fx, fy)) return false;   /* (a hop over the lip into a fatal drop: skyward.ts) */
   if (p.cold > 400 || p.fire) return false;
   var dir = p.dir, nfx = fx + dir, k, j;
   for (k = 4; k <= P_ROPE; k++) if (pRoom(g, nfx, fy - k)) break;
@@ -1386,6 +1403,7 @@ function pHookGeom(g: Game, x: number, y: number, s: number, out?: { top: number
   return { top: top, stand: stand, h: h };
 }
 function pTryHook(g: Game, p: Peasant, fx: number, fy: number, s: number) {
+  if (SKYWARD && g.know.deck && !p.fire && skyHookBad(g, fx, fy, s)) return false;   /* (as pTryClimb: skyward.ts) */
   if (p.cold > 400 || p.fire || p.ropeCD) return false;
   var r = pHookGeom(g, fx, fy, s), cx = fx + s;
   if (!r || pLandBad(g, p, cx, r.stand)) return false;   /* (not up onto a drain, or into fire: as a route would not) */

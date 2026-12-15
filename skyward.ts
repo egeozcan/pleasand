@@ -1,0 +1,447 @@
+/* =====================================================================
+   PLEASAND  --  skyward.ts
+
+   villages that build up (docs/ambitious-platforms-plan.md). the
+   platform idea comes soon after storeys; a village whose woods are
+   gone grows framing cane on a deck; every SKY_EVERY ticks the village
+   picks one sky project; a stalled site holds nothing up; village
+   floors rise SKY_RISE rows; a new ladder goes up only where its foot
+   can be walked to; and nobody walks, leaps, jumps or ropes into a drop
+   that would kill them.
+
+   all of it behind SKYWARD (platforms.ts), and all but the idea behind
+   g.know.deck: a village that has not thought of platforms is the
+   village it was. nothing in here rolls a die of its own.
+   ===================================================================== */
+"use strict";
+
+interface Site { cane?: boolean; moveUp?: number; }
+interface Peasant { caneCD?: number; }
+
+var SKY_EVERY = 300;     /* ticks between the village's looks */
+var SKY_REST = 1200;     /* ticks a stack rests after a floor */
+var SKY_STALL = 6000;    /* ticks untouched before a site stops holding the plan */
+var SKY_RISE = 18;       /* rows between village floors */
+var SKY_STREET = 2;      /* decks in a street before it goes up */
+var CANE_REACH = 160;    /* columns from which a bed serves a site (the cane demand rule's own figure, meadow.ts) */
+var CANE_BEDS = 2;       /* cane beds within CANE_REACH */
+var SKY_HUT = 170;       /* columns from which a hut-dweller is offered a plot */
+var SKY_KILL = 86;       /* rows of drop that kill (pLand, peasants.ts: more than 85) */
+var SKY_HOP = [2, 8];    /* columns beyond a lip looked at before a jump, a rope climb or a hook */
+
+/* -------------------------------------------------------------------
+   1. THE IDEA: soon after storeys
+   ------------------------------------------------------------------- */
+/* (plReady's other way) storeys known, a real house finished, a finished storey or the ground full, and room for a deck */
+function skyReady(g: Game) {
+  var real = 0, flat = false;
+  for (var k = 0; k < g.sites.length; k++) {
+    var s = g.sites[k];
+    if (s.kind === "house" && !s.hut && s.done) real++;
+    if (s.kind === "storey" && s.done) flat = true;
+  }
+  if (!real || !(flat || sCrowded(g))) return false;
+  return plSomewhere(g);
+}
+/* (plSomewhere's look) the first three walkers, those without a home first, then those with one */
+function skySomewhere(g: Game) {
+  var ok = false, n = 0;
+  for (var pass = 0; pass < 2 && !ok; pass++) for (var k = 0; k < g.peasants.length && !ok && n < 3; k++) {
+    var p = g.peasants[k];
+    if (p.dead || p.state !== "walk" || !!bHome(g, p) !== (pass === 1)) continue;
+    n++;
+    if (plFind(g, Math.floor(p.x))) ok = true;
+  }
+  return ok;
+}
+/* every 600 ticks, before the idea: put it in the head of one awake, fed villager (as the roof garden is, storeys.ts) */
+function skySpark(g: Game) {
+  if (g.know.deck || g.tick % 600 || !plReady(g)) return;
+  for (var k = 0; k < g.peasants.length; k++) {
+    var q = g.peasants[k];
+    if (!q.dead && q.state === "walk" && !q.sleep && !q.wspark && q.hunger < P_HUNGRY) { wSpark(g, q, "deck"); return; }
+  }
+}
+
+/* -------------------------------------------------------------------
+   2. THE CANE BEDS: framing cane on a deck, for a village with no
+   woods left
+   ------------------------------------------------------------------- */
+function caneDecks(g: Game) { return g.sites.filter(function (s) { return s.kind === "deck" && s.cane; }); }
+function caneCols(D: Site) { return [D.hx0 + 1, D.hx0 + 5, D.hx0 + 9]; }
+/* is a bed wanted near x: forestry known, the woods thin, fewer than CANE_BEDS beds near, and a second only once the first
+   is finished and some other floor is finished too. (the prototype also asked bPlantSpot, but of a place with no row, so
+   it never found a spot: what was measured is this) */
+function caneWanted(g: Game, x: number) {
+  if (!g.know.forest) return false;
+  var beds = caneDecks(g).filter(function (D) { return Math.abs(D.cx - x) <= CANE_REACH; });
+  if (beds.length >= CANE_BEDS) return false;
+  if (beds.length && (!beds.every(function (D) { return D.done; }) ||
+      !g.sites.some(function (t) { return t.kind === "deck" && t.done && !t.cane; }))) return false;
+  return iWoods(g, x, 150, I_WOODS) < I_WOODS;
+}
+/* every 600 ticks: the bed's sand laid where it is missing, and a stool sown at columns 1, 5 and 9 where there is none */
+function caneKeep(g: Game) {
+  if (g.tick % 600) return;
+  var beds = caneDecks(g);
+  for (var k = 0; k < beds.length; k++) {
+    var D = beds[k], x, i;
+    if (!D.done || D.repair) continue;
+    for (x = D.hx0; x <= D.hx0 + 10; x++) { i = (D.P - 1) * g.gw + x; if (g.m[i] === MAT.EMPTY) heatBecome(g, i, MAT.SAND); }
+    var cols = caneCols(D);
+    for (var c = 0; c < cols.length; c++) {
+      i = (D.P - 2) * g.gw + cols[c];
+      if (g.m[i] === MAT.EMPTY && g.m[i + g.gw] === MAT.SAND && meadowGround(g, i)) { meadowStart(g, i, MAT.FRAMECANE); g.aux[i] = 0; }
+    }
+  }
+}
+/* is somebody already off to cut the pole at (x, y) */
+function caneTaken(g: Game, x: number, y: number) {
+  return g.peasants.some(function (q) { return !q.dead && q.task && q.task.kind === "forage" && q.task.x === x && q.task.y === y; });
+}
+/* a site within CANE_REACH of x that wants wood (meadowFind's demand rule: nothing is stockpiled) */
+function caneDemand(g: Game, x: number) {
+  return g.sites.some(function (s) { return !s.done && !s.free && Math.abs(s.cx - x) <= CANE_REACH && bNeed(g, s, "wood") > 0; });
+}
+/* (meadowFind, when no wild pole will do) the nearest ripe pole on a finished bed within CANE_REACH, for a site that wants
+   wood near it */
+function caneFind(g: Game, p: Peasant) {
+  if (p.caneCD > g.tick) return false;
+  var best = null, bd = 1e9, H = meadowHeight(MAT.FRAMECANE), beds = caneDecks(g);
+  for (var k = 0; k < beds.length; k++) {
+    var D = beds[k];
+    if (!D.done || Math.abs(D.cx - p.x) > CANE_REACH) continue;
+    var cols = caneCols(D), y = D.P - 2 - H;
+    for (var c = 0; c < cols.length; c++) {
+      var cx = cols[c];
+      if (meadowHarvestRoot(g, y * g.gw + cx, MAT.FRAMECANE) < 0 || caneTaken(g, cx, y)) continue;
+      var d = Math.abs(cx - p.x) + Math.abs(D.P - p.y);
+      if (d < bd) { bd = d; best = { x: cx, y: y }; }
+    }
+  }
+  if (!best || !caneDemand(g, best.x)) return false;
+  p.task = { kind: "forage", crop: MAT.FRAMECANE, x: best.x, y: best.y, act: 0, t: 0, sky: 1 };
+  return true;
+}
+/* every 150 ticks: a site wants wood near a bed with a pole ready, and the nearest idle hand is sent up to cut it. two at
+   most at a time (as the hanging gardens call their screw-turner: pleasures.ts) */
+function caneCall(g: Game) {
+  if (g.tick % 150) return;
+  var out = 0, k;
+  for (k = 0; k < g.peasants.length; k++) { var t = g.peasants[k].task; if (!g.peasants[k].dead && t && t.kind === "forage" && t.sky) out++; }
+  if (out >= 2) return;
+  var H = meadowHeight(MAT.FRAMECANE), beds = caneDecks(g);
+  for (k = 0; k < beds.length && out < 2; k++) {
+    var D = beds[k];
+    if (!D.done || !caneDemand(g, D.cx)) continue;
+    var cols = caneCols(D), y = D.P - 2 - H;
+    for (var c = 0; c < cols.length && out < 2; c++) {
+      var cx = cols[c];
+      if (meadowHarvestRoot(g, y * g.gw + cx, MAT.FRAMECANE) < 0 || caneTaken(g, cx, y)) continue;
+      var best = null, bd = 1e9;
+      for (var j = 0; j < g.peasants.length; j++) {
+        var q = g.peasants[j];
+        if (!wIdle(g, q) || q.caneCD > g.tick || Math.abs(q.x - cx) > CANE_REACH || Math.abs(q.y - D.P) > 60) continue;
+        var d = Math.abs(q.x - cx) + Math.abs(q.y - D.P);
+        if (d < bd) { bd = d; best = q; }
+      }
+      if (!best) continue;
+      best.task = { kind: "forage", crop: MAT.FRAMECANE, x: cx, y: y, act: 0, t: 0, sky: 1 };
+      out++;
+    }
+  }
+}
+/* (meadowTask, for a cutter sent up to a bed) the cut, then the next pole along while they are up there; one who gave up
+   is not asked again for a while */
+function caneTask(g: Game, p: Peasant, k: Task) {
+  var b0 = p.boards || 0, stale = meadowHarvestRoot(g, k.y * g.gw + k.x, k.crop) < 0, r = meadowTaskOne(g, p, k);
+  if ((p.boards || 0) > b0) {
+    if (p.task) return r;
+    var H = meadowHeight(k.crop), D = caneDecks(g).filter(function (c) { return k.x >= c.xa && k.x <= c.xb && Math.abs(c.P - 2 - H - k.y) < 1; })[0];
+    if (D) caneCols(D).some(function (cx) {
+      if (meadowHarvestRoot(g, k.y * g.gw + cx, k.crop) < 0 || caneTaken(g, cx, k.y)) return false;
+      p.task = { kind: "forage", crop: k.crop, x: cx, y: k.y, act: 0, t: 0, sky: 1 };
+      return true;
+    });
+  } else if (p.task !== k && !stale) p.caneCD = g.tick + 2400;
+  return r;
+}
+
+/* -------------------------------------------------------------------
+   3. WHERE: the floor plan, a home, and the way to the ladder's foot
+   ------------------------------------------------------------------- */
+/* the ends a village floor's ladder tries, in order: away from the street's join on the first deck of a street run on */
+function skyDs(D: Site) {
+  if (!D.below && D.joins && D.joins.length) return [D.d, -D.d];
+  return [-D.d, D.d];
+}
+/* (loftSound, for a deck) every cell as planned, or let be, or standing in a liquid the builders shove aside: a rung the
+   builders left under water is not a broken way up */
+function skyWhole(g: Game, s: Site) {
+  for (var k = 0; k < s.plan.length; k++) {
+    var e = s.plan[k];
+    if (!curOk(g, e) && !(e.letBe > g.tick) && B_SHOVE[g.m[e.i]] !== 1) return false;
+  }
+  return true;
+}
+/* (loftHome) the floor above the lowest top near p, at the village's rise. none while a plot near p is waiting */
+function skyLoftHome(g: Game, p: Peasant) {
+  var near = g.sites.filter(function (s) { return s.kind === "deck" && Math.abs(s.cx - p.x) <= LOFT_NEAR; });
+  if (near.some(function (s) { return !s.loft && !s.cane && !bSite(g, s.house); })) return null;
+  near.sort(function (a, b) { return (a.level || 1) - (b.level || 1) || Math.abs(a.cx - p.x) - Math.abs(b.cx - p.x); });
+  for (var k = 0; k < near.length; k++) { var r = loftPlan(g, near[k], "home", true); if (r) return r; }
+  return null;
+}
+/* (plFind, for somebody who needs a home) the street run on, the floor above, or anywhere with a ladder they can walk to */
+function skyFind(g: Game, fx: number, resident: Peasant) {
+  var r = plFindJoin(g, fx, {}, SKY_STREET) || loftHome(g, resident);
+  if (r) return r;
+  return skyNew(g, resident, function () { return plFindAny(g, fx, resident); });
+}
+/* (plPlan's last word) no ladder or leg on a sapling's tip (plTop refuses a deck over one already), and no ladder whose
+   column skyNew has set aside */
+var SKY_BAN: Record<number, number> = null;
+function skyPlanBad(g: Game, r) {
+  var y0 = r.P + (r.inside ? 1 : 0), k, f;
+  if (r.lad >= 0) for (k = -1; k <= 1; k++) {
+    f = plFoot(g, r.lad + k, y0, PL_LAD);
+    if (f >= 0 && pCell(g, r.lad + k, f) === MAT.SAPLING) return true;
+  }
+  for (k = 0; k < r.legs.length; k++) if (pCell(g, r.legs[k].x, r.legs[k].gy) === MAT.SAPLING) return true;
+  return !!(SKY_BAN && r.lad >= 0 && SKY_BAN[r.lad]);
+}
+/* a route of steps, drops and ladders only: no rope, no leap */
+function navPlain(g: Game, sx: number, sy: number, goal, tx: number, ty: number) {
+  var rope = NAV_NOROPE;
+  NAV_PLAIN = true; NAV_NOROPE = true;
+  try { return navFind(g, sx, sy, goal, tx, ty, 12000); } finally { NAV_PLAIN = false; NAV_NOROPE = rope; }
+}
+/* can p walk to the foot of r's own ladder (a floor, or a deck run on from another, is reached from the deck below) */
+function skyAccessOk(g: Game, p: Peasant, r) {
+  if (!p || r.below || r.lad < 0 || r.join) return true;
+  var goal = function (x: number, y: number) { return Math.abs(x - r.lad) <= 2 && Math.abs(y - r.fy) <= 1; };
+  return !!navPlain(g, Math.floor(p.x), Math.floor(p.y), goal, r.lad, r.fy);
+}
+/* find(), again with the ladder's column set aside, until p can walk to the foot of it: five tries */
+function skyNew(g: Game, p: Peasant, find: () => any) {
+  SKY_BAN = {};
+  try {
+    for (var n = 0; n < 5; n++) {
+      var r = find();
+      if (!r || skyAccessOk(g, p, r)) return r;
+      SKY_BAN[r.lad] = 1;
+    }
+    return null;
+  } finally { SKY_BAN = null; }
+}
+
+/* -------------------------------------------------------------------
+   4. WHO: a homeless villager with wood (plTry), and somebody from a
+   hut
+   ------------------------------------------------------------------- */
+/* (plTry) as plTry, with no limit on open sites, and a house going up in the way. it may make the village's first bed */
+function skyTry(g: Game, p: Peasant, cd: number) {
+  if (bHome(g, p) || bOwnsSite(g, p) || cd || !sCrowded(g)) return false;
+  if (sGoingUp(g) || plGoingUp(g) || bGoingUp(g)) return false;
+  var poor = bWood(p) < 2;
+  if (poor && g.plJoinNo != null && g.tick - g.plJoinNo < 300) return false;
+  var x = Math.floor(p.x), r = poor ? (plFindJoin(g, x, {}, SKY_STREET) || loftHome(g, p)) : plFind(g, x, p);
+  if (!r && poor) { g.plJoinNo = g.tick; return false; }
+  if (!r) { g.noDeckT = g.tick; p.planCD = 2400; return false; }
+  var mid = (r.xa + r.xb) / 2;
+  var cane = caneWanted(g, mid) && !caneDecks(g).some(function (D) { return Math.abs(D.cx - mid) <= CANE_REACH; });
+  var s = plCommit(g, p, r);
+  if (cane) s.cane = true;
+  return true;
+}
+/* (plHouseOn, with nobody homeless) the plot's house is for whoever nearest still lives in a hut, outside winter. they
+   live in the hut while it goes up (moveUpStep) */
+function skyMoveUp(g: Game, s: Site) {
+  if (!s.done || isWinter(g)) return null;
+  var q = null, bd = 1e9;
+  for (var k = 0; k < g.peasants.length; k++) {
+    var c = g.peasants[k];
+    if (c.dead || c.state !== "walk") continue;
+    var hm = bHome(g, c);
+    if (!hm || !hm.hut || !hm.done || hm.repair) continue;
+    if (g.sites.filter(function (t) { return t.owner === c.id && sDwelling(t); }).length !== 1) continue;
+    var d = Math.abs(c.x - s.cx);
+    if (d < bd) { bd = d; q = c; }
+  }
+  if (!q || bd > SKY_HUT) return null;
+  var h = bHousePlan(g, q, s.hx0, s.P, [], [], { deck: s.id });
+  s.house = h.id; h.moveUp = bHome(g, q).id;
+  return h;
+}
+/* every 30 ticks: a house finished for somebody from a hut is their home, and the hut is nobody's (the next without a
+   home moves in: build.ts). somebody whose new house was given up on still has the hut */
+function moveUpStep(g: Game) {
+  if (g.tick % 30) return;
+  var k;
+  for (k = 0; k < g.sites.length; k++) {
+    var h = g.sites[k];
+    if (!h.moveUp || h.kind !== "house") continue;
+    var hut = bSite(g, h.moveUp), o = bOwner(g, h);
+    if (!o) { h.moveUp = 0; continue; }
+    if (h.done) {
+      if (hut && hut.owner === o.id) { hut.owner = 0; feed(g, o.name + " moved up out of the hut", "#a8e08a"); }
+      o.home = h.id; h.moveUp = 0;
+    }
+  }
+  for (k = 0; k < g.peasants.length; k++) {
+    var p = g.peasants[k];
+    if (p.dead || p.home) continue;
+    for (var j = 0; j < g.sites.length; j++) { var t = g.sites[j]; if (t.owner === p.id && t.kind === "house" && t.hut && t.done) { p.home = t.id; break; } }
+  }
+}
+
+/* -------------------------------------------------------------------
+   5. THE VILLAGE'S PLAN: every SKY_EVERY ticks, one sky project at a
+   time
+   ------------------------------------------------------------------- */
+/* an idle hand to draw the plan: pref if free, else whoever free within LOFT_NEAR of cx holds most wood (the homeless a
+   little ahead) */
+function skyPlanner(g: Game, cx: number, pref?: Peasant) {
+  function free(p: Peasant) {
+    if (!p || p.dead || p.state !== "walk" || !hlPlanner(p) || p.climb || p.rope || p.fire || p.panic || p.hlWood || p.hlChop || p.sleep) return false;
+    return !p.task || ["explore", "admire", "visit", "lookout"].indexOf(p.task.kind) >= 0;
+  }
+  if (free(pref)) return pref;
+  var best = null, bw = -1;
+  for (var k = 0; k < g.peasants.length; k++) {
+    var p = g.peasants[k];
+    if (!free(p) || (cx != null && Math.abs(p.x - cx) >= LOFT_NEAR)) continue;
+    var w = bWood(p) + (bHome(g, p) ? 0 : 0.5);
+    if (w > bw) { bw = w; best = p; }
+  }
+  return best;
+}
+/* finished tops that can take a floor, rested, lowest first */
+function skyTops(g: Game) {
+  return g.sites.filter(function (s) {
+    if (s.kind !== "deck" || !s.done || s.summit || loftAbove(g, s)) return false;
+    var hh = s.house && bSite(g, s.house);
+    if (hh && !hh.done) return false;
+    var base = loftBase(g, s);
+    return !!base && (base.loftAfter || base.last + SKY_REST) <= g.tick;
+  }).sort(function (a, b) { return (a.level || 1) - (b.level || 1) || a.id - b.id; });
+}
+/* the store for the lowest top: loftExpand's own choice (lofts.ts loftRoom) */
+function skyRoom(g: Game, top: Site) {
+  var locals = g.peasants.filter(function (p) { return !p.dead && p.state === "walk" && Math.abs(p.x - top.cx) < LOFT_NEAR; });
+  return loftRoom(g, top, locals, locals[0]);
+}
+/* a floor of the given room on the lowest top that will take one (and want() likes) */
+function skyFloor(g: Game, room: Landing, cane: boolean, want?: (top: Site) => boolean) {
+  var tops = skyTops(g);
+  for (var k = 0; k < tops.length; k++) {
+    if (want && !want(tops[k])) continue;
+    var r = loftPlan(g, tops[k], room, true);
+    if (!r) continue;
+    var b = skyPlanner(g, tops[k].cx);
+    if (!b) continue;
+    var s = plCommit(g, b, r);
+    if (cane) s.cane = true;
+    return true;
+  }
+  return false;
+}
+function skyStep(g: Game) {
+  if (g.tick % SKY_EVERY || g.blaze.length) return;
+  /* (a floor or a flat nobody has laid a hand on in a long while holds nothing up) */
+  var going = function (kind: string) { return g.sites.some(function (t) { return t.kind === kind && !t.done && g.tick - t.last < SKY_STALL; }); };
+  if (going("deck") || going("storey")) return;
+  var decks = g.sites.filter(function (s) { return s.kind === "deck"; }), r, b, s, k;
+  if (!hlFed(g)) return;   /* (a third of the village hungry: nothing is begun) */
+  var homeless = null;
+  for (k = 0; k < g.peasants.length; k++) { var q = g.peasants[k]; if (!q.dead && q.state === "walk" && !bHome(g, q) && !bOwnsSite(g, q)) { homeless = q; break; } }
+  var crowded = sCrowded(g), ref = decks.length ? decks[0].cx : homeless ? homeless.x : null;
+  var winter = isWinter(g);
+  if (winter && caneDecks(g).length) return;   /* (nothing new is begun in the frost but the first bed, for the spring) */
+  /* the woods gone and nowhere to plant them: the cane goes up first */
+  if (decks.length || crowded) {
+    var anyone = skyPlanner(g, null, homeless);
+    if (anyone && decks.length) {
+      if (skyFloor(g, "home", true, function (top) { return caneWanted(g, top.cx); })) return;
+    } else if (anyone && caneWanted(g, ref != null ? ref : anyone.x)) {
+      r = skyNew(g, anyone, function () { return plFindAny(g, Math.floor(anyone.x)); });
+      if (r) { s = plCommit(g, anyone, r); s.cane = true; return; }
+    }
+  }
+  if (winter) return;
+  /* somebody without a home, and no plot waiting: along the street, up, or anywhere */
+  if (homeless && crowded) {
+    if (plAnyHome(g)) return;
+    var x = Math.floor(homeless.x);
+    r = plFindJoin(g, x, {}, SKY_STREET) || loftHome(g, homeless) || skyNew(g, homeless, function () { return plFindAny(g, x); });
+    b = r && skyPlanner(g, (r.xa + r.xb) / 2, homeless);
+    if (r && b) plCommit(g, b, r);
+    return;
+  }
+  if (!decks.length) return;
+  /* everybody housed: a plot kept ready on the street for whoever comes next */
+  var spare = !homeless && !plAnyHome(g) && bAlive(g) < S_CROWD_MAX;
+  if (spare) {
+    r = plFindJoin(g, Math.floor(ref), {}, SKY_STREET);
+    b = r && skyPlanner(g, (r.xa + r.xb) / 2);
+    if (r && b) { plCommit(g, b, r); return; }
+  }
+  /* a room on the lowest top, if there is something to put in it; or a plot upstairs */
+  var tops = skyTops(g);
+  if (!tops.length) return;
+  var room = skyRoom(g, tops[0]);
+  if (room && skyFloor(g, room, false)) return;
+  if (spare) skyFloor(g, "home", false);
+}
+
+/* -------------------------------------------------------------------
+   6. NO FATAL STEPS: nobody walks, leaps, jumps or ropes into a drop
+   that would kill them
+   ------------------------------------------------------------------- */
+/* a drop that kills within leaping range of (fx, fy) in direction dir */
+function skyLeapBad(g: Game, fx: number, fy: number, dir: number) {
+  for (var d = 1; d <= P_GAP + 2; d++) {
+    var x = fx + dir * d;
+    if (x < 1 || x > g.gw - 2) break;
+    if (pDropBelow(g, x, fy, SKY_KILL) >= SKY_KILL) return true;
+  }
+  return false;
+}
+/* (the planner's leap, navSidesQ and navCanLeap) none for a plain route, nor beside a fatal drop either side */
+function skyNoLeap(g: Game, x: number, y: number) {
+  return NAV_PLAIN || (SKYWARD && !!g.know.deck && (skyLeapBad(g, x, y, 1) || skyLeapBad(g, x, y, -1)));
+}
+/* a jump, a rope climb or a hook up to row yTop ends in a hop sideways (s) of six or seven columns: none where the far
+   side of the lip drops to kill. the planner's edges, and the walker's (skyJumpBad, skyRopeBad, skyHookBad) */
+function skyNoJump(g: Game, x: number, yTop: number, s: number) {
+  if (!(SKYWARD && g.know.deck)) return false;
+  for (var d = SKY_HOP[0]; d <= SKY_HOP[1]; d++) {
+    var c = x + s * d;
+    if (c < 1 || c > g.gw - 2) break;
+    if (pDropBelow(g, c, yTop, SKY_KILL) >= SKY_KILL) return true;
+  }
+  return false;
+}
+function skyJumpBad(g: Game, p: Peasant, fx: number, fy: number) {
+  for (var k = 4; k <= P_JUMP; k++) {
+    if (pBody(g, fx, fy - k - 8)) break;
+    if (pRoom(g, fx + p.dir, fy - k)) return skyNoJump(g, fx, fy - k, p.dir);
+  }
+  return false;
+}
+function skyRopeBad(g: Game, p: Peasant, fx: number, fy: number) {
+  for (var k = 4; k <= P_ROPE; k++) if (pRoom(g, fx + p.dir, fy - k)) break;
+  return k <= P_ROPE && skyNoJump(g, fx, fy - k, p.dir);
+}
+function skyHookBad(g: Game, fx: number, fy: number, s: number) {
+  var r = pHookGeom(g, fx, fy, s);
+  return !!r && skyNoJump(g, fx, r.stand, s);
+}
+/* (pTryGap, with nothing taken) the column ahead drops to kill: turn round, and drop the route */
+function skyTurnBack(g: Game, p: Peasant, fx: number, fy: number) {
+  var x = fx + p.dir;
+  for (var k = 0; k <= SKY_KILL - 1 && fy + k < g.gh - 1; k++) if (pGround(g, x, fy + k) || LIQUID[pCell(g, x, fy + k)]) return false;
+  if (fy + SKY_KILL - 1 >= g.gh - 1) return false;
+  pathStale(p); p.dir = -p.dir;
+  return true;
+}
