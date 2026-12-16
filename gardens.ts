@@ -4,7 +4,7 @@
 
 var GARDENS = true;   /* recordings before version 19 */
 interface Site { garden?: boolean; }
-interface Peasant { gardenAfter?: number; berryAfter?: number; }
+interface Peasant { gardenAfter?: Record<number, number>; berryAfter?: number; }
 P_SAY.sowBerry = ["lunch. in a little while", "one for me, one for the birds", "grow, please"];
 P_SAY.sowBalm = ["good for stings", "the white ones for the prickles"];
 P_SAY.gardenUp = ["lunch on the next floor", "a little closer to the sun"];
@@ -80,6 +80,12 @@ function gardenReach(g: Game, x: number, y: number, tx: number, ty: number) {
   return d >= 1 && d <= 3 && Math.abs(y - ty) <= 1 && navStand(g, x, y) === 1 &&
     meadowClear(g, (y - 4) * g.gw + x, ty * g.gw + tx);
 }
+function gardenStance(g: Game, tx: number, ty: number) {
+  for (var y = ty - 1; y <= ty + 1; y++)
+    for (var x = tx - 3; x <= tx + 3; x++)
+      if (gardenReach(g, x, y, tx, ty)) return true;
+  return false;
+}
 function gardenSafe(g: Game, x: number, y: number) {
   var i = y * g.gw + x;
   return !g.bmark?.[i] && g.T[i] > 0 && g.T[i] <= P_SWEAT &&
@@ -132,12 +138,13 @@ function gardenPick(g: Game, p: Peasant) {
   if (p.hunger > 4 * P_HUNGRY && p.eatCD && !(p.berryAfter > g.tick) && gardenGround(g, p, MAT.BREADBERRY)) return true;
   if (p.hunger < 2 * P_HUNGRY && (p.stingUntil >= g.tick + 400 || p.acid > 0) && gardenGround(g, p, MAT.BALM)) return true;
   var hungry = p.hunger > 2 * P_HUNGRY;
-  if (!g.know.deck || p.gardenAfter > g.tick || (hungry && !p.eatCD)) return false;
+  if (!g.know.deck || (hungry && !p.eatCD)) return false;
   for (var s of g.sites) {
     if (!s.garden || Math.abs(p.x - s.cx) >= LOFT_NEAR || !gardenAccess(g, s)) continue;
     for (var a of gardenPlots(s)) {
       if (hungry && a.crop !== MAT.BREADBERRY) continue;
-      if (!gardenOpen(g, a.x, a.y, a.crop, s) || pAvoid(g, p, a.x) || !gardenFree(g, a.x, a.y)) continue;
+      if (p.gardenAfter?.[a.y * g.gw + a.x] > g.tick || pAvoid(g, p, a.x) || !gardenFree(g, a.x, a.y)) continue;
+      if (!gardenOpen(g, a.x, a.y, a.crop, s) || !gardenStance(g, a.x, a.y)) continue;
       p.task = { kind: "garden", ...a, bed: s.id, act: 0, t: 0 };
       return true;
     }
@@ -162,7 +169,10 @@ function gardenTask(g: Game, p: Peasant, k: Task) {
   if (!gardenOpen(g, k.x, k.y, k.crop, s)) return iDone(p, true);
   if (!here) {
     if (++k.t > 1200 || iWalk(g, p, k, "garden" + i, k.x, k.y, reach)) {
-      p.gardenAfter = g.tick + 600;
+      /* A failed approach rules out just that spot. Try the other end or the next floor. */
+      if (!p.gardenAfter) p.gardenAfter = {};
+      for (var j in p.gardenAfter) if (p.gardenAfter[j] <= g.tick) delete p.gardenAfter[j];
+      p.gardenAfter[i] = g.tick + 1800;
       return iDone(p, false);
     }
     return false;

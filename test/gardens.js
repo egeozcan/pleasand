@@ -291,6 +291,29 @@ module.exports = function (test, check, sim) {
     check(bent && meals >= 2 && !p.dead, "no repeat meals from a bare deck");
   });
 
+  test("gardens: no standing room beside one start leaves the other berry available", () => {
+    var { w, g, M, p, base, add } = town();
+    for (var x = 0; x < g.gw; x++) w.sandPlace(g, 112 * g.gw + x, M.PLANK);
+    var bed = add(base), [left, , right] = w.gardenPlots(bed);
+    for (var dx = -3; dx <= 3; dx++) w.sandPlace(g, (left.y - 5) * g.gw + left.x + dx, M.PLANK);
+    p.hunger = 14000;
+    sim.step(w, 6500);
+    check(!p.dead && w.gardenRoot(g, right) && !w.gardenRoot(g, left), "went hungry beside a usable plot");
+  });
+
+  test("gardens: a failed walk only delays sowing at that particular spot", () => {
+    var { w, g, p, base, add } = town();
+    var bed = add(base), [left, , right] = w.gardenPlots(bed);
+    p.hunger = 7000; p.eatCD = 300;
+    check(w.gardenPick(g, p) && p.task.x === left.x, "missing first job");
+    p.task.t = 1200;
+    w.pTask(g, p);
+    check(!p.task && w.gardenPick(g, p) && p.task.x === right.x, "failed walk blocked the second berry");
+    p.task = null;
+    g.tick += 1800;
+    check(w.gardenPick(g, p) && p.task.x === left.x, "a walk was ruled out forever");
+  });
+
   test("gardens: a stung neighbour climbs two flights for the only open flower", () => {
     var { w, g, M, p, base, add } = town();
     var low = add(base), high = add(low), balm = w.gardenPlots(high)[1];
