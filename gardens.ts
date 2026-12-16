@@ -32,16 +32,25 @@ function gardenRoot(g: Game, a: { x: number; y: number; crop: number }) {
   var i = a.y * g.gw + a.x;
   return g.m[i] === a.crop && g.aux[i] < MEADOW_STEM && meadowGround(g, i);
 }
+/* Let an established field feed the village first. Even a failed crop
+   leaves time for several dry berry harvests in the last quarter. */
+function gardenField(g: Game, x: number, range: number) {
+  return g.sites.some(s => s.kind === "farm" && s.done && Math.abs(s.cx - x) < range);
+}
+function gardenUrgent(field: boolean) {
+  return field ? P_STARVE * 0.75 : 4 * P_HUNGRY;
+}
 function gardenWanted(g: Game, top: Site) {
   var near = (x: number) => Math.abs(x - top.cx) < LOFT_NEAR;
   var beds = g.sites.filter(s => s.garden && near(s.cx));
   if (beds.length >= 2 || !gardenAccess(g, top)) return false;
-  var severe = g.peasants.some(p => !p.dead && p.state === "walk" && near(p.x) && p.eatCD && p.hunger > 4 * P_HUNGRY);
+  var field = gardenField(g, top.cx, LOFT_NEAR);
+  var severe = g.peasants.some(p => !p.dead && p.state === "walk" && near(p.x) && p.eatCD && p.hunger > gardenUrgent(field));
   if (beds.length) {
     var first = beds[0];
     return severe && gardenAccess(g, first) && gardenPlots(first).every(a => gardenRoot(g, a));
   }
-  return severe || (hlFed(g) && !g.sites.some(s => s.kind === "farm" && s.done && near(s.cx)) &&
+  return severe || (hlFed(g) && !field &&
     g.peasants.some(p => !p.dead && p.state === "walk" && near(p.x) && p.eatCD && p.hunger > 2 * P_HUNGRY));
 }
 
@@ -152,7 +161,8 @@ function gardenGround(g: Game, p: Peasant, crop: number) {
 }
 function gardenPick(g: Game, p: Peasant) {
   if (p.cold >= SHELTER_COLD || p.climb || p.rope || p.swimming || isWinter(g)) return false;
-  if (p.hunger > 4 * P_HUNGRY && p.eatCD && !(p.berryAfter > g.tick) && gardenGround(g, p, MAT.BREADBERRY)) return true;
+  if (p.eatCD && !(p.berryAfter > g.tick) && p.hunger > gardenUrgent(gardenField(g, p.x, 220)) &&
+      gardenGround(g, p, MAT.BREADBERRY)) return true;
   if (p.hunger < 2 * P_HUNGRY && (p.stingUntil >= g.tick + 400 || p.acid > 0) && gardenGround(g, p, MAT.BALM)) return true;
   var hungry = p.hunger > 2 * P_HUNGRY;
   if (!g.know.deck || (hungry && !p.eatCD)) return false;

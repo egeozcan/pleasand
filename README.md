@@ -33,7 +33,8 @@ acid burns, too.
 
 A peasant who is going hungry and finds nothing to eat will try a little
 gardening. Look for a new Breadberry at their feet on a clear patch of warm
-ground. The fruit takes about twelve seconds to ripen in dry weather. A meal
+ground. If there is a field in the area, they give the wheat more time before
+planting. The fruit takes about twelve seconds to ripen in dry weather. A meal
 leaves the root behind for the next crop. A freshly stung neighbour who finds
 no Balm can plant some and wait beside it for the flower to open. Nobody
 starts a garden in winter.

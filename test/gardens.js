@@ -69,6 +69,30 @@ module.exports = function (test, check, sim) {
     check(run(false) === 3 && run(true) === 0, "starvation comparison failed");
   });
 
+  test("gardens: give the field a chance, then survive on berries when the harvest is out of reach", () => {
+    var { w, g, M, p } = town(7, 1, false);
+    var plan = [];
+    for (var x = 95; x <= 105; x++) {
+      w.sandPlace(g, 113 * g.gw + x, M.STONE);
+      plan.push(w.bE(g, x, 112, M.SOIL, 0), w.bE(g, x, 111, M.CROP, 1));
+    }
+    var field = sim.build(w, w.bNew(g, "farm", null, plan, [95, 105, 105, 112], { free: true }));
+    for (var y = 0; y < 112; y++) w.sandPlace(g, y * g.gw + 85, M.GLASS);
+    p.hunger = 12500;
+    var meals = 0, first = null;
+    for (var t = 0; t < 8000; t++) {
+      var h = p.hunger, k = p.task;
+      if (k?.kind === "garden" && !first) first = h;
+      sim.step(w, 1);
+      if (p.hunger < h) {
+        check(k.kind === "eat" && g.m[(k.y + w.BERRY_HIGH) * g.gw + k.x] === M.BREADBERRY, "another food source " + [t,h,k?.kind,k?.x,k?.y,first]);
+        meals++;
+      }
+    }
+    check(g.sites.includes(field) && field.done && first > w.P_STARVE * 0.75 && !p.dead && meals >= 2,
+      "lost field or missed emergency berries " + [field.done, first, p.dead, meals]);
+  });
+
   test("gardens: a fresh sting, a hand-grown cure and a cut before it opens", () => {
     for (var cut of [false, true]) {
       var { w, g, p, M } = town(7, 1, false);
@@ -107,7 +131,7 @@ module.exports = function (test, check, sim) {
     q.eatCD = 300;
     for (var field of [false, true]) {
       if (field) g.sites.push({ kind: "farm", done: true, cx: base.cx + 10 });
-      q.hunger = (field ? 4 : 2) * w.P_HUNGRY;
+      q.hunger = field ? w.P_STARVE * 0.75 : 2 * w.P_HUNGRY;
       check(!w.gardenWanted(g, base), "planned too early");
       q.hunger++;
       check(w.gardenWanted(g, base), "missed food pressure");
@@ -136,6 +160,32 @@ module.exports = function (test, check, sim) {
     until(w, 4000, () => bed.done);
     check(cost > 40 && p.boards <= 200 - cost + 0.001 && !bed.house && w.gardenAccess(g, bed), "free or broken garden");
     until(w, 4000, () => w.gardenPlots(bed).every(a => g.m[a.y * g.gw + a.x] === a.crop));
+  });
+
+  test("gardens: a supplied village builds and sows two floors with no orders", () => {
+    var { w, g, M, p, q, base } = town(7, 5);
+    for (var x = 0; x < g.gw; x++) w.sandPlace(g, 112 * g.gw + x, M.PLANK);
+    base.loftAfter = g.tick;
+    p.boards = q.boards = 200;
+    for (var a of g.peasants.slice(2)) { a.hunger = 10500; a.eatCD = 300; }
+    until(w, 7000, () => {
+      var low = w.loftAbove(g, base), high = low && w.loftAbove(g, low);
+      return high?.done && [low, high].every(b => b.garden && !b.commissioned && w.gardenAccess(g, b) &&
+        w.gardenPlots(b).every(plot => w.gardenRoot(g, plot)));
+    });
+    check(!g.rip && p.boards + q.boards < 320, "both decks must be paid for");
+  });
+
+  test("gardens: two hands reaching the same berry get one meal", () => {
+    var { w, g, p, q, base, add } = town(7, 2);
+    var bed = add(base), berry = w.gardenPlots(bed)[0];
+    until(w, 2400, () => w.gardenReady(g, berry));
+    for (var worker of [p, q]) {
+      Object.assign(worker, { x: berry.x + 1.5, y: berry.y + 1, hunger: 6000,
+        task: { kind: "eat", x: berry.x, y: berry.y - w.BERRY_HIGH, act: 23, t: 1 } });
+      w.pTask(g, worker);
+    }
+    check(p.hunger === 4200 && q.hunger === 6000 && !w.gardenReady(g, berry), "double harvest");
   });
 
   test("gardens: an empty patch on a cane deck is reserved for the next pole", () => {
