@@ -447,6 +447,10 @@ function meadowHarvestRoot(g: Game, j: number, v: number) {
   if (v === MAT.FRAMECANE && a !== CANE_TALL) return -1;
   if (v === MAT.BALM && a !== BALM_OPEN) return -1;
   if (v === MAT.BREADBERRY && a < BERRY_RIPE) return -1;
+  if (GARDENS && g.know.deck && (v === MAT.BREADBERRY || v === MAT.BALM)) {
+    var bed = gardenAt(g, i);
+    if (bed && !gardenAccess(g, bed)) return -1;
+  }
   for (var n = j; n <= i; n += g.gw) if (g.bmark?.[n] || g.T[n] > P_SWEAT) return -1;
   return i;
 }
@@ -454,7 +458,9 @@ var MEADOW_BALM = new Uint8Array(NMAT), MEADOW_CANE = new Uint8Array(NMAT);
 MEADOW_BALM[MAT.BALM] = MEADOW_CANE[MAT.FRAMECANE] = 1;
 function meadowFind(g: Game, p: Peasant, crop: number) {
   var cane = crop === MAT.FRAMECANE, set = cane ? MEADOW_CANE : MEADOW_BALM;
-  var t = pFind(g, p, set, cane ? 65 : 38, (g, x, y) => !pAvoid(g, p, x) && meadowHarvestRoot(g, y * g.gw + x, crop) >= 0, 20);
+  var t = pFind(g, p, set, cane ? 65 : 38, (g, x, y) => !pAvoid(g, p, x) &&
+    !(p.gardenAfter?.[y * g.gw + x] > g.tick) && meadowHarvestRoot(g, y * g.gw + x, crop) >= 0, 20);
+  if (!t && !cane && GARDENS && g.know.deck) t = gardenHarvest(g, p, crop);
   if (!t || (cane && !g.sites.some(s => !s.done && !s.free && Math.abs(s.cx - t.x) <= 160 && bNeed(g, s, "wood") > 0)))
     return SKYWARD && cane && g.know.deck && caneFind(g, p);   /* (or a pole on a cane bed upstairs: skyward.ts) */
   p.task = { kind: "forage", crop, x: t.x, y: t.y, act: 0, t: 0 };

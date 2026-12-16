@@ -31,6 +31,14 @@ It sends runners over damp ground. A peasant who brushes past the thorns limps
 until the sting wears off or they pick a white **Balm** flower. Balm helps with
 acid burns, too.
 
+A peasant who is going hungry and finds nothing to eat will try a little
+gardening. Look for a new Breadberry at their feet on a clear patch of warm
+ground. If there is a field in the area, they give the wheat more time before
+planting. The fruit takes about twelve seconds to ripen in dry weather. A meal
+leaves the root behind for the next crop. A freshly stung neighbour who finds
+no Balm can plant some and wait beside it for the flower to open. Nobody
+starts a garden in winter.
+
 A dry **Matchrush** makes three sticks for a winter fire. A builder short of boards
 can cut four from one **Framecane**. Water gets the cane growing quickly again.
 A blue **Raincup** catches one real drop. It can freeze there. When fire approaches,
@@ -748,6 +756,15 @@ choose what goes upstairs. **UP** and **DOWN** take you from floor to floor.
 - **+ HOME** leaves space for a house and its next tenant, even if you keep building above it.
 - **+ STONE** has bins for 24 stone and 6 iron. **+ TIMBER** holds 32 boards. The builders put away what
   they can spare, then crank some back down in a basket when a job runs short.
+- **+ GARDEN** leaves a floor open for two Breadberries with Balm between them.
+  Watch the neighbours climb up, lay the soil and plant each one. Click the
+  plants to see how many are ripe. Stack another garden above it if you like.
+  A broken ladder stops the gardeners until the way up is mended.
+  With no field nearby and a neighbour going hungry, a fed builder with
+  three logs or twelve boards can start a garden without being asked.
+  When someone is starving, even a village with fields can build one,
+  or a second once the first is planted. A hungry walker who finds no
+  ground to plant on can climb up and sow a berry here.
 - **+ PANTRY** takes 12 sheaves. Leave a good stand of ripe wheat for a neighbour to cut. A hungry walker
   can call down lunch. Ring **SUPPER** to invite up to three neighbours to eat on the first landing.
 - **+ CISTERN** catches 20 drops of fresh water for the fire brigade. Rain or a dab of WATER on the roof
@@ -1071,6 +1088,7 @@ see `harness/README.md`) say whether the two still agree.
 - `audio.ts`: the sound department, all synthesised: bangs, babble, screams
 - `world.ts`: the grid, the materials and their rules, particles, explosions, lightning, turf, the starting village
 - `plants.ts` handles spreading leaves, seed flight, withering and litter
+- `gardens.ts` handles planting at ground level and on kitchen garden floors
 - `meadow.ts` grows the seven wild plants, carries the ring between bells and handles picking and cutting
 - `heat.ts`: temperature: conduction, convection, melting, boiling, freezing and burning points, and how hot things look
 - `pressure.ts`: steam shut in, and what it does about it: pots that rattle, strain and burst, safety valves that sing, and water pushed up a pipe

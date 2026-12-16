@@ -83,6 +83,7 @@ function curSiteAt(g: Game, x: number, y: number) {
   var best = null, ba = 1e18, gw = g.gw, k, n;
   for (k = 0; k < g.sites.length; k++) {
     var s = g.sites[k];
+    if (s.garden && x >= s.hx0 && x <= s.hx0 + 10 && y >= s.P - 6 && y < s.P) return s;
     if (s.x0 == null || x < s.x0 - 1 || x > s.x1 + 1 || y < s.y0 - 1 || y > s.y1 + 1 || !s.plan) continue;
     var area = (s.x1 - s.x0 + 1) * (s.y1 - s.y0 + 1);
     if (s.loft && x >= s.hx0 && x <= s.hx0 + 10 && y >= s.P - 11 && y < s.P) return s;

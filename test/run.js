@@ -3898,6 +3898,7 @@ require("./skyward.js")(test, check, sim);
 require("./turf.js")(test, check, sim);
 require("./plants.js")(test, check);
 require("./meadow.js")(test, check);
+require("./gardens.js")(test, check, sim);
 /* the hill: the heap at the mine head, and a stepped green hill built out of it (hill.ts, docs/hill-plan.md phase 2) */
 require("./geom.js")(test, check, sim);
 require("./hill.js")(test, check, sim);

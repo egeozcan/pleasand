@@ -289,7 +289,7 @@ function skyWhole(g: Game, s: Site) {
 /* (loftHome) the floor above the lowest top near p, at the village's rise. none while a plot near p is waiting */
 function skyLoftHome(g: Game, p: Peasant) {
   var near = g.sites.filter(function (s) { return s.kind === "deck" && !s.span && Math.abs(s.cx - p.x) <= LOFT_NEAR; });
-  if (near.some(function (s) { return !s.loft && !s.cane && !bSite(g, s.house); })) return null;
+  if (near.some(function (s) { return !s.loft && !s.cane && !s.garden && !bSite(g, s.house); })) return null;
   near.sort(function (a, b) { return (a.level || 1) - (b.level || 1) || Math.abs(a.cx - p.x) - Math.abs(b.cx - p.x); });
   for (var k = 0; k < near.length; k++) { var r = loftPlan(g, near[k], "home", true); if (r) return r; }
   return null;
@@ -419,9 +419,10 @@ function moveUpStep(g: Game) {
    ------------------------------------------------------------------- */
 /* an idle hand to draw the plan: pref if free, else whoever free within LOFT_NEAR of cx holds most wood (the homeless a
    little ahead) */
-function skyPlanner(g: Game, cx: number, pref?: Peasant) {
+function skyPlanner(g: Game, cx: number, pref?: Peasant, minWood = 0) {
   function free(p: Peasant) {
     if (!p || p.dead || p.state !== "walk" || !hlPlanner(p) || p.climb || p.rope || p.fire || p.panic || p.hlWood || p.hlChop || p.sleep) return false;
+    if (minWood && bWood(p) < minWood) return false;
     return !p.task || ["explore", "admire", "visit", "lookout"].indexOf(p.task.kind) >= 0;
   }
   if (free(pref)) return pref;
@@ -456,10 +457,12 @@ function skyFloor(g: Game, room: Landing, cane: boolean, want?: (top: Site) => b
     if (want && !want(tops[k])) continue;
     var r = loftPlan(g, tops[k], room, true);
     if (!r) continue;
-    var b = skyPlanner(g, tops[k].cx);
+    /* Like a spare store (loftExpand), a garden waits for a builder with timber to start it. */
+    var b = skyPlanner(g, tops[k].cx, null, room === "garden" ? 3 : 0);
     if (!b) continue;
     var s = plCommit(g, b, r);
     if (cane) skyCaneBegun(g, s, b);
+    if (s.garden) skyReword(g, b, "gardenUp");
     return true;
   }
   return false;
@@ -484,6 +487,9 @@ function skyStep(g: Game) {
     b = skyPlanner(g, (r.xa + r.xb) / 2);
     if (b) { s = plCommit(g, b, r); s.span = r.span; s.level = r.level; skyReword(g, b, "skyBridge"); return; }
   }
+  /* A fed neighbour can still put a garden up for somebody going without. */
+  if (GARDENS && !isWinter(g) && decks.length && g.peasants.some(p => p.eatCD && p.hunger > 2 * P_HUNGRY) &&
+      skyFloor(g, "garden", false, top => gardenWanted(g, top))) return;
   if (!hlFed(g)) return;   /* (a third of the village hungry: nothing else is begun) */
   var homeless = null;
   for (k = 0; k < g.peasants.length; k++) { var q = g.peasants[k]; if (!q.dead && q.state === "walk" && !bHome(g, q) && !bOwnsSite(g, q)) { homeless = q; break; } }

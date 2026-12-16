@@ -422,11 +422,23 @@ test("a version 17 village plans no platform of its own, and a version 18 one re
   h.step(3000);
   var decks = function () { return h.g.sites.filter(function (s) { return s.kind === "deck"; }).length; };
   var sc = h.scenario();
-  check(sc.version === 18 && decks() === 1, "the skyward village planned no platform");
+  check(sc.version >= 18 && decks() === 1, "the skyward village planned no platform");
   var old = { ...sc, version: 17, hash: "f9c8bc35" };  /* recorded at 1c9c650 */
   check(h.replay(old).matches && decks() === 0, "the version 17 village changed");
   check(h.game.SKYWARD, "an older replay changed the next game's rules");
   check(h.replay(sc).matches && decks() === 1, "the skyward village didn't replay");
+});
+
+test("a version 18 walker leaves the ledge bare and a new recording replays the planting", function () {
+  var h = open({ seed: 7, gw: 272 });
+  h.key("c"); h.set("g.peasants", []); h.fill(0, 112, 272, 1, "STONE");
+  h.spawnPeasant(65, 111, { quiet: true });
+  h.set("g.peasants[0].hunger", 14000);
+  h.step(150);
+  var sc = h.scenario(), old = { ...sc, version: 18, hash: "e9c2d227" };
+  check(sc.version === 19 && h.g.m.includes(h.mat.BREADBERRY), "the ledge stayed bare");
+  check(h.replay(old).matches && !h.g.m.includes(h.mat.BREADBERRY), "version 18 gained a garden");
+  check(h.game.GARDENS && h.replay(sc).matches, "the new start did not replay");
 });
 
 test("a crash keeps the run that caused it", function () {
