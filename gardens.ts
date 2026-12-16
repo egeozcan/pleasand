@@ -59,6 +59,22 @@ function gardenCard(g: Game, s: Site, out: string[][]) {
   out.push(["BALM", gardenReady(g, balm) ? "open" : gardenRoot(g, balm) ? "growing" : "unplanted"]);
 }
 
+function gardenDefer(g: Game, p: Peasant, i: number) {
+  if (!p.gardenAfter) p.gardenAfter = {};
+  for (var j in p.gardenAfter) if (p.gardenAfter[j] <= g.tick) delete p.gardenAfter[j];
+  p.gardenAfter[i] = g.tick + 1800;
+}
+/* The usual avoid distance spans a whole garden and all the floors above it.
+   Remember just this head when a walk to ripe fruit or balm fails. */
+function gardenMiss(g: Game, p: Peasant, k: Task) {
+  if (k.kind !== "eat" && !(k.kind === "forage" && k.crop === MAT.BALM)) return false;
+  var j = k.y * g.gw + k.x, v = g.m[j];
+  if ((v !== MAT.BREADBERRY && v !== MAT.BALM) || !gardenAt(g, j + meadowHeight(v) * g.gw)) return false;
+  gardenDefer(g, p, j);
+  iDone(p, true);
+  return true;
+}
+
 /* When the usual search comes up empty, look all the way up the
    ladders. Picking still needs a walk, a clear reach and the real head. */
 function gardenHarvest(g: Game, p: Peasant, crop: number) {
@@ -67,6 +83,7 @@ function gardenHarvest(g: Game, p: Peasant, crop: number) {
     for (var a of gardenPlots(s)) {
       if (a.crop !== crop || pAvoid(g, p, a.x) || !gardenReady(g, a)) continue;
       var y = a.y - meadowHeight(crop);
+      if (p.gardenAfter?.[y * g.gw + a.x] > g.tick) continue;
       if (crop === MAT.BREADBERRY && pNoField(g, p, a.x, y)) continue;
       if (g.peasants.some(q => !q.dead && q.task?.x === a.x && q.task.y === y)) continue;
       return { x: a.x, y };
@@ -170,9 +187,7 @@ function gardenTask(g: Game, p: Peasant, k: Task) {
   if (!here) {
     if (++k.t > 1200 || iWalk(g, p, k, "garden" + i, k.x, k.y, reach)) {
       /* A failed approach rules out just that spot. Try the other end or the next floor. */
-      if (!p.gardenAfter) p.gardenAfter = {};
-      for (var j in p.gardenAfter) if (p.gardenAfter[j] <= g.tick) delete p.gardenAfter[j];
-      p.gardenAfter[i] = g.tick + 1800;
+      gardenDefer(g, p, i);
       return iDone(p, false);
     }
     return false;

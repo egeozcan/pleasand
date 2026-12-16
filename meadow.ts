@@ -458,7 +458,8 @@ var MEADOW_BALM = new Uint8Array(NMAT), MEADOW_CANE = new Uint8Array(NMAT);
 MEADOW_BALM[MAT.BALM] = MEADOW_CANE[MAT.FRAMECANE] = 1;
 function meadowFind(g: Game, p: Peasant, crop: number) {
   var cane = crop === MAT.FRAMECANE, set = cane ? MEADOW_CANE : MEADOW_BALM;
-  var t = pFind(g, p, set, cane ? 65 : 38, (g, x, y) => !pAvoid(g, p, x) && meadowHarvestRoot(g, y * g.gw + x, crop) >= 0, 20);
+  var t = pFind(g, p, set, cane ? 65 : 38, (g, x, y) => !pAvoid(g, p, x) &&
+    !(p.gardenAfter?.[y * g.gw + x] > g.tick) && meadowHarvestRoot(g, y * g.gw + x, crop) >= 0, 20);
   if (!t && !cane && GARDENS && g.know.deck) t = gardenHarvest(g, p, crop);
   if (!t || (cane && !g.sites.some(s => !s.done && !s.free && Math.abs(s.cx - t.x) <= 160 && bNeed(g, s, "wood") > 0)))
     return SKYWARD && cane && g.know.deck && caneFind(g, p);   /* (or a pole on a cane bed upstairs: skyward.ts) */

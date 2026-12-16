@@ -2348,6 +2348,7 @@ function pFind(g: Game, p: Peasant, set, R: number, ok?, far?: number) {
    somebody got to it to sow it), rather than a bush up a cliff somewhere they cannot get to */
 /* is (x, y) in a field p has lately found it cannot get to (pFieldFood, pGiveUp) */
 function pNoField(g: Game, p: Peasant, x: number, y: number) {
+  if (p.gardenAfter?.[y * g.gw + x] > g.tick) return true;
   if (p.noFood && p.noFood[x >> 3] > g.tick) return true;   /* (a bush they found they could not get to: pGiveUp) */
   if (!p.noField || !P_FOOD[pCell(g, x, y)]) return false;
   var f = bSiteAround(g, x, y, "farm", 1);
@@ -2829,6 +2830,7 @@ var P_WADE_ON = { garden: 1, loft: 1, kiln: 1, glassblow: 1, smelt: 1, auger: 1,
 function pLeg(k: Task, leg: string) { if (k.leg !== leg) { k.leg = leg; k.best = null; k.since = 0; k.detours = 0; } }
 /* give up on a job they could not get to, and steer clear of that spot for a while */
 function pGiveUp(g: Game, p: Peasant, x: number) {
+  if (GARDENS && g.know.deck && p.task && gardenMiss(g, p, p.task)) return;
   /* (a great work they could not get to, or the salvage, or the moon rock's spot: let be a while, and the next one tried.
      wonders.ts wBackoff) */
   if (p.task && typeof W_KINDS !== "undefined" && typeof W_AWAY !== "undefined") {

@@ -102,6 +102,20 @@ module.exports = function (test, check, sim) {
     check(!p.task && g.m[j] === M.EMPTY && g.m[i] === M.GLASS, "planted in salt or removed glass");
   });
 
+  test("gardens: a finished field nearby defers planning until hunger is severe", () => {
+    var { w, g, q, base } = town(7, 4);
+    q.eatCD = 300;
+    for (var field of [false, true]) {
+      if (field) g.sites.push({ kind: "farm", done: true, cx: base.cx + 10 });
+      q.hunger = (field ? 4 : 2) * w.P_HUNGRY;
+      check(!w.gardenWanted(g, base), "planned too early");
+      q.hunger++;
+      check(w.gardenWanted(g, base), "missed food pressure");
+    }
+    q.eatCD = 0;
+    check(!w.gardenWanted(g, base), "skipped looking for food");
+  });
+
   test("gardens: a fed builder plans, pays for and tends an upstairs garden for a hungry neighbour", () => {
     var { w, g, p, q, z, base } = town(7, 3);
     base.loftAfter = g.tick; p.boards = 200;
@@ -312,6 +326,20 @@ module.exports = function (test, check, sim) {
     p.task = null;
     g.tick += 1800;
     check(w.gardenPick(g, p) && p.task.x === left.x, "a walk was ruled out forever");
+  });
+
+  test("gardens: a berry sealed behind glass does not rule out supper at the other end", () => {
+    var { w, g, M, p, base, add } = town();
+    for (var x = 0; x < g.gw; x++) w.sandPlace(g, 112 * g.gw + x, M.PLANK);
+    var bed = add(base), [left, , right] = w.gardenPlots(bed);
+    sim.step(w, 1200);
+    check(w.gardenReady(g, left) && w.gardenReady(g, right), "both berries must be ripe");
+    for (var dx = -2; dx <= 2; dx++) for (var dy = -4; dy <= 1; dy++)
+      if (Math.abs(dx) === 2 || dy === -4) w.sandPlace(g, (left.y + dy) * g.gw + left.x + dx, M.GLASS);
+    Object.assign(p, { x: left.x + 3.5, y: left.y + 1, hunger: 16300, tired: 0, task: null, anim: 19, eatCD: 0,
+      taskCD: 0, idle: 0, climb: null, rope: null, falling: false, jumping: false, vy: 0, nav: null });
+    until(w, 1500, () => p.hunger < 16300);
+    check(w.gardenReady(g, left) && !w.gardenReady(g, right), "picked through glass");
   });
 
   test("gardens: a stung neighbour climbs two flights for the only open flower", () => {
