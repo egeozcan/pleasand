@@ -172,6 +172,12 @@ function gardenPick(g: Game, p: Peasant) {
       if (hungry && a.crop !== MAT.BREADBERRY) continue;
       if (p.gardenAfter?.[a.y * g.gw + a.x] > g.tick || pAvoid(g, p, a.x) || !gardenFree(g, a.x, a.y)) continue;
       if (!gardenOpen(g, a.x, a.y, a.crop, s) || !gardenStance(g, a.x, a.y)) continue;
+      /* The gardener can step aside to sow. A sleeper or duck might stay. */
+      var foot = (a.y + 1) * g.gw + a.x;
+      if (g.m[foot] === MAT.EMPTY) {
+        var occupant = bInTheWay(g, { i: foot, v: MAT.SOIL }, false, p);
+        if (occupant && occupant !== p) continue;
+      }
       p.task = { kind: "garden", ...a, bed: s.id, act: 0, t: 0 };
       return true;
     }
@@ -206,7 +212,10 @@ function gardenTask(g: Game, p: Peasant, k: Task) {
   p.pose = k.act & 8 ? "sow" : "stand";
   if (++k.act < 36) return true;
   if (s && g.m[i + g.gw] === MAT.EMPTY) {
-    if (bInTheWay(g, { i: i + g.gw, v: MAT.SOIL }, false, p)) return iDone(p, false);
+    if (bInTheWay(g, { i: i + g.gw, v: MAT.SOIL }, false, p)) {
+      gardenDefer(g, p, i);
+      return iDone(p, true);
+    }
     heatBecome(g, i + g.gw, MAT.SOIL);
   }
   meadowStart(g, i, k.crop);

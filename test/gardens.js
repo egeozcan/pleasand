@@ -365,6 +365,17 @@ module.exports = function (test, check, sim) {
     check(!p.dead && w.gardenRoot(g, right) && !w.gardenRoot(g, left), "went hungry beside a usable plot");
   });
 
+  test("gardens: a sleeping neighbour on a bare planter leaves the other end available", () => {
+    var { w, g, M, p, q, base, add } = town(7, 2);
+    for (var x = 0; x < g.gw; x++) w.sandPlace(g, 112 * g.gw + x, M.PLANK);
+    var bed = add(base), [left, , right] = w.gardenPlots(bed);
+    Object.assign(p, { x: right.x + 0.5, y: right.y + 1, hunger: 16500, eatCD: 400 });
+    Object.assign(q, { x: left.x + 0.5, y: left.y + 1, sleep: 900, inBed: false, hunger: 500 });
+    check(w.gardenPick(g, p) && p.task.x === right.x, "chose the occupied planter");
+    until(w, 1500, () => p.hunger < 16500);
+    check(!p.dead && w.gardenRoot(g, right), "no meal from the free end");
+  });
+
   test("gardens: a failed walk only delays sowing at that particular spot", () => {
     var { w, g, p, base, add } = town();
     var bed = add(base), [left, , right] = w.gardenPlots(bed);
