@@ -124,6 +124,32 @@ module.exports = function (test, check, sim) {
     until(w, 4000, () => w.gardenPlots(bed).every(a => g.m[a.y * g.gw + a.x] === a.crop));
   });
 
+  test("gardens: an empty patch on a cane deck is reserved for the next pole", () => {
+    var { w, g, M, p, base, act, finish } = town();
+    act(base, "up-cane");
+    var bed = finish(w.loftAbove(g, base));
+    w.caneKeep(g);
+    var i = (bed.P - 2) * g.gw + bed.hx0 + 5;
+    check(g.m[i] === M.FRAMECANE, "missing cane");
+    w.sandPlace(g, i, M.EMPTY);
+    Object.assign(p, { x: bed.hx0 + 3.5, y: bed.P - 2, hunger: 14000, eatCD: 400 });
+    check(!w.gardenPick(g, p), "planted a berry in the cane");
+    g.tick += 600;
+    w.caneKeep(g);
+    check(g.m[i] === M.FRAMECANE, "the cane did not return");
+  });
+
+  test("gardens: choose a builder with enough boards even when a homeless neighbour has one fewer", () => {
+    var { w, g, p, q, z, base } = town(7, 3);
+    base.loftAfter = g.tick;
+    var home = w.bSite(g, base.house);
+    p.home = home.id; home.owner = p.id;
+    p.boards = 12; q.boards = 11;
+    z.hunger = 15000; z.eatCD = 300;
+    w.skyStep(g);
+    check(w.loftAbove(g, base)?.garden, "overlooked the supplied builder");
+  });
+
   test("gardens: two orders, six starts by ladder, live card, a save and meals upstairs", () => {
     var { w, g, p, base, act, add } = town();
     var low = add(base), high = add(low);

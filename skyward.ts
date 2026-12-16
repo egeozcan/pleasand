@@ -419,9 +419,10 @@ function moveUpStep(g: Game) {
    ------------------------------------------------------------------- */
 /* an idle hand to draw the plan: pref if free, else whoever free within LOFT_NEAR of cx holds most wood (the homeless a
    little ahead) */
-function skyPlanner(g: Game, cx: number, pref?: Peasant) {
+function skyPlanner(g: Game, cx: number, pref?: Peasant, minWood = 0) {
   function free(p: Peasant) {
     if (!p || p.dead || p.state !== "walk" || !hlPlanner(p) || p.climb || p.rope || p.fire || p.panic || p.hlWood || p.hlChop || p.sleep) return false;
+    if (minWood && bWood(p) < minWood) return false;
     return !p.task || ["explore", "admire", "visit", "lookout"].indexOf(p.task.kind) >= 0;
   }
   if (free(pref)) return pref;
@@ -456,9 +457,9 @@ function skyFloor(g: Game, room: Landing, cane: boolean, want?: (top: Site) => b
     if (want && !want(tops[k])) continue;
     var r = loftPlan(g, tops[k], room, true);
     if (!r) continue;
-    var b = skyPlanner(g, tops[k].cx);
     /* Like a spare store (loftExpand), a garden waits for a builder with timber to start it. */
-    if (!b || (room === "garden" && bWood(b) < 3)) continue;
+    var b = skyPlanner(g, tops[k].cx, null, room === "garden" ? 3 : 0);
+    if (!b) continue;
     var s = plCommit(g, b, r);
     if (cane) skyCaneBegun(g, s, b);
     if (s.garden) skyReword(g, b, "gardenUp");

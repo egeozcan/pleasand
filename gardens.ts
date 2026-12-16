@@ -92,7 +92,10 @@ function gardenOpen(g: Game, x: number, y: number, crop: number, deck?: Site) {
     if (g.bmark?.[foot]) return false;
     if (g.m[foot] !== MAT.SOIL && !meadowOpen(g, foot)) return false;
     if (!pSolid(g, x, y + 2)) return false;
-  } else if (!meadowGround(g, i) || g.bmark?.[foot] || gardenAt(g, i) || bSiteAround(g, x, y, null, 1)) return false;
+  } else {
+    /* Keep ground starts off the garden and cane beds. Their roots sit two rows above the deck. */
+    if (!meadowGround(g, i) || g.bmark?.[foot] || bSiteAround(g, x, y, null, 2)) return false;
+  }
   if (!gardenSafe(g, x, y)) return false;
   for (var h = 0; h <= meadowHeight(crop); h++) {
     for (var dx = -1; dx <= 1; dx++) if (!meadowOpen(g, i - h * g.gw + dx)) return false;
