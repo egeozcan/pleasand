@@ -457,7 +457,8 @@ function skyFloor(g: Game, room: Landing, cane: boolean, want?: (top: Site) => b
     var r = loftPlan(g, tops[k], room, true);
     if (!r) continue;
     var b = skyPlanner(g, tops[k].cx);
-    if (!b) continue;
+    /* Like a spare store (loftExpand), a garden waits for a builder with timber to start it. */
+    if (!b || (room === "garden" && bWood(b) < 3)) continue;
     var s = plCommit(g, b, r);
     if (cane) skyCaneBegun(g, s, b);
     if (s.garden) skyReword(g, b, "gardenUp");

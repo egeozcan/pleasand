@@ -759,9 +759,11 @@ choose what goes upstairs. **UP** and **DOWN** take you from floor to floor.
   Watch the neighbours climb up, lay the soil and plant each one. Click the
   plants to see how many are ripe. Stack another garden above it if you like.
   A broken ladder stops the gardeners until the way up is mended.
-  With no field nearby and a neighbour going hungry, a fed builder can
-  start a garden without being asked. When someone is starving, even a
-  village with fields can build one, or a second once the first is planted.
+  With no field nearby and a neighbour going hungry, a fed builder with
+  three logs or twelve boards can start a garden without being asked.
+  When someone is starving, even a village with fields can build one,
+  or a second once the first is planted. A hungry walker who finds no
+  ground to plant on can climb up and sow a berry here.
 - **+ PANTRY** takes 12 sheaves. Leave a good stand of ripe wheat for a neighbour to cut. A hungry walker
   can call down lunch. Ring **SUPPER** to invite up to three neighbours to eat on the first landing.
 - **+ CISTERN** catches 20 drops of fresh water for the fire brigade. Rain or a dab of WATER on the roof

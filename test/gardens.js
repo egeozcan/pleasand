@@ -104,14 +104,17 @@ module.exports = function (test, check, sim) {
 
   test("gardens: a fed builder plans, pays for and tends an upstairs garden for a hungry neighbour", () => {
     var { w, g, p, q, z, base } = town(7, 3);
-    base.loftAfter = 0; p.boards = 200;
+    base.loftAfter = g.tick; p.boards = 200;
     q.hunger = z.hunger = 6000; q.eatCD = z.eatCD = 300;
     w.skyStep(g);
     check(!w.loftAbove(g, base), "ignored the ordinary hunger pause");
     q.hunger = 13000; z.hunger = 11000; p.hunger = 5000;
     w.skyStep(g);
     check(!w.loftAbove(g, base), "no fed builder");
-    p.hunger = 0;
+    p.hunger = 0; p.boards = 0;
+    w.skyStep(g);
+    check(!w.loftAbove(g, base), "opened a project without timber");
+    p.boards = 200;
     w.skyStep(g);
     var bed = w.loftAbove(g, base);
     check(bed?.garden && !bed.commissioned && !bed.done && !w.plAnyHome(g), "no autonomous garden");
@@ -150,6 +153,7 @@ module.exports = function (test, check, sim) {
       until(v, 4000, () => worker.task?.kind === "eat" && worker.task.y === top.P - 5 && worker.task.act > 0);
       var h = worker.hunger;
       until(v, 50, () => worker.hunger < h);
+      check(v.curKind(world, top).some(a => a[1] === "1 ripe · 2/2 planted"), "card missed a cut");
     }
     check(copy.g.tick === g.tick && copy.g.peasants[0].hunger === p.hunger, "harvest changed on reload");
   });
@@ -183,7 +187,7 @@ module.exports = function (test, check, sim) {
     var { w, g, p, q, base, finish } = town(7, 2);
     var link = finish(w.plCommit(g, null, w.plFindJoin(g, base.cx, {})));
     if (link.house) finish(w.bSite(g, link.house));
-    q.hunger = 12000; q.eatCD = 300;
+    p.boards = 12; q.hunger = 12000; q.eatCD = 300;
     link.loftAfter = g.tick; base.loftAfter = g.tick + 500;
     w.skyStep(g);
     var low = finish(w.loftAbove(g, link));
@@ -192,7 +196,11 @@ module.exports = function (test, check, sim) {
       var i = a.y * g.gw + a.x;
       w.sandPlace(g, i + g.gw, w.MAT.SOIL); w.meadowStart(g, i, a.crop);
     }
-    link.loftAfter = g.tick; p.task = null;
+    var plot = w.gardenPlots(low)[0], soil = (plot.y + 1) * g.gw + plot.x;
+    w.sandPlace(g, soil, w.MAT.EMPTY);
+    check(!w.gardenWanted(g, low) && w.curKind(g, low).some(a => a[1] === "0 ripe · 1/2 planted"), "counted an unsupported root");
+    w.sandPlace(g, soil, w.MAT.SOIL);
+    link.loftAfter = g.tick; p.task = null; p.boards = 12;
     w.skyStep(g);
     var high = finish(w.loftAbove(g, low));
     check(high.garden && !w.gardenWanted(g, high), "failed the two-bed limit");
@@ -214,5 +222,59 @@ module.exports = function (test, check, sim) {
       if (p.hunger < h) rows.add(y);
     }
     check(!p.dead && rows.size === 2 && rows.has(low.P - 5) && rows.has(high.P - 5), "meals at " + [...rows]);
+  });
+
+  test("gardens: an empty upstairs planter never becomes a ground plot, even midway through sowing", () => {
+    var { w, g, M, p, base, add } = town();
+    var bed = add(base), a = w.gardenPlots(bed)[1], i = a.y * g.gw + a.x;
+    w.sandPlace(g, i + g.gw, M.SOIL);
+    w.sandPlace(g, base.plan.find(e => e.v === M.LADDER).i, M.EMPTY);
+    Object.assign(p, { x: a.x - 1.5, y: a.y + 1, hunger: 15000, eatCD: 400 });
+    check(!w.gardenAccess(g, bed) && !w.gardenPick(g, p), "claimed a broken floor");
+    p.task = { kind: "garden", x: a.x, y: a.y, crop: M.BREADBERRY, t: 0, act: 35 };
+    w.pTask(g, p);
+    check(!p.task && g.m[i] === M.EMPTY, "sowed a berry in the balm slot");
+  });
+
+  test("gardens: a hot, marked, salted or uprooted balm stops tending", () => {
+    for (var danger of ["heat", "mark", "salt", "cut"]) {
+      var { w, g, M, p } = town(7, 1, false);
+      p.stingUntil = g.tick + 600;
+      until(w, 100, () => p.task?.tending);
+      var i = p.task.y * g.gw + p.task.x;
+      if (danger === "heat") g.T[i] = w.P_SWEAT + 1;
+      if (danger === "mark") g.bmark[i] = 1;
+      if (danger === "salt") w.sandPlace(g, i + 1, M.SALT);
+      if (danger === "cut") w.sandPlace(g, i + g.gw, M.EMPTY);
+      w.pTask(g, p);
+      check(!p.task && p.stingUntil > g.tick, "tended through " + danger);
+    }
+  });
+
+  test("gardens: a starving walker plants a bare upper floor when there is no natural ground", () => {
+    var { w, g, M, p, base, add } = town();
+    for (var x = 0; x < g.gw; x++) w.sandPlace(g, 112 * g.gw + x, M.PLANK);
+    var bed = add(base), meals = 0, bent = false;
+    p.hunger = 14000;
+    for (var t = 0; t < 6500; t++) {
+      var h = p.hunger, y = p.task?.y;
+      sim.step(w, 1);
+      if (p.pose === "sow" && p.task?.bed === bed.id) bent = true;
+      if (p.hunger < h && y === bed.P - 5) meals++;
+    }
+    check(bent && meals >= 2 && !p.dead, "no repeat meals from a bare deck");
+  });
+
+  test("gardens: a stung neighbour climbs two flights for the only open flower", () => {
+    var { w, g, M, p, base, add } = town();
+    var low = add(base), high = add(low), balm = w.gardenPlots(high)[1];
+    until(w, 2400, () => w.gardenReady(g, balm));
+    w.meadowCut(g, (low.P - 2) * g.gw + low.hx0 + 5, 2);
+    Object.assign(p, { x: 65.5, y: 111, task: null, anim: 19, taskCD: 0, idle: 0, climb: null, rope: null,
+      falling: false, jumping: false, vy: 0, nav: null, stingUntil: g.tick + 600 });
+    sim.step(w, 1);
+    check(p.task?.crop === M.BALM && p.task.y === balm.y - w.meadowHeight(M.BALM), "missed distant balm");
+    until(w, 590, () => !p.stingUntil);
+    check(p.y < low.P && p.thornSafe > g.tick && !w.gardenReady(g, balm), "no cure upstairs");
   });
 };

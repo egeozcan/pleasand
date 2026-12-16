@@ -28,6 +28,10 @@ function gardenAt(g: Game, i: number) {
   var y = Math.floor(i / g.gw), x = i % g.gw;
   return g.sites.find(s => s.garden && s.P - 2 === y && (x === s.hx0 + 1 || x === s.hx0 + 5 || x === s.hx0 + 9));
 }
+function gardenRoot(g: Game, a: { x: number; y: number; crop: number }) {
+  var i = a.y * g.gw + a.x;
+  return g.m[i] === a.crop && g.aux[i] < MEADOW_STEM && meadowGround(g, i);
+}
 function gardenWanted(g: Game, top: Site) {
   var near = (x: number) => Math.abs(x - top.cx) < LOFT_NEAR;
   var beds = g.sites.filter(s => s.garden && near(s.cx));
@@ -35,7 +39,7 @@ function gardenWanted(g: Game, top: Site) {
   var severe = g.peasants.some(p => !p.dead && p.state === "walk" && near(p.x) && p.eatCD && p.hunger > 4 * P_HUNGRY);
   if (beds.length) {
     var first = beds[0];
-    return severe && gardenAccess(g, first) && gardenPlots(first).every(a => g.m[a.y * g.gw + a.x] === a.crop);
+    return severe && gardenAccess(g, first) && gardenPlots(first).every(a => gardenRoot(g, a));
   }
   return severe || (hlFed(g) && !g.sites.some(s => s.kind === "farm" && s.done && near(s.cx)) &&
     g.peasants.some(p => !p.dead && p.state === "walk" && near(p.x) && p.eatCD && p.hunger > 2 * P_HUNGRY));
@@ -47,12 +51,12 @@ function gardenReady(g: Game, a: { x: number; y: number; crop: number }) {
 function gardenCard(g: Game, s: Site, out: string[][]) {
   if (!gardenAccess(g, s)) { out.push(["GARDEN", s.done || s.repair ? "mend the way up" : "being built"]); return; }
   var plots = gardenPlots(s), balm = plots[1], ripe = 0, planted = 0;
-  for (var a of plots) if (a !== balm && g.m[a.y * g.gw + a.x] === a.crop) {
+  for (var a of plots) if (a !== balm && gardenRoot(g, a)) {
     planted++;
     if (gardenReady(g, a)) ripe++;
   }
   out.push(["BERRIES", ripe + " ripe · " + planted + "/2 planted"]);
-  out.push(["BALM", gardenReady(g, balm) ? "open" : g.m[balm.y * g.gw + balm.x] === MAT.BALM ? "growing" : "unplanted"]);
+  out.push(["BALM", gardenReady(g, balm) ? "open" : gardenRoot(g, balm) ? "growing" : "unplanted"]);
 }
 
 /* When the usual search comes up empty, look all the way up the
@@ -76,6 +80,11 @@ function gardenReach(g: Game, x: number, y: number, tx: number, ty: number) {
   return d >= 1 && d <= 3 && Math.abs(y - ty) <= 1 && navStand(g, x, y) === 1 &&
     meadowClear(g, (y - 4) * g.gw + x, ty * g.gw + tx);
 }
+function gardenSafe(g: Game, x: number, y: number) {
+  var i = y * g.gw + x;
+  return !g.bmark?.[i] && g.T[i] > 0 && g.T[i] <= P_SWEAT &&
+    sandHas(g, x, y, MAT.SALT) < 0 && sandHas(g, x, y, MAT.SALTWATER) < 0;
+}
 function gardenOpen(g: Game, x: number, y: number, crop: number, deck?: Site) {
   if (x < 1 || x >= g.gw - 1 || y < 9 || y >= g.gh - 1) return false;
   var i = y * g.gw + x, foot = i + g.gw;
@@ -83,8 +92,8 @@ function gardenOpen(g: Game, x: number, y: number, crop: number, deck?: Site) {
     if (g.bmark?.[foot]) return false;
     if (g.m[foot] !== MAT.SOIL && !meadowOpen(g, foot)) return false;
     if (!pSolid(g, x, y + 2)) return false;
-  } else if (!meadowGround(g, i) || g.bmark?.[foot] || bSiteAround(g, x, y, null, 1)) return false;
-  if (g.T[i] <= 0 || g.T[i] > P_SWEAT || sandHas(g, x, y, MAT.SALT) >= 0 || sandHas(g, x, y, MAT.SALTWATER) >= 0) return false;
+  } else if (!meadowGround(g, i) || g.bmark?.[foot] || gardenAt(g, i) || bSiteAround(g, x, y, null, 1)) return false;
+  if (!gardenSafe(g, x, y)) return false;
   for (var h = 0; h <= meadowHeight(crop); h++) {
     for (var dx = -1; dx <= 1; dx++) if (!meadowOpen(g, i - h * g.gw + dx)) return false;
   }
@@ -119,10 +128,12 @@ function gardenPick(g: Game, p: Peasant) {
   if (p.cold >= SHELTER_COLD || p.climb || p.rope || p.swimming || isWinter(g)) return false;
   if (p.hunger > 4 * P_HUNGRY && p.eatCD && !(p.berryAfter > g.tick) && gardenGround(g, p, MAT.BREADBERRY)) return true;
   if (p.hunger < 2 * P_HUNGRY && (p.stingUntil >= g.tick + 400 || p.acid > 0) && gardenGround(g, p, MAT.BALM)) return true;
-  if (!g.know.deck || p.gardenAfter > g.tick || p.hunger > 2 * P_HUNGRY) return false;
+  var hungry = p.hunger > 2 * P_HUNGRY;
+  if (!g.know.deck || p.gardenAfter > g.tick || (hungry && !p.eatCD)) return false;
   for (var s of g.sites) {
     if (!s.garden || Math.abs(p.x - s.cx) >= LOFT_NEAR || !gardenAccess(g, s)) continue;
     for (var a of gardenPlots(s)) {
+      if (hungry && a.crop !== MAT.BREADBERRY) continue;
       if (!gardenOpen(g, a.x, a.y, a.crop, s) || pAvoid(g, p, a.x) || !gardenFree(g, a.x, a.y)) continue;
       p.task = { kind: "garden", ...a, bed: s.id, act: 0, t: 0 };
       return true;
@@ -136,13 +147,13 @@ function gardenTask(g: Game, p: Peasant, k: Task) {
   var here = reach(Math.floor(p.x), Math.floor(p.y));
   if (isWinter(g) || p.cold >= SHELTER_COLD || (k.bed && (!s || gardenAt(g, i) !== s || !gardenAccess(g, s)))) return iDone(p, true);
   if (k.tending) {
-    if (!here || !(p.stingUntil > g.tick || p.acid > 0) || p.hunger > 2 * P_HUNGRY || g.m[i] !== MAT.BALM ||
-        g.T[i] <= 0 || g.aux[i] >= MEADOW_STEM || ++k.t > 350) return iDone(p, true);
+    if (!here || !(p.stingUntil > g.tick || p.acid > 0) || p.hunger > 2 * P_HUNGRY || !gardenSafe(g, k.x, k.y) ||
+        g.m[i] !== MAT.BALM || g.aux[i] >= MEADOW_STEM || !meadowGround(g, i) || ++k.t > 350) return iDone(p, true);
     if (gardenReady(g, { x: k.x, y: k.y, crop: MAT.BALM })) {
       p.task = { kind: "forage", x: k.x, y: k.y - meadowHeight(MAT.BALM), crop: MAT.BALM, act: 0, t: 0 };
       return false;
     }
-    p.pose = k.t % 60 < 10 ? "eatB" : "stand";
+    p.pose = k.t % 60 < 10 ? "sow" : "stand";
     return true;
   }
   if (!gardenOpen(g, k.x, k.y, k.crop, s)) return iDone(p, true);
@@ -154,7 +165,7 @@ function gardenTask(g: Game, p: Peasant, k: Task) {
     return false;
   }
   p.dir = k.x < p.x ? -1 : 1;
-  p.pose = k.act & 8 ? "eatB" : "stand";
+  p.pose = k.act & 8 ? "sow" : "stand";
   if (++k.act < 36) return true;
   if (s && g.m[i + g.gw] === MAT.EMPTY) {
     if (bInTheWay(g, { i: i + g.gw, v: MAT.SOIL }, false, p)) return iDone(p, false);

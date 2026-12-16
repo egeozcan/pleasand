@@ -241,6 +241,8 @@ var P_BODY: Record<string, Int8Array> = {
   cast:   pParse(["s....", "s.sse", ".cssm", ".cccs", ".cCc.", ".p.p.", "f...f"], 2),
   heave:  pParse(["sse...", "ssm...", ".ccss.", ".cCc..", "..p.p.", ".f...f"], 3),
   wave:   pParse(["....s", ".sses", ".sss.", "sccc.", ".cCc.", ".p.p.", ".f.f."], 2),
+  /* Down on one knee, one hand reaching for the soil. The hat follows the head. */
+  sow:    pParse(["..sse.", ".csss.", ".cCcs.", ".pp.ss", "ff.f.."], 4),
   /* chewing */
   eatB:   pParse([".sse.", ".ssm.", "scccs", ".cCc.", ".p.p.", ".f.f."], 3),
   /* the hammer: handle in the belt colour, head in the shoe colour. up, then down on the nail */
@@ -3595,7 +3597,8 @@ function peasantsDraw(g: Game) {
     if (p.rope && p.state === "walk") pDrawRope(g, p, ox);
     if (p.chute && p.state === "walk") pDrawChute(g, p, ox);
     var light = rot === 0 && !g.thermal && !p.fire && src === p.pal;
-    pBlit(g, p.hat.spr, ox, oy, flip, rot, pal, p.fire > 0, light);
+    var bend = body === P_BODY.sow ? 1 : 0;
+    pBlit(g, p.hat.spr, ox + bend * p.dir, oy + bend, flip, rot, pal, p.fire > 0, light);
     var honey = p.honeyUntil - g.tick;
     pBlit(g, body, ox, oy, flip, rot, pal, p.fire > 0, light, !g.thermal && honey > 0 && (honey > 60 || !!(honey & 8)));
     if (rot === 0 && !g.thermal) iDrawGear(g, p, ox, oy);   /* a bucket, a fishing rod, a bright idea (ideas.ts) */
