@@ -121,9 +121,11 @@ function gardenOpen(g: Game, x: number, y: number, crop: number, deck?: Site) {
   if (x < 1 || x >= g.gw - 1 || y < 9 || y >= g.gh - 1) return false;
   var i = y * g.gw + x, foot = i + g.gw;
   if (deck) {
-    if (g.bmark?.[foot]) return false;
-    if (g.m[foot] !== MAT.SOIL && !meadowOpen(g, foot)) return false;
-    if (!pSolid(g, x, y + 2)) return false;
+    if (g.bmark?.[foot] || !pSolid(g, x, y + 2)) return false;
+    /* When a plank breaks, its soil turns to sand. A repaired plank can support it again. */
+    if (g.m[foot] === MAT.SAND) {
+      if (!meadowGround(g, i)) return false;
+    } else if (g.m[foot] !== MAT.SOIL && g.m[foot] !== MAT.EMPTY) return false;
   } else {
     /* Keep ground starts off the garden and cane beds. Their roots sit two rows above the deck. */
     if (!meadowGround(g, i) || g.bmark?.[foot] || bSiteAround(g, x, y, null, 2)) return false;

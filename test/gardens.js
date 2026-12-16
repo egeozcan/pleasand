@@ -273,6 +273,20 @@ module.exports = function (test, check, sim) {
     until(w, 3000, () => g.m[i] === M.BREADBERRY && g.m[i + g.gw] === M.SOIL);
   });
 
+  test("gardens: replant in supported sand left after repairing a broken plank", () => {
+    var { w, g, M, base, add, finish } = town();
+    var bed = add(base), berry = w.gardenPlots(bed)[0], i = berry.y * g.gw + berry.x;
+    until(w, 2400, () => w.gardenReady(g, berry));
+    w.sandPlace(g, i + 2 * g.gw, M.EMPTY);
+    sim.step(w, 1);
+    check(g.m[i + g.gw] === M.SAND, "the soil did not come loose");
+    finish(bed);
+    w.meadowCut(g, i, 0);
+    w.sandPlace(g, i, M.EMPTY);
+    until(w, 3500, () => w.gardenReady(g, berry));
+    check(g.m[i + g.gw] === M.SAND, "replaced the existing sand");
+  });
+
   test("gardens: food pressure can add a second planted level but no third, even across a shared street", () => {
     var { w, g, p, q, base, finish } = town(7, 2);
     var link = finish(w.plCommit(g, null, w.plFindJoin(g, base.cx, {})));
