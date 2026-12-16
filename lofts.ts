@@ -4,7 +4,7 @@
 "use strict";
 
 type Loft = "pantry" | "cistern" | "stone" | "timber";
-type Landing = Loft | "home";
+type Landing = Loft | "home" | "garden";
 interface LoftStock {
   grain: number; stone: number; iron: number; wood: number;
   drops: { m: number; sh: number; q: number }[];
@@ -16,7 +16,7 @@ interface Site {
   loftAfter?: number; commissioned?: boolean; pouring?: number; pourUntil?: number; fillAfter?: number;
 }
 interface Peasant { loftRest?: number; sheaves?: number; }
-var LOFT_NAMES = { home: "house plot", pantry: "pantry", cistern: "cistern", stone: "stone yard", timber: "timber loft" };
+var LOFT_NAMES = { garden: "kitchen garden", home: "house plot", pantry: "pantry", cistern: "cistern", stone: "stone yard", timber: "timber loft" };
 var LOFT_CAP = { grain: 12, stone: 24, iron: 6, wood: 32, water: 20 };
 var LOFT_NEAR = 110;
 P_ACHIEVE.skyStreet = ["TOP OF THE WORLD", "the street ran out of sky. now the wind turns the winch"];
@@ -72,7 +72,7 @@ function loftPlan(g: Game, D: Site, room: Landing, sky?: boolean) {
     if (sBelled(g, h) || sRoofOf(g, h)) return plWhy("the roof is in use");
     rise += (floors.length - 1) * S_ROWS;
   }
-  var home = room === "home", head = home ? 14 : 11, P = D.P - rise;
+  var home = room === "home" || room === "garden", head = home ? 14 : 11, P = D.P - rise;
   if (sky && rise === SKY_RISE) P = skyLevel(g, D, D.hx0 - 4, D.hx0 - 4 + PL_W - 1, P);   /* (level with a floor across the way) */
   if (P <= head) return plWhy("no more sky");
   /* Take up the remainder on the last climb. Row zero stays clear. */
@@ -113,7 +113,7 @@ function loftFrame(g: Game, r, plan: PlanCell[], W: number) {
     var e = bE(g, r.brace, y, MAT.TRESTLE, PL_PH_TOP);
     e.rd = PL_LEG + 1; e.drive = true; plan.push(e);
   }
-  if (r.room === "home") return;
+  if (r.room === "home" || r.room === "garden") return;
   var a = r.hx0, b = a + 10;
   bDoors(g, plan, [a, b], r.P - 9, r.P - 1, 310);
   for (var x of [a, b]) plan.push(bE(g, x, r.P - 10, W, 311));
@@ -121,7 +121,8 @@ function loftFrame(g: Game, r, plan: PlanCell[], W: number) {
 }
 function loftInit(g: Game, s: Site, r) {
   s.below = r.below; s.level = r.level; s.summit = r.summit;
-  if (r.room !== "home") {
+  if (r.room === "garden") s.garden = true;
+  else if (r.room !== "home") {
     s.loft = r.room;
     s.bins = { grain: 0, iron: 0, stone: 0, wood: 0, drops: [] };
   }
@@ -130,14 +131,14 @@ function loftInit(g: Game, s: Site, r) {
 }
 function loftFinish(g: Game, s: Site) {
   if (s.summit) achieve(g, "skyStreet");
-  feed(g, "floor " + s.level + " is up. " + (s.loft ? "the " + LOFT_NAMES[s.loft] + " is open" : SKYWARD && s.cane ? "a cane bed, for the builders' boards" : "room for a house") +
+  feed(g, "floor " + s.level + " is up. " + (s.garden ? "a garden for berries and balm" : s.loft ? "the " + LOFT_NAMES[s.loft] + " is open" : SKYWARD && s.cane ? "a cane bed, for the builders' boards" : "room for a house") +
     (s.summit ? ". the wind has the winch!" : ""), "#a8e08a", "plan" + s.id, s);
   if (SKYWARD && g.know.deck) { var base = loftBase(g, s); if (base) base.loftAfter = g.tick + SKY_REST; }
 }
 function loftHome(g: Game, p: Peasant) {
   if (SKYWARD && g.know.deck) return skyLoftHome(g, p);
   var near = g.sites.filter(s => s.kind === "deck" && Math.abs(s.cx - p.x) <= LOFT_NEAR);
-  if (near.some(s => !s.loft && !bSite(g, s.house))) return null;
+  if (near.some(s => !s.loft && !s.garden && !bSite(g, s.house))) return null;
   near.sort((a, b) => Math.abs(a.cx - p.x) - Math.abs(b.cx - p.x));
   for (var s of near) {
     var r = loftPlan(g, s, "home");
@@ -154,6 +155,7 @@ var LOFT_MENU = [
   { what: "up-cistern", label: "+ CISTERN", full: "CISTERN  catch rain for fires or shower the street" },
   { what: "up-stone", label: "+ STONE", full: "STONE YARD  stone and iron for the builders" },
   { what: "up-timber", label: "+ TIMBER", full: "TIMBER LOFT  spare boards for building and repairs" },
+  { what: "up-garden", label: "+ GARDEN", full: "GARDEN  grow breadberries for meals and balm for stings" },
   { what: "up-cane", label: "+ CANE", full: "CANE BED  framing cane for the builders, four boards a pole" }   /* (skyward.ts) */
 ];
 /* the room an order is for: a cane bed is a plot's floor, with a bed of sand on it */
@@ -176,7 +178,7 @@ function loftActs(g: Game, t: Site) {
   if (D.loft === "cistern") out.push({ what: "shower", label: "SHOWER", full: "SHOWER  tip water over the edge" });
   if (D === t && h && !h.done) out.push({ what: "tenant", label: "HOUSE", full: "HOUSE  select the house being built here" });
   if (loftAbove(g, D)) out.push({ what: "higher", label: "UP", full: "UP  select the next platform" });
-  else if (!D.summit && !(SKYWARD && D.span)) out.push(...LOFT_MENU.filter(a => SKYWARD || a.what !== "up-cane"));   /* (a bridge carries no room: skyward.ts) */
+  else if (!D.summit && !(SKYWARD && D.span)) out.push(...LOFT_MENU.filter(a => a.what === "up-garden" ? GARDENS && SKYWARD : SKYWARD || a.what !== "up-cane"));   /* (a bridge carries no room: skyward.ts) */
   if (D.below) out.push({ what: "lower", label: "DOWN", full: "DOWN  select the platform below" });
   return out;
 }
@@ -198,6 +200,10 @@ function loftWhy(g: Game, t: Site, what: string) {
     if (D.loft !== "pantry" || !D.bins.grain) return "leave ripe wheat for a neighbour to reap";
     if (loftInviting(g, D)) return "supper is already called";
     return loftRun(g, D) ? null : "mend the stairs first";
+  }
+  if (what === "up-garden") {
+    if (!GARDENS || !SKYWARD) return "no such room";
+    if (!gardenAccess(g, D)) return "finish or mend the way up first";
   }
   if (!LOFT_MENU.some(a => a.what === what) || (what === "up-cane" && !SKYWARD)) return "no such room";
   if (!bAlive(g)) return "nobody left to build it";
@@ -230,7 +236,8 @@ function loftCard(g: Game, t: Site, out: string[][]) {
   if (!D) return;
   var base = loftBase(g, D), wheel = loftWheel(g, base);
   if (SKYWARD && skyCard(g, t, D, out)) return;   /* (a bridge, a cane bed, a house for a hut-dweller: skyward.ts) */
-  out.push(["FLOOR", (D.level || 1) + (D.loft ? " · " + LOFT_NAMES[D.loft] : SKYWARD && D.cane ? " · cane bed" : D.house && bSite(g, D.house) ? " · house" : " · house plot")]);
+  out.push(["FLOOR", (D.level || 1) + (D.garden ? " · kitchen garden" : D.loft ? " · " + LOFT_NAMES[D.loft] : SKYWARD && D.cane ? " · cane bed" : D.house && bSite(g, D.house) ? " · house" : " · house plot")]);
+  if (D.garden) gardenCard(g, D, out);
   if (D.commissioned && !D.done) out.push(["PLAN", "by the sky"]);
   if (D.loft) {
     out.push(["STORED", loftCount(D)]);

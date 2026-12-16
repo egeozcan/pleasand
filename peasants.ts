@@ -2742,6 +2742,7 @@ function pFoodTask(g: Game, p: Peasant) {
     t = (vh && pFieldFood(g, p)) || (vh ? pReachFood(g, p, R, edible) : pFind(g, p, P_FOOD, R, edible, 40));
     if (g.know.deck && loftMeal(g, p, t)) return true;
     if (g.hill && hlGrainFor(g, p, t)) return true;   /* (nothing near: the granary in the hill. hill.ts) */
+    if (!t && GARDENS && g.know.deck) t = gardenHarvest(g, p, MAT.BREADBERRY);
     if (!t) p.eatCD = vh ? 400 : 900;
   }
   else if (p.hunger > 900) t = pFind(g, p, P_FOOD, 4, edible);   /* a snack, if it is right there */
@@ -2765,6 +2766,7 @@ function pPickTask(g: Game, p: Peasant) {
   if (bCarries(p) && p.cold <= 80 && p.hunger <= P_HUNGRY * 2) {   /* (unless they are really hungry) */ var bs = bNearestSite(g, p, B_SITE_RANGE); if (bs) { bJoin(g, p, bs); return; } }
   var choppable = function (g2, x: number, y: number) { return !pAvoid(g2, p, x) && pChoppable(g2, x, y); };
   if (pFoodTask(g, p)) return;
+  if (GARDENS && gardenPick(g, p)) return;
   /* bed, warmth, building, planting: see build.ts. bright ideas, and what came of them: ideas.ts */
   if (bPick(g, p)) return;
   if (iPick(g, p)) return;
@@ -2819,7 +2821,7 @@ function pStuck(p: Peasant, k: Task, d: number) {
   return ++k.since > 320;
 }
 /* jobs a puddle on the way does not end (pWalk): the furnace's errands, walked a long way in a valley four screens wide */
-var P_WADE_ON = { loft: 1, kiln: 1, glassblow: 1, smelt: 1, auger: 1, forge: 1, store: 1, brine: 1, plant: 1 };   /* (and a sapling for the woods, walked a long way to somewhere with room for it: a puddle on the way ended it, nearly every time) */
+var P_WADE_ON = { garden: 1, loft: 1, kiln: 1, glassblow: 1, smelt: 1, auger: 1, forge: 1, store: 1, brine: 1, plant: 1 };   /* (and a sapling for the woods, walked a long way to somewhere with room for it: a puddle on the way ended it, nearly every time) */
 /* a job walked in legs (for sand, then to the furnace; to a pile, then to the furnace, then to the site): each leg's
    closest yet starts afresh, or the next leg, never closer than the last one got, reads as stuck and is given up partway */
 function pLeg(k: Task, leg: string) { if (k.leg !== leg) { k.leg = leg; k.best = null; k.since = 0; k.detours = 0; } }
@@ -2854,6 +2856,7 @@ function pTask(g: Game, p: Peasant) {
   if (k.kind === "digout") return pTaskDigOut(g, p, k);
   var gw = g.gw, fx = Math.floor(p.x), fy = Math.floor(p.y), j = k.y * gw + k.x, c, set, more, ok;
   if (k.kind === "forage") return meadowTask(g, p, k);
+  if (k.kind === "garden") return gardenTask(g, p, k);
   if (k.winterFire && !isWinter(g)) return iDone(p, true);
   if (++k.t > (k.want ? 2400 : 900)) { if (k.kind === "eat") pGiveUp(g, p, k.x); else p.task = null; return false; }   /* (food they never got to: let be) */
   set = k.kind === "eat" ? P_FOOD : (k.kind === "chop" ? P_WOOD : (k.kind === "light" ? P_TINDER : null));

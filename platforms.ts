@@ -452,7 +452,7 @@ function plFinish(g: Game, s: Site, p: Peasant) {
 }
 function plHouseOn(g: Game, s: Site) {
   if (SKYWARD && (s.span || (g.know.deck && s.cane))) return null;   /* (a bridge, or a cane bed: skyward.ts) */
-  if (s.loft || (s.house && bSite(g, s.house))) return null;
+  if (s.garden || s.loft || (s.house && bSite(g, s.house))) return null;
   if ((s.below || s.commissioned) && !loftRun(g, s)) return null;
   var q = bOwner(g, s);
   if (!q || q.dead || bHome(g, q) || bOwnsSite(g, q)) {
@@ -540,7 +540,7 @@ function plTrim(g: Game, s: Site) {
 function plAnyHome(g: Game) {
   for (var k = 0; k < g.sites.length; k++) {
     var s = g.sites[k];
-    if (s.kind === "deck" && !s.loft && !(SKYWARD && (s.cane || s.span)) && (!s.done || !(s.house && bSite(g, s.house)))) return true;
+    if (s.kind === "deck" && !s.loft && !s.garden && !(SKYWARD && (s.cane || s.span)) && (!s.done || !(s.house && bSite(g, s.house)))) return true;
   }
   return false;
 }
@@ -550,7 +550,7 @@ function plCarries(g: Game, s: Site) {
   /* The first flight or street link must stay even when only a store stands beyond it. */
   return !!((s.house && bSite(g, s.house)) || loftAbove(g, s) || plNext(g, s));
 }
-function plLabel(s: Site) { if (SKYWARD && (s.span || s.cane)) return skyLabel(null, s); if (s.loft) return "the " + LOFT_NAMES[s.loft]; return s.who ? pTitle(s.who) + "'s platform" : "the platform"; }
+function plLabel(s: Site) { if (s.garden) return "the kitchen garden"; if (SKYWARD && (s.span || s.cane)) return skyLabel(null, s); if (s.loft) return "the " + LOFT_NAMES[s.loft]; return s.who ? pTitle(s.who) + "'s platform" : "the platform"; }
 /* the decks of the street deck s is in, from its ladder's end (s itself, alone, if it meets no other) */
 function plStreet(g: Game, s: Site) {
   var out = [s], b = s, n = 0, nx;
