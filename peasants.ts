@@ -330,6 +330,12 @@ function pQsHeld(m: Uint8Array, k: number, gw: number) {
   if (b < m.length && (AIRY[m[b]] || P_SOFT[m[b]])) return false;
   return !(x > 0 && P_SOFT[m[k - 1]]) && !(x < gw - 1 && P_SOFT[m[k + 1]]);
 }
+/* something soft (footing 2) at k holds a peasant whose feet are over it: a soft thing with their feet out of anything
+   soft; quicksilver lying as a pool, with their feet anywhere but in it (in a log or a glowcap over a puddle of it, too) */
+function pFootOut(m: Uint8Array, k: number, gw: number) {
+  var c = m[k], feet = m[k - gw];
+  return c === MAT.QUICKSILVER ? feet !== MAT.QUICKSILVER && pQsHeld(m, k, gw) : !P_FOOTOUT[feet];
+}
 function pQsHeldAt(g: Game, x: number, y: number) {
   var b = pCell(g, x, y + 1);
   return !AIRY[b] && !P_SOFT[b] && !P_SOFT[pCell(g, x - 1, y)] && !P_SOFT[pCell(g, x + 1, y)];
@@ -364,11 +370,11 @@ function pFoot(g: Game, x: number, y: number) {
     var j = (y + 1) * g.gw + x;
     c = g.m[j];
     return (SOLID[c] === 1 && !P_PASS[c] && !(P_SOFT[c] && (P_SINK || P_FOOTOUT[g.m[j - g.gw]])) && !(P_SINK && P_THIN[c])) ||
-           (c === MAT.QUICKSILVER && !P_SINK && !P_FOOTOUT[g.m[j - g.gw]] && pQsHeld(g.m, j, g.gw));
+           (c === MAT.QUICKSILVER && !P_SINK && g.m[j - g.gw] !== MAT.QUICKSILVER && pQsHeld(g.m, j, g.gw));
   }
   c = pCell(g, x, y + 1);
   return (SOLID[c] === 1 && !P_PASS[c] && !(P_SOFT[c] && (P_SINK || P_FOOTOUT[pCell(g, x, y)])) && !(P_SINK && P_THIN[c])) ||
-         (c === MAT.QUICKSILVER && !P_SINK && !P_FOOTOUT[pCell(g, x, y)] && pQsHeldAt(g, x, y + 1)) ||
+         (c === MAT.QUICKSILVER && !P_SINK && pCell(g, x, y) !== MAT.QUICKSILVER && pQsHeldAt(g, x, y + 1)) ||
          (c === MAT.EMPTY && pGr(g, x, y + 1));
 }
 function pGround(g: Game, x: number, y: number) {
@@ -378,11 +384,11 @@ function pGround(g: Game, x: number, y: number) {
   if (!P_SINK && x >= 1 && x < g.gw - 1 && y >= 0 && y < g.gh - 1) {
     var m = g.m, gw = g.gw, j = (y + 1) * gw + x, wAny = !!g.wAny, c, f;
     c = m[j]; f = P_FOOTM[c];
-    if (f === 1 || (f === 2 && !P_FOOTOUT[m[j - gw]] && (c !== MAT.QUICKSILVER || pQsHeld(m, j, gw))) || (c === MAT.EMPTY && wAny && pGr(g, x, y + 1))) return true;
+    if (f === 1 || (f === 2 && pFootOut(m, j, gw)) || (c === MAT.EMPTY && wAny && pGr(g, x, y + 1))) return true;
     c = m[j - 1]; f = P_FOOTM[c];
-    if (f === 1 || (f === 2 && !P_FOOTOUT[m[j - 1 - gw]] && (c !== MAT.QUICKSILVER || pQsHeld(m, j - 1, gw))) || (c === MAT.EMPTY && wAny && pGr(g, x - 1, y + 1))) return true;
+    if (f === 1 || (f === 2 && pFootOut(m, j - 1, gw)) || (c === MAT.EMPTY && wAny && pGr(g, x - 1, y + 1))) return true;
     c = m[j + 1]; f = P_FOOTM[c];
-    return f === 1 || (f === 2 && !P_FOOTOUT[m[j + 1 - gw]] && (c !== MAT.QUICKSILVER || pQsHeld(m, j + 1, gw))) || (c === MAT.EMPTY && wAny && pGr(g, x + 1, y + 1));
+    return f === 1 || (f === 2 && pFootOut(m, j + 1, gw)) || (c === MAT.EMPTY && wAny && pGr(g, x + 1, y + 1));
   }
   return pFoot(g, x, y) || pFoot(g, x - 1, y) || pFoot(g, x + 1, y);
 }

@@ -299,6 +299,7 @@ module.exports = function (test, check) {
     g.tick++; r.w.pStep(g, p);
     check(!p.honeyUntil && !p.mudUntil && !p.acid && !p.stingUntil && !p.fire, "foam left them dirty or burning");
     check(r.w.P_SAY.squeaky.includes(p.say) && g.feed.some(function (f) { return /squeaky clean/.test(f.text); }), "no word or news of it");
+    check(/CLEAN:squeaky clean/.test(r.card()), "no CLEAN line on the card: " + r.card());
   });
 
   test("curios peasants: mud clogs their boots brown and slows them, the CURSOR says so, and water or time washes it off", function () {
@@ -337,6 +338,7 @@ module.exports = function (test, check) {
     for (var t = 0; t < 900 && !slipped; t++) { h.step(1); if (p.slip > 0) slipped = true; }
     check(slipped, "nobody slipped on the soap");
     check(r.w.P_SAY.soapslip.includes(p.say) && g.feed.some(function (f) { return /slipped on the soap/.test(f.text); }), "no word or news of it");
+    check(/SOAPED:/.test(r.card()), "no SOAPED line on the card");
     check(JSON.stringify(g.tales || null) === tales && !g.slips, "the soap told the ice's tale, or counted towards its idea");
     for (t = 0; t < 600 && p.slip > 0; t++) h.step(1);
     check(!p.slip && !p.dead, "they did not get up");
@@ -386,6 +388,8 @@ module.exports = function (test, check) {
       h.step(1); p.hunger = 0; minBreath = Math.min(minBreath, p.breath); if (p.swimming) swam = true;
     }
     check(p.x >= 85 && !swam && minBreath === r.w.P_BREATH, "did not walk across the top: x " + p.x.toFixed(1) + " swam " + swam);
+    p.x = 70.5; p.y = 76; p.task = null; p.idle = 100; g.tick++; r.w.pStep(g, p);
+    check(/AFLOAT:/.test(r.card()), "no AFLOAT line on the card");
     var q = r.w.peasantSpawn(g, 70.5, 79, true);
     for (t = 0; t < 10; t++) h.step(1);
     check(Math.floor(q.y) === 76 && !q.swimming && q.breath === r.w.P_BREATH, "dropped in, they did not bob up: y " + q.y);
@@ -402,9 +406,10 @@ module.exports = function (test, check) {
       for (var t = 0; t < 400 && !p.dead; t++) { h.step(1); ys.push(p.y); }
       var tops = [];
       for (var i = 2; i < ys.length; i++) if (ys[i - 1] < ys[i - 2] && ys[i] > ys[i - 1]) tops.push(ys[i - 1]);
-      out.push({ dead: !!p.dead, tops: tops, stun: p.stun, news: g.feed.some(function (f) { return /bounced off the springmoss/.test(f.text); }) });
+      out.push({ dead: !!p.dead, tops: tops, stun: p.stun, news: g.feed.some(function (f) { return /bounced off the springmoss/.test(f.text); }),
+                 card: /BOUNCED:/.test(r.card()) });
     }
-    check(!out[0].dead && out[0].stun === 0 && out[0].news, "springmoss did not save them: " + JSON.stringify(out[0]));
+    check(!out[0].dead && out[0].stun === 0 && out[0].news && out[0].card, "springmoss did not save them: " + JSON.stringify(out[0]));
     check(out[0].tops.length >= 2 && out[0].tops.every(function (y, k) { return k === 0 || y > out[0].tops[k - 1]; }), "the bounces did not get lower: " + JSON.stringify(out[0].tops));
     check(out[1].dead, "stone was as kind as moss");
   });
@@ -581,5 +586,48 @@ module.exports = function (test, check) {
     var landed = null;
     for (var t = 0; t < 120 && !p.dead; t++) { h.step(1); if (landed == null && t > 5 && !p.falling) landed = Math.floor(p.y); }
     check(!p.dead && landed === 177 && !p.stun, "the fall onto quicksilver killed or stunned them, or they sank: landed " + landed + " dead " + p.dead);
+  });
+
+  test("curios peasants: a villager in a log or a glowcap lying over a film of quicksilver walks on, not caught bobbing", function () {
+    for (var soft of ["WOOD", "GLOWCAP", "PLANT"]) {
+      var r = road(), g = r.g, p = r.p, h = r.h;
+      h.fill(61, 80, 18, 1, "QUICKSILVER"); h.fill(66, 79, 7, 1, soft);
+      p.x = 69.5; p.y = 79;
+      for (var t = 0; t < 1800 && p.x < 100; t++) {
+        if (!p.task || p.task.kind !== "explore") p.task = { kind: "explore", x: 110, y: 79, t: 0, high: 0 };
+        h.step(1); p.hunger = 0;
+      }
+      check(p.x >= 100 && !p.dead, "caught over quicksilver in " + soft + ": x " + p.x.toFixed(1) + "," + p.y.toFixed(1));
+    }
+  });
+
+  test("curios: acid eats mud and foam without leaving the air they were in scalding (both engines)", function () {
+    var r = both(function (h, g) {
+      var a = {};
+      [["MUD", 140], ["FOAM", 160], ["SAND", 180]].forEach(function (v) {
+        var x0 = v[1];
+        h.box(x0, 30, 10, 10); h.fill(x0 + 1, 37, 8, 2, v[0]); h.fill(x0 + 1, 33, 8, 2, "ACID");
+      });
+      var hot = { MUD: -1e9, FOAM: -1e9, SAND: -1e9 };
+      for (var t = 0; t < 600; t++) {
+        h.step(1);
+        [["MUD", 140], ["FOAM", 160], ["SAND", 180]].forEach(function (v) {
+          for (var y = 31; y < 39; y++) for (var x = v[1] + 1; x < v[1] + 9; x++) { var i = y * g.gw + x; if (g.m[i] === 0) hot[v[0]] = Math.max(hot[v[0]], g.T[i]); }
+        });
+      }
+      a.mud = Math.round(hot.MUD); a.foam = Math.round(hot.FOAM); a.sand = Math.round(hot.SAND);
+      a.mudLeft = h.count(141, 31, 148, 38, "MUD");
+      return a;
+    });
+    check(r.mudLeft < 16 && r.mud < 80 && r.foam < 80, "eaten mud or foam left hot air behind: " + JSON.stringify(r));
+  });
+
+  test("curios: mud dug out by a builder takes its water's heat with it", function () {
+    var h = H.open({ seed: 7, gw: 272 }), g = h.g, w = h.game;
+    h.key("c"); g.peasants = []; g.ducks = [];
+    h.place(100, 60, "MUD"); var j = 60 * g.gw + 100;
+    w.heatVacate(g, j);
+    w.heatSync(g, j);
+    check(g.m[j] === h.mat.EMPTY && g.T[j] < 40, "digging out mud left hot air: " + g.T[j]);
   });
 };

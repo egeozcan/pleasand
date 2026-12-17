@@ -268,6 +268,7 @@ function curiosReadout(g: Game, j: number, v: number) {
 interface Peasant {
   mudUntil?: number; glowUntil?: number; glowEatT?: number; giggleUntil?: number; giggleSafe?: number;
   woozyUntil?: number; woozyStop?: number; soapT?: number; foamT?: number; floatT?: number; boingT?: number;
+  cleanUntil?: number; boingUntil?: number;
 }
 /* (the first of each, for the news: a bit each) */
 interface Game { curNews?: number; }
@@ -319,7 +320,7 @@ function curiosBody(g: Game, p: Peasant, fx: number, fy: number, cf: number, cm:
     }
     /* a lid over them: along under it to where they can come up */
     for (var d = 1; d <= 8; d++) for (var s = -1; s <= 1; s += 2) {
-      if (!pBody(g, fx + s * d, fy - 9) && !pBody(g, fx + s, fy - 4)) { p.x += s; p.dir = s; return true; }
+      if (!pBody(g, fx + s * d, fy - 9) && !pBody(g, fx + s, fy) && !pBody(g, fx + s, fy - 4) && !pBody(g, fx + s, fy - 8)) { p.x += s; p.dir = s; return true; }
     }
   }
   if (cb === MAT.QUICKSILVER && cf !== MAT.QUICKSILVER && !(p.floatT > t) && p.state === "walk" && !p.sleep) {
@@ -328,7 +329,7 @@ function curiosBody(g: Game, p: Peasant, fx: number, fy: number, cf: number, cm:
   /* foam: washes them clean of everything a wash would, and puts out a fire */
   if (cf === MAT.FOAM || cm === MAT.FOAM) {
     var dirty = p.honeyUntil > t || p.mudUntil > t || p.acid > 0 || p.stingUntil > t || p.fire;
-    p.honeyUntil = 0; p.mudUntil = 0; p.acid = 0; p.stingUntil = 0;
+    p.honeyUntil = 0; p.mudUntil = 0; p.acid = 0; p.stingUntil = 0; p.cleanUntil = t + 600;
     if (p.fire) { p.fire = 0; p.fireTo = null; g.fx.hiss++; }
     if (dirty || !(p.foamT > t)) {
       if (!(p.foamT > t)) { p.foamT = t + 120; if (dirty) { pSay(g, p, "squeaky", true); curiosNews(g, p, CN_FOAM); } }
@@ -420,6 +421,7 @@ function curiosFlyHit(g: Game, p: Peasant, nx: number, ny: number, hx: boolean, 
     if (vt || !hx) { p.vy = -p.vy * 0.75; p.vx *= 0.9; }
     if (hx || !vt) { p.vx = -p.vx * 0.75; }
     if (!(p.boingT > g.tick)) { p.boingT = g.tick + 30; pSay(g, p, "boing", true); curiosNews(g, p, CN_BOING); }
+    p.boingUntil = g.tick + 600;
     sparks(g, p.x, p.y, 6, 0.6, [hex32("#a8f08a"), hex32("#e6ff9a")], 16, 0.5, PK_GLINT);
     g.fx.whee++;
   } else {
@@ -436,8 +438,9 @@ function curiosOnMoss(g: Game, x: number, y: number) { return curiosUnder(g, x, 
 /* (pLand) a fall onto springmoss: up again, half as high, with room overhead; and no harm either way. onto quicksilver:
    a splash, and no harm, as in water. true if handled */
 function curiosLand(g: Game, p: Peasant, drop: number) {
-  var x = Math.floor(p.x), y = Math.floor(p.y);
-  if (curiosUnder(g, x, y, MAT.QUICKSILVER) && !curiosOnMoss(g, x, y)) {
+  var x = Math.floor(p.x), y = Math.floor(p.y), pool = false;
+  for (var dx = -1; dx <= 1; dx++) if (pCell(g, x + dx, y + 1) === MAT.QUICKSILVER && pCell(g, x + dx, y) !== MAT.QUICKSILVER && pQsHeldAt(g, x + dx, y + 1)) pool = true;
+  if (pool && !curiosOnMoss(g, x, y)) {
     if (drop > 34) { sparks(g, p.x, p.y, 8, 0.8, [hex32("#ffffff"), hex32("#c6cfd9")], 20, 0.6, PK_GLINT); g.fx.splash++; }
     return true;
   }
@@ -445,6 +448,7 @@ function curiosLand(g: Game, p: Peasant, drop: number) {
   if (drop > 8 && !p.sleep) {
     var room = true;
     for (var h = 9; h <= 14 && room; h++) if (pBody(g, x, y - h)) room = false;
+    p.boingUntil = g.tick + 600;
     if (room) {
       pLeap(p, 0.3 * Math.sqrt(drop), 0);
       p.waveUntil = g.tick + 20;
@@ -479,4 +483,9 @@ function curiosLines(g: Game, p: Peasant, lab: (k: string, s: string) => void) {
   if (p.glowUntil > t) lab("GLOW", "ate a glowcap: glowing, and the cold bites less. " + secs(p.glowUntil));
   if (p.giggleUntil > t) lab("GIGGLES", "breathed giggle spores. " + secs(p.giggleUntil));
   if (p.woozyUntil > t) lab("WOOZY", "quicksilver fumes. slow, and stopping to think. " + secs(p.woozyUntil));
+  if (p.cleanUntil > t) lab("CLEAN", "squeaky clean from the foam. " + secs(p.cleanUntil));
+  if (p.boingUntil > t) lab("BOUNCED", "off springmoss, without a scratch. " + secs(p.boingUntil));
+  if (p.soapT > t) lab("SOAPED", "went down on wet soap. " + secs(p.soapT));
+  var fx = Math.floor(p.x), fy = Math.floor(p.y);
+  if (p.state === "walk" && pCell(g, fx, fy) !== MAT.QUICKSILVER && pCell(g, fx, fy + 1) === MAT.QUICKSILVER) lab("AFLOAT", "standing on quicksilver");
 }

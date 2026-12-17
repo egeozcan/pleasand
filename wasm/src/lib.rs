@@ -3809,8 +3809,12 @@ fn liquid(g: &G, i: i32, x: i32, y: i32) {
                 p = 0.04;
             }
             if p != 0.0 && rnd() < p {
-                g.lat.s(j, 0.0);
-                m.s(j, EMPTY);
+                if t == MUD || t == FOAM {
+                    heat_vanish(g, j);
+                } else {
+                    g.lat.s(j, 0.0);
+                    m.s(j, EMPTY);
+                }
                 if rnd() < 0.3 {
                     gone = true;
                 }

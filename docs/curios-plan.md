@@ -60,14 +60,14 @@ The tests in `test/curios.js` play each of these chains in both engines:
 
 | Effect | Kind | What shows | CURSOR |
 | --- | --- | --- | --- |
-| Squeaky clean, in foam | good | Bubbles. Honey, mud, acid, a sting and fire are all cleared. | |
-| Safe landing on springmoss | good | They bounce, each time lower. A throw that kills on stone leaves them unhurt here. | |
+| Squeaky clean, in foam | good | Bubbles. Honey, mud, acid, a sting and fire are all cleared. | CLEAN |
+| Safe landing on springmoss | good | They bounce, each time lower. A throw that kills on stone leaves them unhurt here. | BOUNCED |
 | A glowcap snack | good, odd | They glow for a minute, and the cold bites half as hard. | GLOW |
-| Soapy slip | bad | They go down on their back, as on ice. Soap has its own news and none of the ice's tale or ideas. | |
+| Soapy slip | bad | They go down on their back, as on ice. Soap has its own news and none of the ice's tale or ideas. | SOAPED |
 | Muddy boots | bad | Brown boots, three fifths of their pace for 8 s. Water or foam washes them. | BOOTS |
 | Woozy, from fumes | bad, odd | Green skin. They sway, walk at 70%, and stop now and then. | WOOZY |
 | The giggles, from spores | odd | They stand and shake for 3 to 5 s, then cannot catch it again for 20 s. | GIGGLES |
-| Walking on quicksilver | odd | They stand on the surface of a pool lying on firm ground. One dropped in bobs up without swimming. A throw at it or a fall onto it does them no harm, as water would. | |
+| Walking on quicksilver | odd | They stand on the surface of a pool lying on firm ground. One dropped in bobs up without swimming. A throw at it or a fall onto a held pool does them no harm, as water would. | AFLOAT |
 
 The first of each makes village news. Urgent work goes on through the giggles and the woozy spells, only slower.
 None of the effects can kill. The one way to die in a curio is the old one: shut under a lid in a pool of
@@ -105,24 +105,29 @@ argument of `sim_sand`. Harness scenario version 21 turns it on.
 **Peasants.**
 
 - Glowcaps and puffballs are soft and walked through, like flowers.
-- A quicksilver pool holds a peasant only with their feet out of it. A new table, `P_FOOTOUT`, which is `P_SOFT`
-  plus quicksilver, drives this in `pGround`, both paths of `pFoot`, and `navFootQ`.
+- A quicksilver pool holds a peasant only with their feet out of it. `pFootOut` drives this in `pGround`, both
+  paths of `pFoot`, and `navFootQ`: a quicksilver cell holds whatever stands in it except quicksilver, so a soft
+  cell (a flower, a glowcap) over a quicksilver film stands like grass over sand rather than looping the bob-up.
 - It holds them only as a pool lying on something firm (`pQsHeld`). Drops caught in a bush, or hanging in the air,
   hold nobody. This came out of the curios soak: rain from fumes caught in a tree had lifted villagers into the
-  leaves.
+  leaves. A soft cell beside the pool unholds it too.
+- Acid eating mud or foam, and a builder digging them out, settle the books with `heatVanish`, so the water they
+  carry leaves no hot air behind.
 - The bridge trigger in `pStepX` ignores quicksilver.
 - Builders dig through soap, mud and the growing things, put boards through foam, fumes and spores, and shove
   quicksilver aside.
 
 ## Evidence
 
-- **Tests.** `test/curios.js` has 30 tests:
+- **Tests.** `test/curios.js` has 33 tests:
   - Each material scene runs in both engines, and the two must match cell for cell and die for die.
   - Each hint is set up through the picker with the real brushes, within 1800 ticks.
   - There are villager tests, a test that the fast and slow footing paths agree, and a building-site test.
+  - Regression tests cover fumes in open air raining back, a long fall onto quicksilver, a soft cell over a
+    quicksilver film, acid on mud and foam leaving cool air, and mud dug out by a builder.
 - **Full suite.** It passes, including every WebAssembly test and the old recordings.
 - **Soak.** The new `--preset curios` strews every curio along the road and adds an oil fire with ash falling into
-  it. Seeds 1 to 3, 18,000 ticks each: all clean, no deaths, nobody stuck. In those villages the giggles, glowing,
+  it. Seeds 1 to 20, 18,000 ticks each: no deaths, and nobody stuck but on seed 17 (see Known limits). In those villages the giggles, glowing,
   muddy boots, slipping and walking on quicksilver all happened without being staged.
 - **Performance.**
   - `harness/bench.js --ab` against `99dfff0` gives B/A 0.999 for the median and 0.993 for p95, with identical
@@ -131,6 +136,10 @@ argument of `sim_sand`. Harness scenario version 21 turns it on.
     same scene in like ids (PIP, ash and honey). Like PIP, the new ids miss Rust's 64-bit word masks.
 
 ## Known limits
+
+- Curios soak seed 17 flags a builder treading water for 2,400 ticks at the top of a flooded mine ladder, 35 cells
+  from any curio. The same wait happens with the curio rules switched off at that tick, and the builder gives up
+  and moves on at tick 14,000; it is the old flooded-shaft wait, not a curio.
 
 - A splash that flings amalgam as a loose grain loses its gold. A flung grain has no aux byte.
 - A woodpile smothered by foam or mud stops flaming, but the embers inside it smoulder on.

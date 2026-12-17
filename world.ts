@@ -1454,7 +1454,9 @@ function sandLiquid(g: Game, i: number, x: number, y: number) {
       if (p && Math.random() < p) {
         /* the air left behind keeps its heat, but not the half-melted ice's melting heat: that is a couple of hundred
            degrees, in a cell of air */
-        g.lat[j] = 0; m[j] = MAT.EMPTY;
+        /* (mud and foam are water's family, worth its melting heat: that goes with them, not into the air. curios.ts) */
+        if (t === MAT.MUD || t === MAT.FOAM) heatVanish(g, j);
+        else { g.lat[j] = 0; m[j] = MAT.EMPTY; }
         if (Math.random() < 0.3) gone = true;   /* acid is used up eating things */
       }
     }

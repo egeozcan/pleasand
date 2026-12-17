@@ -1202,7 +1202,11 @@ function heatTaken(g: Game, j: number) {
   heatVanish(g, j);
   return true;
 }
-function heatVacate(g: Game, j: number) { if (!heatTaken(g, j)) { g.m[j] = MAT.EMPTY; heatSync(g, j); } }
+function heatVacate(g: Game, j: number) {
+  /* (mud and foam carry water's melting heat on their books: taken away, it goes with them. curios.ts) */
+  if (g.m[j] === MAT.MUD || g.m[j] === MAT.FOAM || g.hm[j] === MAT.MUD || g.hm[j] === MAT.FOAM) { heatVanish(g, j); return; }
+  if (!heatTaken(g, j)) { g.m[j] = MAT.EMPTY; heatSync(g, j); }
+}
 function heatVanish(g: Game, j: number) {
   var t = g.T[j];
   g.m[j] = MAT.EMPTY; g.vy[j] = 0; g.aux[j] = 0; g.lat[j] = 0;
