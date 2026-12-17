@@ -5,7 +5,7 @@
 
 interface Peasant {
   soakedUntil?: number; snugUntil?: number; dunkUntil?: number;
-  rescue?: { from: number; ring: boolean; start: number; best: number; progress: number; pulled?: boolean; landed?: boolean; snag?: boolean };
+  rescue?: { from: number; ring: boolean; start: number; best: number; progress: number; pulled?: boolean; landed?: boolean; snag?: boolean; chill?: boolean };
   nextRescue?: number; wrappedUntil?: number; waveUntil?: number;
 }
 
@@ -39,14 +39,17 @@ function rescueWrap(g: Game, p: Peasant, q: Peasant) {
   if (p !== q) feed(g, p.short + " put " + q.short + " out with a wet scarf", "#9eeaff", "scarf", q);
 }
 
-function rescueFree(g: Game, p: Peasant) {
+/* (chill: a ring for somebody freezing in the water, in winter, when everybody on the bank is chilly too. a neighbour
+   on their way to a room or a fire stops to throw it, if they are not too cold themselves. hardy.ts) */
+function rescueFree(g: Game, p: Peasant, chill = false) {
   if (p.dead || p.state !== "walk" || p.fire || p.rope || p.climb || p.chute || p.jumping || p.falling || p.swimming ||
       p.panic || p.stun || p.slip || p.ivx || p.sleep || p.acid || p.stingUntil > g.tick || p.roll || p.buried || p.sink || p.zap ||
-      p.hunger > P_HUNGRY || p.cold >= SHELTER_COLD || p.ride || p.rescue ||
+      p.hunger > P_HUNGRY || p.cold >= (chill ? 300 : SHELTER_COLD) || p.ride || p.rescue ||
       p.pail || p.sweep?.length || p.mortar || p.barrel || p.rubble || p.hlWood || p.hlChop) return false;
   var k = p.task;
   if (k && !(k.kind === "rescue" || k.kind === "toast" || k.kind === "explore" || k.kind === "watch" ||
-             k.kind === "admire" || (k.kind === "warm" && k.social))) return false;
+             k.kind === "admire" || (k.kind === "warm" && k.social) ||
+             (chill && !k.resting && (k.kind === "shelter" || k.winterFire || k.kind === "huddle")))) return false;
   return rescueBank(g, Math.floor(p.x), Math.floor(p.y));
 }
 
@@ -91,18 +94,19 @@ function rescueReach(g: Game, p: Peasant, q: Peasant, ring: boolean, flying: boo
   return true;
 }
 
-function rescuePair(g: Game, q: Peasant, ring: boolean) {
+function rescuePair(g: Game, q: Peasant, ring: boolean, chill = false) {
   var best: Peasant = null, dist = ring ? P_ROPE + 1 : 19;
   for (var p of g.peasants) {
     var d = Math.abs(q.x - p.x);
     if (p === q || d >= dist || (!ring && !(p.soakedUntil > g.tick)) || p.task?.kind === "rescue" ||
-        !rescueFree(g, p) || !rescueReach(g, p, q, ring, true)) continue;
+        !rescueFree(g, p, chill) || !rescueReach(g, p, q, ring, true)) continue;
     best = p; dist = d;
   }
   if (!best) return;
   best.task = { kind: "rescue", who: q.id };
   best.idle = 0; best.dir = q.x < best.x ? -1 : 1;
   q.rescue = { from: best.id, ring, start: g.tick, best: 2 * P_ROPE, progress: g.tick };
+  if (chill) q.rescue.chill = true;
   pSay(g, best, ring ? "catchRing" : "scarf", false, q);
 }
 
@@ -153,7 +157,7 @@ function rescueStep(g: Game) {
     if (q.rescue) {
       var p = handPid(g, q.rescue.from);
       if (rescueHolding(p, q)) {
-        if (rescueFree(g, p) && rescueKeep(g, p, q)) continue;
+        if (rescueFree(g, p, !!q.rescue.chill) && rescueKeep(g, p, q)) continue;
         p.task = null;
       }
       q.nextRescue = g.tick + (q.rescue.ring ? 90 : 20);
@@ -163,6 +167,9 @@ function rescueStep(g: Game) {
     if (q.fire && !(q.soakedUntil > g.tick)) rescuePair(g, q, false);
     else if (!q.fire && q.swimming && (q.dunkUntil > g.tick || q.breath <= P_BREATH - 24 || (!q.task && q.swimT > 300)) &&
              WET[pCell(g, Math.floor(q.x), Math.floor(q.y))]) rescuePair(g, q, true);
+    /* (swimming a good while and freezing in it: a ring for them too, task or no task. hardy.ts) */
+    else if (HARDY && !q.fire && q.swimming && q.swimT > 300 && q.cold >= SHELTER_COLD && WET[pCell(g, Math.floor(q.x), Math.floor(q.y))])
+      rescuePair(g, q, true, true);
   }
 }
 

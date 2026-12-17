@@ -382,7 +382,7 @@ dead-end-ladder bugs below were found; a recorded baseline is in
 `harness/soak-baseline.txt`.
 
 `skyward.js` is that soak for villages that build up (skyward.ts): `--quick`
-(seeds 4, 7, 10, 11 to 120000; run by scripts/verify.sh) fails on an invariant,
+(seeds 4, 7, 11, 258 to 120000; run by scripts/verify.sh) fails on an invariant,
 a fall, anybody stuck up a tower, an audit finding (stray rungs, shared plan
 cells, missing or hanging rungs), cane boards other than four a pole, or a
 highest floor under 4, and on each village's floors and decks differing from

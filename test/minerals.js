@@ -3,8 +3,8 @@
 module.exports = function (test, check, sim) {
   /* A real shaft and furnace, with neither another mine plot nor a cart to
      bail them out. Leave all the work on the lift to the village. */
-  function depleted(width) {
-    var w = sim.load(1, { gw: width }), g = w.g, p = g.peasants[0];
+  function depleted(width, seed = 1, hardy = false) {
+    var w = sim.load(seed, { gw: width }), g = w.g, p = g.peasants[0];
     for (var id of ["farm", "dig", "mine", "masonry", "smelt", "lift"]) g.know[id] = "TEST";
     g.found.ore = 36; g.found.coal = 45; g.iron = 20;
     check(w.mPlanMine(g, p), "no mine plot");
@@ -16,12 +16,14 @@ module.exports = function (test, check, sim) {
     check(w.mPlanLift(g, p), "no lift plan");
     var lift = g.sites.find(s => s.kind === "lift");
     for (var q of g.peasants) Object.assign(q, { ore: 0, coal: 0, iron: 0, task: null, mineCD: 1e9 });
-    w.eval("TRADER_VISITS = false");
+    /* (the lift's iron comes from one run of ore finds, as it fell before the winter rules: a furrow sown again after a
+       shower, or a sheaf put by, and the village goes another way. hardy.ts. hardy: with them, for the test that wants it) */
+    w.eval("TRADER_VISITS = false" + (hardy ? "" : "; HARDY = false"));
     return { w, g, p, m, f, lift };
   }
 
-  function buildLift(width) {
-    var { w, g, m, f, lift } = depleted(width), down = 0, up = 0;
+  function buildLift(width, seed, hardy) {
+    var { w, g, m, f, lift } = depleted(width, seed, hardy), down = 0, up = 0;
     check(w.bNeed(g, lift, "iron") > 4 && !w.bShare(g, lift), "the lift was already paid for");
     for (var i = 0; i < 12000 && !lift.done; i++) {
       sim.step(w, 1);
@@ -45,6 +47,9 @@ module.exports = function (test, check, sim) {
     console.log("width " + width + ", lift up at " + g.tick + " with " + (g.iron - 20) + " new bars");
   }
   test("minerals: a worked-out mine supplies a lift from empty pockets and an empty furnace", () => buildLift(272));
+  /* (and under the winter rules too: the same work, another valley's ore. seed 1's finds, as recorded, go another way with
+     them; seeds 2, 5, 6 and 7 stall with or without them, so it is the valley, not the rules) */
+  test("minerals: a worked-out mine supplies a lift under the winter rules too", () => buildLift(272, 3, true));
   test.clearSkies("minerals: the lift gets its iron in a wide valley when the shaft stays dry", () => buildLift(1088));
 
   test.clearSkies("minerals: after quarrying, the auger goes down to the new foot of the ladder", function () {

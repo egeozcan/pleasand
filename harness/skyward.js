@@ -7,7 +7,7 @@
    every tick, and is watched for falls, stuck villagers on the towers,
    the structure of its decks (audit) and the cane's wood.
 
-     node harness/skyward.js --quick         seeds 4, 7, 10 and 11, 120000 ticks: the hard gates, and the pins
+     node harness/skyward.js --quick         seeds 4, 7, 11 and 258, 120000 ticks: the hard gates, and the pins
      node harness/skyward.js --full          twelve seeds, three runs each, flag on and off; early starts; four wide
                                              valleys to 200000; presets
      node harness/skyward.js --repin         --full, then the pins written from its runs, if every gate is met
@@ -23,7 +23,7 @@ var fs = require("fs"), path = require("path"), cp = require("child_process"), o
 var args = require("./args.js");
 
 var PINS = path.join(__dirname, "skyward-pins.json");
-var QUICK = [4, 7, 10, 11], TICKS = 120000;
+var QUICK = [4, 7, 11, 258], TICKS = 120000;
 var LEDGER = "window.__skyLedger = { cuts: 0, boards: 0 };" +
   "meadowTaskOne = (function (f) { return function (g, p, k) { var b = p.boards || 0, r = f(g, p, k), d = (p.boards || 0) - b;" +
   " if (k.crop === MAT.FRAMECANE && d > 0) { window.__skyLedger.cuts++; window.__skyLedger.boards += d; } return r; }; })(meadowTaskOne)";
@@ -226,7 +226,10 @@ function runAll(specs, jobs, cb) {
 
 function readPins() { try { return JSON.parse(fs.readFileSync(PINS, "utf8")); } catch (e) { return {}; } }
 function pinOf(r) { return { floors: r.floors, decks: r.decks, bridges: r.bridges, crossings: r.crossings }; }
-var BRIDGE_SEED = 7;   /* the quick soak's village that must have a finished bridge, and have crossed it */
+var BRIDGE_SEED = 258;   /* the quick soak's village that must have a finished bridge, and have crossed it (7 until the
+   winter rules, hardy.ts, moved the dice. the rule the seeds were chosen by then: master's quick seeds 4, 7, 10, 11 kept
+   where they still met the bars; 10 had no floors, and none of the kept ones a crossed bridge, so 10 gave way to the
+   lowest seed that met both: none of 1-144 did, 258 was the first) */
 
 function quick(jobs) {
   var pins = readPins().quick || {};

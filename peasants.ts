@@ -576,6 +576,10 @@ function pDie(g: Game, p: Peasant, cause: string) {
     var heir = pOther(g, p, g.gw);
     if (heir) { heir.sheaves = (heir.sheaves || 0) + p.sheaves; p.sheaves = 0; }
   }
+  if (HARDY && p.firewood) {   /* (the firewood put by, to the nearest: hardy.ts) */
+    var kin = pOther(g, p, g.gw);
+    if (kin) { kin.firewood = Math.min(HARDY_FIREWOOD, (kin.firewood || 0) + p.firewood); p.firewood = 0; }
+  }
   if (cause === "splat" && p.fromSpace > 0) cause = "reentry";
   g.rip++;
   if (g.causes) g.causes[cause] = (g.causes[cause] || 0) + 1;
@@ -1053,7 +1057,7 @@ function pHeat(g: Game, p: Peasant, fx: number, fy: number) {
   var loss = exposed ? (p.cold >= SHELTER_COLD ? WINTER_CHILLED_LOSS : WINTER_LOSS) : 0;
   if (!sheltered && lo < P_CHILL) loss = Math.max(loss, Math.min(6, (P_CHILL - lo) / 12));
   if (loss > 0 && !p.fire) {
-    p.cold += p.snugUntil > g.tick ? loss * 0.5 : loss;
+    p.cold += p.snugUntil > g.tick || p.huddleUntil > g.tick ? loss * 0.5 : loss;
     if (p.cold > 90 && p.sayT <= 0 && Math.random() < 0.012) pSay(g, p, "cold", true);
     if (p.cold > P_FREEZE) { pDie(g, p, "freeze"); return true; }
   } else if (p.cold > 0) p.cold = Math.max(0, p.cold - (hi > 30 || p.fire ? 4 : 0.6));
@@ -2022,6 +2026,7 @@ function pStepX(g: Game, p: Peasant, sp: number, swim?: boolean) {
     /* (a lintel, or a low overhang, at head height: and room under it, a step or two down. ducking under it, down
        they go: as a route expects, paths.ts navEdges) */
     if (k > 3 && !swim) { var dn = pDuckUnder(g, nfx, fy); if (dn) { p.y = fy + dn; p.x = nx; return true; } }
+    if (k > 3 && swim) { var dv = hardyDuck(g, p, nfx, fy); if (dv) { p.y = fy + dv; p.x = nx; return true; } }   /* (under a lip, for air: hardy.ts) */
     if (k > 3) {
       /* a ladder up it: that is what it is for */
       if (!swim && !p.fire && bLadderUp(g, p, fx, fy)) return false;   /* (not burning: they would only let go of it) */
@@ -2085,7 +2090,8 @@ function pWalk(g: Game, p: Peasant, wading: number) {
     penLook = pRoam(g, p, fx);
   }
   if (!scared && isWinter(g) && p.cold >= SHELTER_COLD && !(p.shelterRetry > g.tick) && p.anim % 30 === 0 &&
-      !(p.task && (p.task.kind === "shelter" || p.task.kind === "digout" || (p.task.kind === "eat" && p.hunger > P_HUNGRY * 4)))) seasonSeek(g, p);
+      !(p.task && (p.task.kind === "shelter" || p.task.kind === "digout" || (p.task.kind === "eat" && p.hunger > P_HUNGRY * 4) ||
+        (HARDY && (p.task.winterFire || p.task.kind === "rescue" || p.task.kind === "toast"))))) seasonSeek(g, p);
   /* The clocks below still run while they pull. */
   var helping = RESCUES && (p.rescue || p.soakedUntil > g.tick || p.task?.kind === "rescue" || p.task?.kind === "toast") &&
     rescueWalk(g, p, fx, fy);
@@ -2170,7 +2176,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
     if (!scared && !struggling && (!wading || shallows || p.wadeT > 300 || p.hunger > P_HUNGRY || (p.task && (p.task.src || p.task.winterFire || p.task.kind === "tidy" || p.task.kind === "pfill" || p.task.kind === "chase" || p.task.kind === "shelter" || p.task.kind === "digout" || hlErrand(p.task)) && !p.swimming))) {
       /* (starving, and busy with something else: down tools, and look for food first. once: if there is none to be had,
          eatCD keeps them at the job) */
-      if (p.task && p.task.kind !== "eat" && p.task.job !== "meal" && p.task.kind !== "digout" && p.hunger > P_HUNGRY * 4 && !p.eatCD && !p.climb && !p.rope && (p.anim % 60) === 0) {
+      if (p.task && p.task.kind !== "eat" && p.task.job !== "meal" && p.task.kind !== "digout" && p.hunger > P_HUNGRY * 4 && !p.eatCD && !p.climb && !p.rope && (p.anim % 60) === 0 && !hardyKeepWalking(p)) {
         pFoodTask(g, p);
       }
       if (!p.task && p.caveT >= P_CAVE_WAIT && !(p.caveCD > g.tick) && !p.climb && !p.rope && !p.jumping) {
@@ -2181,7 +2187,8 @@ function pWalk(g: Game, p: Peasant, wading: number) {
         var pen = pPenned(g, p);
         if (pen && !pTryDigOut(g, p, pen)) p.caveCD = Math.max(p.caveCD || 0, g.tick + 600);
       }
-      if (!p.task && !p.taskCD && (p.anim % 20) === 0) pPickTask(g, p);
+      hardyFwKeep(p);   /* (firewood lent to a fire let be: back in the bundle, before anything else can have it. hardy.ts) */
+      if (!p.task && !p.taskCD && (p.anim % 20) === 0) hardyPick(g, p);   /* (pPickTask: cold, out, between looks for warmth, only what keeps them alive. hardy.ts) */
       if (p.task) {
         var busy = pTask(g, p);
         /* gave up on it (out of reach, gone, taking too long): leave it a while before looking for another */
@@ -2196,7 +2203,9 @@ function pWalk(g: Game, p: Peasant, wading: number) {
       else if (P_SOFT[pCell(g, fx, fy)] && Math.random() < 0.004) { var up = navUp(g, fx, fy); if (up >= 0 && fy - up <= P_JUMP) pTryUp(g, p, fx, fy, up); }
     }
     var rush = p.task && ((p.task.kind === "bucket" && p.task.site) || p.task.kind === "chase");   /* (the bucket brigade runs. so does somebody after their house: hand.ts) */
-    var pace = (p.fire ? 0.5 : (p.panic || rush ? 0.4 : (wading ? 0.12 : 0.18))) * (p.cold > 200 ? 0.5 : 1);
+    /* (frozen stiff, they slow down. not on the way to a warm room or a fire, though: then they hurry. hardy.ts) */
+    var homeward = HARDY && p.task && (p.task.kind === "shelter" || p.task.winterFire);
+    var pace = (p.fire ? 0.5 : (p.panic || rush ? 0.4 : (wading ? 0.12 : 0.18))) * (p.cold > 200 && !homeward ? 0.5 : 1);
     if (p.stingUntil > g.tick && !scared && !rush) pace *= 0.6;
     if (p.hold) { if (p.ivx) pGlide(g, p); }
     else if (!wading && pOnIce(g, fx, fy)) pIceStep(g, p, pace);
@@ -2734,7 +2743,7 @@ function pCampGround(g: Game, p: Peasant, x: number, fy: number, stacked = false
    for food and found none gets on with other things for a while. really hungry: further, and further up and down, out
    of a mine to the fields, ripe wheat first. starving: anywhere at all) */
 function pFoodTask(g: Game, p: Peasant) {
-  if (p.sheaves && p.hunger > P_HUNGRY) { p.sheaves--; loftEat(g, p); return true; }
+  if (p.sheaves && p.hunger > (HARDY && !isWinter(g) ? P_HUNGRY * 3 : P_HUNGRY)) { p.sheaves--; loftEat(g, p); return true; }   /* (put by for the winter: hardy.ts) */
   if (lSnack(g, p)) return true;   /* (a salt fish out of their pocket: leftovers.ts) */
   var t = null, edible = function (g2, x: number, y: number) { return !pAvoid(g2, p, x) && pEdible(g2, x, y) && !pNoField(g2, p, x, y); };
   if (p.hunger > P_HUNGRY && !p.eatCD) {
@@ -2761,6 +2770,8 @@ function pPickTask(g: Game, p: Peasant) {
   if (iUrgent(g, p)) return;
   /* really hungry: food comes before rocket packs and building (pFoodTask again, below, for the merely peckish) */
   if (p.hunger > P_HUNGRY * 2 && pFoodTask(g, p)) return;
+  /* a neighbour starving, who could not find anything, and a sheaf or a fish in their pocket: that first (hardy.ts) */
+  if (HARDY && hardyBite(g, p)) return;
   if ((p.stingUntil > g.tick || p.acid > 0) && p.cold < SHELTER_COLD && meadowFind(g, p, MAT.BALM)) return;
   if (g.trader && traderShop(g, p)) return;
   /* iron in their pocket and oil in a tank: a rocket pack (oil.ts) */
@@ -2770,6 +2781,8 @@ function pPickTask(g: Game, p: Peasant) {
   var choppable = function (g2, x: number, y: number) { return !pAvoid(g2, p, x) && pChoppable(g2, x, y); };
   if (pFoodTask(g, p)) return;
   if (GARDENS && gardenPick(g, p)) return;
+  /* the end of summer: firewood and sheaves put by (hardy.ts) */
+  if (HARDY && hardyLayIn(g, p)) return;
   /* bed, warmth, building, planting: see build.ts. bright ideas, and what came of them: ideas.ts */
   if (bPick(g, p)) return;
   if (iPick(g, p)) return;
@@ -2861,6 +2874,9 @@ function pTask(g: Game, p: Peasant) {
   var gw = g.gw, fx = Math.floor(p.x), fy = Math.floor(p.y), j = k.y * gw + k.x, c, set, more, ok;
   if (k.kind === "forage") return meadowTask(g, p, k);
   if (k.kind === "garden") return gardenTask(g, p, k);
+  if (k.kind === "layin") return hardyLayInTask(g, p, k);
+  if (k.kind === "huddle") return hardyHuddleTask(g, p, k);
+  if (k.kind === "bite") return hardyBiteTask(g, p, k);
   if (k.winterFire && !isWinter(g)) return iDone(p, true);
   if (++k.t > (k.want ? 2400 : 900)) { if (k.kind === "eat") pGiveUp(g, p, k.x); else p.task = null; return false; }   /* (food they never got to: let be) */
   set = k.kind === "eat" ? P_FOOD : (k.kind === "chop" ? P_WOOD : (k.kind === "light" ? P_TINDER : null));
@@ -2916,7 +2932,9 @@ function pTask(g: Game, p: Peasant) {
       p.logs = (p.logs || 0) + 1; p.bored = Math.max(0, p.bored - 300); k.n++;
       if (k.n === 1 && (p.sayT <= 0 || Math.random() < 0.3)) pSay(g, p, "chop");
       pFell(g, p, k.x, k.y);
-      more = (!k.winterFire || p.logs < 3) && k.n < (k.want ? P_LOGS : P_CHOPS) && p.logs < P_LOGS ? pFindCut(g, p, k.x, k.y, firewood) : null;
+      if (k.stock) hardyStockLog(p);   /* (into the woodpile they carry: hardy.ts) */
+      more = k.stock ? ((p.firewood || 0) < HARDY_FIREWOOD && k.n < P_LOGS ? pFindCut(g, p, k.x, k.y, firewood) : null) :
+        (!k.winterFire || p.logs < 3) && k.n < (k.want ? P_LOGS : P_CHOPS) && p.logs < P_LOGS ? pFindCut(g, p, k.x, k.y, firewood) : null;
       if (more) { k.x = more.x; k.y = more.y; }
       else if (k.winterFire) {
         iDone(p, true); seasonSeek(g, p);

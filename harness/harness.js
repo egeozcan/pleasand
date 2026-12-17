@@ -1219,6 +1219,7 @@ Harness.prototype.scenario = function () {
   if (version === 16 && this._eval("typeof VILLAGE_PASTIMES !== 'undefined' && VILLAGE_PASTIMES")) version = 17;
   if (version === 17 && this._eval("typeof SKYWARD !== 'undefined' && SKYWARD")) version = 18;
   if (version === 18 && this._eval("typeof GARDENS !== 'undefined' && GARDENS")) version = 19;
+  if (version === 19 && this._eval("typeof HARDY !== 'undefined' && HARDY")) version = 20;
   var sc = { version: version, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
   /* Flyouts cover part of the field. Keep their positions separate from the simulation version. */
   var groups = this._eval("typeof BRUSH_GROUPS !== 'undefined' && BRUSH_GROUPS");
@@ -1360,6 +1361,8 @@ Harness.prototype.replay = function (sc, opts) {
   if (skyward != null) this._eval("SKYWARD = " + (this._scVersion >= 18));
   var gardens = this._eval("typeof GARDENS !== 'undefined' ? GARDENS : null");
   if (gardens != null) this._eval("GARDENS = " + (this._scVersion >= 19));
+  var hardy = this._eval("typeof HARDY !== 'undefined' ? HARDY : null");
+  if (hardy != null) this._eval("HARDY = " + (this._scVersion >= 20));
   var oldRoad = this._scVersion < 10 && this._eval("typeof TRADER_VISITS !== 'undefined' && TRADER_VISITS");
   if (oldRoad) this._eval("TRADER_VISITS = false");
   try {
@@ -1383,6 +1386,7 @@ Harness.prototype.replay = function (sc, opts) {
     if (pastimes != null) this._eval("VILLAGE_PASTIMES = " + pastimes);
     if (skyward != null) this._eval("SKYWARD = " + skyward);
     if (gardens != null) this._eval("GARDENS = " + gardens);
+    if (hardy != null) this._eval("HARDY = " + hardy);
     if (oldRoad) this._eval("TRADER_VISITS = true");
     if (oldSeeds) this._eval("PLANT_SCATTER = true");
     if (oldPlants) this._eval("PLANT_LIFE = true");

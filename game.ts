@@ -1923,6 +1923,8 @@ function pMood(g: Game, p: Peasant) {
   }
   if (p.swimming) return "is swimming";
   if (p.task?.loft) return loftMood(p.task);
+  var hardy = hardyMood(g, p);
+  if (hardy) return hardy;
   if (p.task && p.task.kind === "shelter") return p.task.resting ? "is warming up indoors" : "is heading inside to warm up";
   if (p.task?.kind === "garden") return p.task.tending ? "is tending balm for a sting" :
     p.task.crop === MAT.BALM ? "is planting balm" : "is planting breadberries";

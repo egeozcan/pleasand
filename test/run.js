@@ -41,7 +41,7 @@ function withFixture(name, fn, prepare, leafRoofs = false) {
 test.fixedClimate = function (name, fn, recordedVillage) {
   withFixture(name, fn, function (w) {
     require("../harness/loader").useOriginalClimate(expr => w.eval(expr));
-    if (recordedVillage) w.eval("PLANT_LIFE = false; TRADER_VISITS = false; SKYWARD = false");
+    if (recordedVillage) w.eval("PLANT_LIFE = false; TRADER_VISITS = false; SKYWARD = false; HARDY = false");
     w.eval("heatReset(g)");
   }, recordedVillage);
 };
@@ -3899,6 +3899,8 @@ require("./turf.js")(test, check, sim);
 require("./plants.js")(test, check);
 require("./meadow.js")(test, check);
 require("./gardens.js")(test, check, sim);
+/* getting through the winter: laying in, huddling, a bite brought, a drowned furrow sown (hardy.ts) */
+require("./hardy.js")(test, check, sim);
 /* the hill: the heap at the mine head, and a stepped green hill built out of it (hill.ts, docs/hill-plan.md phase 2) */
 require("./geom.js")(test, check, sim);
 require("./hill.js")(test, check, sim);

@@ -437,30 +437,41 @@ function seasonFireToShare(g: Game, stands: PathStep[], builders: Peasant[]) {
 }
 
 function seasonLayFire(g: Game, p: Peasant, stands: PathStep[], spare?: string) {
-  var snowy: Task = null, snowyCost = Infinity;
-  var rows = spare ? [0, -1, 1] : [0];
+  var best: Task = null, bestCost = Infinity, snowy: Task = null, snowyCost = Infinity;
+  /* (a winter fire, on uneven ground: a row up or down, or six cells off, when that saves a few steps over the usual
+     place five off on the level. not four: too close to strike from the near half of the foothold, as pCampOk
+     measures. hardy.ts) */
+  var wide = HARDY && !spare, rows = spare || wide ? [0, -1, 1] : [0], reach = wide ? [5, 6] : [5];
   for (var stand of stands) {
-    if (stand.c > snowyCost + 6) break;   /* a few extra footsteps for dry ground */
+    if (stand.c > Math.min(bestCost, snowyCost + 6)) break;   /* a few extra footsteps for dry ground */
     /* A gentle slope often puts the flat patch one step up or down.
        Stay within pCampOk's reach of the actual standing place. */
-    for (var side of [p.dir, -p.dir]) for (var dy of rows) {
-      var x = stand.x + 5 * side, y = stand.y + dy;
+    for (var side of [p.dir, -p.dir]) for (var dy of rows) for (var off of reach) {
+      var cost = stand.c + (wide && (dy || off !== 5) ? 3 : 0);
+      if (cost >= bestCost) continue;
+      var x = stand.x + off * side, y = stand.y + dy;
       if (!pCampGround(g, p, x, y, false, true) || !seasonFireClear(g, stand.x, stand.y, x, y)) continue;
       var camp = { kind: "camp", ...(spare ? { social: true } : { winterFire: true }), x, y, standX: stand.x, standY: stand.y,
         rush: spare ? spare === "kindling" : p.kindling >= 3, coal: spare ? spare === "coal" : !(p.kindling >= 3 || p.logs >= 3), t: 0, act: 0 };
-      if (!seasonSnowHearth(g, x, y)) return camp;
-      if (spare) continue;
-      if (!snowy) { snowy = camp; snowyCost = stand.c; }
+      if (!seasonSnowHearth(g, x, y)) { best = camp; bestCost = cost; }
+      else if (!spare && cost < snowyCost) { snowy = camp; snowyCost = cost; }
     }
   }
-  return snowy;
+  return best || snowy;
 }
 
 function seasonCamp(g: Game, p: Peasant, stands: PathStep[]): Task | null {
   var builders = g.peasants.filter(q => q !== p && !q.dead && q.task && q.task.kind === "camp");
   var share = seasonFireToShare(g, stands, builders);
   if (share) return share;
-  if (p.kindling >= 3 || p.logs >= 3 || p.coal >= 3) return seasonLayFire(g, p, stands);
+  var firewood = hardyUnpack(p);   /* (the firewood put by in the summer, out as logs: hardy.ts) */
+  if (p.kindling >= 3 || p.logs >= 3 || p.coal >= 3) {
+    var lay = seasonLayFire(g, p, stands);
+    if (!lay || lay.coal || lay.rush) hardyRepack(p, firewood);   /* (no fire of logs to lay: back in the bundle) */
+    else hardyLend(g, p, lay, firewood);   /* (and if the fire is let be before the logs are on it: back, too) */
+    return lay;
+  }
+  hardyRepack(p, firewood);
   /* A reachable foothold is only useful if the axe can reach the wood
      from it. A tree just outside a sealed wall stays outside. */
   for (var stand of stands) {
@@ -484,20 +495,38 @@ function seasonSeek(g: Game, p: Peasant, rooms = true) {
   var here = navHere(g, p);
   if (!here) { p.shelterRetry = g.tick + 30; return; }
   var stands: PathStep[] = [];
+  NAV_COLD = hardyColdNav(p);   /* (only rooms and firesides they can get to, as cold as they are: hardy.ts) */
   var path = navFind(g, here.x, here.y, (x, y) => {
-    if (rooms && seasonRestSpot(g, x, y)) return true;
+    /* (not a room they found they could not get into, a while: hardy.ts) */
+    if (rooms && seasonRestSpot(g, x, y) && !hardyShut(g, p, x, y)) return true;
     if (Math.abs(x - here.x) <= 80 && Math.abs(y - here.y) <= 35 && navStand(g, x, y) === 1 && !LIQUID[pCell(g, x, y - 4)])
       stands.push({ x, y, c: g.navCost[y * g.gw + x] });
     return false;
   }, null, null);
+  NAV_COLD = false;
+  /* (a room, but further than they could walk before they froze, at a hurry: a fire near here first, if there is one to
+     be had. warm again, they look for the room again the next time they are cold. hardy.ts) */
+  if (path && HARDY && path.length / 0.18 > 0.5 * (P_FREEZE - p.cold) / WINTER_CHILLED_LOSS) {
+    var near = seasonCamp(g, p, stands);
+    if (near) {
+      near.far = true; p.task = near; p.idle = 0; p.shelterRetry = HARDY ? hardyRetry(g, p) : g.tick + 240;
+      pSay(g, p, "tooFar");
+      return;
+    }
+  }
   if (path) {
     var end = path.length ? path[path.length - 1] : here;
     p.task = { kind: "shelter", x: end.x, y: end.y };
   } else {
-    p.shelterRetry = g.tick + 240;
+    p.shelterRetry = HARDY ? hardyRetry(g, p) : g.tick + 240;
     if (p.task && p.task.winterFire) return;
     var task = seasonCamp(g, p, stands);
+    /* (huddling already: a fire to share or lay, if one has turned up, and otherwise on with the huddle. hardy.ts) */
+    if (!task && p.task && p.task.kind === "huddle") return;
+    /* (nothing to burn and nowhere to go: somebody to stand close to, out of the wind. hardy.ts) */
+    if (!task) task = hardyHuddleStart(g, p);
     if (!task) return;
+    if (HARDY && !rooms && task.winterFire) task.locked = true;
     p.task = task;
   }
   p.idle = 0;
@@ -540,11 +569,15 @@ function seasonWarm(g: Game, p: Peasant, k: Task) {
 
 function seasonShelter(g: Game, p: Peasant, k: Task) {
   if (p.cold <= 0 || !isWinter(g)) return iDone(p, true);
-  if (seasonRestSpot(g, Math.floor(p.x), Math.floor(p.y))) { k.resting = true; return true; }
+  if (seasonRestSpot(g, Math.floor(p.x), Math.floor(p.y))) { k.resting = true; hardyRested(k); return true; }
   k.resting = false;
   if (!seasonRestSpot(g, k.x, k.y)) return iDone(p, true);
   var left = pathGo(g, p, "shelter" + k.x + "," + k.y, k.x, k.y, (x, y) => x === k.x && y === k.y);
-  if (pStuck(p, k, left >= 0 ? left : Math.abs(k.x - p.x) + Math.abs(k.y - p.y))) {
+  var d = left >= 0 ? left : Math.abs(k.x - p.x) + Math.abs(k.y - p.y);
+  /* (no nearer in ten seconds: bobbing about in a flooded shaft, going back and forth along a bank. pStuck is fooled by
+     the little gains. hardy.ts) */
+  if ((HARDY && hardyStalled(g, p, k, d)) || pStuck(p, k, d)) {
+    if (HARDY) { hardyNoRoom(g, p, k.x, k.y); pSay(g, p, "noRoom", true); }
     iDone(p, true);
     seasonSeek(g, p, false);
     return !!p.task;
