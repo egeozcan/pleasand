@@ -198,7 +198,10 @@ var NAV_FOOTM = (function () {
 })();
 /* pRoom, pFoot and pGround with their feet at cell j, for navSidesQ: no grates, nobody sinking, and the rows in the grid */
 function navRoomQ(m: Uint8Array, gw: number, j: number) { return !P_BODYM[m[j]] && !P_BODYM[m[j - 3 * gw]] && !P_BODYM[m[j - 6 * gw]] && !P_BODYM[m[j - 8 * gw]]; }
-function navFootQ(m: Uint8Array, gw: number, j: number) { var f = NAV_FOOTM[m[j + gw]]; return f === 1 || (f === 2 && !P_FOOTOUT[m[j]]); }
+function navFootQ(m: Uint8Array, gw: number, j: number) {
+  var c = m[j + gw], f = NAV_FOOTM[c];
+  return f === 1 || (f === 2 && !P_FOOTOUT[m[j]] && (c !== MAT.QUICKSILVER || pQsHeld(m, j + gw, gw)));
+}
 function navGroundQ(m: Uint8Array, gw: number, j: number) { return navFootQ(m, gw, j) || navFootQ(m, gw, j - 1) || navFootQ(m, gw, j + 1); }
 /* navSides, with no grates (pNoGr), nobody sinking, 1 <= x <= gw - 2 and rows y - 18 to y + 4 in the grid (navEdges): the
    same looks in the same order, pStepUp's, pDuckUnder's, pBody's, pRoom's, pGround's and pSolid's straight off the grid.

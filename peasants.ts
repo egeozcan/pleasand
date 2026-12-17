@@ -322,6 +322,18 @@ for (var leaf of MEADOW) P_SOFT[leaf] = P_LEAF[leaf] = 1;
 P_SOFT[MAT.GLOWCAP] = P_LEAF[MAT.GLOWCAP] = P_SOFT[MAT.PUFFBALL] = P_LEAF[MAT.PUFFBALL] = 1;   /* (mushrooms: walked through. curios.ts) */
 /* what holds a peasant up only with their feet out of it: anything soft, and a pool of quicksilver (curios.ts) */
 var P_FOOTOUT = P_SOFT.slice(); P_FOOTOUT[MAT.QUICKSILVER] = 1;
+/* and quicksilver holds anybody up only as a pool, lying on something firm and not in among leaves or wood: not drops
+   caught in a bush, or in the air. (k: the quicksilver cell; off the sides of the valley is neither soft nor air, the
+   bottom of the world is firm. pQsHeldAt is the same look, through pCell) */
+function pQsHeld(m: Uint8Array, k: number, gw: number) {
+  var b = k + gw, x = k % gw;
+  if (b < m.length && (AIRY[m[b]] || P_SOFT[m[b]])) return false;
+  return !(x > 0 && P_SOFT[m[k - 1]]) && !(x < gw - 1 && P_SOFT[m[k + 1]]);
+}
+function pQsHeldAt(g: Game, x: number, y: number) {
+  var b = pCell(g, x, y + 1);
+  return !AIRY[b] && !P_SOFT[b] && !P_SOFT[pCell(g, x - 1, y)] && !P_SOFT[pCell(g, x + 1, y)];
+}
 var P_SINK = false;
 /* how many were on fire, as of the last tick: nobody looks about for somebody burning to keep clear of when nobody is */
 var P_BURNERS = 0;
@@ -352,11 +364,12 @@ function pFoot(g: Game, x: number, y: number) {
     var j = (y + 1) * g.gw + x;
     c = g.m[j];
     return (SOLID[c] === 1 && !P_PASS[c] && !(P_SOFT[c] && (P_SINK || P_FOOTOUT[g.m[j - g.gw]])) && !(P_SINK && P_THIN[c])) ||
-           (c === MAT.QUICKSILVER && !P_SINK && !P_FOOTOUT[g.m[j - g.gw]]);
+           (c === MAT.QUICKSILVER && !P_SINK && !P_FOOTOUT[g.m[j - g.gw]] && pQsHeld(g.m, j, g.gw));
   }
   c = pCell(g, x, y + 1);
   return (SOLID[c] === 1 && !P_PASS[c] && !(P_SOFT[c] && (P_SINK || P_FOOTOUT[pCell(g, x, y)])) && !(P_SINK && P_THIN[c])) ||
-         (c === MAT.QUICKSILVER && !P_SINK && !P_FOOTOUT[pCell(g, x, y)]) || (c === MAT.EMPTY && pGr(g, x, y + 1));
+         (c === MAT.QUICKSILVER && !P_SINK && !P_FOOTOUT[pCell(g, x, y)] && pQsHeldAt(g, x, y + 1)) ||
+         (c === MAT.EMPTY && pGr(g, x, y + 1));
 }
 function pGround(g: Game, x: number, y: number) {
   /* (not sinking, and all three columns and both rows in the grid: pFoot's looks, straight off the grid, in the same
@@ -365,11 +378,11 @@ function pGround(g: Game, x: number, y: number) {
   if (!P_SINK && x >= 1 && x < g.gw - 1 && y >= 0 && y < g.gh - 1) {
     var m = g.m, gw = g.gw, j = (y + 1) * gw + x, wAny = !!g.wAny, c, f;
     c = m[j]; f = P_FOOTM[c];
-    if (f === 1 || (f === 2 && !P_FOOTOUT[m[j - gw]]) || (c === MAT.EMPTY && wAny && pGr(g, x, y + 1))) return true;
+    if (f === 1 || (f === 2 && !P_FOOTOUT[m[j - gw]] && (c !== MAT.QUICKSILVER || pQsHeld(m, j, gw))) || (c === MAT.EMPTY && wAny && pGr(g, x, y + 1))) return true;
     c = m[j - 1]; f = P_FOOTM[c];
-    if (f === 1 || (f === 2 && !P_FOOTOUT[m[j - 1 - gw]]) || (c === MAT.EMPTY && wAny && pGr(g, x - 1, y + 1))) return true;
+    if (f === 1 || (f === 2 && !P_FOOTOUT[m[j - 1 - gw]] && (c !== MAT.QUICKSILVER || pQsHeld(m, j - 1, gw))) || (c === MAT.EMPTY && wAny && pGr(g, x - 1, y + 1))) return true;
     c = m[j + 1]; f = P_FOOTM[c];
-    return f === 1 || (f === 2 && !P_FOOTOUT[m[j + 1 - gw]]) || (c === MAT.EMPTY && wAny && pGr(g, x + 1, y + 1));
+    return f === 1 || (f === 2 && !P_FOOTOUT[m[j + 1 - gw]] && (c !== MAT.QUICKSILVER || pQsHeld(m, j + 1, gw))) || (c === MAT.EMPTY && wAny && pGr(g, x + 1, y + 1));
   }
   return pFoot(g, x, y) || pFoot(g, x - 1, y) || pFoot(g, x + 1, y);
 }

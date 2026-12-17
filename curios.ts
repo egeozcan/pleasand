@@ -310,7 +310,8 @@ function curiosBody(g: Game, p: Peasant, fx: number, fy: number, cf: number, cm:
   /* nothing curious about them, and no curio at hand: the usual (and no dice drawn) */
   if (cf < MAT.SOAP && cm < MAT.SOAP && ch < MAT.SOAP && cb < MAT.SOAP && side !== MAT.GLOWCAP && !(p.mudUntil > t)) return false;
   /* quicksilver holds them up: in it, they come up out of it, a cell a tick, before they could swim or run short of air */
-  if ((cf === MAT.QUICKSILVER || cm === MAT.QUICKSILVER) && p.state === "walk") {
+  var fj = fy * g.gw + fx;
+  if (((cf === MAT.QUICKSILVER && pQsHeld(g.m, fj, g.gw)) || (cm === MAT.QUICKSILVER && pQsHeld(g.m, fj - 4 * g.gw, g.gw))) && p.state === "walk") {
     if (!pBody(g, fx, fy - 9)) {
       p.y = fy - 1; p.falling = false; p.jumping = false; p.vy = 0; p.fallY = p.y; p.swimming = false;
       if (!(p.floatT > t)) { p.floatT = t + 600; pSay(g, p, "qsfloat", true); curiosNews(g, p, CN_FLOAT); }

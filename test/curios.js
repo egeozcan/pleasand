@@ -539,6 +539,11 @@ module.exports = function (test, check) {
     var j = 60 * gw + 60;
     g.m[j] = M.QUICKSILVER; g.m[j - gw] = M.EMPTY; check(w.pFoot(g, 60, 59), "the top of a pool does not hold them");
     g.m[j - gw] = M.QUICKSILVER; check(!w.pFoot(g, 60, 59), "the inside of a pool holds them");
+    /* drops caught in a bush, even a column of them on sand, and a drop in the air, hold nobody */
+    g.m[j - gw] = M.EMPTY; g.m[j - 1] = g.m[j + 1] = M.PLANT; g.m[j + gw] = M.QUICKSILVER; g.m[j + 2 * gw] = M.SAND;
+    check(!w.pFoot(g, 60, 59), "drops in a bush hold them");
+    g.m[j - 1] = g.m[j + 1] = M.EMPTY; g.m[j + gw] = M.EMPTY;
+    check(!w.pFoot(g, 60, 59), "a drop in the air holds them");
     check(n > 200, "too few looks over quicksilver: " + n);
   });
 

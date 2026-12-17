@@ -67,7 +67,7 @@ The tests in `test/curios.js` play each of these chains in both engines:
 | Muddy boots | bad | Brown boots, three fifths of their pace for 8 s. Water or foam washes them. | BOOTS |
 | Woozy, from fumes | bad, odd | Green skin. They sway, walk at 70%, and stop now and then. | WOOZY |
 | The giggles, from spores | odd | They stand and shake for 3 to 5 s, then cannot catch it again for 20 s. | GIGGLES |
-| Walking on quicksilver | odd | They stand on the surface. One dropped in bobs up without swimming. A throw at it or a fall onto it does them no harm, as water would. | |
+| Walking on quicksilver | odd | They stand on the surface of a pool lying on firm ground. One dropped in bobs up without swimming. A throw at it or a fall onto it does them no harm, as water would. | |
 
 The first of each makes village news. Urgent work goes on through the giggles and the woozy spells, only slower.
 None of the effects can kill. The one way to die in a curio is the old one: shut under a lid in a pool of
@@ -107,6 +107,9 @@ argument of `sim_sand`. Harness scenario version 21 turns it on.
 - Glowcaps and puffballs are soft and walked through, like flowers.
 - A quicksilver pool holds a peasant only with their feet out of it. A new table, `P_FOOTOUT`, which is `P_SOFT`
   plus quicksilver, drives this in `pGround`, both paths of `pFoot`, and `navFootQ`.
+- It holds them only as a pool lying on something firm (`pQsHeld`). Drops caught in a bush, or hanging in the air,
+  hold nobody. This came out of the curios soak: rain from fumes caught in a tree had lifted villagers into the
+  leaves.
 - The bridge trigger in `pStepX` ignores quicksilver.
 - Builders dig through soap, mud and the growing things, put boards through foam, fumes and spores, and shove
   quicksilver aside.
