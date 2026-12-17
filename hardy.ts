@@ -219,7 +219,9 @@ function hardyBite(g: Game, p: Peasant) {
 function hardyBiteTask(g: Game, p: Peasant, k: Task) {
   var q = handPid(g, k.who);
   if (!q || q.dead || q.hunger < P_HUNGRY || ++k.t > 2400 || (!(p.sheaves >= 1) && !(p.fish >= 1))) return iDone(p, false);
-  if (Math.abs(q.x - p.x) <= 3 && Math.abs(q.y - p.y) <= 6) {
+  /* (handed over, not through a wall or a floor) */
+  if (Math.abs(q.x - p.x) <= 3 && Math.abs(q.y - p.y) <= 6 &&
+      pClearLine(g, Math.floor(p.x), Math.floor(p.y) - 4, Math.floor(q.x), Math.floor(q.y) - 4)) {
     if (p.sheaves >= 1) { p.sheaves--; loftEat(g, q); }
     else { p.fish--; q.hunger = Math.max(0, q.hunger - 1400); q.pose = "eatB"; q.idle = 20; }
     q.eatCD = 0; q.biteFrom = null;

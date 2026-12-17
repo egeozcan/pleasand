@@ -152,6 +152,18 @@ module.exports = function (test, check, sim) {
     check(/bringing something to eat to/.test(mood) && g.feed.some(f => f.text.includes("something to eat")), "nobody saw it: " + mood);
   });
 
+  test("hardy: food is never handed over through a wall", function () {
+    for (var wall of [true, false]) {
+      var w = field(5, 2, false), g = w.g, M = w.MAT, [helper, q] = g.peasants;
+      if (wall) for (var y = 0; y <= 110; y++) w.sandPlace(g, y * g.gw + 111, M.INERT);
+      helper.x = 109.5; q.x = 112.5; q.y = helper.y;
+      helper.sheaves = 2; q.hunger = 9000; q.eatCD = 400;
+      helper.task = { kind: "bite", who: q.id, x: 112, y: Math.floor(q.y), t: 0 };
+      w.hardyBiteTask(g, helper, helper.task);
+      check(helper.sheaves === (wall ? 2 : 1), wall ? "a sheaf went through the wall" : "no sheaf handed over in the open");
+    }
+  });
+
   test("hardy: at the end of summer a sheaf or three is reaped off a ripe field, and the stalks are left standing", function () {
     var w = sim.load(7), g = w.g, M = w.MAT;
     w.sandClear(g); g.ducks = []; g.know.farm = "TEST";
@@ -222,8 +234,18 @@ module.exports = function (test, check, sim) {
         if (!task && !q.rescue) q.task = null;
         if (q.rescue && q.rescue.from === p.id) thrown = true;
       }
-      if (thrown && hardy) check(q.rescue.chill && /ring to |hauling /.test(w.pMood(g, p)) && /reaching for the ring|riding a life ring/.test(w.pMood(g, q)),
+      if (!thrown || !hardy) return thrown;
+      check(q.rescue.chill && /ring to |hauling /.test(w.pMood(g, p)) && /reaching for the ring|riding a life ring/.test(w.pMood(g, q)),
         "the throw does not show: " + w.pMood(g, p) + " / " + w.pMood(g, q));
+      /* (and the chilly thrower keeps hold of the line and hauls them all the way in) */
+      let held = 0;
+      for (let t = 0; t < 1500 && q.rescue; t++) {
+        h.step(1);
+        p.cold = 150; q.cold = 200;
+        if (q.rescue?.from === p.id) held++;
+      }
+      check(!q.swimming && g.feed.some(f => /hauled .* ashore/.test(f.text)),
+        "not hauled ashore (task " + task + ", short of breath " + short + "): still swimming " + q.swimming + ", held " + held + " ticks");
       return thrown;
     }
     for (const [task, short] of [[true, false], [true, true], [false, false], [false, true]]) {

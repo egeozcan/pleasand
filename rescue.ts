@@ -179,7 +179,7 @@ function rescueTow(g: Game, q: Peasant) {
   var r = q.rescue;
   if (!r?.ring || g.tick - r.start <= RING_CATCH || !rescueAble(q) || q.fire) return 0;
   var p = handPid(g, r.from);
-  if (!rescueHolding(p, q) || !rescueFree(g, p) || !rescueReach(g, p, q, true, false)) return 0;
+  if (!rescueHolding(p, q) || !rescueFree(g, p, !!r.chill) || !rescueReach(g, p, q, true, false)) return 0;
   r.pulled = true;
   return q.x < p.x ? 1 : -1;
 }
@@ -258,7 +258,7 @@ function rescueToast(g: Game, p: Peasant, x: number, y: number) {
 function rescueWalk(g: Game, p: Peasant, x: number, y: number) {
   if (p.task?.kind === "rescue") {
     var q = handPid(g, p.task.who);
-    if (q?.rescue?.from !== p.id || !rescueFree(g, p)) { p.task = null; return false; }
+    if (q?.rescue?.from !== p.id || !rescueFree(g, p, !!q.rescue.chill)) { p.task = null; return false; }   /* (chill: a chilly thrower's ring. hardy.ts) */
     var r = q.rescue, age = g.tick - r.start;
     p.dir = q.x < p.x ? -1 : 1;
     p.pose = age < RING_WIND ? "cast" : r.ring && age > RING_CATCH && rescueStroke(g, q) < 12 ? "heave" : "handsOut";
