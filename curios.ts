@@ -437,7 +437,9 @@ function curiosWarm(g: Game, p: Peasant) { return p.glowUntil > g.tick; }
    they skip off it. true if that was it (no splat) */
 function curiosFlyHit(g: Game, p: Peasant, nx: number, ny: number, hx: boolean, vt: boolean) {
   /* (the cells pStiffAt found in the way: feet, chest and head, where they are going, or beside or below where they are) */
-  var x = Math.floor(nx), y = Math.floor(ny), x0 = Math.floor(p.x), y0 = Math.floor(p.y), moss = false, qs = pCell(g, x, y) === MAT.QUICKSILVER;
+  var x = Math.floor(nx), y = Math.floor(ny), x0 = Math.floor(p.x), y0 = Math.floor(p.y), moss = false;
+  /* (quicksilver only when it was the floor they came down on, and not a wall they hit as well) */
+  var qs = !hx && !pStiffAt(g, p.x, ny) && curiosFlyFloor(g, p.x, ny);
   for (var dy of [0, 4, 7]) if (pCell(g, x, y - dy) === MAT.SPRINGMOSS || (hx && pCell(g, x, y0 - dy) === MAT.SPRINGMOSS) ||
                                 (vt && pCell(g, x0, y - dy) === MAT.SPRINGMOSS)) moss = true;
   if (!moss && !qs) return false;
@@ -455,15 +457,20 @@ function curiosFlyHit(g: Game, p: Peasant, nx: number, ny: number, hx: boolean, 
   }
   return true;
 }
+/* (pFly) already in quicksilver when they take off (dropped in it from the hand, blasted in it): on their feet, to bob
+   up out of it (curiosBody), not flying stuck in it */
+function curiosFlyIn(g: Game, p: Peasant) { var x = Math.floor(p.x), y = Math.floor(p.y); return pCell(g, x, y) === MAT.QUICKSILVER && pQsHeldAt(g, x, y); }
 /* (pFly) a quicksilver surface is a floor to somebody flying at it */
 function curiosFlyFloor(g: Game, nx: number, ny: number) { var x = Math.floor(nx), y = Math.floor(ny); return pCell(g, x, y) === MAT.QUICKSILVER && pQsHeldAt(g, x, y); }
 /* (pFly, landing; pLand) on springmoss: no harm done */
 function curiosOnMoss(g: Game, x: number, y: number) { return curiosUnder(g, x, y, MAT.SPRINGMOSS); }
 /* (pLand) a fall onto springmoss: up again, half as high, with room overhead; and no harm either way. onto quicksilver:
-   a splash, and no harm, as in water. true if handled */
+   a splash, and no harm, as in deep water. true if handled */
 function curiosLand(g: Game, p: Peasant, drop: number) {
   var x = Math.floor(p.x), y = Math.floor(p.y), pool = false;
-  for (var dx = -1; dx <= 1; dx++) if (pCell(g, x + dx, y + 1) === MAT.QUICKSILVER && pCell(g, x + dx, y) !== MAT.QUICKSILVER && pQsHeldAt(g, x + dx, y + 1)) pool = true;
+  /* (a pool four deep or more: a film of it is no more help than a puddle of water would be) */
+  for (var dx = -1; dx <= 1; dx++) if (pCell(g, x + dx, y + 1) === MAT.QUICKSILVER && pCell(g, x + dx, y) !== MAT.QUICKSILVER && pQsHeldAt(g, x + dx, y + 1) &&
+                                       pCell(g, x + dx, y + 2) === MAT.QUICKSILVER && pCell(g, x + dx, y + 3) === MAT.QUICKSILVER && pCell(g, x + dx, y + 4) === MAT.QUICKSILVER) pool = true;
   if (pool && !curiosOnMoss(g, x, y)) {
     if (drop > 34) { sparks(g, p.x, p.y, 8, 0.8, [hex32("#ffffff"), hex32("#c6cfd9")], 20, 0.6, PK_GLINT); g.fx.splash++; }
     return true;

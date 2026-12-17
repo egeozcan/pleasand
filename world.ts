@@ -766,7 +766,7 @@ function sandBoom(g: Game, i: number, R?: number, P?: number) {
       continue;
     }
     /* the outer shell of anything loose gets thrown */
-    if (SAND_FREE[t] && t !== MAT.STEAM && t !== MAT.SMOKE && t !== MAT.GAS && !inner && room && r < 0.6) {
+    if (SAND_FREE[t] && t !== MAT.STEAM && t !== MAT.SMOKE && t !== MAT.GAS && t !== MAT.FUMES && t !== MAT.SPORES && !inner && room && r < 0.6) {
       d = Math.sqrt(d2) || 1;
       var sp = P * (0.5 + Math.random() * 0.8) * (1.2 - d / R * 0.5);
       if (WET[t] && r < 0.2) heatForce(g, j, t === MAT.WATER ? MAT.STEAM : MAT.SALT);
@@ -779,7 +779,7 @@ function sandBoom(g: Game, i: number, R?: number, P?: number) {
     else if (t === MAT.MUD) heatForce(g, j, MAT.SAND);   /* (its water blown off as steam would be: sand) */
     else if (t === MAT.SALTWATER) heatForce(g, j, MAT.SALT);
     else if (t === MAT.ICE || t === MAT.SNOW || t === MAT.PACKSNOW) heatForce(g, j, MAT.WATER);
-    else if (t === MAT.SMOKE || t === MAT.STEAM || t === MAT.GAS) { m[j] = t === MAT.GAS ? MAT.FIRE : t; }
+    else if (t === MAT.SMOKE || t === MAT.STEAM || t === MAT.GAS || t === MAT.FUMES || t === MAT.SPORES) { m[j] = t === MAT.GAS || t === MAT.SPORES ? MAT.FIRE : t; }
     else if (t === MAT.SAND || t === MAT.SOIL || t === MAT.ASH || t === MAT.SALT || t === MAT.SNOW) { if (r < 0.5) m[j] = MAT.EMPTY; }
     else if (r < 0.85) m[j] = MAT.FIRE;
   }

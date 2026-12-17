@@ -582,7 +582,7 @@ module.exports = function (test, check) {
     var r = road(), g = r.g, p = r.p, h = r.h;
     h.fill(50, 30, 40, 152, "EMPTY");   /* (a shaft down through the valley floor) */
     h.fill(50, 182, 40, 2, "STONE"); h.fill(59, 175, 1, 7, "STONE"); h.fill(80, 175, 1, 7, "STONE"); h.fill(60, 178, 20, 4, "QUICKSILVER");
-    p.x = 70.5; p.y = 40; p.state = "walk"; p.chuteCD = 1e6; p.ropeCD = 1e6;
+    p.x = 70.5; p.y = 40; p.state = "walk"; p.chuteCD = 1e6; p.ropeCD = 1e6; p.catchCD = 1e6;   /* (no rope, no parachute: the whole fall) */
     var landed = null;
     for (var t = 0; t < 120 && !p.dead; t++) { h.step(1); if (landed == null && t > 5 && !p.falling) landed = Math.floor(p.y); }
     check(!p.dead && landed === 177 && !p.stun, "the fall onto quicksilver killed or stunned them, or they sank: landed " + landed + " dead " + p.dead);
@@ -662,4 +662,31 @@ module.exports = function (test, check) {
     check(hot.MUD.fire <= hot.WATER.fire && hot.FOAM.fire <= hot.WATER.fire && hot.MUD.T <= hot.WATER.T && hot.FOAM.T <= hot.WATER.T,
       "a blast in mud or foam burns hotter than in water: " + JSON.stringify(hot));
   });
+  test("curios peasants: dropped from the hand deep in quicksilver, they bob out of it, not stuck flying in it", function () {
+    var h = H.open({ seed: 7, gw: 272 }), g = h.g, w = h.game;
+    h.key("c"); g.peasants = []; g.ducks = [];
+    h.fill(45, 80, 120, 2, "STONE"); h.fill(60, 50, 1, 30, "STONE"); h.fill(100, 50, 1, 30, "STONE");
+    h.fill(61, 66, 39, 14, "QUICKSILVER");
+    h.step(30);
+    var p = w.peasantSpawn(g, 52.5, 79, true);
+    h.step(5);
+    w.peasantGrab(g, p, true);
+    g.mx = (80.5 - (g.camI || 0)) * h.eval("CELL") + h.eval("PANEL"); g.my = (78 - 8) * h.eval("CELL") + h.eval("PLAY_Y");
+    g.cvx = 0; g.cvy = 0;
+    w.peasantThrow(g, p);
+    var flying = 0;
+    for (var t = 0; t < 600 && !p.dead; t++) { h.step(1); if (p.state === "fly") flying++; }
+    var inIt = g.m[Math.floor(p.y) * g.gw + Math.floor(p.x)] === h.mat.QUICKSILVER;
+    check(!p.dead && flying < 30 && !inIt, "dropped into quicksilver: dead " + !!p.dead + ", flying " + flying + " ticks, still in it " + inIt + " at y " + p.y.toFixed(1));
+  });
+
+  test("curios peasants: a film of quicksilver breaks a long fall no better than a puddle of water", function () {
+    var r = road(), p = r.p, h = r.h;
+    h.fill(50, 30, 40, 152, "EMPTY");
+    h.fill(50, 182, 40, 2, "STONE"); h.fill(59, 175, 1, 7, "STONE"); h.fill(80, 175, 1, 7, "STONE"); h.fill(60, 181, 20, 1, "QUICKSILVER");
+    p.x = 70.5; p.y = 40; p.state = "walk"; p.chuteCD = 1e6; p.ropeCD = 1e6; p.catchCD = 1e6;   /* (no rope, no parachute: the whole fall) */
+    for (var t = 0; t < 200 && !p.dead; t++) h.step(1);
+    check(p.dead, "a fall onto a film of quicksilver did them no harm");
+  });
+
 };

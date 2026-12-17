@@ -67,7 +67,7 @@ The tests in `test/curios.js` play each of these chains in both engines:
 | Muddy boots | bad | Brown boots, three fifths of their pace for 8 s. Water or foam washes them. | BOOTS |
 | Woozy, from fumes | bad, odd | Green skin. They sway, walk at 70%, and stop now and then. | WOOZY |
 | The giggles, from spores | odd | They stand and shake for 3 to 5 s, then cannot catch it again for 20 s. | GIGGLES |
-| Walking on quicksilver | odd | They stand on the surface of a pool lying on firm ground. One dropped in bobs up without swimming. A throw at it or a fall onto a held pool does them no harm, as water would. Under a roof too low to stand on it, as in a flooded mine gallery, it is water to them: they wade along the bottom or swim. | AFLOAT |
+| Walking on quicksilver | odd | They stand on the surface of a pool lying on firm ground. One dropped in bobs up without swimming. A throw at it, or a fall into a held pool four or more deep, does them no harm, as deep water would. Under a roof too low to stand on it, as in a flooded mine gallery, it is water to them: they wade along the bottom or swim. | AFLOAT |
 
 The first of each makes village news. Urgent work goes on through the giggles and the woozy spells, only slower.
 None of the effects can kill. The one way to die in a curio is the old one: shut under a lid in a pool of
@@ -92,6 +92,7 @@ gets a turn in the same beat.
 **Heat books.** Every conversion closes the books:
 
 - Mud: its stored heat (`HEAT_HS`) is set so that, once the steam has taken its share, the sand is left at 100 °C.
+  With no room for the steam, it seeps out through the sand and takes its share with it.
 - Quicksilver and fumes have the same heat capacity, so boiling and condensing neither gain nor lose heat.
 - Amalgam leaves its gold at about 490 °C.
 - Foam is water's family.
@@ -123,13 +124,14 @@ argument of `sim_sand`. Harness scenario version 21 turns it on.
 
 ## Evidence
 
-- **Tests.** `test/curios.js` has 35 tests:
+- **Tests.** `test/curios.js` has 37 tests:
   - Each material scene runs in both engines, and the two must match cell for cell and die for die.
   - Each hint is set up through the picker with the real brushes, within 1800 ticks.
   - There are villager tests, a test that the fast and slow footing paths agree, and a building-site test.
   - Regression tests cover fumes in open air raining back, a long fall onto quicksilver, a soft cell over a
     quicksilver film, acid on mud and foam leaving cool air, mud dug out by a builder, quicksilver flooding a mine gallery under a
-    shaft, and a blast in mud or foam.
+    shaft, a blast in mud or foam, a villager dropped from the hand deep in quicksilver, and a long fall onto a
+    film of it.
 - **Full suite.** It passes, including every WebAssembly test and the old recordings.
 - **Soak.** The new `--preset curios` strews every curio along the road and adds an oil fire with ash falling into
   it. Seeds 1 to 20, 18,000 ticks each: no deaths, and nobody stuck but on seed 17 (see Known limits). In those villages the giggles, glowing,
@@ -146,8 +148,9 @@ argument of `sim_sand`. Harness scenario version 21 turns it on.
   the old rule for any hot gas, steam and smoke included.
 - The harness `hash()` does not cover the villagers' curio timers (boots, glow, giggles, woozy). Replays still match,
   and a drift would show once it moved somebody.
-- A blast turns foam to steam and mud to sand, as it does water. Mud sealed in a full box with no room for its steam
-  keeps the steam's heat in the sand, as the books require, so that sand runs hot.
+- Mud that dries with no room for its steam lets the steam out through the sand anyway, and the steam's heat goes
+  with it, as `heatVanish` takes the heat of anything that leaves. The inside of a mud heap dried by a torch cools that
+  way, as evaporation would cool it.
 
 - Curios soak seed 17 flags a builder treading water for 2,400 ticks at the top of a flooded mine ladder, 35 cells
   from any curio. The same wait happens with the curio rules switched off at that tick, and the builder gives up

@@ -1705,7 +1705,7 @@ function pFly(g: Game, p: Peasant) {
   spd = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
   if (spd > 5) { p.vx *= 5 / spd; p.vy *= 5 / spd; spd = 5; }
   p.spin += (p.vx >= 0 ? 1 : -1) * (0.05 + spd * 0.07);
-  if (pStiffAt(g, p.x, p.y)) { p.state = "walk"; p.spin = 0; return; }   /* started inside something */
+  if (pStiffAt(g, p.x, p.y) || (CURIOS && curiosFlyIn(g, p))) { p.state = "walk"; p.spin = 0; return; }   /* started inside something (or in quicksilver, which bobs them up: curios.ts) */
   n = Math.ceil(spd * 2) || 1;
   for (s = 0; s < n; s++) {
     nx = p.x + p.vx / n; ny = p.y + p.vy / n;
