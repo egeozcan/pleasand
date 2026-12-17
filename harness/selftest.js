@@ -436,7 +436,7 @@ test("a version 18 walker leaves the ledge bare and a new recording replays the 
   h.set("g.peasants[0].hunger", 14000);
   h.step(150);
   var sc = h.scenario(), old = { ...sc, version: 18, hash: "e9c2d227" };
-  check(sc.version === 19 && h.g.m.includes(h.mat.BREADBERRY), "the ledge stayed bare");
+  check(sc.version >= 19 && h.g.m.includes(h.mat.BREADBERRY), "the ledge stayed bare");
   check(h.replay(old).matches && !h.g.m.includes(h.mat.BREADBERRY), "version 18 gained a garden");
   check(h.game.GARDENS && h.replay(sc).matches, "the new start did not replay");
 });

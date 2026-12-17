@@ -39,6 +39,7 @@ var NAV_REPLAN = 240;               /* ticks a route is trusted for */
 var NAV_NOROPE = false;             /* set while looking for a route for somebody who cannot use a rope just now */
 var NAV_NOLEAP = false;             /* and for somebody burning: no leaps, no ladders */
 var NAV_PLAIN = false;              /* and for a way that must be walked: no leaps (skyward.ts navPlain) */
+var NAV_COLD = false;               /* and for somebody chilled through: no jump, leap, rope, hook or climb up (hardy.ts) */
 var NAV_LADNO = null;               /* and for somebody a ladder would not have: {column: until}, no climbing it (build.ts bClimbStart) */
 var NAV_HOTOK = false;              /* (while finding where a burning peasant starts from: hot ground will do) */
 var NAV_WETOK = false;              /* (while finding where a swimmer starts from, under an overhang: the bottom will do. navHere) */
@@ -488,6 +489,7 @@ function navFind1(g: Game, sx: number, sy: number, goal, tx: number, ty: number,
   var cur, cx, cy, base;
   function add(x: number, y: number, c, m, lc) {
     if (x < 0 || y < 0 || x >= gw || y >= gh) return;
+    if (NAV_COLD && HARDY_COLDM[m]) return;   /* (moves too cold to make: hardy.ts) */
     var i = y * gw + x, nc = base + c;
     if (shut[i] === gen) return;
     if (seen[i] === gen && cost[i] <= nc) return;
@@ -597,26 +599,27 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
   }
   /* something nasty has turned up on the next few steps (a fire somebody just lit): look again */
   if (nv && nv.key === key && nv.path.length) for (k = nv.i; k < nv.i + 4 && k < nv.path.length; k++) if (navHazard(g, nv.path[k].x, nv.path[k].y)) { nv.t = -1e9; break; }
-  if (!nv || nv.key !== key || g.tick - nv.t > NAV_REPLAN || nv.off > 30 || nv.i >= nv.path.length) {
+  if (!nv || nv.key !== key || g.tick - nv.t > NAV_REPLAN || nv.off > 30 || nv.i >= nv.path.length || hardyReroute(p, nv)) {
     NAV_HOTOK = !!p.fire;   /* (burning: where they stand may be hot. the way on from there keeps out of the heat) */
     var here = navHere(g, p);
     NAV_HOTOK = false;
     if (here && goal(here.x, here.y)) { p.nav = { key: key, path: [], i: 0, t: g.tick, off: 0 }; return 0; }
     /* (a rope they cannot use yet, after a fall off one: no routes that need it, until they can) */
     /* (burning, too: no rope, no hook, no leap. pTryHook, pTryLeap) */
-    NAV_NOROPE = p.ropeCD > 0 || !!p.fire; NAV_NOLEAP = !!p.fire; NAV_LADNO = p.ladNo || null;
+    NAV_NOROPE = p.ropeCD > 0 || !!p.fire; NAV_NOLEAP = !!p.fire; NAV_LADNO = p.ladNo || null; NAV_COLD = hardyColdNav(p);
     if (here && here.wet) { NAV_WETX = here.x; NAV_WETY = here.y; }
     var bailing = !!(p.task && p.task.kind === "bucket" && p.task.src);
     var path = here ? navFind(g, here.x, here.y, goal, tx, ty, NAV_CAP, bailing) : null, part = null, all = false;
     NAV_NOROPE = NAV_NOLEAP = false;
     /* (no way without one: the way with one, then, and they wait at the foot of it until they can) */
-    if (!path && here && p.ropeCD > 0 && !p.fire) path = navFind(g, here.x, here.y, goal, tx, ty, NAV_CAP, bailing);
+    if (!path && here && p.ropeCD > 0 && !p.fire) { NAV_COLD = hardyColdNav(p); path = navFind(g, here.x, here.y, goal, tx, ty, NAV_CAP, bailing); }
+    NAV_COLD = false;
     NAV_WETX = -1;
     NAV_LADNO = null;
     if (!path && here) {
       /* every place they could get to looked at, with every move they have (not burning, and no ladder put by for a
          while): there is no way, as the world stands */
-      all = NAV_ALL && !p.fire && !pathLadNo(g, p);
+      all = NAV_ALL && !p.fire && !pathLadNo(g, p) && !hardyColdNav(p);   /* (a search cut down for the cold proves nothing: warmer, there may be a way. hardy.ts) */
       /* or the search ran out of looking first: as far as it got towards it, and look again from there */
       if (!NAV_ALL && NAV_CLOSE >= 0) part = navTrace(g, NAV_CLOSE, here.y * g.gw + here.x);
     }
@@ -629,6 +632,7 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
     }
     /* (at: which route this is, for pStuck: the errand's, and when it was found) */
     nv = p.nav = { key: key, path: path || part, i: 0, t: g.tick, off: 0, at: g.tick + ":" + key, fire: !!p.fire };
+    if (HARDY && hardyColdNav(p)) nv.cold = true;   /* (a route found that cold has none of the climbs the cold forbids: hardyReroute leaves it be. hardy.ts) */
     if (part) nv.part = Math.ceil(Math.abs(part[part.length - 1].x - tx) + Math.abs(part[part.length - 1].y - ty) * 0.5);
   }
   var P = nv.path, n, py = p.y;

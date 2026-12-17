@@ -123,6 +123,31 @@ They go back to work once warm. About two minutes of uninterrupted
 winter exposure is enough to freeze a peasant. Saves keep the season and each
 peasant's warmth. Villages saved before seasons were added start in summer.
 
+In the last minute of summer the ticker says the evenings are drawing in, and
+the village lays in for winter, no more than half of it at a time. A peasant
+with trees nearby cuts wood until they carry three logs of firewood. In a
+village with fields they also reap a few ripe sheaves, leaving the stalks
+standing. Pick one with CURSOR to see what they carry. The firewood is kept
+for winter fires, never for building, and a sheaf put by in summer is kept
+for the winter unless its owner gets really hungry.
+
+A freezing peasant hurries to a room or a fire instead of slowing down, and
+out in the cold they let other work be until they are warm, stopping for a
+meal only when really hungry. Chilled through, they won't jump, climb a rope
+or throw a hook any more, so they stop setting off for rooms and firesides
+that need one ("too cold to climb now"). Once they set off to cut wood for a
+fire, they keep at it. On a slope the fire can
+go a step up or down from where they stand. If the walk to the nearest room
+would use more than half the time they have before freezing, they warm up at a fire where they are
+first, cutting the wood for it if they carry none. If they cannot get into a
+room, they say so, leave that room alone for a while and look for a fire. A
+peasant who stays too long in icy water gets the life ring, even from a
+chilly neighbour on their way to warmth (but not from one already at a fire). With nothing to burn, or nowhere a fire can be laid, and
+nowhere to go, two peasants stand close together and lose their warmth half as
+fast. That slows the cold down
+but does not stop it. A peasant alone, with no fuel and no room, still
+freezes.
+
 Also a small village of
 peasants who walk about, chat, climb things, jump ledges and gaps, carry ninja ropes and parachutes (which mostly open), swim, catch fire, run for
 the pond (or, with no water they can get to, get clear of the heat and stop, drop and roll, which mostly puts it out,
@@ -139,11 +164,12 @@ waddle, swim, dabble, fly, eat seeds, push through bushes and flowers, and
 sometimes bring ducklings. Now and then another duck waddles in from the edge, unless the valley is full of them.
 
 Keep an eye on a swimmer short of air. Those bubbles at their boots mean
-they're kicking hard for the surface. A neighbour on the bank can throw a
-**life ring** and haul them in, one heave at a time. A long swim or a dive
-to put out a fire can earn a lift too. They need a clear throw, open water
-and a bank low enough to scramble up. Put a wall across the line and they're
-back to paddling.
+they're kicking hard for the surface. Caught in a flooded cave, they make for
+the nearest air, ducking under a lip of rock if the way out runs beneath it.
+A neighbour on the bank can throw a **life ring** and haul them in, one
+heave at a time. A long swim or a dive to put out a fire can earn a lift too.
+They need a clear throw, open water and a bank low enough to scramble up. Put
+a wall across the line and they're back to paddling.
 
 A good dunk in fresh or salt water leaves a **wet scarf**. For twelve
 seconds they can put themselves or a neighbour out with it, once. Or
@@ -216,7 +242,12 @@ think of:
   which grows (faster with water about: it drinks what lands on it), ripens
   from the ear down, and is eaten, all of it, after which the field is sown
   again. It takes no wood, so anybody lends a hand. A village with fields is
-  a well-fed village, and a well-fed village has more ideas
+  a well-fed village, and a well-fed village has more ideas. When water
+  stands in an empty furrow after the harvest, the sower pushes it aside and
+  sows the wheat again, if the water has somewhere to go. Brine is left alone,
+  because it kills wheat. A peasant starving with no food to be found gets help
+  from a well-fed neighbour, who brings over a sheaf or a salt fish from their
+  own pocket
 - **Lanterns**: one on a bracket by each door, burning in a warm pool of light
 - **The bucket**: once something has burned (or been set alight by somebody
   bored), or once they know about digging and have a field to keep watered, a fire at anything

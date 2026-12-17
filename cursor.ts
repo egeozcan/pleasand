@@ -937,6 +937,7 @@ function curCarry(p: Peasant) {
   var out = [];
   if (p.sheaves) out.push(p.sheaves + (p.sheaves === 1 ? " sheaf" : " sheaves"));
   if (p.kindling) out.push(p.kindling + " rush sticks");
+  if (p.firewood) out.push(p.firewood + (p.firewood === 1 ? " log" : " logs") + " of firewood");
   if (p.logs > 0) out.push(p.logs + (p.logs > 1 ? " logs" : " log"));
   if (p.boards > 0) out.push(Math.round(p.boards) + (Math.round(p.boards) === 1 ? " board" : " boards"));
   var mp = mPockets(p);

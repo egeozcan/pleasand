@@ -186,7 +186,7 @@ function bGiveBack(s: Site, p: Peasant) {
   if (!s.stock || !p) return;
   for (var r in s.stock) {
     if (!(s.stock[r] > 0)) continue;
-    if (r === "wood") p.boards = (p.boards || 0) + s.stock.wood; else p[r] = (p[r] || 0) + s.stock[r];
+    if (r === "wood") p.boards = (p.boards || 0) + s.stock.wood; else p[r] = hardyPocket(r, (p[r] || 0) + s.stock[r], p[r] || 0);
     if (r === "stone" && s.hill) p.rubble = 1;   /* (the hill's stone is the heap's, and goes back to it: hill.ts) */
     if (r === "stained") bTints(s, p, s.stock[r]);
     s.stock[r] = 0;
@@ -287,6 +287,7 @@ function bFree(g: Game, e) {
   if (e.v === MAT.SOIL) return B_TILL[c] === 1;                                  /* earth is tilled where it lies, never brought */
   if (c === MAT.WOOD && e.v !== MAT.EMPTY && e.v !== MAT.WOOD) return true;       /* a fallen log where a board goes: chopped out first */
   if (e.v === MAT.CROP && g.m[e.i + g.gw] !== MAT.SOIL) return false;            /* and wheat is sown in earth */
+  if (HARDY && e.v === MAT.CROP && c === MAT.WATER) return hardyShovable(g, e.i);   /* (a furrow drowned in fresh water: sown, the water shoved out of it, if it has somewhere to go. hardy.ts) */
   if (e.redo && c === MAT.PLANK) return true;                                    /* a board to be re-laid in stone (mines.ts) */
   if (e.over && (c === MAT.PLANK || c === MAT.BRICK)) return true;               /* a hatch cut in a ceiling (storeys.ts) */
   if (e.gild && c === MAT.BRICK) return true;                                    /* a stone stand-in, to be gilded (wonders.ts) */
@@ -1273,7 +1274,7 @@ function bFinish(g: Game, s: Site, p: Peasant) {
   var o = bOwner(g, s);
   /* what is left on the pile (a log sawn for one board, say) goes home with whoever finished it */
   if (s.stock && p) for (var r in s.stock) {
-    if (r === "wood") p.boards = (p.boards || 0) + s.stock.wood; else p[r] = (p[r] || 0) + s.stock[r];
+    if (r === "wood") p.boards = (p.boards || 0) + s.stock.wood; else p[r] = hardyPocket(r, (p[r] || 0) + s.stock[r], p[r] || 0);
     if (r === "stained") bTints(s, p, s.stock[r]);
     s.stock[r] = 0;
   }

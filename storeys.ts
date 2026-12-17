@@ -632,9 +632,9 @@ function sLeave(g: Game, p: Peasant) {
   /* (what is the village's goes to whoever is nearest, to put to use: nothing goes over the hills but them) */
   var o0 = pOther(g, p, 9999);
   if (o0 && p.stained) bTints(p, o0, p.stained);   /* (coloured panes go with their colours) */
-  ["stone", "iron", "gold", "coal", "glass", "boards", "logs", "ore", "salt", "ash", "sand", "powder", "fish", "sheaves", "stained"].forEach(function (r) {
+  ["stone", "iron", "gold", "coal", "glass", "boards", "logs", "ore", "salt", "ash", "sand", "powder", "fish", "sheaves", "stained"].concat(HARDY ? ["firewood"] : []).forEach(function (r) {
     if (!p[r]) return;
-    if (o0) o0[r] = (o0[r] || 0) + p[r];
+    if (o0) o0[r] = hardyPocket(r, (o0[r] || 0) + p[r], o0[r] || 0);
     p[r] = 0;
   });
   p.task = { kind: "leave", x: p.x < g.gw / 2 ? 1 : g.gw - 2, t: 0 };

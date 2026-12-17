@@ -29,7 +29,7 @@ var createWatcher = require("./stuck.js").createWatcher;
 /* -------------------------------------------------------------------
    one village, watched
    ------------------------------------------------------------------- */
-var INVENTORY_EXPR = "(function(){var L=g.peasants;for(var i=0;i<L.length;i++){var p=L[i],v;if(!((p.logs||0)>-1e-5&&(p.boards||0)>-1e-5&&(p.stone||0)>-1e-5&&(p.iron||0)>-1e-5&&(p.pack||0)>-1e-5&&p.breath>=0))return false;if((v=p.ash)!=null&&!(Number.isFinite(v)&&v>-1e-5&&v<=12+1e-5))return false;if((v=p.salt)!=null&&!(Number.isFinite(v)&&v>-1e-5&&v<=12+1e-5))return false;if((v=p.glass)!=null&&!(Number.isFinite(v)&&v>-1e-5&&v<=12+1e-5))return false;if((v=p.powder)!=null&&!(Number.isFinite(v)&&v>-1e-5&&v<=4+1e-5))return false;if((v=p.fish)!=null&&!(Number.isFinite(v)&&v>-1e-5&&v<=3+1e-5))return false;if((v=p.sand)!=null&&!(Number.isFinite(v)&&v>-1e-5&&v<=6+1e-5))return false;}return true;})()";
+var INVENTORY_EXPR = "(function(){var L=g.peasants;for(var i=0;i<L.length;i++){var p=L[i],v;if(!((p.logs||0)>-1e-5&&(p.boards||0)>-1e-5&&(p.stone||0)>-1e-5&&(p.iron||0)>-1e-5&&(p.pack||0)>-1e-5&&p.breath>=0))return false;if((v=p.ash)!=null&&!(Number.isFinite(v)&&v>-1e-5&&v<=12+1e-5))return false;if((v=p.salt)!=null&&!(Number.isFinite(v)&&v>-1e-5&&v<=12+1e-5))return false;if((v=p.glass)!=null&&!(Number.isFinite(v)&&v>-1e-5&&v<=12+1e-5))return false;if((v=p.powder)!=null&&!(Number.isFinite(v)&&v>-1e-5&&v<=4+1e-5))return false;if((v=p.fish)!=null&&!(Number.isFinite(v)&&v>-1e-5&&v<=3+1e-5))return false;if((v=p.sand)!=null&&!(Number.isFinite(v)&&v>-1e-5&&v<=6+1e-5))return false;if((v=p.firewood)!=null&&!(Number.isInteger(v)&&v>=0&&v<=3))return false;}return true;})()";
 
 function validSites(g) {
   return g.sites.every(function (s) {
