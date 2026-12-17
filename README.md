@@ -88,8 +88,8 @@ across a pool of it, and one dropped in bobs up to the top. Thrown at it,
 they skip off. Pour it over gold and the gold dissolves into it, tinting
 the pool. Put a torch under the dish: at 357 the quicksilver boils off as
 fumes and the gold drops out where it was, glowing hot. The fumes rise,
-cool, and drip back down as quicksilver from whatever they touch, the
-same number of drops as went up. On the way they wither plants, and a
+cool, and drip back down as quicksilver from whatever they touch, or rain
+back down from the top of the sky, the same number of drops as went up. On the way they wither plants, and a
 villager who breathes them goes woozy: green about the gills, slow, and
 stopping now and then to say something strange.
 

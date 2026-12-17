@@ -337,7 +337,7 @@ module.exports = function (test, check) {
     for (var t = 0; t < 900 && !slipped; t++) { h.step(1); if (p.slip > 0) slipped = true; }
     check(slipped, "nobody slipped on the soap");
     check(r.w.P_SAY.soapslip.includes(p.say) && g.feed.some(function (f) { return /slipped on the soap/.test(f.text); }), "no word or news of it");
-    check(JSON.stringify(g.tales || null) === tales, "the soap told the ice's tale");
+    check(JSON.stringify(g.tales || null) === tales && !g.slips, "the soap told the ice's tale, or counted towards its idea");
     for (t = 0; t < 600 && p.slip > 0; t++) h.step(1);
     check(!p.slip && !p.dead, "they did not get up");
   });
@@ -551,5 +551,30 @@ module.exports = function (test, check) {
     check(n >= 12, "too little painted in the plan");
     for (t = 0; t < 30000 && !s.done; t += 30) h.step(30);
     check(s.done && s.plan.every(function (q) { return g.m[q.i] < M.SOAP; }), "the site did not finish, or kept curios in it");
+  });
+
+  test("curios: fumes boiled off in the open rise to the top of the sky and rain back down, every drop", function () {
+    var r = both(function (h, g) {
+      h.fill(30, 81, 30, 1, "STONE"); h.fill(30, 75, 1, 6, "STONE"); h.fill(59, 75, 1, 6, "STONE");
+      h.fill(31, 77, 28, 4, "QUICKSILVER"); h.heat(31, 77, 28, 4, 600);
+      h.step(3);
+      var count = function (v) { var n = 0; for (var i = 0; i < g.m.length; i++) if (g.m[i] === h.mat[v]) n++; return n; };
+      var a = { fumes: count("FUMES"), qs0: 112 };
+      h.step(6000);
+      a.fumesLeft = count("FUMES"); a.qs = count("QUICKSILVER");
+      return a;
+    });
+    check(r.fumes >= 100, "the pool did not boil: " + JSON.stringify(r));
+    check(r.fumesLeft === 0 && r.qs === r.qs0, "the fumes did not all come back down: " + JSON.stringify(r));
+  });
+
+  test("curios peasants: a long fall onto quicksilver is a splash, not a death", function () {
+    var r = road(), g = r.g, p = r.p, h = r.h;
+    h.fill(50, 30, 40, 152, "EMPTY");   /* (a shaft down through the valley floor) */
+    h.fill(50, 182, 40, 2, "STONE"); h.fill(59, 175, 1, 7, "STONE"); h.fill(80, 175, 1, 7, "STONE"); h.fill(60, 178, 20, 4, "QUICKSILVER");
+    p.x = 70.5; p.y = 40; p.state = "walk"; p.chuteCD = 1e6; p.ropeCD = 1e6;
+    var landed = null;
+    for (var t = 0; t < 120 && !p.dead; t++) { h.step(1); if (landed == null && t > 5 && !p.falling) landed = Math.floor(p.y); }
+    check(!p.dead && landed === 177 && !p.stun, "the fall onto quicksilver killed or stunned them, or they sank: landed " + landed + " dead " + p.dead);
   });
 };

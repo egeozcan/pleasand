@@ -2291,7 +2291,7 @@ function pSlip(g: Game, p: Peasant, v: number, cause?: string) {
   p.slip = 45 + irnd(45); p.ivx = clamp((v || 0) * 1.3, -0.9, 0.9); p.idle = 0; p.jumping = false; p.pose = null;
   if (p.pail) iSpill(g, p);   /* (a full bucket goes everywhere) */
   /* (on soap: not the ice's tale, nor its idea, nor its news. curios.ts) */
-  if (cause === "soap") { pSay(g, p, "soapslip", true); g.fx.thud++; g.slips = (g.slips || 0) + 1; curiosNews(g, p, CN_SOAP); return; }
+  if (cause === "soap") { pSay(g, p, "soapslip", true); g.fx.thud++; curiosNews(g, p, CN_SOAP); return; }
   pSay(g, p, "slip", true); g.fx.thud++;
   g.slips = (g.slips || 0) + 1;
   wTale(g, "ice", p);

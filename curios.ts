@@ -110,9 +110,10 @@ function curiosGold(g: Game, i: number, x: number, y: number) {
   heatAccept(g, i);
 }
 
-/* fumes, once they have cooled, come back down as quicksilver on whatever they touch; and they wither anything green */
+/* fumes, once they have cooled, come back down as quicksilver on whatever they touch (the top of the sky too: out in the
+   open they rain back down from it); and they wither anything green */
 function curiosFumes(g: Game, i: number, x: number, y: number) {
-  var m = g.m, k, j, t, touch = false;
+  var m = g.m, k, j, t, touch = y === 0;
   for (k = 0; k < 4; k++) {
     j = sandNb(g, x, y, k);
     if (j < 0) continue;
@@ -409,8 +410,10 @@ function curiosWarm(g: Game, p: Peasant) { return p.glowUntil > g.tick; }
 /* (pFly) thrown, and what they hit was springmoss: they bounce, the way they hit, and come to no harm. or quicksilver:
    they skip off it. true if that was it (no splat) */
 function curiosFlyHit(g: Game, p: Peasant, nx: number, ny: number, hx: boolean, vt: boolean) {
-  var x = Math.floor(nx), y = Math.floor(ny), moss = false, qs = pCell(g, x, y) === MAT.QUICKSILVER;
-  for (var dy of [0, 4, 7]) for (var dx = -1; dx <= 1; dx++) if (pCell(g, x + dx, y - dy) === MAT.SPRINGMOSS || pCell(g, x + dx, y - dy + 1) === MAT.SPRINGMOSS) moss = true;
+  /* (the cells pStiffAt found in the way: feet, chest and head, where they are going, or beside or below where they are) */
+  var x = Math.floor(nx), y = Math.floor(ny), x0 = Math.floor(p.x), y0 = Math.floor(p.y), moss = false, qs = pCell(g, x, y) === MAT.QUICKSILVER;
+  for (var dy of [0, 4, 7]) if (pCell(g, x, y - dy) === MAT.SPRINGMOSS || (hx && pCell(g, x, y0 - dy) === MAT.SPRINGMOSS) ||
+                                (vt && pCell(g, x0, y - dy) === MAT.SPRINGMOSS)) moss = true;
   if (!moss && !qs) return false;
   if (moss) {
     if (vt || !hx) { p.vy = -p.vy * 0.75; p.vx *= 0.9; }
@@ -429,9 +432,14 @@ function curiosFlyHit(g: Game, p: Peasant, nx: number, ny: number, hx: boolean, 
 function curiosFlyFloor(g: Game, nx: number, ny: number) { return pCell(g, Math.floor(nx), Math.floor(ny)) === MAT.QUICKSILVER; }
 /* (pFly, landing; pLand) on springmoss: no harm done */
 function curiosOnMoss(g: Game, x: number, y: number) { return curiosUnder(g, x, y, MAT.SPRINGMOSS); }
-/* (pLand) a fall onto springmoss: up again, half as high, with room overhead; and no harm either way. true if handled */
+/* (pLand) a fall onto springmoss: up again, half as high, with room overhead; and no harm either way. onto quicksilver:
+   a splash, and no harm, as in water. true if handled */
 function curiosLand(g: Game, p: Peasant, drop: number) {
   var x = Math.floor(p.x), y = Math.floor(p.y);
+  if (curiosUnder(g, x, y, MAT.QUICKSILVER) && !curiosOnMoss(g, x, y)) {
+    if (drop > 34) { sparks(g, p.x, p.y, 8, 0.8, [hex32("#ffffff"), hex32("#c6cfd9")], 20, 0.6, PK_GLINT); g.fx.splash++; }
+    return true;
+  }
   if (!curiosOnMoss(g, x, y)) return false;
   if (drop > 8 && !p.sleep) {
     var room = true;

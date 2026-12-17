@@ -37,7 +37,7 @@ SPORES explains them, and the eyedropper picks up SOAP, QUICKSILVER and PUFFBALL
 | QUICKSILVER | gold | Gold touching it dissolves into amalgam, which flows. |
 | QUICKSILVER | 357 °C | Plain quicksilver boils to fumes; amalgam leaves its gold behind. |
 | QUICKSILVER | other materials | Sinks under every fluid liquid. Grains rest on it. Conducts lightning. A cloner copies it. |
-| FUMES | cool surfaces | Below 60 °C, touching anything, they condense back into the same number of quicksilver drops. |
+| FUMES | cool surfaces, the top of the sky | Below 60 °C, touching anything, or at the top of the sky, they condense back into the same number of quicksilver drops; out in the open they rain back down. |
 | FUMES | plants, moss, mushrooms | Wither them. |
 | SPRINGMOSS, GLOWCAP | water or mud | Spread along wet ground. Glowcaps also need a roof. Each is capped per patch, and keeps clear of sites, doors and people. |
 | SPRINGMOSS, GLOWCAP, PUFFBALL | salt, brine, fumes | Turn to ash. |
@@ -67,10 +67,11 @@ The tests in `test/curios.js` play each of these chains in both engines:
 | Muddy boots | bad | Brown boots, three fifths of their pace for 8 s. Water or foam washes them. | BOOTS |
 | Woozy, from fumes | bad, odd | Green skin. They sway, walk at 70%, and stop now and then. | WOOZY |
 | The giggles, from spores | odd | They stand and shake for 3 to 5 s, then cannot catch it again for 20 s. | GIGGLES |
-| Walking on quicksilver | odd | They stand on the surface. One dropped in bobs up without swimming. | |
+| Walking on quicksilver | odd | They stand on the surface. One dropped in bobs up without swimming. A throw at it or a fall onto it does them no harm, as water would. | |
 
 The first of each makes village news. Urgent work goes on through the giggles and the woozy spells, only slower.
-None of the effects can kill.
+None of the effects can kill. The one way to die in a curio is the old one: shut under a lid in a pool of
+quicksilver with nowhere to come up, they drown as they would in water.
 
 ## How it is built
 
@@ -112,7 +113,7 @@ argument of `sim_sand`. Harness scenario version 21 turns it on.
 
 ## Evidence
 
-- **Tests.** `test/curios.js` has 28 tests:
+- **Tests.** `test/curios.js` has 30 tests:
   - Each material scene runs in both engines, and the two must match cell for cell and die for die.
   - Each hint is set up through the picker with the real brushes, within 1800 ticks.
   - There are villager tests, a test that the fast and slow footing paths agree, and a building-site test.
