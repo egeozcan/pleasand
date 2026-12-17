@@ -379,6 +379,43 @@ function tWalkwayWater(g: Game, s: Site, raw: boolean) {
   }
   return out.length ? out : null;
 }
+/* A lake come up over a bridge of theirs: the water standing over its deck, down to the boards, if a bucket brigade
+   could ever see the end of it. Lowering it anywhere lowers it over the boards, so all of it is bailed, from whichever
+   bank is handy. Not a pond's water, which is meant to be there, and not a sea. */
+var TD_DROWN = 1500;
+interface Site { drownNews?: number; drownT?: number; }
+function tDrownedWater(g: Game, s: Site, raw: boolean) {
+  if (s.kind !== "bridge" || !s.done) return null;
+  var F = s.y0, wet = 0, gw = g.gw, st = [], out = [], seen = new Set<number>();
+  /* (a film on the boards is waded through, and dries: drowned is two rows deep) */
+  for (var x = s.x0; x <= s.x1; x++) if (pCell(g, x, F - 1) === MAT.WATER) { if (pCell(g, x, F - 2) === MAT.WATER) wet++; st.push((F - 1) * gw + x); }
+  if (wet * 2 < s.x1 - s.x0 + 1) return null;
+  while (st.length) {
+    var j = st.pop();
+    if (seen.has(j) || g.m[j] !== MAT.WATER || ((j / gw) | 0) >= F) continue;
+    seen.add(j);
+    if (seen.size > TD_DROWN) return null;
+    if (raw || !tNo(g, j % gw, true)) out.push(j);
+    var cx = j % gw;
+    if (cx > 0) st.push(j - 1);
+    if (cx < gw - 1) st.push(j + 1);
+    if (j >= gw) st.push(j - gw);
+    st.push(j + gw);
+  }
+  return out.length && !tOwned(g, out) ? out : null;
+}
+/* is the water at cell j part of the same body as cells (looked for up to max cells of it) */
+function tSameWater(g: Game, j: number, cells: number[], max: number) {
+  var mine = new Set(cells), seen = new Set<number>(), st = [j], gw = g.gw;
+  while (st.length && seen.size < max) {
+    var q = st.pop();
+    if (seen.has(q) || q < 0 || q >= g.m.length || g.m[q] !== MAT.WATER) continue;
+    if (mine.has(q)) return true;
+    seen.add(q);
+    st.push(q - 1, q + 1, q - gw, q + gw);
+  }
+  return false;
+}
 /* A flat's box also takes in its ladder all the way to the ground.
    A house's box can extend under its floor. Only the room is theirs to bail. */
 function tRoom(s: Site) {
@@ -407,7 +444,7 @@ function tFloodAt(g: Game, x: number, y: number) {
 /* All the fresh water on a floor, however deep. An outside pool can
    refill the room only if the wall between them is breached. */
 function tHousePuddle(g: Game, s: Site, raw?: boolean) {
-  if (tWalkway(s)) return tWalkwayWater(g, s, raw);
+  if (tWalkway(s)) return tWalkwayWater(g, s, raw) || tDrownedWater(g, s, raw);
   var room = tRoom(s), out = [];
   if (!room) return null;
   var outside = (x: number) => x < room.left - 1 || x > room.right + 1;
@@ -557,6 +594,8 @@ function tBailDest(g: Game, cells, of) {
   /* (and real water: not another puddle, pool-shaped as it may be, which would only be bailed out in its turn. and not
      water higher up the slope than the puddle, close by, that it would only overflow back down into) */
   if (dump && (tPuddleOf(g, dump.x, dump.y + 1) || tFloodAt(g, dump.x, dump.y + 1))) dump = null;
+  /* (nor the lake over a drowned bridge, round the far side of it) */
+  if (dump && of && of.kind === "bridge" && tSameWater(g, (dump.y + 1) * g.gw + dump.x, cells, TD_DROWN * 3)) dump = null;
   if (dump && dump.y + 1 < top.y && Math.abs(dump.x - top.x) < 24) dump = null;
   /* (nor the pool on the doorstep of the house it came out of: that is where it runs back in from) */
   if (dump && of && tRoom(of) && dump.x >= of.x0 - 6 && dump.x <= of.x1 + 6) dump = null;
@@ -753,9 +792,10 @@ function tGoBail(g: Game, p: Peasant) {
     var hw = tHousePuddle(g, hs);
     if (!hw) continue;
     for (var cell of hw) sa[cell] = sv;
-    if (hw.length < TD_PUDDLE_MIN || tBailers(g, hs) >= tBailCrew(hw) || hs.bailRest > g.tick || tShut(g, hs)) continue;
+    var drown = hs.kind === "bridge" && !tWalkwayWater(g, hs, false);
+    if (hw.length < TD_PUDDLE_MIN || tBailers(g, hs) >= (drown ? 3 : tBailCrew(hw)) || hs.bailRest > g.tick || tShut(g, hs)) continue;
     var at = hw.find(i => g.T[i] < 60 && !pAvoid(g, p, i % gw));
-    if (at != null) cand.push({ d: Math.abs(at % gw - p.x) + Math.abs(((at / gw) | 0) - p.y), cells: hw, of: hs, floor: true });
+    if (at != null) cand.push({ d: Math.abs(at % gw - p.x) + Math.abs(((at / gw) | 0) - p.y), cells: hw, of: hs, floor: true, drown });
   }
   /* (a column with no water in it at all is passed over: the look down it would find nothing, and nothing in here
      moves a cell. the same columns, in the same order, the same cells looked at in each) */
@@ -797,6 +837,11 @@ function tGoBail(g: Game, p: Peasant) {
   }
   if (!dest) return false;
   tStartBail(g, p, found, c0.loose ? null : of, dest);
+  if (c0.drown) {
+    p.task.drown = true;
+    if (g.tick - (of.drownT ?? -1e9) > TD_LETBE) feed(g, p.name + " is bailing the lake down off " + bLabel(of) + ", a bucket at a time", "#9ad0ff", "drown" + of.id);
+    of.drownT = g.tick;
+  }
   return true;
 }
 
@@ -999,7 +1044,7 @@ function tBailScoop(g: Game, p: Peasant, k: Task) {
   var inReach = function (x: number, y: number) {
     /* (or from the doorway, or the step just outside it: a floor flooded too deep to stand in is bailed from the door) */
     if (room && (x < room.left || x > room.right || y < room.top || y > room.bottom) && !tAtDoor(g, hs, x, y)) return false;
-    if (hs && tWalkway(hs) && (y !== tFloor(g, hs) - 1 || tHouseAt(g, x, y))) return false;
+    if (hs && tWalkway(hs) && !k.drown && (y !== tFloor(g, hs) - 1 || tHouseAt(g, x, y))) return false;
     for (var q = 0; q < cells.length; q++) { var cx = cells[q] % g.gw, cy = (cells[q] / g.gw) | 0; if (Math.abs(cx - x) <= 5 && cy >= y - 4 && cy <= y + 6) return true; }
     return false;
   };
@@ -1031,6 +1076,8 @@ function tBailScoop(g: Game, p: Peasant, k: Task) {
     if (tShut(g, hs0, true)) hs0.sweptT = 0;
     /* (a floor: only the bit they were making for. the rest of it may be easy to get at, and a flood is no reason to be
        let be: a couple of those, though, and the house is: tGaveUp) */
+    /* (the middle of a lake over a drowned bridge is out of reach from either bank: that column, not the lake) */
+    else if (k.drown) tNoGo(g, top.x, true);
     else {
       if (hs0 && tBailFloor(hs0)) tNoGo(g, top.x, true);
       else for (var q = 0; q < cells.length; q++) tNoGo(g, cells[q] % g.gw, true);
