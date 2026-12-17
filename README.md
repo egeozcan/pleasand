@@ -137,12 +137,12 @@ meal only when really hungry. Chilled through, they won't jump, climb a rope
 or throw a hook any more, so they stop setting off for rooms and firesides
 that need one ("too cold to climb now"). Once they set off to cut wood for a
 fire, they keep at it. On a slope the fire can
-go a step up or down from where they stand. If the nearest room is further
-than they could walk before freezing, they warm up at a fire where they are
+go a step up or down from where they stand. If the walk to the nearest room
+would use more than half the time they have before freezing, they warm up at a fire where they are
 first, cutting the wood for it if they carry none. If they cannot get into a
 room, they say so, leave that room alone for a while and look for a fire. A
 peasant who stays too long in icy water gets the life ring, even from a
-chilly neighbour. With nothing to burn, or nowhere a fire can be laid, and
+chilly neighbour on their way to warmth (but not from one already at a fire). With nothing to burn, or nowhere a fire can be laid, and
 nowhere to go, two peasants stand close together and lose their warmth half as
 fast. That slows the cold down
 but does not stop it. A peasant alone, with no fuel and no room, still

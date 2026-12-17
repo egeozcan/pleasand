@@ -49,7 +49,8 @@ function rescueFree(g: Game, p: Peasant, chill = false) {
   var k = p.task;
   if (k && !(k.kind === "rescue" || k.kind === "toast" || k.kind === "explore" || k.kind === "watch" ||
              k.kind === "admire" || (k.kind === "warm" && k.social) ||
-             (chill && !k.resting && (k.kind === "shelter" || k.winterFire || k.kind === "huddle")))) return false;
+             /* (a chilly thrower: only from a walk to warmth, never from a fire being laid, a tree being cut or a rest. hardy.ts) */
+             (chill && !k.resting && !(k.act > 0) && k.builder == null && (k.kind === "shelter" || k.winterFire || k.kind === "huddle")))) return false;
   return rescueBank(g, Math.floor(p.x), Math.floor(p.y));
 }
 

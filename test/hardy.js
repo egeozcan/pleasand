@@ -248,6 +248,22 @@ module.exports = function (test, check, sim) {
         "not hauled ashore (task " + task + ", short of breath " + short + "): still swimming " + q.swimming + ", held " + held + " ticks");
       return thrown;
     }
+    /* (who may throw it: a chilly villager on the way to warmth, not one at a fire or a tree, nor one resting) */
+    {
+      const h = H.open({ seed: 7 }), w = h.game, g = h.g;
+      h.key("c"); h.set("g.peasants", []); h.set("g.ducks", []);
+      h.fill(20, 80, 71, 40, "STONE"); h.fill(91, 115, 60, 5, "STONE"); h.fill(151, 80, 80, 40, "STONE"); h.fill(91, 80, 60, 35, "WATER");
+      h.key(" "); h.select("PEASANT"); h.tap(80, 71); h.key(" ");
+      const p = g.peasants[0];
+      h.step(30); p.x = 80.5; p.cold = 150; p.stun = 0;   /* (set down a moment ago: not dizzy now) */
+      for (const [k, ok] of [[{ kind: "shelter", x: 10, y: 10 }, true], [{ kind: "camp", winterFire: true, x: 70, y: 70, act: 0 }, true],
+        [{ kind: "camp", winterFire: true, x: 70, y: 70, act: 30 }, false], [{ kind: "chop", winterFire: true, x: 70, y: 70, act: 2 }, false],
+        [{ kind: "warm", winterFire: true, x: 70, y: 70, builder: 3 }, false], [{ kind: "shelter", x: 10, y: 10, resting: true }, false]]) {
+        p.task = k; p.state = "walk";
+        check(w.rescueFree(g, p, true) === ok, (ok ? "kept from throwing on " : "called away from ") + JSON.stringify(k));
+        check(!w.rescueFree(g, p, false), "a chilly villager may throw under the old rule: " + JSON.stringify(k));
+      }
+    }
     for (const [task, short] of [[true, false], [true, true], [false, false], [false, true]]) {
       check(ring(task, short, true), "no ring to the freezing swimmer (task " + task + ", short of breath " + short + ")");
       check(!ring(task, short, false), "a chilly villager threw a ring without the rules (task " + task + ", short of breath " + short + ")");
