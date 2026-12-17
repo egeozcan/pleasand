@@ -497,12 +497,12 @@ module.exports = function (test, check, sim) {
     var w = field(5), g = w.g, p = g.peasants[0];
     /* (the pick, stubbed: what pPickTask would have handed them) */
     w.eval("window.__pick = pPickTask; window.__give = null; pPickTask = function (g, p) { if (window.__give) p.task = Object.assign({}, window.__give); }");
-    for (var [cold, kind, kept] of [[300, "fish", false], [300, "explore", false], [300, "chop", true], [300, "eat", true], [100, "fish", true],
-      [300, "sleep", false]]) {
+    for (var [cold, kind, kept, job] of [[300, "fish", false], [300, "explore", false], [300, "chop", true], [300, "eat", true], [100, "fish", true],
+      [300, "sleep", false], [300, "loft", true, "meal"], [300, "hlgrain", true], [300, "loft", false, "fill"]]) {
       p.cold = cold; p.task = null;
-      w.eval("window.__give = { kind: '" + kind + "', x: 150, y: 110, t: 0, act: 0 }");
+      w.eval("window.__give = { kind: '" + kind + "', x: 150, y: 110, t: 0, act: 0" + (job ? ", job: '" + job + "'" : "") + " }");
       w.hardyPick(g, p);
-      check(!!p.task === kept, "cold " + cold + ", " + kind + ": " + (kept ? "dropped" : "taken up"));
+      check(!!p.task === kept, "cold " + cold + ", " + kind + (job ? " " + job : "") + ": " + (kept ? "dropped" : "taken up"));
     }
     /* (to bed, for somebody with a home to go to: home is warm) */
     w.eval("window.__home = bHome; bHome = function (g, p) { return { x0: 0 }; }");

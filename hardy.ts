@@ -295,7 +295,13 @@ function hardyPick(g: Game, p: Peasant) {
   var hold = hardyHoldOn(g, p);
   pPickTask(g, p);
   /* (to bed is to a room, for anybody with a home: their sky home, say. without one, they would lie down out here) */
-  if (hold && p.task && !HARDY_COLD_OK[p.task.kind] && !p.task.winterFire && !(p.task.kind === "sleep" && bHome(g, p))) p.task = null;
+  if (hold && p.task && !hardyColdOk(g, p, p.task)) p.task = null;
+}
+function hardyColdOk(g: Game, p: Peasant, k: Task) {
+  if (HARDY_COLD_OK[k.kind] || k.winterFire) return true;
+  /* (a meal from the pantry or the granary in the hill is food all the same: pFoodTask) */
+  if ((k.kind === "loft" && k.job === "meal") || k.kind === "hlgrain") return true;
+  return k.kind === "sleep" && !!bHome(g, p);
 }
 /* and the looks closer together, that cold */
 function hardyRetry(g: Game, p: Peasant) { return g.tick + (HARDY && p.cold > 200 ? 60 : 240); }
