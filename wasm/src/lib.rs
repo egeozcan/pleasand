@@ -4934,8 +4934,8 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                 }
             } else if v == GLOWCAP {
                 /* a glowcap lights itself, and pulses slowly (curios.ts) */
-                px.s(i, if y > 0 && m.g(i - gw) == EMPTY { lit(v, s) } else { pal(v, s) });
-                gp.s(i, pal(v, if ((x + y + (flick >> 2)) & 7) < 4 { 2 } else { 5 }));
+                px.s(i, pal(v, s));
+                gp.s(i, pal(v, if ((x + y + (flick >> 2)) & 7) < 4 { 0 } else { 3 }));
                 hot += 1;
             } else {
                 px.s(i, if y > 0 && m.g(i - gw) == EMPTY { lit(v, s) } else { pal(v, s) });

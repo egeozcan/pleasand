@@ -1240,8 +1240,8 @@ function drawWorld(g: Game, all?) {
         if (((x * 7 + y * 13 + flick) % 89) === 0) px[i] = INERT_GLINT;
       } else if (v === MAT.GLOWCAP) {
         /* a glowcap lights itself, and pulses slowly (curios.ts) */
-        px[i] = (y > 0 && m[i - gw] === MAT.EMPTY) ? SAND_LIT[v][sh[i]] : SAND_PAL[v][sh[i]];
-        gp[i] = SAND_PAL[v][((x + y + (flick >> 2)) & 7) < 4 ? 2 : 5]; hot++;
+        px[i] = SAND_PAL[v][sh[i]];
+        gp[i] = SAND_PAL[v][((x + y + (flick >> 2)) & 7) < 4 ? 0 : 3]; hot++;
       } else {
         px[i] = (y > 0 && m[i - gw] === MAT.EMPTY) ? SAND_LIT[v][sh[i]] : SAND_PAL[v][sh[i]];
         if (v === MAT.TORCH && y > 0) { gp[i] = SAND_PAL[MAT.FIRE][1]; hot++; }

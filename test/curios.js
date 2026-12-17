@@ -270,4 +270,249 @@ module.exports = function (test, check) {
     check(r.ash >= 4 && r.soap >= r.ash - 1, "the ash did not turn to soap: " + JSON.stringify(r));
     check(r.foam >= 6 && r.foamAboveOil >= 3, "the soap did not lather up through the oil: " + JSON.stringify(r));
   });
+
+  /* ---- the peasants ---- */
+  function road(opts) {
+    var h = H.open({ seed: 7, gw: 272 }), g = h.g, w = h.game;
+    if (opts && opts.wasm != null) h.eval("SIM_WASM = " + opts.wasm);
+    h.key("c"); g.peasants = []; g.ducks = [];
+    h.fill(45, 80, 120, 2, "STONE");
+    var p = w.peasantSpawn(g, 52.5, 79, true);
+    p.dir = 1; p.hunger = 0;
+    var card = function (q) { return w.curLines(g, { k: "p" }, q || p, 60).map(function (l) { return l.l + ":" + l.t; }).join("|"); };
+    return { h: h, g: g, w: w, p: p, M: w.MAT, card: card };
+  }
+  /* what they look like, drawn: the pixels of their body */
+  function drawn(r, q) {
+    var g = r.g, out = [];
+    r.w.drawWorld(g, true); r.w.peasantsDraw(g);
+    var x = Math.floor(q.x), y = Math.floor(q.y);
+    for (var dy = -8; dy <= 0; dy++) for (var dx = -2; dx <= 2; dx++) out.push({ px: g.px[(y + dy) * g.gw + x + dx], gp: g.gpx[(y + dy) * g.gw + x + dx], dx: dx, dy: dy });
+    return out;
+  }
+
+  test("curios peasants: foam washes off honey, mud, acid and a sting, puts out a fire, and says so", function () {
+    var r = road(), g = r.g, p = r.p;
+    p.honeyUntil = g.tick + 400; p.mudUntil = g.tick + 400; p.acid = 20; p.stingUntil = g.tick + 400; p.fire = 10;
+    r.h.fill(50, 70, 6, 9, "FOAM");
+    g.tick++; r.w.pStep(g, p);
+    check(!p.honeyUntil && !p.mudUntil && !p.acid && !p.stingUntil && !p.fire, "foam left them dirty or burning");
+    check(r.w.P_SAY.squeaky.includes(p.say) && g.feed.some(function (f) { return /squeaky clean/.test(f.text); }), "no word or news of it");
+  });
+
+  test("curios peasants: mud clogs their boots brown and slows them, the CURSOR says so, and water or time washes it off", function () {
+    var r = road(), g = r.g, p = r.p, M = r.M;
+    r.h.place(52, 79, "MUD");
+    g.tick++; r.w.pStep(g, p);
+    check(p.mudUntil === g.tick + 480 && /BOOTS:clogged with mud/.test(r.card()), "no muddy boots on the card: " + r.card());
+    check(r.w.curiosPace(g, p) === 0.6, "mud did not slow them");
+    r.h.game.heatVanish(g, 79 * g.gw + 52);
+    check(drawn(r, p).some(function (c) { return c.dy === 0 && c.px === r.w.CUR_MUD32; }), "the boots are not brown");
+    r.h.place(Math.floor(p.x), Math.floor(p.y), "WATER"); g.tick++; r.w.pStep(g, p);
+    check(!(p.mudUntil > g.tick), "water did not wash the mud off");
+    p.mudUntil = g.tick + 480; g.tick += 481;
+    check(!(p.mudUntil > g.tick) && !/BOOTS/.test(r.card()), "mud did not wear off");
+  });
+
+  test("curios peasants: a peckish villager eats a glowcap within reach and glows a minute, warmer in the cold; a full one leaves it", function () {
+    var r = road(), g = r.g, p = r.p, M = r.M;
+    r.h.place(53, 79, "GLOWCAP");
+    g.tick++; r.w.pStep(g, p);
+    check(g.m[79 * g.gw + 53] === M.GLOWCAP && !(p.glowUntil > g.tick), "a full villager ate it");
+    p.hunger = 3000; g.tick++; r.w.pStep(g, p);
+    check(g.m[79 * g.gw + 53] === M.EMPTY && p.hunger <= 2851 && p.glowUntil === g.tick + 3600, "no snack: " + p.hunger);
+    check(/GLOW:ate a glowcap/.test(r.card()) && r.w.curiosWarm(g, p), "no glow on the card");
+    var px = drawn(r, p);
+    check(px.filter(function (c) { return c.gp !== 0 && (c.gp >>> 0) !== 0xff000000; }).length >= 8, "they do not glow");
+    r.h.place(53, 79, "GLOWCAP"); p.hunger = 3000; g.tick++; r.w.pStep(g, p);
+    check(g.m[79 * g.gw + 53] === M.GLOWCAP, "ate a second one straight away");
+  });
+
+  test("curios peasants: wet soap underfoot trips a walker, onto their back on the soap's own terms, and they get up", function () {
+    var r = road(), g = r.g, p = r.p, h = r.h;
+    h.fill(60, 79, 20, 1, "SOAP"); for (var x = 60; x < 80; x += 3) h.place(x, 78, "WATER");
+    var slipped = false, tales = JSON.stringify(g.tales || null);
+    p.x = 58.5; p.dir = 1; p.idle = 0;
+    for (var t = 0; t < 900 && !slipped; t++) { h.step(1); if (p.slip > 0) slipped = true; }
+    check(slipped, "nobody slipped on the soap");
+    check(r.w.P_SAY.soapslip.includes(p.say) && g.feed.some(function (f) { return /slipped on the soap/.test(f.text); }), "no word or news of it");
+    check(JSON.stringify(g.tales || null) === tales, "the soap told the ice's tale");
+    for (t = 0; t < 600 && p.slip > 0; t++) h.step(1);
+    check(!p.slip && !p.dead, "they did not get up");
+  });
+
+  test("curios peasants: fumes make a villager woozy: green about the gills, slow, stopping now and then, and it passes", function () {
+    var r = road(), g = r.g, p = r.p, h = r.h;
+    h.fill(50, 71, 6, 4, "FUMES");
+    g.tick++; r.w.pStep(g, p);
+    check(p.woozyUntil === g.tick + 600 && /WOOZY:/.test(r.card()) && r.w.curiosPace(g, p) === 0.7, "not woozy: " + r.card());
+    var pal = new Uint32Array(10); for (var c = 0; c < 10; c++) pal[c] = p.pal[c];
+    r.w.curiosTint(g, p, pal);
+    check(pal[2] !== p.pal[2], "no green tinge");
+    h.fill(45, 60, 30, 19, "EMPTY");
+    var stops = 0;
+    for (var t = 0; t < 400; t++) { if (r.w.curiosHold(g, p)) stops++; g.tick++; p.anim++; }
+    check(stops >= 20 && stops < 300, "woozy villagers should stop now and then, not always: " + stops);
+    g.tick = p.woozyUntil + 1;
+    check(!r.w.curiosHold(g, p) && r.w.curiosPace(g, p) === 1, "it did not pass");
+  });
+
+  test("curios peasants: spores give the giggles: they stand and shake, then go on, and cannot catch them again at once", function () {
+    var r = road(), g = r.g, p = r.p, h = r.h;
+    h.fill(50, 71, 6, 4, "SPORES");
+    g.tick++; r.w.pStep(g, p);
+    var len = p.giggleUntil - g.tick;
+    check(len >= 180 && len < 300 && /GIGGLES:/.test(r.card()) && r.w.P_SAY.giggle.includes(p.say), "no giggles: " + r.card());
+    h.fill(45, 60, 30, 19, "EMPTY");
+    var x0 = p.x, shook = new Set();
+    for (var t = 0; t < len - 5; t++) { h.step(1); shook.add(r.w.curiosJiggle(g, p)); }
+    check(Math.abs(p.x - x0) < 0.01 && shook.size === 2, "they walked on while giggling, or did not shake");
+    h.fill(50, 71, 6, 4, "SPORES"); g.tick++; r.w.pStep(g, p);
+    check(!(p.giggleUntil > g.tick + 100), "caught the giggles again at once");
+    p.fire = 30; p.giggleUntil = g.tick + 200;
+    check(!r.w.curiosHold(g, p), "the giggles held a burning villager");
+  });
+
+  test("curios peasants: a villager walks across a pool of quicksilver, and one dropped in bobs up without swimming", function () {
+    var r = road(), g = r.g, p = r.p, h = r.h;
+    h.fill(60, 77, 20, 3, "EMPTY"); h.fill(60, 80, 20, 1, "STONE");
+    h.fill(60, 77, 1, 3, "STONE"); h.fill(79, 77, 1, 3, "STONE"); h.fill(61, 77, 18, 3, "QUICKSILVER");
+    h.fill(45, 79, 15, 1, "STONE"); h.fill(80, 79, 30, 1, "STONE");   /* (a road level with the top of the pool) */
+    p.x = 55.5; p.y = 78; p.dir = 1;
+    var minBreath = 1e9, swam = false;
+    for (var t = 0; t < 1200 && p.x < 90; t++) {
+      if (!p.task || p.task.kind !== "explore") p.task = { kind: "explore", x: 95, y: 78, t: 0, high: 0 };
+      h.step(1); p.hunger = 0; minBreath = Math.min(minBreath, p.breath); if (p.swimming) swam = true;
+    }
+    check(p.x >= 85 && !swam && minBreath === r.w.P_BREATH, "did not walk across the top: x " + p.x.toFixed(1) + " swam " + swam);
+    var q = r.w.peasantSpawn(g, 70.5, 79, true);
+    for (t = 0; t < 10; t++) h.step(1);
+    check(Math.floor(q.y) === 76 && !q.swimming && q.breath === r.w.P_BREATH, "dropped in, they did not bob up: y " + q.y);
+  });
+
+  test("curios peasants: thrown at springmoss they bounce, lower each time, unhurt; thrown at stone they do not live", function () {
+    var out = [];
+    for (var moss of [true, false]) {
+      var r = road(), g = r.g, p = r.p, h = r.h;
+      h.fill(80, 79, 30, 1, moss ? "SPRINGMOSS" : "STONE");
+      p.x = 90; p.y = 40; p.state = "fly"; p.vx = 0; p.vy = 4.5; p.flyT = 0;
+      p.chuteCD = 1e6;   /* (no parachute: after the first bounce they would float down under one) */
+      var ys = [];
+      for (var t = 0; t < 400 && !p.dead; t++) { h.step(1); ys.push(p.y); }
+      var tops = [];
+      for (var i = 2; i < ys.length; i++) if (ys[i - 1] < ys[i - 2] && ys[i] > ys[i - 1]) tops.push(ys[i - 1]);
+      out.push({ dead: !!p.dead, tops: tops, stun: p.stun, news: g.feed.some(function (f) { return /bounced off the springmoss/.test(f.text); }) });
+    }
+    check(!out[0].dead && out[0].stun === 0 && out[0].news, "springmoss did not save them: " + JSON.stringify(out[0]));
+    check(out[0].tops.length >= 2 && out[0].tops.every(function (y, k) { return k === 0 || y > out[0].tops[k - 1]; }), "the bounces did not get lower: " + JSON.stringify(out[0].tops));
+    check(out[1].dead, "stone was as kind as moss");
+  });
+
+  test("curios peasants: walking off a ledge onto springmoss they bounce back up, a little less each time, and walk on unstunned", function () {
+    var r = road(), g = r.g, p = r.p, h = r.h;
+    h.fill(80, 79, 30, 1, "SPRINGMOSS");
+    p.x = 95.5; p.y = 49; p.dir = 1;   /* (stepped off something high: in the air, on their feet) */
+    var ys = [];
+    for (var t = 0; t < 400 && !p.dead; t++) { h.step(1); ys.push(p.y); }
+    var tops = [];
+    for (var i = 2; i < ys.length; i++) if (ys[i - 1] < ys[i - 2] && ys[i] > ys[i - 1]) tops.push(ys[i - 1]);
+    check(!p.dead && !p.stun && tops.length >= 2, "no bounce off the moss: " + JSON.stringify(tops));
+    check(tops.every(function (y, k) { return k === 0 || y > tops[k - 1]; }), "a bounce went higher than the last");
+  });
+
+  /* ---- the hints, as a player would set them up: through the picker, in under thirty seconds of game ---- */
+  function player(seed) {
+    var h = H.open({ seed: seed || 7, gw: 272 }), g = h.g;
+    h.key("c"); g.ducks = [];
+    var t0 = g.tick;
+    h.spent = function () { return g.tick - t0; };
+    h.brush = function (name, size) { h.select(name); g.size = size || 2; return h; };
+    h.count = function (x0, y0, x1, y1, v) {
+      var n = 0;
+      for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) n += g.m[y * g.gw + x] === h.mat[v] ? 1 : 0;
+      return n;
+    };
+    return h;
+  }
+
+  test("curios hint: SOAP sprinkled on a pond froths up into foam", function () {
+    var h = player(), g = h.g;
+    h.brush("STONE", 1).drag(20, 60, 60, 60).drag(20, 50, 20, 60).drag(60, 50, 60, 60);
+    h.brush("WATER", 3); for (var k = 0; k < 6; k++) h.drag(24, 52, 56, 52, { ticks: 30 });
+    h.brush("SOAP", 2).drag(26, 40, 54, 40, { ticks: 20 });
+    var foam = 0; while (h.spent() < 1800 && foam < 10) { h.step(30); foam = h.count(21, 30, 59, 59, "FOAM"); }
+    check(foam >= 10 && h.spent() <= 1800, "no foam in thirty seconds: " + foam);
+  });
+
+  test("curios hint: MUD dropped on a fire puts it out; a TORCH to it leaves sand and steam; across a road, muddy boots", function () {
+    var h = player(), g = h.g;
+    h.brush("STONE", 1).drag(20, 61, 60, 61);
+    h.brush("WOOD", 2).drag(22, 59, 58, 59);
+    h.brush("FIRE", 2).drag(22, 57, 58, 57, { ticks: 20 });
+    h.step(30);
+    h.brush("MUD", 3); for (var k = 0; k < 3; k++) h.drag(22, 50, 58, 50, { ticks: 20 });
+    h.step(120);
+    var flames = 0; for (var t = 0; t < 240; t++) { h.step(1); flames += h.count(20, 40, 60, 60, "FIRE"); }
+    check(flames < 60, "the mud did not put the fire out: " + flames);
+    h.brush("STONE", 1).drag(80, 61, 100, 61);
+    h.brush("MUD", 3); for (k = 0; k < 3; k++) h.drag(86, 50, 94, 50, { ticks: 20 });
+    h.brush("TORCH", 1).tap(85, 60);
+    var sand = 0; while (h.spent() < 1800 && sand < 3) { h.step(30); sand = h.count(80, 40, 100, 60, "SAND"); }
+    check(sand >= 3, "the torch did not dry the mud to sand: " + sand);
+    var p = g.peasants.find(function (q) { return !q.dead && q.state === "walk"; });
+    check(p, "nobody about to get muddy boots");
+    var x = Math.floor(p.x), y = Math.floor(p.y);
+    h.brush("MUD", 2).drag(x - 2, y - 2, x + 2, y - 2, { ticks: 20 });
+    for (t = 0; t < 60 && !(p.mudUntil > g.tick); t++) h.step(1);
+    check(p.mudUntil > g.tick, "no muddy boots");
+  });
+
+  test("curios hint: QUICKSILVER drinks GOLD, and a TORCH under the pool gives the gold back", function () {
+    var h = player(), g = h.g;
+    h.brush("STONE", 1).drag(30, 62, 60, 62).drag(30, 50, 30, 62).drag(60, 50, 60, 62);
+    h.brush("QUICKSILVER", 3); for (var k = 0; k < 5; k++) h.drag(33, 52, 57, 52, { ticks: 30 });
+    h.brush("GOLD", 1).drag(40, 56, 50, 56);
+    var amal = function () { var n = 0; for (var i = 0; i < g.m.length; i++) if (g.m[i] === h.mat.QUICKSILVER && g.aux[i]) n++; return n; };
+    while (h.spent() < 1200 && amal() < 5) h.step(30);
+    check(amal() >= 5, "the quicksilver did not drink the gold: " + amal());
+    h.brush("TORCH", 1).drag(32, 63, 58, 63);
+    var gold = 0; while (h.spent() < 1800 && gold < 3) { h.step(30); gold = h.count(31, 40, 59, 61, "GOLD"); }
+    check(gold >= 3 && h.spent() <= 1800, "the gold did not come back in thirty seconds: " + gold);
+  });
+
+  test("curios hint: SPRINGMOSS: throw a peasant at it, boing", function () {
+    var h = player(), g = h.g;
+    h.brush("STONE", 1).drag(70, 101, 110, 101);
+    h.brush("SPRINGMOSS", 1).drag(70, 100, 110, 100);
+    h.brush("PEASANT", 1).tap(90, 40);
+    var p = g.peasants[g.peasants.length - 1];
+    h.mouse(p.x, p.y - 4); h.down(0); h.flick(0, 4.5); h.up();
+    var bounced = false;
+    for (var t = 0; t < 400 && !p.dead; t++) { h.step(1); if (p.state === "fly" && p.vy < -1 && p.y > 60) bounced = true; }
+    check(!p.dead && bounced, "the thrown peasant did not bounce off the moss");
+  });
+
+  test("curios hint: GLOWCAP glows in a cave, and creeps over damp wood", function () {
+    var h = player(), g = h.g;
+    h.brush("STONE", 1).drag(20, 70, 70, 70).drag(20, 55, 70, 55);
+    h.brush("WOOD", 1).drag(21, 69, 69, 69);
+    h.brush("MUD", 1); for (var x = 24; x < 68; x += 8) h.tap(x, 68);
+    h.brush("GLOWCAP", 1).tap(45, 68);
+    h.game.drawWorld(g, true);
+    var lit = 0; for (x = 21; x < 70; x++) if (g.m[68 * g.gw + x] === h.mat.GLOWCAP && g.gpx[68 * g.gw + x] && (g.gpx[68 * g.gw + x] >>> 0) !== 0xff000000) lit++;
+    check(lit >= 1, "the glowcap does not glow");
+    var caps = 0; while (h.spent() < 1800 && caps < 4) { h.step(30); caps = h.count(21, 56, 69, 68, "GLOWCAP"); }
+    check(caps >= 4, "the glowcaps did not creep: " + caps);
+  });
+
+  test("curios hint: PUFFBALL: drop SAND on it for a puff of giggle spores; a TORCH by them makes a flash", function () {
+    var h = player(), g = h.g;
+    h.brush("STONE", 1).drag(20, 70, 60, 70);
+    h.brush("PUFFBALL", 1).tap(40, 69);
+    h.brush("TORCH", 1).tap(40, 63);
+    h.brush("SAND", 1).tap(40, 60);
+    var spores = 0, fire = 0;
+    for (var t = 0; t < 240; t++) { h.step(1); spores = Math.max(spores, h.count(30, 55, 50, 69, "SPORES")); fire = Math.max(fire, h.count(30, 50, 50, 62, "FIRE")); }
+    check(spores >= 6 && fire >= 4 && h.spent() <= 1800, "no puff, or no flash: " + spores + " " + fire);
+  });
 };

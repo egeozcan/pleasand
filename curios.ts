@@ -260,3 +260,214 @@ function curiosReadout(g: Game, j: number, v: number) {
   }
   return "";
 }
+
+/* =====================================================================
+   THE PEASANTS
+   ===================================================================== */
+interface Peasant {
+  mudUntil?: number; glowUntil?: number; glowEatT?: number; giggleUntil?: number; giggleSafe?: number;
+  woozyUntil?: number; woozyStop?: number; soapT?: number; foamT?: number; floatT?: number; boingT?: number;
+}
+/* (the first of each, for the news: a bit each) */
+interface Game { curNews?: number; }
+const CUR_MUD = 480, CUR_GLOW = 3600, CUR_GLOW_AGAIN = 1800, CUR_WOOZY = 600, CUR_GIGGLE_SAFE = 1200;
+var CUR_MUD32 = hex32("#6b4a2b"), CUR_GLOW32 = hex32("#7ff6ee"), CUR_WOOZY32 = hex32("#9fd08a");
+P_SAY.squeaky = ["squeaky clean!", "bubbles!", "smells of soap", "fresh as a daisy"];
+P_SAY.boing = ["BOING", "wheee!", "again!", "soft landing", "boing boing"];
+P_SAY.glowcap = ["a glowing mushroom!", "tastes like moonlight", "do i look shiny?", "crunchy"];
+P_SAY.mud = ["squelch", "my boots!", "mud. lovely", "stuck... no, ok"];
+P_SAY.soapslip = ["SOAP!", "who left soap here", "whoooa"];
+P_SAY.woozy = ["the hat is talking", "why is the sky wobbly", "hello, mr moon", "i can taste colours", "which way is up", "blub"];
+P_SAY.giggle = ["HAHAHA", "hee hee hee", "*snort*", "it's not even funny", "STOP IT", "hahahahaha"];
+P_SAY.qsfloat = ["i'm floating!", "it holds me up!", "cold and heavy", "silver feet"];
+var CUR_NEWS: [string, string][] = [
+  ["got squeaky clean in the foam", "#e8f4ff"], ["bounced off the springmoss", "#8fe388"], ["ate a glowcap, and is glowing", "#7ff6ee"],
+  ["slipped on the soap", "#e8def8"], ["is stuck in the mud", "#a07a50"], ["breathed quicksilver fumes, and is woozy", "#9fd08a"],
+  ["has the giggles", "#ffb6d9"], ["is walking on quicksilver", "#dfe5ec"]
+];
+const CN_FOAM = 0, CN_BOING = 1, CN_GLOW = 2, CN_SOAP = 3, CN_MUD = 4, CN_WOOZY = 5, CN_GIGGLE = 6, CN_FLOAT = 7;
+/* the first time it happens in this village: it is news */
+function curiosNews(g: Game, p: Peasant, k: number) {
+  if ((g.curNews || 0) & (1 << k)) return;
+  g.curNews = (g.curNews || 0) | (1 << k);
+  feed(g, p.name + " " + CUR_NEWS[k][0], CUR_NEWS[k][1], "curio" + k, p);
+}
+/* busy with something that matters: the giggles and the woozy spells do not stop them (they still go slowly) */
+function curiosUrgent(p: Peasant) {
+  var k = p.task;
+  return !!(p.fire || p.panic > 0 || (k && (k.winterFire || k.kind === "shelter" || k.kind === "chase" || (k.kind === "bucket" && k.site))));
+}
+/* the cell under their feet, or under either side of them, is v */
+function curiosUnder(g: Game, x: number, y: number, v: number) {
+  return pCell(g, x, y + 1) === v || pCell(g, x - 1, y + 1) === v || pCell(g, x + 1, y + 1) === v;
+}
+
+/* what the curios round them do to a peasant on their feet, each tick (pStep). true if it has moved them, and that is
+   their turn: bobbing up out of quicksilver. cf, cm, ch, cb: the cells at their feet, chest, head and under them */
+function curiosBody(g: Game, p: Peasant, fx: number, fy: number, cf: number, cm: number, ch: number, cb: number) {
+  var t = g.tick, side = pCell(g, fx + p.dir, fy);
+  /* nothing curious about them, and no curio at hand: the usual (and no dice drawn) */
+  if (cf < MAT.SOAP && cm < MAT.SOAP && ch < MAT.SOAP && cb < MAT.SOAP && side !== MAT.GLOWCAP && !(p.mudUntil > t)) return false;
+  /* quicksilver holds them up: in it, they come up out of it, a cell a tick, before they could swim or run short of air */
+  if ((cf === MAT.QUICKSILVER || cm === MAT.QUICKSILVER) && p.state === "walk") {
+    if (!pBody(g, fx, fy - 9)) {
+      p.y = fy - 1; p.falling = false; p.jumping = false; p.vy = 0; p.fallY = p.y; p.swimming = false;
+      if (!(p.floatT > t)) { p.floatT = t + 600; pSay(g, p, "qsfloat", true); curiosNews(g, p, CN_FLOAT); }
+      return true;
+    }
+    /* a lid over them: along under it to where they can come up */
+    for (var d = 1; d <= 8; d++) for (var s = -1; s <= 1; s += 2) {
+      if (!pBody(g, fx + s * d, fy - 9) && !pBody(g, fx + s, fy - 4)) { p.x += s; p.dir = s; return true; }
+    }
+  }
+  if (cb === MAT.QUICKSILVER && cf !== MAT.QUICKSILVER && !(p.floatT > t) && p.state === "walk" && !p.sleep) {
+    p.floatT = t + 1800; pSay(g, p, "qsfloat"); curiosNews(g, p, CN_FLOAT);
+  }
+  /* foam: washes them clean of everything a wash would, and puts out a fire */
+  if (cf === MAT.FOAM || cm === MAT.FOAM) {
+    var dirty = p.honeyUntil > t || p.mudUntil > t || p.acid > 0 || p.stingUntil > t || p.fire;
+    p.honeyUntil = 0; p.mudUntil = 0; p.acid = 0; p.stingUntil = 0;
+    if (p.fire) { p.fire = 0; p.fireTo = null; g.fx.hiss++; }
+    if (dirty || !(p.foamT > t)) {
+      if (!(p.foamT > t)) { p.foamT = t + 120; if (dirty) { pSay(g, p, "squeaky", true); curiosNews(g, p, CN_FOAM); } }
+      sparks(g, p.x, p.y - 5, 5, 0.3, [hex32("#ffffff"), hex32("#e3eaf1")], 24, 0.4, PK_GLINT);
+    }
+  }
+  /* mud: clogs their boots. water washes it off (pStep, with the honey) */
+  if (cf === MAT.MUD || cb === MAT.MUD) {
+    if (!(p.mudUntil > t) && !p.swimming) { pSay(g, p, "mud"); curiosNews(g, p, CN_MUD); }
+    p.mudUntil = t + CUR_MUD;
+  }
+  if (WET[cf] && p.mudUntil > t) p.mudUntil = 0;
+  /* fumes: their head swims */
+  if (ch === MAT.FUMES || cm === MAT.FUMES) {
+    if (!(p.woozyUntil > t)) { pSay(g, p, "woozy", true); curiosNews(g, p, CN_WOOZY); }
+    p.woozyUntil = t + CUR_WOOZY;
+  }
+  /* spores: the giggles, once in a while */
+  if ((ch === MAT.SPORES || cm === MAT.SPORES) && !(p.giggleSafe > t) && !p.sleep) {
+    p.giggleUntil = t + 180 + irnd(120); p.giggleSafe = p.giggleUntil + CUR_GIGGLE_SAFE;
+    pSay(g, p, "giggle", true); curiosNews(g, p, CN_GIGGLE);
+  }
+  /* a puffball trodden on */
+  if (cf === MAT.PUFFBALL || cm === MAT.PUFFBALL) curiosBurst(g, (cf === MAT.PUFFBALL ? fy : fy - 4) * g.gw + fx);
+  /* soap with water on it, underfoot, walking: down they go, now and then */
+  if (cb === MAT.SOAP && p.state === "walk" && p.idle <= 0 && !p.stun && !p.sleep && !p.slip && !p.climb && !(p.soapT > t) &&
+      curiosSoapWet(g, fx, fy + 1) && Math.random() < 0.15) {
+    p.soapT = t + 300;
+    pSlip(g, p, p.dir * 0.5, "soap");
+  }
+  /* a glowcap within reach, and peckish: a snack, and a glow */
+  if (cf === MAT.GLOWCAP || cm === MAT.GLOWCAP || side === MAT.GLOWCAP) curiosSnack(g, p, fx, fy);
+  return false;
+}
+/* soap with fresh water or foam touching it */
+function curiosSoapWet(g: Game, x: number, y: number) {
+  for (var k = 0; k < 4; k++) {
+    var j = sandNb(g, x, y, k);
+    if (j >= 0 && (g.m[j] === MAT.WATER || g.m[j] === MAT.FOAM)) return true;
+  }
+  return false;
+}
+function curiosSnack(g: Game, p: Peasant, fx: number, fy: number) {
+  var t = g.tick;
+  if (p.hunger < I_FED || p.glowEatT > t || p.fire || p.panic > 0 || p.sleep || p.stun || p.swimming || curiosUrgent(p)) return;
+  for (var j of [fy * g.gw + fx, (fy - 4) * g.gw + fx, fy * g.gw + fx + p.dir]) {
+    if (j < 0 || j >= g.m.length || g.m[j] !== MAT.GLOWCAP) continue;
+    heatVanish(g, j);
+    p.hunger = Math.max(0, p.hunger - 150); p.glowEatT = t + CUR_GLOW_AGAIN; p.glowUntil = t + CUR_GLOW;
+    pSay(g, p, "glowcap", true); curiosNews(g, p, CN_GLOW);
+    return;
+  }
+}
+
+/* (pWalk) standing still for a giggling fit, or a woozy moment. true: that is their turn */
+function curiosHold(g: Game, p: Peasant) {
+  var t = g.tick;
+  if (!(p.giggleUntil > t) && !(p.woozyUntil > t)) return false;
+  if (curiosUrgent(p)) return false;
+  if (p.giggleUntil > t) {
+    if ((p.anim & 15) === 0) sparks(g, p.x, p.y - 8, 2, 0.3, [hex32("#ffb6d9"), hex32("#ffe7a8")], 20, 0.3, PK_GLINT);
+    if (p.sayT <= 0 && (p.anim % 50) === 0) pSay(g, p, "giggle");
+    return true;
+  }
+  if (p.woozyStop > t) return true;
+  if ((p.anim % 90) === 0 && Math.random() < 0.5) {
+    p.woozyStop = t + 20;
+    if (p.sayT <= 0) pSay(g, p, "woozy");
+    return true;
+  }
+  return false;
+}
+/* (pWalk) how much slower than usual: mud on their boots, fumes in their head */
+function curiosPace(g: Game, p: Peasant) {
+  return (p.mudUntil > g.tick ? 0.6 : 1) * (p.woozyUntil > g.tick ? 0.7 : 1);
+}
+/* (pStep) glowing keeps the cold off, a little */
+function curiosWarm(g: Game, p: Peasant) { return p.glowUntil > g.tick; }
+
+/* (pFly) thrown, and what they hit was springmoss: they bounce, the way they hit, and come to no harm. or quicksilver:
+   they skip off it. true if that was it (no splat) */
+function curiosFlyHit(g: Game, p: Peasant, nx: number, ny: number, hx: boolean, vt: boolean) {
+  var x = Math.floor(nx), y = Math.floor(ny), moss = false, qs = pCell(g, x, y) === MAT.QUICKSILVER;
+  for (var dy of [0, 4, 7]) for (var dx = -1; dx <= 1; dx++) if (pCell(g, x + dx, y - dy) === MAT.SPRINGMOSS || pCell(g, x + dx, y - dy + 1) === MAT.SPRINGMOSS) moss = true;
+  if (!moss && !qs) return false;
+  if (moss) {
+    if (vt || !hx) { p.vy = -p.vy * 0.75; p.vx *= 0.9; }
+    if (hx || !vt) { p.vx = -p.vx * 0.75; }
+    if (!(p.boingT > g.tick)) { p.boingT = g.tick + 30; pSay(g, p, "boing", true); curiosNews(g, p, CN_BOING); }
+    sparks(g, p.x, p.y, 6, 0.6, [hex32("#a8f08a"), hex32("#e6ff9a")], 16, 0.5, PK_GLINT);
+    g.fx.whee++;
+  } else {
+    p.vy = -Math.abs(p.vy) * 0.3; p.vx *= 0.8;
+    sparks(g, p.x, p.y, 8, 0.8, [hex32("#ffffff"), hex32("#c6cfd9")], 20, 0.6, PK_GLINT);
+    g.fx.splash++;
+  }
+  return true;
+}
+/* (pFly) a quicksilver surface is a floor to somebody flying at it */
+function curiosFlyFloor(g: Game, nx: number, ny: number) { return pCell(g, Math.floor(nx), Math.floor(ny)) === MAT.QUICKSILVER; }
+/* (pFly, landing; pLand) on springmoss: no harm done */
+function curiosOnMoss(g: Game, x: number, y: number) { return curiosUnder(g, x, y, MAT.SPRINGMOSS); }
+/* (pLand) a fall onto springmoss: up again, half as high, with room overhead; and no harm either way. true if handled */
+function curiosLand(g: Game, p: Peasant, drop: number) {
+  var x = Math.floor(p.x), y = Math.floor(p.y);
+  if (!curiosOnMoss(g, x, y)) return false;
+  if (drop > 8 && !p.sleep) {
+    var room = true;
+    for (var h = 9; h <= 14 && room; h++) if (pBody(g, x, y - h)) room = false;
+    if (room) {
+      pLeap(p, 0.3 * Math.sqrt(drop), 0);
+      p.waveUntil = g.tick + 20;
+      if (!(p.boingT > g.tick)) { p.boingT = g.tick + 30; pSay(g, p, "boing", true); curiosNews(g, p, CN_BOING); }
+      sparks(g, p.x, p.y, 5, 0.5, [hex32("#a8f08a"), hex32("#e6ff9a")], 16, 0.5, PK_GLINT);
+    }
+  }
+  return true;
+}
+
+/* (peasantsDraw) the colours of it: brown boots, a cyan glow, a green tinge; and where to draw them, shaking with
+   laughter or swaying */
+function curiosBoots(g: Game, p: Peasant) { return p.mudUntil > g.tick ? CUR_MUD32 : 0; }
+function curiosTint(g: Game, p: Peasant, pal: Uint32Array) {
+  var t = g.tick;
+  if (p.glowUntil > t) {
+    var left = p.glowUntil - t, f = left > 300 ? 0.45 : (left & 16 ? 0.45 : 0.2);
+    for (var c = 0; c < pal.length; c++) pal[c] = blend32(pal[c], CUR_GLOW32, f);
+  }
+  if (p.woozyUntil > t) pal[2] = blend32(pal[2], CUR_WOOZY32, 0.55);
+}
+function curiosGlows(g: Game, p: Peasant) { return p.glowUntil > g.tick; }
+function curiosJiggle(g: Game, p: Peasant) {
+  if (p.giggleUntil > g.tick && p.state === "walk") return (p.anim >> 1) & 1;
+  if (p.woozyUntil > g.tick && p.state === "walk") return ((p.anim >> 4) & 3) === 1 ? 1 : ((p.anim >> 4) & 3) === 3 ? -1 : 0;
+  return 0;
+}
+/* the CURSOR's lines about it */
+function curiosLines(g: Game, p: Peasant, lab: (k: string, s: string) => void) {
+  var t = g.tick, secs = (u: number) => Math.ceil((u - t) / 60) + "s left";
+  if (p.mudUntil > t) lab("BOOTS", "clogged with mud. " + secs(p.mudUntil));
+  if (p.glowUntil > t) lab("GLOW", "ate a glowcap: glowing, and the cold bites less. " + secs(p.glowUntil));
+  if (p.giggleUntil > t) lab("GIGGLES", "breathed giggle spores. " + secs(p.giggleUntil));
+  if (p.woozyUntil > t) lab("WOOZY", "quicksilver fumes. slow, and stopping to think. " + secs(p.woozyUntil));
+}

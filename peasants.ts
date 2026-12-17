@@ -319,6 +319,9 @@ var P_LEAF = new Uint8Array(NMAT); P_LEAF[MAT.PLANT] = P_LEAF[MAT.FLOWER] = P_LE
 var P_SOFT = new Uint8Array(NMAT); P_SOFT[MAT.PLANT] = P_SOFT[MAT.FLOWER] = P_SOFT[MAT.WOOD] = P_SOFT[MAT.SAPLING] = 1;
 P_SOFT[MAT.CROP] = P_SOFT[MAT.WHEAT] = 1;   /* (a field of wheat is walked through, like a bush) */
 for (var leaf of MEADOW) P_SOFT[leaf] = P_LEAF[leaf] = 1;
+P_SOFT[MAT.GLOWCAP] = P_LEAF[MAT.GLOWCAP] = P_SOFT[MAT.PUFFBALL] = P_LEAF[MAT.PUFFBALL] = 1;   /* (mushrooms: walked through. curios.ts) */
+/* what holds a peasant up only with their feet out of it: anything soft, and a pool of quicksilver (curios.ts) */
+var P_FOOTOUT = P_SOFT.slice(); P_FOOTOUT[MAT.QUICKSILVER] = 1;
 var P_SINK = false;
 /* how many were on fire, as of the last tick: nobody looks about for somebody burning to keep clear of when nobody is */
 var P_BURNERS = 0;
@@ -348,10 +351,12 @@ function pFoot(g: Game, x: number, y: number) {
   if (x >= 0 && x < g.gw && y >= 0 && y < g.gh - 1 && pNoGrCol(g, x)) {
     var j = (y + 1) * g.gw + x;
     c = g.m[j];
-    return SOLID[c] === 1 && !P_PASS[c] && !(P_SOFT[c] && (P_SINK || P_SOFT[g.m[j - g.gw]])) && !(P_SINK && P_THIN[c]);
+    return (SOLID[c] === 1 && !P_PASS[c] && !(P_SOFT[c] && (P_SINK || P_FOOTOUT[g.m[j - g.gw]])) && !(P_SINK && P_THIN[c])) ||
+           (c === MAT.QUICKSILVER && !P_SINK && !P_FOOTOUT[g.m[j - g.gw]]);
   }
   c = pCell(g, x, y + 1);
-  return (SOLID[c] === 1 && !P_PASS[c] && !(P_SOFT[c] && (P_SINK || P_SOFT[pCell(g, x, y)])) && !(P_SINK && P_THIN[c])) || (c === MAT.EMPTY && pGr(g, x, y + 1));
+  return (SOLID[c] === 1 && !P_PASS[c] && !(P_SOFT[c] && (P_SINK || P_FOOTOUT[pCell(g, x, y)])) && !(P_SINK && P_THIN[c])) ||
+         (c === MAT.QUICKSILVER && !P_SINK && !P_FOOTOUT[pCell(g, x, y)]) || (c === MAT.EMPTY && pGr(g, x, y + 1));
 }
 function pGround(g: Game, x: number, y: number) {
   /* (not sinking, and all three columns and both rows in the grid: pFoot's looks, straight off the grid, in the same
@@ -360,11 +365,11 @@ function pGround(g: Game, x: number, y: number) {
   if (!P_SINK && x >= 1 && x < g.gw - 1 && y >= 0 && y < g.gh - 1) {
     var m = g.m, gw = g.gw, j = (y + 1) * gw + x, wAny = !!g.wAny, c, f;
     c = m[j]; f = P_FOOTM[c];
-    if (f === 1 || (f === 2 && !P_SOFT[m[j - gw]]) || (c === MAT.EMPTY && wAny && pGr(g, x, y + 1))) return true;
+    if (f === 1 || (f === 2 && !P_FOOTOUT[m[j - gw]]) || (c === MAT.EMPTY && wAny && pGr(g, x, y + 1))) return true;
     c = m[j - 1]; f = P_FOOTM[c];
-    if (f === 1 || (f === 2 && !P_SOFT[m[j - 1 - gw]]) || (c === MAT.EMPTY && wAny && pGr(g, x - 1, y + 1))) return true;
+    if (f === 1 || (f === 2 && !P_FOOTOUT[m[j - 1 - gw]]) || (c === MAT.EMPTY && wAny && pGr(g, x - 1, y + 1))) return true;
     c = m[j + 1]; f = P_FOOTM[c];
-    return f === 1 || (f === 2 && !P_SOFT[m[j + 1 - gw]]) || (c === MAT.EMPTY && wAny && pGr(g, x + 1, y + 1));
+    return f === 1 || (f === 2 && !P_FOOTOUT[m[j + 1 - gw]]) || (c === MAT.EMPTY && wAny && pGr(g, x + 1, y + 1));
   }
   return pFoot(g, x, y) || pFoot(g, x - 1, y) || pFoot(g, x + 1, y);
 }
@@ -380,6 +385,7 @@ var P_BODYM = (function () {
 var P_FOOTM = (function () {
   var t = new Uint8Array(NMAT);
   for (var c = 0; c < NMAT; c++) t[c] = SOLID[c] === 1 && !P_PASS[c] ? (P_SOFT[c] ? 2 : 1) : 0;
+  t[MAT.QUICKSILVER] = 2;   /* (it holds them up at the top, not in it: P_FOOTOUT) */
   return t;
 })();
 function pBody(g: Game, x: number, y: number) { var c = pCell(g, x, y); return P_BODYM[c] === 1 || (c === MAT.EMPTY && pGr(g, x, y)); }
@@ -844,6 +850,7 @@ function pStep(g: Game, p: Peasant) {
     if (p.acid > 110) { pDie(g, p, "acid"); return; }
     if (Math.random() < 0.06) { j = (fy - irnd(5)) * gw + fx; if (j >= 0 && j < m.length && m[j] === MAT.ACID && !heatTaken(g, j)) m[j] = MAT.EMPTY; }
   } else if (p.acid > 0) p.acid = Math.max(0, p.acid - 0.3);
+  if (CURIOS && p.state === "walk" && curiosBody(g, p, fx, fy, cf, cm, ch, cb)) return;   /* (curios.ts) */
   var liquid = LIQUID[cm] || LIQUID[cf], sub = LIQUID[ch] && ch !== MAT.LAVA;
   /* (weed in the water, a stalk standing up through it: as wet as the water round it. no air in there, and nothing to
      fall down through, out of the water and breathing all the way, to come up at the top again none the worse. where
@@ -959,6 +966,8 @@ function pStep(g: Game, p: Peasant) {
   pWalk(g, p, liquid);
 }
 
+/* a liquid to swim in, or bridge over: not quicksilver, which holds them up (curios.ts) */
+function pSwimmy(c: number) { return LIQUID[c] === 1 && c !== MAT.QUICKSILVER; }
 function pWorkDrop(c: number) { return WET[c] || c === MAT.HONEY || c === MAT.FIZZ; }
 
 /* A trace on the boots travels. The bite costs a whole drop, and the same coating
@@ -1057,7 +1066,7 @@ function pHeat(g: Game, p: Peasant, fx: number, fy: number) {
   var loss = exposed ? (p.cold >= SHELTER_COLD ? WINTER_CHILLED_LOSS : WINTER_LOSS) : 0;
   if (!sheltered && lo < P_CHILL) loss = Math.max(loss, Math.min(6, (P_CHILL - lo) / 12));
   if (loss > 0 && !p.fire) {
-    p.cold += p.snugUntil > g.tick || p.huddleUntil > g.tick ? loss * 0.5 : loss;
+    p.cold += p.snugUntil > g.tick || p.huddleUntil > g.tick || (CURIOS && curiosWarm(g, p)) ? loss * 0.5 : loss;
     if (p.cold > 90 && p.sayT <= 0 && Math.random() < 0.012) pSay(g, p, "cold", true);
     if (p.cold > P_FREEZE) { pDie(g, p, "freeze"); return true; }
   } else if (p.cold > 0) p.cold = Math.max(0, p.cold - (hi > 30 || p.fire ? 4 : 0.6));
@@ -1106,6 +1115,7 @@ function pFall(g: Game, p: Peasant) {
 function pLand(g: Game, p: Peasant, cause?: string) {
   var drop = p.y - p.fallY;
   p.falling = false; p.vy = 0; p.fallY = p.y;
+  if (CURIOS && curiosLand(g, p, drop)) return;   /* (onto springmoss: curios.ts) */
 
   if (drop > 85 && !p.immune) { pDie(g, p, p.fromSpace ? "reentry" : (cause || "fall")); return; }
   if (drop > 34) { p.stun = 70; pSay(g, p, "oof", true); g.fx.thud++; g.shake = Math.min(6, g.shake + 1); }
@@ -1687,8 +1697,9 @@ function pFly(g: Game, p: Peasant) {
     if ((p.launch || p.shoved) && (nx < 1 || nx > gw - 1)) { p.vx = -p.vx * 0.5; nx = p.x; }
     if (nx < -4 || nx > gw + 4 || ny > g.gh + 12) { pLeave(g, p); return; }
     if (ny < -40) { pSpace(g, p); return; }
-    if (!pStiffAt(g, nx, ny)) { p.x = nx; p.y = ny; continue; }
-    hx = pStiffAt(g, nx, p.y); vt = pStiffAt(g, p.x, ny);
+    if (!pStiffAt(g, nx, ny) && !(CURIOS && curiosFlyFloor(g, nx, ny))) { p.x = nx; p.y = ny; continue; }
+    hx = pStiffAt(g, nx, p.y); vt = pStiffAt(g, p.x, ny) || (CURIOS && curiosFlyFloor(g, p.x, ny));
+    if (CURIOS && curiosFlyHit(g, p, nx, ny, hx, vt)) break;   /* (springmoss, quicksilver: curios.ts) */
     if (spd > 3.7 && !p.immune) { pDie(g, p, p.fromSpace ? "reentry" : "splat"); g.fx.splat++; g.shake = Math.min(8, g.shake + 2); return; }
     if (spd > 2) { g.fx.thud++; if (p.sayT <= 0 || Math.random() < 0.3) pSay(g, p, "oof", true); }
     if (vt || !hx) { p.vy = -p.vy * 0.3; p.vx *= 0.7; }
@@ -1709,7 +1720,7 @@ function pFly(g: Game, p: Peasant) {
   if (p.flyT > 900 && (p.x < 0 || p.x >= gw)) { pLeave(g, p); return; }
   if ((onGround && Math.abs(p.vx) < 0.3 && Math.abs(p.vy) < 0.6) || p.flyT > 900) {
     p.state = "walk"; p.spin = 0; p.falling = false; p.fallY = p.y; p.vx = p.vy = 0;
-    p.stun = 60; p.pins = 0;
+    p.stun = CURIOS && curiosOnMoss(g, fx, fy) ? 0 : 60; p.pins = 0;
     if (Math.random() < 0.7) pSay(g, p, "dizzy", true);
   }
 }
@@ -2058,7 +2069,7 @@ function pStepX(g: Game, p: Peasant, sp: number, swim?: boolean) {
       else if (!p.fire && !p.navMove && pDropBad(g, p, nfx, fy)) { p.dir = -p.dir; return false; }
     }
     /* about to wade into a pond: a bridge would be nice */
-    if (!swim && !p.wade && (LIQUID[pCell(g, nfx, fy)] || LIQUID[pCell(g, nfx, fy + 1)]) && bTryBridge(g, p, fx, Math.floor(p.y), true)) return false;
+    if (!swim && !p.wade && (pSwimmy(pCell(g, nfx, fy)) || pSwimmy(pCell(g, nfx, fy + 1))) && bTryBridge(g, p, fx, Math.floor(p.y), true)) return false;
     /* A wanderer has no route to warn them. Turn before a step would put either foot over a drain.
        On ice their momentum carries them on. */
     if (!p.ivx && navDrainAt(g, nfx, fy)) { p.dir = -p.dir; pathStale(p); return false; }
@@ -2071,6 +2082,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
   iPail(g, p);   /* (a full bucket and nothing to throw it at: it gets put down. ideas.ts) */
   tCarry(g, p);  /* (and an armful of sweepings, the same: tidy.ts) */
   if (p.stun > 0) { p.stun--; return; }
+  if (CURIOS && curiosHold(g, p)) return;   /* (a fit of the giggles, a woozy moment: curios.ts) */
   if (p.sleep > 0 && bSleeping(g, p)) return;
   /* down on the ice: sliding along on their back until they stop, then up again */
   if (p.slip > 0) { pSlide(g, p); return; }
@@ -2207,6 +2219,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
     var homeward = HARDY && p.task && (p.task.kind === "shelter" || p.task.winterFire);
     var pace = (p.fire ? 0.5 : (p.panic || rush ? 0.4 : (wading ? 0.12 : 0.18))) * (p.cold > 200 && !homeward ? 0.5 : 1);
     if (p.stingUntil > g.tick && !scared && !rush) pace *= 0.6;
+    if (CURIOS) pace *= curiosPace(g, p);   /* (mud on their boots, fumes in their head: curios.ts) */
     if (p.hold) { if (p.ivx) pGlide(g, p); }
     else if (!wading && pOnIce(g, fx, fy)) pIceStep(g, p, pace);
     /* (never a step into what a great work has made hot, for anybody: the other way, or, hot both ways, stay put till it
@@ -2274,9 +2287,11 @@ function pGlide(g: Game, p: Peasant) {
   if (p.dir === (v < 0 ? -1 : 1)) p.dir = d;
 }
 /* feet out from under them, going at v: down they go */
-function pSlip(g: Game, p: Peasant, v: number) {
+function pSlip(g: Game, p: Peasant, v: number, cause?: string) {
   p.slip = 45 + irnd(45); p.ivx = clamp((v || 0) * 1.3, -0.9, 0.9); p.idle = 0; p.jumping = false; p.pose = null;
   if (p.pail) iSpill(g, p);   /* (a full bucket goes everywhere) */
+  /* (on soap: not the ice's tale, nor its idea, nor its news. curios.ts) */
+  if (cause === "soap") { pSay(g, p, "soapslip", true); g.fx.thud++; g.slips = (g.slips || 0) + 1; curiosNews(g, p, CN_SOAP); return; }
   pSay(g, p, "slip", true); g.fx.thud++;
   g.slips = (g.slips || 0) + 1;
   wTale(g, "ice", p);
@@ -2289,7 +2304,7 @@ function pSlip(g: Game, p: Peasant, v: number) {
 function pSlide(g: Game, p: Peasant) {
   var fx = Math.floor(p.x), fy = Math.floor(p.y), v = p.ivx || 0, k, q;
   p.idle = 0; p.pose = null;
-  v *= pOnIce(g, fx, fy) ? 0.993 : 0.8;
+  v *= pOnIce(g, fx, fy) ? 0.993 : (CURIOS && pCell(g, fx, fy + 1) === MAT.SOAP ? 0.97 : 0.8);
   if (Math.abs(v) > 0.02) {
     var nx = p.x + v, nfx = Math.floor(nx);
     if (nx < 1 || nx > g.gw - 1) v = 0;
@@ -3544,7 +3559,7 @@ function pTaskDigOut(g: Game, p: Peasant, k: Task) {
    DRAWING: straight into the pixel buffer
    ------------------------------------------------------------------- */
 var P_TMP = new Uint32Array(10);
-function pBlit(g: Game, spr, ox: number, oy: number, flip: boolean, rot: number, pal: Uint32Array, glow: boolean, light?: boolean, sticky?: boolean) {
+function pBlit(g: Game, spr, ox: number, oy: number, flip: boolean, rot: number, pal: Uint32Array, glow: boolean, light?: boolean, boots?: number) {
   var px = g.px, gp = g.gpx, m = g.m, gw = g.gw, gh = g.gh;
   for (var k = 0; k < spr.length; k += 3) {
     var sx = spr[k], sy = spr[k + 1], dx = (flip ? 4 - sx : sx) - 2, dy = sy - 4, rx, ry;
@@ -3555,7 +3570,7 @@ function pBlit(g: Game, spr, ox: number, oy: number, flip: boolean, rot: number,
     var X = ox + rx, Y = oy + ry;
     if (X < 0 || Y < 0 || X >= gw || Y >= gh) continue;
     var i = Y * gw + X, slot = spr[k + 2], col = pal[slot];
-    if (sticky && slot === P_KEY.f && sy === 8) col = P_HONEY_GOLD;   /* the boots only, not the head of the hammer */
+    if (boots && slot === P_KEY.f && sy === 8) col = boots;   /* the boots only (honey, mud), not the head of the hammer */
     /* A glint on the hat and the shoulder facing the light. Keep it on
        the same side when the villager turns. */
     if (light && ((slot === P_KEY.h && sy <= 1 && rx <= 0) || (slot === P_KEY.c && rx < 0)))
@@ -3590,6 +3605,7 @@ function peasantsDraw(g: Game) {
     for (c = 0; c < 10; c++) pal[c] = src[c];
     if (p.charred && p.zap <= 0) { pal[0] = p.pal[0] === p.pal[2] ? P_CHAR[2] : mix32(p.pal[0], P_CHAR[0]); }
     if (p.stingUntil > g.tick) pal[P_KEY.p] = (p.anim & 16) ? 0xff6441ec : 0xff47339e;
+    if (CURIOS) curiosTint(g, p, pal);   /* (a glow, a green tinge: curios.ts) */
     if (p.acid > 0) pal[2] = mix32(pal[2], SAND_PAL[MAT.ACID][irnd(256)]);
     /* the cold creeps in: blue first, then frosted white */
     if (p.cold > 60) { var fz = Math.min(0.75, p.cold / P_FREEZE); for (c = 0; c < 10; c++) if (c !== 3) pal[c] = blend32(pal[c], P_FROST, fz); }
@@ -3604,6 +3620,7 @@ function peasantsDraw(g: Game) {
       if (Math.random() < 0.5) pal[6] = P_FIRE[irnd(256)];
     }
     var ox = Math.floor(p.x) + (p.cold > 200 && p.state === "walk" ? (p.anim >> 1) & 1 : 0);   /* shivering */
+    if (CURIOS) ox += curiosJiggle(g, p);   /* (laughing, swaying: curios.ts) */
     if (body === P_BODY.heave) ox -= p.dir;
     if (p.state === "walk" && !p.falling && !p.jumping && !p.swimming && !p.chute && !p.climb && !p.sleep) {
       /* a little shadow on whatever they are standing on */
@@ -3619,8 +3636,10 @@ function peasantsDraw(g: Game) {
     var light = rot === 0 && !g.thermal && !p.fire && src === p.pal;
     var bend = body === P_BODY.sow ? 1 : 0;
     pBlit(g, p.hat.spr, ox + bend * p.dir, oy + bend, flip, rot, pal, p.fire > 0, light);
-    var honey = p.honeyUntil - g.tick;
-    pBlit(g, body, ox, oy, flip, rot, pal, p.fire > 0, light, !g.thermal && honey > 0 && (honey > 60 || !!(honey & 8)));
+    var honey = p.honeyUntil - g.tick, boots = !g.thermal && honey > 0 && (honey > 60 || !!(honey & 8)) ? P_HONEY_GOLD : 0;
+    if (!boots && CURIOS && !g.thermal) boots = curiosBoots(g, p);
+    var glows = p.fire > 0 || (CURIOS && !g.thermal && curiosGlows(g, p));
+    pBlit(g, body, ox, oy, flip, rot, pal, glows, light, boots);
     if (rot === 0 && !g.thermal) iDrawGear(g, p, ox, oy);   /* a bucket, a fishing rod, a bright idea (ideas.ts) */
     if (p.task && p.task.kind === "leave" && rot === 0 && !g.thermal) sDrawBundle(g, p, ox, oy);   /* (over the hills: storeys.ts) */
     if (p.pack && rot === 0 && !g.thermal) pDrawPack(g, p, ox, oy);   /* (oil.ts) */
