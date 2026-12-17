@@ -583,6 +583,7 @@ function pDie(g: Game, p: Peasant, cause: string) {
   if (cause === "splat" && p.fromSpace > 0) cause = "reentry";
   g.rip++;
   if (g.causes) g.causes[cause] = (g.causes[cause] || 0) + 1;
+  annalsLoss(g, "p", cause);   /* (by season: annals.ts) */
   iSpill(g, p, true);   /* a bucket of water they were carrying (ideas.ts) goes where they fell */
   wDropAll(g, p);       /* and a pail of wet concrete, or a lump of it gone off (wonders.ts) */
   tCarry(g, p);         /* and an armful of sand off somebody's roof (tidy.ts) */

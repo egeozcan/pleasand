@@ -158,3 +158,33 @@ details[open] > .village-row::after { transform: rotate(135deg); }
   #village-list .village-row { min-height: 42px; }
   #village-panel .village-visit { min-height: 36px; }
 }
+/* trends: a sparkline beside a value, and the chart it opens */
+#village-panel .village-trend {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 54px; height: 24px;
+  margin: -4px 0;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px #2c384a;
+}
+#village-panel .village-trend:hover { background: #2a3850; box-shadow: inset 0 0 0 1px #5a6f8f; }
+.village-trend svg { display: block; }
+.village-chart { padding: 4px 6px 6px; }
+.village-chart-lead { margin: 4px 2px 8px; color: #a9b7ca; font-size: 12px; line-height: 1.45; }
+.village-chart-note { margin: 10px 2px 0; color: #8d9bb0; font-size: 11px; }
+.village-tabs { display: flex; gap: 2px; margin: 0 0 6px; padding: 2px; background: #0b1018; border-radius: 4px; }
+#village-panel .village-tabs button { flex: 1; padding: 4px 0; font-size: 11px; color: #a9b7ca; border-radius: 3px; }
+#village-panel .village-tabs button[aria-pressed="true"] { background: #2a3241; color: #ffda79; }
+.village-plot { display: block; width: 100%; height: auto; margin: 2px 0 4px; overflow: visible; }
+.village-plot-axis { font: 8px Menlo, Consolas, monospace; fill: #8d9bb0; }
+.village-plot-value { font: 700 9px Menlo, Consolas, monospace; fill: #e2e7ed; }
+.village-stats { border-top: 1px solid #2b3747; padding-top: 4px; }
+.village-stat { display: flex; align-items: baseline; gap: 9px; padding: 4px 2px; }
+.village-stat + .village-stat { border-top: 1px solid #1c2633; }
+.village-stat .village-value { max-width: 60%; color: #ffe3a2; font-size: 13px; font-variant-numeric: tabular-nums; }
+.village-stat small { display: block; color: #8d9bb0; font-size: 10px; }
+@media (pointer: coarse) {
+  #village-panel .village-trend { height: 32px; }
+  #village-panel .village-tabs button { min-height: 32px; }
+}
