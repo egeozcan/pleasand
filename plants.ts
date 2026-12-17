@@ -140,7 +140,10 @@ function plantShed(g: Game, i: number) {
 /* A wilted leaf stays ochre on the stem for two or three looks. Remember
    its seed in its saved age byte until it gets out or the husk drops. */
 function plantStep(g: Game) {
-  if (MEADOWS && g.tick % MEADOW_BEAT === 0) meadowStep(g);
+  if (g.tick % MEADOW_BEAT === 0) {
+    if (MEADOWS) meadowStep(g);
+    if (CURIOS) curiosStep(g);
+  }
   if (!PLANT_LIFE || g.tick % PLANT_EVERY !== 0) return;
   plantSupport(g);
   var m = g.m, aux = g.aux;

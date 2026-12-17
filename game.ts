@@ -197,6 +197,18 @@ var BRUSH_ICONS = (function () {
        ["hhhhhhhh", "bhbbbhbs", ".bs.bbs.", ".s..hb..", "....hb..", "...habs.", "...hbbs.", "....ss.."]);
   tile(MAT.FIZZ, "#ffafd5", "#ff559d", "#b12e78", "#ffffff",
        [".....hh.", ".a..h..b", ".....bs.", "...a....", ".hh...h.", "ha.b....", "b..s.hhb", ".bs.hbbs"]);
+  /* (curios.ts) */
+  tile(MAT.SOAP, "#ffffff", "#e8def8", "#a99cc8", "#bfe8ff",
+       ["..a..a..", ".a......", "....a...", ".hhhhhh.", "hbbbbbbs", "hbbabbbs", "hbbbbbbs", ".ssssss."]);
+  tile(MAT.MUD, "#a07a50", "#6b4a2b", "#3e2a18", "#8a6a3a",
+       ["........", "........", "...hb...", "..hbbb..", ".hbbabbs", "hbbbbbbs", "bbabbbss", "ssssssss"]);
+  tile(MAT.QUICKSILVER, "#ffffff", "#c3ccd6", "#6f7a88", "#ffffff", drop);
+  tile(MAT.SPRINGMOSS, "#a8f08a", "#4fb85c", "#2a7040", "#e6ff9a",
+       ["........", ".h...h..", "hbh.hbh.", "bbbhbbbh", "bbabbbab", "bbbbbbbb", "sbbsbbsb", "ssssssss"]);
+  tile(MAT.GLOWCAP, "#d4fffb", "#4fd8d0", "#1f7f86", "#eae0c8",
+       ["..hhhh..", ".hbbbbh.", "hbbhbbbh", "sbbbbbbs", "...as...", "...as...", "...as...", "..aass.."]);
+  tile(MAT.PUFFBALL, "#fff8e6", "#e2d2a8", "#a8925e", "#ffb6d9",
+       ["a.....a.", "...a....", "..hhhb..", ".hbbbbs.", ".hbhbbs.", ".bbbbbs.", "..ssss..", "........"]);
   tile(MAT.WOOD, "#ffce79", "#ba6c3e", "#764332", "#804123",
        [".....bb.", "...bbhbs", ".bbhhbbs", "hhbbbbbs", "bbhbbss.", "hahbss..", "hbhss...", "sbs....."]);
   tile(MAT.PLANT, "#bcef70", "#60b94e", "#288650", "#325c3a",
@@ -577,12 +589,13 @@ MAT_NAME[MAT.SOIL] = "TILLED EARTH"; MAT_NAME[MAT.CROP] = "YOUNG WHEAT"; MAT_NAM
 MAT_NAME[MAT.COAL] = "COAL"; MAT_NAME[MAT.ORE] = "IRON ORE"; MAT_NAME[MAT.GOLD] = "GOLD"; MAT_NAME[MAT.BRICK] = "STONEWORK"; MAT_NAME[MAT.GIRDER] = "IRON GIRDER"; MAT_NAME[MAT.VALVE] = "SAFETY VALVE";
 MAT_NAME[MAT.LINEN] = "WASHING";   /* (on a line, between the flats: storeys.ts. theirs, not the picker's) */
 MAT_NAME[MAT.CONCRETE] = "CONCRETE"; MAT_NAME[MAT.STAINED] = "STAINED GLASS"; MAT_NAME[MAT.FIREBRICK] = "FIREBRICK"; MAT_NAME[MAT.MOONROCK] = "MOON ROCK";
+MAT_NAME[MAT.FOAM] = "FOAM"; MAT_NAME[MAT.FUMES] = "QUICKSILVER FUMES"; MAT_NAME[MAT.SPORES] = "GIGGLE SPORES";   /* (earned: curios.ts) */
 /* a cell partway through melting, boiling or setting says so */
 var MAT_UP = [], MAT_DOWN = [];
-MAT_UP[MAT.WATER] = MAT_UP[MAT.SALTWATER] = MAT_UP[MAT.FIZZ] = "boiling"; MAT_UP[MAT.ICE] = MAT_UP[MAT.SNOW] = MAT_UP[MAT.PACKSNOW] = "melting";
+MAT_UP[MAT.WATER] = MAT_UP[MAT.SALTWATER] = MAT_UP[MAT.FIZZ] = MAT_UP[MAT.FOAM] = "boiling"; MAT_UP[MAT.MUD] = "drying"; MAT_UP[MAT.ICE] = MAT_UP[MAT.SNOW] = MAT_UP[MAT.PACKSNOW] = "melting";
 MAT_UP[MAT.RUBBLE] = MAT_UP[MAT.STONE] = MAT_UP[MAT.GLASS] = MAT_UP[MAT.METAL] = MAT_UP[MAT.ORE] = MAT_UP[MAT.BRICK] = MAT_UP[MAT.GIRDER] = MAT_UP[MAT.VALVE] = "melting";
 MAT_UP[MAT.CONCRETE] = MAT_UP[MAT.STAINED] = MAT_UP[MAT.FIREBRICK] = MAT_UP[MAT.MOONROCK] = "melting"; MAT_UP[MAT.SAND] = MAT_UP[MAT.SOIL] = "fusing"; MAT_UP[MAT.ACID] = "boiling";
-MAT_DOWN[MAT.WATER] = MAT_DOWN[MAT.SALTWATER] = MAT_DOWN[MAT.FIZZ] = "freezing"; MAT_DOWN[MAT.STEAM] = "condensing"; MAT_DOWN[MAT.LAVA] = "setting";
+MAT_DOWN[MAT.WATER] = MAT_DOWN[MAT.SALTWATER] = MAT_DOWN[MAT.FIZZ] = MAT_DOWN[MAT.FOAM] = "freezing"; MAT_DOWN[MAT.STEAM] = "condensing"; MAT_DOWN[MAT.LAVA] = "setting";
 function cellReadout(g: Game, j: number) {
   var v = g.m[j], e = g.lat[j], name = MAT_NAME[v] || "", s;
   if (v === MAT.LAVA && g.aux[j] === MAT.GLASS) name = "MOLTEN GLASS";
@@ -596,6 +609,7 @@ function cellReadout(g: Game, j: number) {
   s = name + "  " + heatLabel(g.T[j]);
   if (meadowPlant(v)) s += "  " + meadowReadout(g, j);
   if (v === MAT.PIP) s += "  needs wet earth and room";
+  if (curiosIs(v)) s += curiosReadout(g, j, v);
   if (v === MAT.HONEY || v === MAT.FIZZ) {
     var lift = g.aux[j];
     if (lift) s += lift > FIZZ_RISE ? "  ripple" : lift > FIZZ_PAUSE ? "  rising" : "  hanging";
@@ -684,6 +698,9 @@ function sandEyedrop(g: Game) {
   else if (v === MAT.KINDLING) v = MAT.MATCHRUSH;
   else if (v === MAT.FLOWER) v = MAT.SEED;
   else if (v === MAT.LITTER) v = MAT.PLANT;
+  else if (v === MAT.FOAM) v = MAT.SOAP;
+  else if (v === MAT.FUMES) v = MAT.QUICKSILVER;
+  else if (v === MAT.SPORES) v = MAT.PUFFBALL;
   for (var k = 0; k < PICK.length; k++) if (!PICK[k].tool && PICK[k].m === v) { g.sel = k; moreNote(g); return; }
 }
 
@@ -740,11 +757,11 @@ var BRUSH_MENU: BrushRow[] = (function () {
   brush("CURSOR"); brush("HAND"); brush("ERASE");
   heading("LIFE");
   brush("PEASANT"); brush("DUCK");
-  group(4, "PLANTS", ["PLANT", "SEED", "BREADBERRY", "BALM", "BRIAR", "MATCHRUSH", "FRAMECANE", "HONEYBELL", "RAINCUP"]);
+  group(4, "PLANTS", ["PLANT", "SEED", "BREADBERRY", "BALM", "BRIAR", "MATCHRUSH", "FRAMECANE", "HONEYBELL", "RAINCUP", "SPRINGMOSS", "GLOWCAP", "PUFFBALL"]);
   heading("ELEMENTS");
   brush("SAND"); brush("WATER");
-  group(5, "POWDERS", ["GUNPOWDER", "ASH", "SALT"]);
-  group(6, "FLUIDS", ["OIL", "SALT WATER", "HONEY", "FIZZ", "ACID", "GAS", "WET CONCRETE"]);
+  group(5, "POWDERS", ["GUNPOWDER", "ASH", "SALT", "SOAP", "MUD"]);
+  group(6, "FLUIDS", ["OIL", "SALT WATER", "HONEY", "FIZZ", "ACID", "GAS", "WET CONCRETE", "QUICKSILVER"]);
   group(3, "HEAT & COLD", ["HEAT", "COOL", "FIRE", "LAVA", "TORCH", "ICE", "SNOW"]);
   group(2, "DISASTERS", ["LIGHTNING", "FIREWORK", "NUKE"]);
   heading("BUILD & MINE");
@@ -1073,6 +1090,8 @@ function drawWorld(g: Game, all?) {
             px[i] = a > FIZZ_PAUSE ? f : blend32(SAND_PAL[v === MAT.FIZZ ? W : v][sh[i]], f, a / FIZZ_PAUSE);
           } else if (v === MAT.FIZZ && ((x * 13 + (x * x >> 2) + y + flick) & 31) === 0) px[i] = blend32(px[i], 0xffffffff, 0.68);
         }
+        /* quicksilver with gold in it (curios.ts) */
+        if (v === MAT.QUICKSILVER && g.aux[i]) px[i] = blend32(px[i], SAND_PAL[MAT.GOLD][sh[i]], 0.45);
         /* crystals show through the water as it gives up the heat that keeps it liquid */
         if ((v === MAT.WATER || v === MAT.SALTWATER || v === MAT.FIZZ) && g.lat[i] < 0)
           px[i] = blend32(px[i], SAND_PAL[MAT.ICE][sh[i]], Math.min(0.7, -g.lat[i] * 0.001));
@@ -1219,6 +1238,10 @@ function drawWorld(g: Game, all?) {
         /* faintly magic: a slow shimmer runs through it, and now and then a cell glints */
         px[i] = SAND_PAL[v][(sh[i] + ((Math.sin(x * 0.21 + y * 0.17 + t * 1.6) * 40) | 0)) & 255];
         if (((x * 7 + y * 13 + flick) % 89) === 0) px[i] = INERT_GLINT;
+      } else if (v === MAT.GLOWCAP) {
+        /* a glowcap lights itself, and pulses slowly (curios.ts) */
+        px[i] = (y > 0 && m[i - gw] === MAT.EMPTY) ? SAND_LIT[v][sh[i]] : SAND_PAL[v][sh[i]];
+        gp[i] = SAND_PAL[v][((x + y + (flick >> 2)) & 7) < 4 ? 2 : 5]; hot++;
       } else {
         px[i] = (y > 0 && m[i - gw] === MAT.EMPTY) ? SAND_LIT[v][sh[i]] : SAND_PAL[v][sh[i]];
         if (v === MAT.TORCH && y > 0) { gp[i] = SAND_PAL[MAT.FIRE][1]; hot++; }

@@ -94,9 +94,12 @@ var MAT = { EMPTY: 0, SAND: 1, WATER: 2, OIL: 3, WOOD: 4, FIRE: 5, LAVA: 6, STON
             VALVE: 56, RUBBLE: 57, LITTER: 58, RIMESTONE: 59, GRATE: 60, THATCH: 61,
             HONEY: 62, FIZZ: 63,
             BREADBERRY: 64, BALM: 65, BRIAR: 66, MATCHRUSH: 67, FRAMECANE: 68, HONEYBELL: 69, RAINCUP: 70,
-            PIP: 71, KINDLING: 72 };
+            PIP: 71, KINDLING: 72,
+            /* curios (curios.ts): soap flakes and the foam they lather, mud, quicksilver and its fumes, and three odd
+               growing things: a bouncy moss, a mushroom that glows and a puffball full of giggle spores */
+            SOAP: 73, FOAM: 74, MUD: 75, QUICKSILVER: 76, FUMES: 77, SPRINGMOSS: 78, GLOWCAP: 79, PUFFBALL: 80, SPORES: 81 };
 /* Material pairs have a power-of-two stride, also used in wasm/src/lib.rs. */
-var NMAT = MAT.KINDLING + 1;
+var NMAT = MAT.SPORES + 1;
 const MAT_SHIFT = 7, MAT_PAIRS = NMAT << MAT_SHIFT;
 var MEADOW = [MAT.BREADBERRY, MAT.BALM, MAT.BRIAR, MAT.MATCHRUSH, MAT.FRAMECANE, MAT.HONEYBELL, MAT.RAINCUP];
 function meadowPlant(v: number) { return v >= MAT.BREADBERRY && v <= MAT.RAINCUP; }
@@ -146,6 +149,12 @@ var PICK = [
   { m: MAT.FRAMECANE,  name: "FRAMECANE", key: "", desc: "a stand of building timber. water the stumps after the builders have been through." },
   { m: MAT.HONEYBELL,  name: "HONEYBELL", key: "", desc: "water one golden bell. watch the ring run along the row, drip honey and ripen breadberries." },
   { m: MAT.RAINCUP,    name: "RAINCUP",   key: "", desc: "catches a drop of water and spills it towards a fire. fill a row before you light the rushes." },
+  { m: MAT.SOAP,       name: "SOAP",      key: "", desc: "white flakes. sprinkle them on WATER and it froths up into FOAM. slippery underfoot. ASH sprinkled into hot OIL makes more." },
+  { m: MAT.MUD,        name: "MUD",       key: "", desc: "drop it on a fire: out. put a TORCH to it: sand, and steam. paint it across a road and watch the boots." },
+  { m: MAT.QUICKSILVER, name: "QUICKSILVER", key: "", desc: "so heavy the peasants walk on it. it drinks GOLD: torch the pool and the gold comes back. the fumes make heads swim." },
+  { m: MAT.SPRINGMOSS, name: "SPRINGMOSS", key: "", desc: "throw a peasant at it. boing. water spreads it, salt and fumes kill it." },
+  { m: MAT.GLOWCAP,    name: "GLOWCAP",   key: "", desc: "glows in the dark: paint it in a cave or under a roof. creeps over damp wood and mud. peckish villagers snack on it, and glow." },
+  { m: MAT.PUFFBALL,   name: "PUFFBALL",  key: "", desc: "step on it, or drop sand on it: a puff of giggle spores. spores near a flame go up in a flash." },
   { m: MAT.EMPTY,      name: "ERASE",     key: "E", desc: "removes whatever it touches. right-drag erases from anywhere, too." },
   /* Keep the original MORE tags and order for old recordings. The menus in game.ts
      now give these brushes their own places in Tools and Build & Mine. */
@@ -200,6 +209,15 @@ SAND_DENS[MAT.HONEY] = 2.7; SAND_FREE[MAT.HONEY] = 1; SAND_POUR[MAT.HONEY] = 0.2
 SAND_DENS[MAT.FIZZ] = 1.9; SAND_FREE[MAT.FIZZ] = 1; SAND_POUR[MAT.FIZZ] = 0.35;
 for (var v of [...MEADOW, MAT.KINDLING]) { SAND_DENS[v] = 9; SAND_FREE[v] = SAND_POUR[v] = 0; }
 SAND_DENS[MAT.PIP] = 3; SAND_FREE[MAT.PIP] = 1; SAND_POUR[MAT.PIP] = 0.03;
+/* (curios.ts) soap floats on water and sinks in oil; foam floats on everything wet; quicksilver sinks under every other
+   liquid, and only a liquid lets it through; the two gases are a little heavier than smoke */
+SAND_DENS[MAT.SOAP] = 1.8; SAND_FREE[MAT.SOAP] = 1; SAND_POUR[MAT.SOAP] = 0.3;
+SAND_DENS[MAT.FOAM] = 0.3; SAND_FREE[MAT.FOAM] = 1; SAND_POUR[MAT.FOAM] = 0;
+SAND_DENS[MAT.MUD] = 4.5; SAND_FREE[MAT.MUD] = 1; SAND_POUR[MAT.MUD] = 0.3;
+SAND_DENS[MAT.QUICKSILVER] = 8; SAND_FREE[MAT.QUICKSILVER] = 1; SAND_POUR[MAT.QUICKSILVER] = 0.35;
+SAND_DENS[MAT.FUMES] = 0.2; SAND_FREE[MAT.FUMES] = 1; SAND_POUR[MAT.FUMES] = 0;
+SAND_DENS[MAT.SPORES] = 0.2; SAND_FREE[MAT.SPORES] = 1; SAND_POUR[MAT.SPORES] = 0;
+for (var v of [MAT.SPRINGMOSS, MAT.GLOWCAP, MAT.PUFFBALL]) { SAND_DENS[v] = 9; SAND_FREE[v] = SAND_POUR[v] = 0; }
 
 /* colours. several shades per thing; each grain is dealt one and keeps it */
 var SAND_SHADES = [
@@ -288,7 +306,16 @@ var SAND_SHADES = [
   ["#ffbf15", "#396039", "#539842", "#9ac539", "#aa6b27", "#f69a15", "#ffe557", "#ffffeb"],
   ["#46dafa", "#236681", "#1a9195", "#82ded3", "#2973bb", "#1baeff", "#77ecff", "#d0fbff"],
   ["#d32050", "#ff455d", "#aa1743", "#e8535c"],  /* a fallen breadberry pip */
-  ["#cc6631", "#ffc251", "#df9345", "#ad5034"]   /* bundled rush sticks */
+  ["#cc6631", "#ffc251", "#df9345", "#ad5034"],  /* bundled rush sticks */
+  ["#f3eefc", "#e4dcf5", "#fbf8ff", "#d8cdef"],  /* soap flakes */
+  ["#fdfcf8", "#eef2f6", "#ffffff", "#e3eaf1"],  /* foam */
+  ["#6b4a2b", "#5c3f25", "#7a5532", "#4e3520"],  /* mud */
+  ["#c9d1da", "#aeb8c4", "#dfe5ec", "#9aa5b3"],  /* quicksilver */
+  ["#9fb0a8", "#aabbb2", "#94a59d"],             /* quicksilver fumes */
+  ["#5fbf6a", "#4aa85a", "#78d27c", "#3f9550"],  /* springmoss */
+  ["#6ff0e6", "#4fd8d0", "#a8fff6", "#38b8b8", "#2a8f9a", "#d4fffb"],  /* glowcaps */
+  ["#efe2c0", "#e2d2a8", "#f7efd8", "#d6c290"],  /* puffballs */
+  ["#ffb6d9", "#ffd2e8", "#f79ac8", "#ffe7a8"]   /* giggle spores */
 ];
 
 /* every (thing, shade) pair is worked out once, up here, not sixty times a second */
@@ -348,6 +375,7 @@ sandWater(MAT.WATER, "#67d6f5", "#349fe1", "#2255b2", "#192958", "#ddffff");
 sandWater(MAT.SALTWATER, "#6fe6d6", "#269eac", "#136685", "#12334c", "#d4ffee");
 sandWater(MAT.HONEY, "#ffbc24", "#ee8b09", "#bc5107", "#722605", "#fff085");
 sandWater(MAT.FIZZ, "#ff8fc1", "#eb4c94", "#bb2d84", "#701864", "#ffe4f9");
+sandWater(MAT.QUICKSILVER, "#f4f7fb", "#c6cfd9", "#8e99a7", "#4c5563", "#ffffff");
 
 /* what peasants (and particles) may stand on: anything that is not air, gas, fire or liquid */
 var SOLID = new Uint8Array(NMAT), LIQUID = new Uint8Array(NMAT), HOT = new Uint8Array(NMAT), AIRY = new Uint8Array(NMAT);
@@ -376,16 +404,25 @@ var STILL = new Uint8Array(NMAT);
 for (var v of MEADOW) SOLID[v] = LEAFY[v] = STILL[v] = 1;
 SOLID[MAT.KINDLING] = WOODY[MAT.KINDLING] = STILL[MAT.KINDLING] = 1;
 SOLID[MAT.PIP] = LEAFY[MAT.PIP] = 1;
+/* (curios.ts) soap and mud heap like sand; foam is a froth nobody stands on; the three growing things stay put and run
+   on the meadow's beat; moss and glowcaps burn like leaves, a puffball does not (it bursts first) */
+SOLID[MAT.SOAP] = SOLID[MAT.MUD] = 1;
+for (var v of [MAT.SPRINGMOSS, MAT.GLOWCAP, MAT.PUFFBALL]) SOLID[v] = STILL[v] = 1;
+LEAFY[MAT.SPRINGMOSS] = LEAFY[MAT.GLOWCAP] = 1;
 /* (wet concrete is a liquid, but not a fluid: nothing sinks into it, it sinks into nothing but water. sand sits on it) */
-[MAT.WATER, MAT.OIL, MAT.ACID, MAT.LAVA, MAT.SALTWATER, MAT.MORTAR, MAT.HONEY, MAT.FIZZ].forEach(function (v) { LIQUID[v] = 1; });
+[MAT.WATER, MAT.OIL, MAT.ACID, MAT.LAVA, MAT.SALTWATER, MAT.MORTAR, MAT.HONEY, MAT.FIZZ, MAT.QUICKSILVER].forEach(function (v) { LIQUID[v] = 1; });
 /* water, as far as fire, plants, peasants and lightning are concerned */
 var WET = new Uint8Array(NMAT); WET[MAT.WATER] = WET[MAT.SALTWATER] = 1;
 [MAT.FIRE, MAT.LAVA, MAT.EMBER, MAT.TORCH].forEach(function (v) { HOT[v] = 1; });
-[MAT.EMPTY, MAT.FIRE, MAT.SMOKE, MAT.STEAM, MAT.GAS].forEach(function (v) { AIRY[v] = 1; });
+[MAT.EMPTY, MAT.FIRE, MAT.SMOKE, MAT.STEAM, MAT.GAS, MAT.FUMES, MAT.SPORES].forEach(function (v) { AIRY[v] = 1; });
 /* things that flow out of the way: liquids and gases. a grain can sink through these, or float up through
    them. two piles of grains never trade places, whatever they weigh: gunpowder poured on sand sits on it */
 var FLUID = new Uint8Array(NMAT);
-[MAT.WATER, MAT.OIL, MAT.ACID, MAT.LAVA, MAT.SALTWATER, MAT.STEAM, MAT.SMOKE, MAT.GAS, MAT.FIRE, MAT.HONEY, MAT.FIZZ].forEach(function (v) { FLUID[v] = 1; });
+[MAT.WATER, MAT.OIL, MAT.ACID, MAT.LAVA, MAT.SALTWATER, MAT.STEAM, MAT.SMOKE, MAT.GAS, MAT.FIRE, MAT.HONEY, MAT.FIZZ,
+ MAT.FOAM, MAT.FUMES, MAT.SPORES].forEach(function (v) { FLUID[v] = 1; });
+/* (foam too: it is froth, so a grain falls through it, and it floats up through anything wetter) */
+/* (quicksilver is a liquid but not a fluid, like wet concrete: it sinks through the fluid liquids, and nothing sinks
+   into it. sand, rubble and peasants rest on top) */
 /* the same rules, worked out once for every pair, so a thing at rest can see it is at rest without asking (indexed
    (v << MAT_SHIFT) | t, v the thing and t its neighbour). CANT: v cannot go into t, whatever has had its turn or is
    held (sandCan). NOFLOAT: t over v does not float up past it (sandFloat), before any die. NOFLOW: a liquid v does not
@@ -862,9 +899,9 @@ function sandLightning(g: Game, cx: number) {
     if (t === MAT.INERT) continue;
     heatAdd(g, j, (t === MAT.METAL ? 1200 : 2600) * (1 - d2 / (R * R + 1)));
     if ((t === MAT.SAND || t === MAT.SOIL) && Math.random() < 0.8) heatForce(g, j, MAT.GLASS);
-    else if (WET[t] || t === MAT.ACID || t === MAT.METAL) {
+    else if (WET[t] || t === MAT.ACID || t === MAT.METAL || t === MAT.QUICKSILVER) {
       /* some of the water flashes to steam. the current runs on through whatever is still water */
-      if (t !== MAT.METAL && Math.random() < 0.15) heatForce(g, j, t === MAT.SALTWATER ? MAT.SALT : MAT.STEAM);
+      if (t !== MAT.METAL && t !== MAT.QUICKSILVER && Math.random() < 0.15) heatForce(g, j, t === MAT.SALTWATER ? MAT.SALT : MAT.STEAM);
       else if (wet < 0) wet = j;
     }
     else if (t === MAT.ICE || t === MAT.SNOW || t === MAT.PACKSNOW) heatForce(g, j, MAT.WATER);
@@ -880,7 +917,7 @@ function sandLightning(g: Game, cx: number) {
   ducksZapNear(g, hit.x, hit.y, 5);
 }
 var CONDUCTS = new Uint8Array(NMAT);
-[MAT.WATER, MAT.SALTWATER, MAT.ACID, MAT.METAL, MAT.GIRDER, MAT.VALVE, MAT.GOLD].forEach(function (v) { CONDUCTS[v] = 1; });
+[MAT.WATER, MAT.SALTWATER, MAT.ACID, MAT.METAL, MAT.GIRDER, MAT.VALVE, MAT.GOLD, MAT.QUICKSILVER].forEach(function (v) { CONDUCTS[v] = 1; });
 /* flood out through connected water (and metal), mark it, light it up for a moment */
 function sandConduct(g: Game, start: number) {
   var gw = g.gw, gh = g.gh, m = g.m, mark = g.zmark, list = g.zlist, n = 0, head = 0, j, x, y, k, nb, t;
@@ -920,6 +957,7 @@ function sandFire(g: Game, i: number, x: number, y: number) {
     else if (n === MAT.FIREWORK) sandLaunch(g, j);
     else if (n === MAT.NUKE) { sandNuke(g, j); return; }
     else if (WET[n] && r < 0.1) { heatBecome(g, i, MAT.SMOKE); g.fx.hiss++; return; }   /* put out: just hot smoke now */
+    else if ((n === MAT.FOAM || n === MAT.MUD) && r < 0.3) { heatBecome(g, i, MAT.SMOKE); g.fx.hiss++; return; }   /* smothered (curios.ts) */
   }
   /* a clean flame (off a torch, or out of a gas cloud) burns longer, climbs faster,
      and leaves no ash. fire's shade is free, since fire flickers: it holds the flag */
@@ -1038,7 +1076,8 @@ function sandSmoke(g: Game, i: number, x: number, y: number) {
    it does not fade. it waits. anything warm next to it and it all goes at once. */
 function sandGas(g: Game, i: number, x: number, y: number) {
   var m = g.m, j, r, nx = x, ny = y;
-  if (sandHotNb(g, x, y) >= 0) { m[i] = MAT.FIRE; g.sh[i] = SAND_CLEAN; g.fx.whoosh++; return; }
+  /* (and giggle spores, which flash the same way; and quicksilver fumes, which never catch: curios.ts) */
+  if (m[i] !== MAT.FUMES && sandHotNb(g, x, y) >= 0) { m[i] = MAT.FIRE; g.sh[i] = SAND_CLEAN; g.fx.whoosh++; return; }
   if (sandBubble(g, i, x, y)) return;
   if (Math.random() < 0.4) return;
   if (sandGasUp(g, i, y)) return;
@@ -1230,6 +1269,12 @@ function sandPowder(g: Game, i: number, x: number, y: number) {
     /* one grain to one cell of water, and then it is full up */
     j = sandHas(g, x, y, MAT.WATER);
     if (j >= 0 && Math.random() < 0.02) { m[j] = MAT.SALTWATER; m[i] = MAT.EMPTY; return; }
+  } else if (v === MAT.ASH && CURIOS) {
+    /* ash sinking through hot oil: lye and fat. it comes out as soap (curios.ts) */
+    for (var k = 0; k < 4; k++) {
+      j = sandNb(g, x, y, k);
+      if (j >= 0 && m[j] === MAT.OIL && g.T[j] >= CURIO_SOAP_T) { heatBecome(g, i, MAT.SOAP); g.vy[i] = 0; return; }
+    }
   } else if (v === MAT.SEED && y + 1 < g.gh) {
     /* a seed sitting on soil, with water touching it, sprouts. the number it is
        given is how tall it is going to get. */
@@ -1245,7 +1290,11 @@ function sandPowder(g: Game, i: number, x: number, y: number) {
     nx = x + dd; ny = y + 1;
     if (nx < 0 || nx >= g.gw || ny >= g.gh) continue;
     j = ny * g.gw + nx;
-    if (sandCan(g, v, j)) { sandSwap(g, i, j); return; }
+    if (sandCan(g, v, j)) {
+      /* mud is sticky: it slumps off a heap now and then, not every time it could (one die, and only here) */
+      if (v === MAT.MUD && Math.random() >= 1 / 6) return;
+      sandSwap(g, i, j); return;
+    }
   }
 }
 
@@ -1400,7 +1449,8 @@ function sandLiquid(g: Game, i: number, x: number, y: number) {
       if (t === MAT.STONE || t === MAT.RUBBLE || t === MAT.BRICK || t === MAT.ORE || t === MAT.COAL || t === MAT.CONCRETE || t === MAT.FIREBRICK || t === MAT.MOONROCK) p = 0.006;
       else if (t === MAT.METAL || t === MAT.GIRDER || t === MAT.VALVE) p = 0.003;   /* (and gold not at all: that is what gold is for) */
       else if (t === MAT.SAND || t === MAT.SOIL || WOODY[t] || LEAFY[t] || t === MAT.ICE ||
-               t === MAT.GUNPOWDER || t === MAT.ASH || t === MAT.SNOW || t === MAT.PACKSNOW || t === MAT.MORTAR) p = 0.04;
+               t === MAT.GUNPOWDER || t === MAT.ASH || t === MAT.SNOW || t === MAT.PACKSNOW || t === MAT.MORTAR ||
+               t === MAT.SOAP || t === MAT.MUD || t === MAT.FOAM) p = 0.04;
       if (p && Math.random() < p) {
         /* the air left behind keeps its heat, but not the half-melted ice's melting heat: that is a couple of hundred
            degrees, in a cell of air */
@@ -1547,7 +1597,7 @@ function sandStatic(g: Game, i: number, x: number, y: number) {
         t = m[j];
         if (t !== MAT.EMPTY && t !== MAT.CLONER && t !== MAT.FAUCET && t !== MAT.DRAIN && t !== MAT.STONE &&
             t !== MAT.WOOD && t !== MAT.GLASS && t !== MAT.EMBER && t !== MAT.TORCH && t !== MAT.FLOWER && t !== MAT.METAL &&
-            t !== MAT.INERT && (t < MAT.PLANK || t === MAT.HONEY || t === MAT.FIZZ)) { g.aux[i] = t; break; }
+            t !== MAT.INERT && (t < MAT.PLANK || t === MAT.HONEY || t === MAT.FIZZ || t === MAT.SOAP || t === MAT.MUD || t === MAT.QUICKSILVER)) { g.aux[i] = t; break; }
       }
     } else if (Math.random() < (a === MAT.NUKE ? 0.004 : 0.35)) {
       j = sandNb(g, x, y, irnd(4));
@@ -1588,9 +1638,9 @@ function sandTurn(g: Game, i: number, x: number, y: number, v: number) {
   else if (v === MAT.RUBBLE) sandFall(g, i, x, y, v);
   else if (v === MAT.SMOKE) sandSmoke(g, i, x, y);
   else if (v === MAT.STEAM) sandSteam(g, i, x, y);
-  else if (v === MAT.GAS) sandGas(g, i, x, y);
+  else if (v === MAT.GAS || v === MAT.FUMES || v === MAT.SPORES) sandGas(g, i, x, y);
   else if (v === MAT.SAND || v === MAT.ASH || v === MAT.GUNPOWDER || v === MAT.SALT || v === MAT.SEED || v === MAT.PIP || v === MAT.LITTER ||
-           v === MAT.FIREWORK || v === MAT.NUKE || v === MAT.SNOW) sandPowder(g, i, x, y);
+           v === MAT.FIREWORK || v === MAT.NUKE || v === MAT.SNOW || v === MAT.SOAP || v === MAT.FOAM || v === MAT.MUD) sandPowder(g, i, x, y);
   else if (LIQUID[v]) sandLiquid(g, i, x, y);
   else sandStatic(g, i, x, y);
 }
@@ -1609,6 +1659,9 @@ var STILL2 = new Uint8Array(65536), sandM32 = null, sandM32Of = null;
    finds the same. (g.vy and g.aux are made only with the grid: gameGrid, and a load, never during a step) */
 var REST_KIND = new Uint8Array(NMAT);
 REST_KIND[MAT.SAND] = REST_KIND[MAT.ASH] = REST_KIND[MAT.SNOW] = 1; REST_KIND[MAT.WATER] = REST_KIND[MAT.OIL] = 2; REST_KIND[MAT.PLANT] = 3;
+/* (curios.ts: a resting heap of soap, foam or mud rolls one die, as sand does; a resting pool of quicksilver three, as
+   water does. sandPowder and sandLiquid draw exactly that many for them at rest) */
+REST_KIND[MAT.SOAP] = REST_KIND[MAT.FOAM] = REST_KIND[MAT.MUD] = 1; REST_KIND[MAT.QUICKSILVER] = 2;
 /* (the JS step: simwasm.ts sandStep plays it by WebAssembly where it can, the same world, and this where it cannot) */
 function sandStepJs(g: Game) {
   var gw = g.gw, gh = g.gh, m = g.m, st = g.stamp, T = ++g.tick, y, xi, x, i, v, k, w, row, m32, r, j, q, q0, q1, vy = g.vy, aux = g.aux;

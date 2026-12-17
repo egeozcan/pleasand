@@ -114,6 +114,12 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
   def(MAT.TRESTLE, 2.0, 0.04);   /* (platforms.ts) a trestle leg: timber, as a board is */
   def(MAT.GRATE, 2.0, 0.04);
   def(MAT.TURF, 1.2, 0.08);      /* (world.ts turfStep) sand and roots. no hi: heat alone never changes it. a flame does */
+  /* (curios.ts) foam is water with air in it, and holds heat as water does; mud is sand and water; quicksilver carries
+     heat almost as well as iron, and its fumes hold it exactly as it does, so it boils and condenses at the same
+     temperature with nothing gained or lost; spores are dust */
+  def(MAT.SOAP, 1.5, 0.05); def(MAT.FOAM, 4.0, 0.12); def(MAT.MUD, 2.5, 0.2);
+  def(MAT.QUICKSILVER, 1.4, 0.3); def(MAT.FUMES, 1.4, 0.03); def(MAT.SPORES, 0.2, 0.02);
+  def(MAT.SPRINGMOSS, 2.5, 0.06); def(MAT.GLOWCAP, 2.5, 0.06); def(MAT.PUFFBALL, 2.5, 0.06);
 
   function hi(v: number, t: number, l: number) { HEAT_HI[v] = t; HEAT_HI_L[v] = l; }
   function lo(v: number, t: number, l: number) { HEAT_LO[v] = t; HEAT_LO_L[v] = l; }
@@ -153,6 +159,16 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
      firebrick only past 2000, and moon rock as stone does. stained glass melts as glass does, and sets plain */
   hi(MAT.MORTAR, 300, 0); lo(MAT.MORTAR, 0, 0);
   hi(MAT.CONCRETE, 1500, 4500); hi(MAT.FIREBRICK, 2000, 4500); hi(MAT.MOONROCK, 1150, 4500); hi(MAT.STAINED, 1400, 450);
+  /* (curios.ts) foam boils and freezes as the water in it does (frozen, it is snow). mud dries as slowly as a pond boils,
+     and what is left is sand. quicksilver boils at 357 into fumes; the fumes come back down on the beat, once cool.
+     the growing things catch as plants do, the puffball only late: long before that the beat has burst it.
+     spores flash like gas */
+  lo(MAT.FOAM, 0, 640); hi(MAT.FOAM, 100, 1200);
+  hi(MAT.MUD, 100, 1200);
+  hi(MAT.QUICKSILVER, 357, 0);
+  hi(MAT.SOAP, 300, 0);
+  hi(MAT.SPRINGMOSS, 250, 0); hi(MAT.GLOWCAP, 250, 0); hi(MAT.PUFFBALL, 400, 0);
+  hi(MAT.SPORES, 150, 0);
 
   HEAT_SRC[MAT.FIRE] = 750; HEAT_SRC[MAT.EMBER] = 700; HEAT_SRC[MAT.TORCH] = 1000;
   HEAT_POW[MAT.FIRE] = 200; HEAT_POW[MAT.EMBER] = 40; HEAT_POW[MAT.TORCH] = 400;
@@ -176,7 +192,7 @@ function heatTables() {
   }
   /* water on anything very hot does not just conduct: it boils against it, violently, and
      the bubbles carry the heat off far faster. so water quenches lava, and a hot plate hisses */
-  [MAT.WATER, MAT.SALTWATER, MAT.FIZZ].forEach(function (w) {
+  [MAT.WATER, MAT.SALTWATER, MAT.FIZZ, MAT.FOAM, MAT.MUD].forEach(function (w) {
     [MAT.LAVA, MAT.METAL, MAT.STONE, MAT.RUBBLE, MAT.TORCH, MAT.EMBER].forEach(function (h) {
       HEAT_KP[(w << MAT_SHIFT) | h] = HEAT_KP[(h << MAT_SHIFT) | w] = Math.max(HEAT_KP[(w << MAT_SHIFT) | h], LAVA_QUENCH);
     });
@@ -227,6 +243,11 @@ var HEAT_HS = new Float32Array(NMAT), HEAT_HLAT = new Float32Array(NMAT);
   HEAT_HS[MAT.PACKSNOW] = (C[MAT.ICE] - C[MAT.PACKSNOW]) * (HEAT_HI[MAT.ICE] - A);
   HEAT_HS[MAT.SALTWATER] = (C[MAT.ICE] - C[MAT.SALTWATER]) * (HEAT_LO[MAT.SALTWATER] - A);
   HEAT_HLAT[MAT.SALTWATER] = HEAT_LO_L[MAT.SALTWATER];
+  /* (curios.ts) foam is the same water as the water it lathered, so lathering changes nothing on the books. mud is worth
+     just enough that, dried at 100 with the steam taking its share, the sand left behind is at 100 too */
+  HEAT_HS[MAT.FOAM] = HEAT_HS[MAT.WATER]; HEAT_HLAT[MAT.FOAM] = HEAT_HLAT[MAT.WATER];
+  HEAT_HS[MAT.MUD] = C[MAT.STEAM] * (HEAT_HI[MAT.MUD] - A) + HEAT_HS[MAT.STEAM] + C[MAT.SAND] * (HEAT_HI[MAT.MUD] - A) - C[MAT.MUD] * (HEAT_HI[MAT.MUD] - A);
+  HEAT_HLAT[MAT.MUD] = HEAT_HLAT[MAT.STEAM] - HEAT_HI_L[MAT.MUD];
 })();
 function heatF(sh) { return 0.7 + (sh & 63) / 105; }
 function heatLat(g: Game, i: number, L) { return L * heatF(g.sh[i]); }
@@ -337,7 +358,18 @@ function heatUp(g: Game, i: number, v: number) {
     case MAT.SAND: case MAT.SOIL: m[i] = MAT.GLASS; g.aux[i] = 0; g.score++; return 0;
     case MAT.WOOD: case MAT.PLANK: case MAT.DOOR: case MAT.LADDER: case MAT.STAIRS: case MAT.TRESTLE: case MAT.GRATE: case MAT.KINDLING: m[i] = MAT.EMBER; g.aux[i] = 0; return 0;
     case MAT.ACID: m[i] = MAT.SMOKE; g.aux[i] = 0; return 0;
-    case MAT.GAS: m[i] = MAT.FIRE; g.sh[i] = SAND_CLEAN; g.aux[i] = 0; g.fx.whoosh++; return 0;
+    case MAT.GAS: case MAT.SPORES: m[i] = MAT.FIRE; g.sh[i] = SAND_CLEAN; g.aux[i] = 0; g.fx.whoosh++; return 0;
+    /* (curios.ts) foam boils off as the water in it would. mud dries: the water goes up as steam, the sand stays, and
+       with no room for the steam, it gets out through the sand anyway (as if it had: the same heat goes with it).
+       quicksilver goes up as fumes, or, with gold in it, leaves the gold behind and the fumes go nowhere */
+    case MAT.FOAM: m[i] = MAT.STEAM; g.aux[i] = 0; if (Math.random() < 0.05) g.fx.hiss++; return 0;
+    case MAT.MUD:
+      j = heatRoom(g, i);
+      m[i] = MAT.SAND; g.aux[i] = 0; g.vy[i] = 0;
+      paid = j >= 0 ? heatSpawn(g, i, j, MAT.STEAM) : HEAT_C[MAT.STEAM] * (g.T[i] - AMBIENT) + heatH0(MAT.STEAM, 0, g.sh[i]);
+      if (Math.random() < 0.05) g.fx.hiss++;
+      return paid;
+    case MAT.QUICKSILVER: m[i] = g.aux[i] ? MAT.GOLD : MAT.FUMES; g.aux[i] = 0; g.vy[i] = 0; return 0;
     case MAT.GUNPOWDER: sandBoom(g, i); return 0;
     case MAT.FIREWORK: sandLaunch(g, i); return 0;
     case MAT.NUKE: sandNuke(g, i); return 0;
@@ -351,6 +383,7 @@ function heatDown(g: Game, i: number, v: number) {
   g.lat[i] = 0;
   /* water freezes. falling water, with nothing under it, freezes as it falls: snow */
   if (v === MAT.WATER || v === MAT.FIZZ) { m[i] = i + gw < m.length && m[i + gw] === MAT.EMPTY ? MAT.SNOW : MAT.ICE; g.aux[i] = 0; g.vy[i] = 0; }
+  else if (v === MAT.FOAM) { m[i] = MAT.SNOW; g.aux[i] = 0; g.vy[i] = 0; }   /* (frozen froth: curios.ts) */
   else if (v === MAT.STEAM) { m[i] = MAT.WATER; g.aux[i] = 0; g.vy[i] = 0; }
   else if (v === MAT.MORTAR) { m[i] = MAT.SAND; g.aux[i] = 0; g.vy[i] = 0; }   /* (frost in wet concrete: it never sets) */
   else if (v === MAT.LAVA) { j = g.aux[i]; m[i] = j === MAT.GLASS || j === MAT.METAL ? j : MAT.STONE; g.aux[i] = 0; g.vy[i] = 0; }
@@ -1081,7 +1114,7 @@ function heatStepJs(g: Game) {
   }
 
   /* 2. anything out of its range changes, once it has soaked up (or given up) enough */
-  var HI = HEAT_HI, LO = HEAT_LO, HL = HEAT_HI_L, LL = HEAT_LO_L, aux = g.aux, e, lo, hi, L, q, paid, POWDER = MAT.GUNPOWDER, NUKE = MAT.NUKE, FWORK = MAT.FIREWORK, SWATER = MAT.SALTWATER;
+  var HI = HEAT_HI, LO = HEAT_LO, HL = HEAT_HI_L, LL = HEAT_LO_L, aux = g.aux, e, lo, hi, L, q, paid, POWDER = MAT.GUNPOWDER, NUKE = MAT.NUKE, FWORK = MAT.FIREWORK, SWATER = MAT.SALTWATER, MUD = MAT.MUD;
   var still = true, nextDirty = false, end;
   var BQ2 = !nested && pureRng && heatM32 !== null && heatT32 !== null && heatL32 !== null ? HEAT_BQ2 : null, BH = HEAT_BAND_HI32, L32 = nested ? null : heatL32, ENP = pureRng && E === 0 && HI[0] >= 1e9 && LO[0] <= -1e9;   /* (T32 and M32: step 1's) */
   var S2 = WS && BQ2 !== null, K = S2 ? heatBits.k : null, r2, o2, sy, sn, cp, dn, dl, dr, rowStill;
@@ -1114,7 +1147,7 @@ function heatStepJs(g: Game) {
           /* catches, sinters, fizzes off: all at once, and the new thing has the old one's heat. a bang
              counts its own */
           if (!pureRng || v === POWDER || v === FWORK || v === NUKE) { still = false; rowStill = false; }
-          else if (v === SWATER) { rowStill = false; nextDirty = true; }
+          else if (v === SWATER || v === MUD) { rowStill = false; nextDirty = true; }
           q = heatQ(g, i); heatUp(g, i, v);
           if (m[i] !== v && v !== POWDER && v !== NUKE) heatSetQ(g, i, q);
           continue;
@@ -1123,17 +1156,17 @@ function heatStepJs(g: Game) {
         if (e >= heatLat(g, i, L)) {
           /* soaked up enough: changes. the books carry it all over, including any it soaked up past what it took */
           if (!pureRng || v === POWDER || v === FWORK || v === NUKE) { still = false; rowStill = false; }
-          else if (v === SWATER) { rowStill = false; nextDirty = true; }
+          else if (v === SWATER || v === MUD) { rowStill = false; nextDirty = true; }
           lat[i] = e; q = heatQ(g, i);
           paid = heatUp(g, i, v); heatSetQ(g, i, q - paid);
         } else lat[i] = e;
       } else if (t < lo) {
         L = v === LAVA ? HL[w || MAT.STONE] : LL[v];
-        if (L <= 0) { if (!pureRng) { still = false; rowStill = false; } else if (v === SWATER) { rowStill = false; nextDirty = true; } q = heatQ(g, i); heatDown(g, i, v); if (m[i] !== v) heatSetQ(g, i, q); continue; }
+        if (L <= 0) { if (!pureRng) { still = false; rowStill = false; } else if (v === SWATER || v === MUD) { rowStill = false; nextDirty = true; } q = heatQ(g, i); heatDown(g, i, v); if (m[i] !== v) heatSetQ(g, i, q); continue; }
         e = lat[i] - (lo - t) * C[v]; T[i] = lo;
         if (-e >= heatLat(g, i, L)) {
           if (!pureRng) { still = false; rowStill = false; }
-          else if (v === SWATER) { rowStill = false; nextDirty = true; }
+          else if (v === SWATER || v === MUD) { rowStill = false; nextDirty = true; }
           lat[i] = e; q = heatQ(g, i);
           paid = heatDown(g, i, v); heatSetQ(g, i, q - paid);
         } else lat[i] = e;

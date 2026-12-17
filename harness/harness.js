@@ -1220,6 +1220,7 @@ Harness.prototype.scenario = function () {
   if (version === 17 && this._eval("typeof SKYWARD !== 'undefined' && SKYWARD")) version = 18;
   if (version === 18 && this._eval("typeof GARDENS !== 'undefined' && GARDENS")) version = 19;
   if (version === 19 && this._eval("typeof HARDY !== 'undefined' && HARDY")) version = 20;
+  if (version === 20 && this._eval("typeof CURIOS !== 'undefined' && CURIOS")) version = 21;
   var sc = { version: version, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
   /* Flyouts cover part of the field. Keep their positions separate from the simulation version. */
   var groups = this._eval("typeof BRUSH_GROUPS !== 'undefined' && BRUSH_GROUPS");
@@ -1285,7 +1286,7 @@ Harness.prototype.replay = function (sc, opts) {
   this._replaying = true;
   var wasPicks = this._scPicks, wasLayout = this._scLayout, wasVersion = this._scVersion;
   this._scVersion = sc.version || 1;
-  this._scPicks = sc.picks || this.pick.filter(this._eval("q => !q.more && (typeof meadowPlant === 'undefined' || !meadowPlant(q.m))")).map(function (q) { return q.name; }).filter(function (n) {
+  this._scPicks = sc.picks || this.pick.filter(this._eval("q => !q.more && (typeof meadowPlant === 'undefined' || !meadowPlant(q.m)) && (typeof curiosIs === 'undefined' || !curiosIs(q.m))")).map(function (q) { return q.name; }).filter(function (n) {
     return n !== "WET CONCRETE" && n !== "CURSOR" && n !== "HONEY" && n !== "FIZZ";
   });
   /* (a list recorded with MORE's brushes in it: the panel's rows are the ones before them, and MORE's row is under) */
@@ -1363,6 +1364,8 @@ Harness.prototype.replay = function (sc, opts) {
   if (gardens != null) this._eval("GARDENS = " + (this._scVersion >= 19));
   var hardy = this._eval("typeof HARDY !== 'undefined' ? HARDY : null");
   if (hardy != null) this._eval("HARDY = " + (this._scVersion >= 20));
+  var curios = this._eval("typeof CURIOS !== 'undefined' ? CURIOS : null");
+  if (curios != null) this._eval("CURIOS = " + (this._scVersion >= 21));
   var oldRoad = this._scVersion < 10 && this._eval("typeof TRADER_VISITS !== 'undefined' && TRADER_VISITS");
   if (oldRoad) this._eval("TRADER_VISITS = false");
   try {
@@ -1387,6 +1390,7 @@ Harness.prototype.replay = function (sc, opts) {
     if (skyward != null) this._eval("SKYWARD = " + skyward);
     if (gardens != null) this._eval("GARDENS = " + gardens);
     if (hardy != null) this._eval("HARDY = " + hardy);
+    if (curios != null) this._eval("CURIOS = " + curios);
     if (oldRoad) this._eval("TRADER_VISITS = true");
     if (oldSeeds) this._eval("PLANT_SCATTER = true");
     if (oldPlants) this._eval("PLANT_LIFE = true");
