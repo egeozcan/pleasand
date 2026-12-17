@@ -164,12 +164,12 @@ function rescueStep(g: Game) {
       q.rescue = null;
     }
     if ((g.tick & 3) || (!q.fire && !q.swimming) || q.nextRescue > g.tick || !rescueAble(q)) continue;
+    /* (swimming a good while and freezing in it: a ring for them, task or no task, short of breath or not, and a chilly
+       neighbour may throw it. hardy.ts) */
+    var freezing = HARDY && !q.fire && q.swimming && q.swimT > 300 && q.cold >= SHELTER_COLD;
     if (q.fire && !(q.soakedUntil > g.tick)) rescuePair(g, q, false);
-    else if (!q.fire && q.swimming && (q.dunkUntil > g.tick || q.breath <= P_BREATH - 24 || (!q.task && q.swimT > 300)) &&
-             WET[pCell(g, Math.floor(q.x), Math.floor(q.y))]) rescuePair(g, q, true);
-    /* (swimming a good while and freezing in it: a ring for them too, task or no task. hardy.ts) */
-    else if (HARDY && !q.fire && q.swimming && q.swimT > 300 && q.cold >= SHELTER_COLD && WET[pCell(g, Math.floor(q.x), Math.floor(q.y))])
-      rescuePair(g, q, true, true);
+    else if (!q.fire && q.swimming && (q.dunkUntil > g.tick || q.breath <= P_BREATH - 24 || (!q.task && q.swimT > 300) || freezing) &&
+             WET[pCell(g, Math.floor(q.x), Math.floor(q.y))]) rescuePair(g, q, true, freezing);
   }
 }
 

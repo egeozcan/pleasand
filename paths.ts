@@ -632,7 +632,7 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
     }
     /* (at: which route this is, for pStuck: the errand's, and when it was found) */
     nv = p.nav = { key: key, path: path || part, i: 0, t: g.tick, off: 0, at: g.tick + ":" + key, fire: !!p.fire };
-    if (HARDY && hardyColdNav(p)) nv.cold = true;   /* (a route for the cold: looked for again once they are warm. hardy.ts) */
+    if (HARDY && hardyColdNav(p)) nv.cold = true;   /* (a route found that cold has none of the climbs the cold forbids: hardyReroute leaves it be. hardy.ts) */
     if (part) nv.part = Math.ceil(Math.abs(part[part.length - 1].x - tx) + Math.abs(part[part.length - 1].y - ty) * 0.5);
   }
   var P = nv.path, n, py = p.y;

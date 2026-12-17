@@ -201,25 +201,35 @@ module.exports = function (test, check, sim) {
     }
   });
 
-  test("hardy: a peasant freezing in the water gets the life ring from a chilly neighbour on the bank", function () {
+  test("hardy: a peasant freezing in the water gets the life ring from a chilly neighbour on the bank, task or no task, short of breath or not", function () {
     const H = require("../harness");
-    const h = H.open({ seed: 7 }), w = h.game, g = h.g;
-    h.key("c"); h.set("g.peasants", []); h.set("g.ducks", []);
-    h.fill(20, 80, 71, 40, "STONE"); h.fill(91, 115, 60, 5, "STONE"); h.fill(151, 80, 80, 40, "STONE"); h.fill(91, 80, 60, 35, "WATER");
-    h.key(" "); h.select("PEASANT"); h.tap(80, 71); h.tap(115, 96); h.key(" ");
-    const [p, q] = g.peasants;
-    g.seasonStart = g.tick - w.SEASON_TICKS;
-    let thrown = false;
-    for (let t = 0; t < 600 && !thrown; t++) {
-      h.step(1);
-      q.cold = 200; q.breath = w.P_BREATH; q.dunkUntil = 0;
-      if (!q.rescue) { p.cold = 150; p.idle = 50; p.x = 80.5; }   /* (waiting on the bank, chilly) */
-      if (!q.task) q.task = { kind: "shelter", x: 10, y: 10 };
-      if (q.rescue && q.rescue.chill && q.rescue.from === p.id) thrown = true;
+    /* (a swimmer kept freezing in a pool, with or without a task, at full breath or short of it; one villager on the bank,
+       chilly. hardy: the ring comes every way. without the rules a chilly villager throws none) */
+    function ring(task, short, hardy) {
+      const h = H.open({ seed: 7 }), w = h.game, g = h.g;
+      h.set("HARDY", hardy);
+      h.key("c"); h.set("g.peasants", []); h.set("g.ducks", []);
+      h.fill(20, 80, 71, 40, "STONE"); h.fill(91, 115, 60, 5, "STONE"); h.fill(151, 80, 80, 40, "STONE"); h.fill(91, 80, 60, 35, "WATER");
+      h.key(" "); h.select("PEASANT"); h.tap(80, 71); h.tap(115, 96); h.key(" ");
+      const [p, q] = g.peasants;
+      g.seasonStart = g.tick - w.SEASON_TICKS;
+      let thrown = false;
+      for (let t = 0; t < 600 && !thrown; t++) {
+        h.step(1);
+        q.cold = 200; q.breath = short ? w.P_BREATH - 30 : w.P_BREATH; q.dunkUntil = 0;
+        if (!q.rescue) { p.cold = 150; p.idle = 50; p.x = 80.5; }   /* (waiting on the bank, chilly) */
+        if (task && !q.task) q.task = { kind: "shelter", x: 10, y: 10 };
+        if (!task && !q.rescue) q.task = null;
+        if (q.rescue && q.rescue.from === p.id) thrown = true;
+      }
+      if (thrown && hardy) check(q.rescue.chill && /ring to |hauling /.test(w.pMood(g, p)) && /reaching for the ring|riding a life ring/.test(w.pMood(g, q)),
+        "the throw does not show: " + w.pMood(g, p) + " / " + w.pMood(g, q));
+      return thrown;
     }
-    check(thrown, "nobody threw a ring to the freezing swimmer");
-    check(/ring to |hauling /.test(w.pMood(g, p)) && /reaching for the ring|riding a life ring/.test(w.pMood(g, q)),
-      "the throw does not show: " + w.pMood(g, p) + " / " + w.pMood(g, q));
+    for (const [task, short] of [[true, false], [true, true], [false, false], [false, true]]) {
+      check(ring(task, short, true), "no ring to the freezing swimmer (task " + task + ", short of breath " + short + ")");
+      check(!ring(task, short, false), "a chilly villager threw a ring without the rules (task " + task + ", short of breath " + short + ")");
+    }
   });
 
   test("hardy: a room they cannot get to is let be, and the next search goes elsewhere", function () {

@@ -319,7 +319,8 @@ function hardyDuck(g: Game, p: Peasant, x: number, y: number) {
   return 0;
 }
 /* a pocketful handed over (what was left on a site's pile, what somebody leaving the valley had on them): no more
-   than the pocket holds, the rest left behind. (was: anything, and a pocket of 21 ash, over the soak's limit). had:
+   than the pocket holds. the rest is lost: the site's pile is emptied all the same, and a leaver takes theirs out of the
+   valley. (was: anything, and a pocket of 21 ash, over the soak's limit). had:
    what the pocket held before, which is never taken away */
 function hardyPocket(r: string, n: number, had = 0) {
   if (!HARDY) return n;
