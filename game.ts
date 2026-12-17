@@ -856,6 +856,7 @@ function gameTick(g: Game) {
   traderStep(g);
   peasantsStep(g);
   ducksStep(g);
+  annalsStep(g);   /* (the record the village menus draw their trends from: annals.ts) */
 }
 function gameUpdate1(g: Game, dt: number) {
   g.t += dt;

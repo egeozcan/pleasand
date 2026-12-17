@@ -18,8 +18,10 @@ var VILLAGE_TITLES = { peasants: "Peasants", ducks: "Ducks", needs: "Village nee
 interface VillageTarget { k: "p" | "d" | "s"; id: number; name: string; }
 interface VillageRow {
   key: string; label: string; value?: string; detail?: string; target?: VillageTarget;
-  heading?: boolean; page?: string; ratio?: number; attention?: boolean;
+  heading?: boolean; page?: string; ratio?: number; attention?: boolean; trend?: AnnalTrend;
 }
+/* a row with a history: a small trend beside its value, and a chart behind it (annals.ts) */
+function villageTrend(row: VillageRow, kind: AnnalTrend["kind"], id: string) { row.trend = { kind: kind, id: id }; return row; }
 function villageTarget(k: VillageTarget["k"], t): VillageTarget {
   if (!t || t.dead || (k === "p" && t.state === "space")) return null;
   var name = k === "p" ? pTitle(t.name) : k === "d" ? (t.baby ? "duckling" : t.kind.name.toLowerCase()) : bLabel(t);
@@ -40,22 +42,24 @@ function yearsText(n: number) { return n + (n === 1 ? " year" : " years"); }
 
 function peasantRows(g: Game): VillageRow[] {
   var folk = villageFolk(g), n = folk.length, ducks = g.ducks.filter(d => !d.dead);
-  var rows = [villageRow("living", "Living here", n, n ? "Everyone currently in the valley, including villagers who are asleep or in the air." : "The valley is quiet. Pick the Peasant brush and tap open ground to start a village.")];
+  var rows = [villageTrend(villageRow("living", "Living here", n, n ? "Everyone currently in the valley, including villagers who are asleep or in the air." : "The valley is quiet. Pick the Peasant brush and tap open ground to start a village."), "gauge", "pop")];
   rows.push({ key: "ducks", label: "Ducks", value: String(ducks.length), page: "ducks" });
   var space = g.peasants.filter(p => !p.dead && p.state === "space").length;
   if (space) rows.push(villageRow("space", "In space now", space, "These villagers are above the valley on a space flight."));
   rows.push(villageRow("astronauts", "Been to space", g.astronauts, "The village keeps a running count of trips into space, including past flights."));
   if (!n) return rows;
   rows.push(villageSection("How they are"));
-  function group(key: string, label: string, match: (p: Peasant) => boolean, detail: string, optional = false) {
+  function group(key: string, label: string, match: (p: Peasant) => boolean, detail: string, optional = false, gauge?: string) {
     var people = folk.filter(match);
-    if (people.length || !optional) rows.push(villageShare(key, label, people.length, n, detail, villageTarget("p", people[0])));
+    if (!people.length && optional) return;
+    var row = villageShare(key, label, people.length, n, detail, villageTarget("p", people[0]));
+    rows.push(gauge ? villageTrend(row, "gauge", gauge) : row);
   }
-  group("home", "With a home", p => sHasHome(g, p), "Villagers with a home of their own can return there to rest.");
+  group("home", "With a home", p => sHasHome(g, p), "Villagers with a home of their own can return there to rest.", false, "homed");
   group("busy", "Keeping busy", p => !!p.task && p.task.kind !== "sleep", "These villagers have something in mind, from finding supper to building a bridge.");
   group("sleep", "Asleep", p => p.sleep > 0, "A villager can sleep in bed or on the ground. Sleep restores their energy.");
-  group("hungry", "Hungry", p => p.hunger > P_HUNGRY, "These villagers are hungry enough to look for food. They can eat plants, flowers, seeds and ripe wheat.");
-  group("cold", "Cold", p => p.cold > 60, "Chilly villagers seek a warm room in winter. If the way indoors is blocked, they can gather around a fire.", true);
+  group("hungry", "Hungry", p => p.hunger > P_HUNGRY, "These villagers are hungry enough to look for food. They can eat plants, flowers, seeds and ripe wheat.", false, "hungry");
+  group("cold", "Cold", p => p.cold > 60, "Chilly villagers seek a warm room in winter. If the way indoors is blocked, they can gather around a fire.", true, "cold");
   group("swim", "Swimming", p => !!p.swimming, "Swimmers kick for air. A neighbour on a clear bank can throw a life ring. Watch for the wet blue scarf when they get out.", true);
   group("fire", "On fire", p => !!p.fire, "A pond, a bucket or a wet scarf can put them out. A scarf dried by the fire keeps its wearer warm instead.", true);
   var ages = folk.slice().sort((a, b) => villageYears(g, b) - villageYears(g, a));
@@ -94,16 +98,17 @@ var MATERIAL_SOURCE = {
 };
 function needsRows(g: Game): VillageRow[] {
   var rows = [villageSection("Daily needs")], folk = villageFolk(g);
-  function need(key: string, label: string, people: Peasant[], status: string, settled: string, detail: string) {
+  function need(key: string, label: string, people: Peasant[], status: string, settled: string, detail: string, gauge: string) {
     var value = people.length ? people.length + " " + status : (folk.length ? settled : "No villagers");
     var row = villageRow(key, label, value, detail, villageTarget("p", people[0]));
+    if (gauge) villageTrend(row, "gauge", gauge);
     row.attention = people.length > 0;
     rows.push(row);
   }
-  need("food", "Food", folk.filter(p => p.hunger > P_HUNGRY), "hungry", "Fed", "Hungry villagers look for edible plants within reach. Grow plants on the ground or give farmers room to sow wheat.");
-  need("shelter", "Shelter", folk.filter(p => !sHasHome(g, p)), "unhoused", "All housed", "Villagers need timber and room to build a home. A finished house or upstairs flat gives its owner a place to sleep.");
-  need("rest", "Rest", folk.filter(p => !p.sleep && p.tired > B_SLEEPY * 0.8), "sleepy", "Rested", "A long day on their feet wears villagers out. They head home to sleep, or find a patch of ground.");
-  need("warmth", "Warmth", folk.filter(p => p.cold > 60), "chilly", "Warm", "In winter, villagers head indoors to warm up. Rooms are heated to at least 21°C. When no room is reachable, they can cut firewood, light a campfire and share it.");
+  need("food", "Food", folk.filter(p => p.hunger > P_HUNGRY), "hungry", "Fed", "Hungry villagers look for edible plants within reach. Grow plants on the ground or give farmers room to sow wheat.", "hungry");
+  need("shelter", "Shelter", folk.filter(p => !sHasHome(g, p)), "unhoused", "All housed", "Villagers need timber and room to build a home. A finished house or upstairs flat gives its owner a place to sleep.", "unhoused");
+  need("rest", "Rest", folk.filter(p => !p.sleep && p.tired > B_SLEEPY * 0.8), "sleepy", "Rested", "A long day on their feet wears villagers out. They head home to sleep, or find a patch of ground.", null);
+  need("warmth", "Warmth", folk.filter(p => p.cold > 60), "chilly", "Warm", "In winter, villagers head indoors to warm up. Rooms are heated to at least 21°C. When no room is reachable, they can cut firewood, light a campfire and share it.", "cold");
   rows.push(villageSection("Building materials"));
   var totals: Record<string, number> = {}, first: Record<string, Site> = {};
   for (var s of g.sites) {
@@ -130,10 +135,12 @@ function duckRows(g: Game): VillageRow[] {
   var birds = g.ducks.filter(d => !d.dead), n = birds.length, rows: VillageRow[] = [];
   function group(key: string, label: string, match: (d: Duck) => boolean, detail: string, share = false) {
     var found = birds.filter(match), target = villageTarget("d", found[0]);
-    rows.push(share ? villageShare(key, label, found.length, n, detail, target) : villageRow(key, label, found.length, detail, target));
+    var row = share ? villageShare(key, label, found.length, n, detail, target) : villageRow(key, label, found.length, detail, target);
+    rows.push(row);
+    return row;
   }
-  group("adult", "Adult ducks", d => !d.baby, "Adult ducks paddle on ponds and help themselves to seeds and wheat. Use the Duck brush to add one.");
-  group("baby", "Ducklings", d => !!d.baby, "Ducklings trail their mother across the pond.");
+  villageTrend(group("adult", "Adult ducks", d => !d.baby, "Adult ducks paddle on ponds and help themselves to seeds and wheat. Use the Duck brush to add one."), "gauge", "adults");
+  villageTrend(group("baby", "Ducklings", d => !!d.baby, "Ducklings trail their mother across the pond."), "gauge", "babies");
   if (n) {
     rows.push(villageSection("What they're doing"));
     group("swim", "Swimming", d => d.state === "swim", "These ducks are paddling or dabbling in the water.", true);
@@ -147,17 +154,17 @@ function duckRows(g: Game): VillageRow[] {
         "Adults of this kind in the valley. " + (kind.rubber ? "The bright yellow ones squeak." : "Look for one by the water or among the wheat."));
     }
   }
-  if (g.duckRip) rows.push(villageRow("lost", "Ducks lost", g.duckRip, "All the ducks the valley has lost over its lifetime."));
+  if (g.duckRip) rows.push(villageTrend(villageRow("lost", "Ducks lost", g.duckRip, "All the ducks the valley has lost over its lifetime."), "count", "ducks"));
   return rows;
 }
 
 function memorialRows(g: Game): VillageRow[] {
-  var rows = [villageRow("total", "Villagers lost", g.rip, "Every peasant who has died since this valley began.")];
+  var rows = [villageTrend(villageRow("total", "Villagers lost", g.rip, "Every peasant who has died since this valley began."), "count", "all")];
   var causes = Object.keys(g.causes).sort((a, b) => g.causes[b] - g.causes[a]);
   if (causes.length) rows.push(villageSection("Causes"));
   for (var cause of causes) {
     var label = P_CAUSE[cause] || cause;
-    rows.push(villageShare(cause, label, g.causes[cause], g.rip, "Deaths attributed to " + label + ", as a share of all villagers lost."));
+    rows.push(villageTrend(villageShare(cause, label, g.causes[cause], g.rip, "Deaths attributed to " + label + ", as a share of all villagers lost."), "count", cause));
   }
   var graves = g.sites.filter(s => s.kind === "grave" && s.done);
   if (graves.length) rows.push(villageRow("graves", "Graveyard crosses", graves.length, "Villagers put up wooden crosses and visit them to leave flowers.", villageTarget("s", graves[0])));
@@ -181,11 +188,13 @@ function buildingRows(g: Game): VillageRow[] {
   var homes = g.sites.filter(s => s.kind === "house" && s.done), rows: VillageRow[] = [];
   function group(key: string, label: string, sites: Site[], detail: string, share = false) {
     var target = villageTarget("s", sites[0]);
-    rows.push(share ? villageShare(key, label, sites.length, homes.length, detail, target) : villageRow(key, label, sites.length, detail, target));
+    var row = share ? villageShare(key, label, sites.length, homes.length, detail, target) : villageRow(key, label, sites.length, detail, target);
+    rows.push(row);
+    return row;
   }
-  group("houses", "Houses", homes.filter(s => !s.hut), "Finished houses have a roof, doors and room for their owner to sleep.");
+  villageTrend(group("houses", "Houses", homes.filter(s => !s.hut), "Finished houses have a roof, doors and room for their owner to sleep."), "gauge", "houses");
   if (homes.some(s => s.hut)) group("huts", "Old huts", homes.filter(s => !!s.hut), "These early shelters can be improved with doors.");
-  if (homes.length) group("occupied", "Lived in", homes.filter(s => !!bOwner(g, s)), "Completed homes whose owner is still alive.", true);
+  if (homes.length) villageTrend(group("occupied", "Lived in", homes.filter(s => !!bOwner(g, s)), "Completed homes whose owner is still alive.", true), "gauge", "lived");
   if (homes.some(s => s.stone)) group("stone", "Rebuilt in stone", homes.filter(s => !!s.stone), "Masons have rebuilt these homes with stonework.", true);
   var rising = g.sites.filter(s => s.kind === "house" && !s.done);
   if (rising.length) group("building", "Going up", rising, "These houses have plans on the ground and still need work.");
@@ -207,6 +216,7 @@ function villageSentence(s: string) { return /[.?!]$/.test(s) ? s : s + "."; }
 var IDEA_SITE = { fish: "jetty", dig: "pond", masonry: "tower", smelt: "furnace", forge: "furnace", oil: "well", glass: "glasshouse" };
 function ideaRows(g: Game): VillageRow[] {
   var rows = [villageShare("known", "Ideas discovered", iKnown(g, true), iPlain(), "Well-fed villagers have time to think. An idea spreads to the whole village once someone discovers it.")];
+  villageTrend(rows[0], "gauge", "ideas");
   for (var known of [true, false]) {
     var ideas = IDEAS.filter(i => !i.wonder && !!g.know[i.id] === known);
     if (!ideas.length) continue;
@@ -229,6 +239,7 @@ function ideaRows(g: Game): VillageRow[] {
 }
 function wonderRows(g: Game): VillageRow[] {
   var rows = [villageShare("total", "Standing", wCount(g), W_TOTAL, "Each different great work counts once when the village finishes building it.")];
+  villageTrend(rows[0], "gauge", "wonders");
   for (var done of [false, true]) {
     var sites = wSites(g).filter(s => !!s.done === done);
     if (!sites.length) continue;
@@ -274,6 +285,7 @@ function villageInit() {
   villageBack = document.querySelector("#village-back");
   document.getElementById("village-close").onclick = () => villageClose(true);
   villageBack.onclick = () => {
+    if (villageChart) { villageCloseChart(); return; }
     g.pop = "peasants";
     villageRefresh(g);
     villageList.scrollTop = villageParentScroll;
@@ -293,10 +305,15 @@ function villageInit() {
     if (g.pop && e.target !== cv && !villageControl(e.target)) villageClose(false);
   });
   villageList.addEventListener("click", e => {
+    var filter = (e.target as HTMLElement).closest<HTMLElement>("[data-filter]");
+    if (filter && villageChart) { villageChartFilter = filter.dataset.filter; villageChartRender(g); return; }
     var node = (e.target as HTMLElement).closest<HTMLElement>("[data-key]");
     var row = node && villageItems.get(node.dataset.key);
     if (!row) return;
-    if (row.page) {
+    if ((e.target as HTMLElement).closest(".village-trend") && row.trend) {
+      e.preventDefault();   /* (the chart, not the row's note) */
+      villageOpenChart(row);
+    } else if (row.page) {
       villageParentScroll = villageList.scrollTop;
       g.pop = row.page;
       villageRefresh(g);
@@ -422,6 +439,7 @@ function villageUpdateRow(node: HTMLElement, row: VillageRow) {
 
 function villageRefresh(g: Game) {
   if (!villageNav) return;
+  if (villageChart && villageChart.page !== g.pop) villageChart = null;
   if (!g.pop) {
     if (villagePage) {
       villagePanel.hidden = true; villagePage = null; villageItems.clear();
@@ -435,10 +453,17 @@ function villageRefresh(g: Game) {
   if (changed) {
     villagePage = g.pop;
     villagePanel.hidden = false;
-    villageTitle.textContent = VILLAGE_TITLES[g.pop];
-    villageBack.hidden = g.pop !== "ducks" || villageOpener?.dataset.page !== "peasants";
+    villageTitle.textContent = villageChart ? villageCap(villageChart.label) : VILLAGE_TITLES[g.pop];
+    villageBack.hidden = !villageChart && (g.pop !== "ducks" || villageOpener?.dataset.page !== "peasants");
+    villageBack.setAttribute("aria-label", villageChart ? "Back to " + VILLAGE_TITLES[g.pop] : "Back to Peasants");
     villageList.replaceChildren();
+    villageItems.clear();
     villageExpanded(g.pop);
+  }
+  if (villageChart) {
+    villageChartRender(g);
+    if (changed) { villageList.scrollTop = 0; villagePosition(); villageTitle.focus({ preventScroll: true }); }
+    return;
   }
   var rows = popRows(g, g.pop);
   var nodes = new Map(Array.from(villageList.children, (node: HTMLElement) => [node.dataset.key, node] as const));
@@ -449,10 +474,232 @@ function villageRefresh(g: Game) {
     nodes.delete(row.key); villageItems.set(row.key, row);
     if (villageList.children[i] !== node) villageList.insertBefore(node, villageList.children[i] || null);
     villageUpdateRow(node, row);
+    if (!row.heading && !row.page) villageUpdateTrend(g, node, row);
   }
   for (var stale of nodes.values()) stale.remove();
   if (changed) {
     villageList.scrollTop = 0; villagePosition();
     villageTitle.focus({ preventScroll: true });
   }
+}
+
+/* ---- Trends. A sparkline beside a value; a click on it opens that value's chart in the panel. ---- */
+var VILLAGE_SVG = "http://www.w3.org/2000/svg";
+var VILLAGE_WINTER = "#8fc3ff", VILLAGE_SUMMER = "#e6b958";
+var villageChart: { page: string; key: string; label: string; trend: AnnalTrend; scroll: number } = null;
+var villageChartFilter = "all", villageChartSig = "";
+
+function villageSvg(tag: string, attrs: Record<string, string | number>, parent?: Element) {
+  var node = document.createElementNS(VILLAGE_SVG, tag);
+  for (var k in attrs) node.setAttribute(k, String(attrs[k]));
+  parent?.append(node);
+  return node;
+}
+function villageCap(s: string) { return s.charAt(0).toUpperCase() + s.slice(1); }
+function villageNum(v: number) { return Math.round(v * 10) / 10 + ""; }
+/* the gauge's samples from the last few seasons */
+function villageRecent(points: AnnalPoint[], seasons: number) {
+  var end = points.length ? points[points.length - 1].t : 0;
+  return points.filter(p => p.t >= end - seasons);
+}
+function villageSparkSig(g: Game, trend: AnnalTrend) {
+  return trend.kind === "count" ? annalBars(g, trend.id).slice(-12).map(b => b.n + ":" + b.v).join(",")
+    : villageRecent(annalPoints(g, trend.id), 4).map(p => p.v).join(",");
+}
+function villageSpark(g: Game, button: HTMLElement, trend: AnnalTrend) {
+  var W = 46, H = 16, svg = villageSvg("svg", { viewBox: "0 0 " + W + " " + H, width: W, height: H, "aria-hidden": "true" });
+  if (trend.kind === "count") {
+    var bars = annalBars(g, trend.id).slice(-12), max = Math.max(1, ...bars.map(b => b.v)), slot = W / 12;
+    bars.forEach((b, i) => {
+      var h = b.v ? Math.max(2, b.v / max * (H - 1)) : 1, x = (12 - bars.length + i) * slot;
+      villageSvg("rect", { x: x + 0.5, y: H - h, width: slot - 1, height: h, fill: b.v ? (annalWinter(b.n) ? VILLAGE_WINTER : VILLAGE_SUMMER) : "#3a4659",
+        opacity: b.live ? 0.6 : 1 }, svg);
+    });
+  } else {
+    var pts = villageRecent(annalPoints(g, trend.id), 4);
+    if (pts.length) {
+      var t0 = pts[0].t, t1 = Math.max(t0 + 1e-6, pts[pts.length - 1].t);
+      var lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v)), span = hi - lo;
+      var xy = pts.map(p => [pts.length < 2 ? W - 2 : 1 + (p.t - t0) / (t1 - t0) * (W - 4),
+        span ? H - 2 - (p.v - lo) / span * (H - 4) : H / 2]);
+      if (xy.length > 1) villageSvg("polyline", { points: xy.map(q => q[0].toFixed(1) + "," + q[1].toFixed(1)).join(" "), fill: "none",
+        stroke: "#d6b56f", "stroke-width": 1.4, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+      var end = xy[xy.length - 1];
+      villageSvg("circle", { cx: end[0], cy: end[1], r: 1.8, fill: "#ffe3a2" }, svg);
+    }
+  }
+  button.replaceChildren(svg);
+}
+function villageUpdateTrend(g: Game, node: HTMLElement, row: VillageRow) {
+  var head = node.querySelector(".village-row"), button = head.querySelector<HTMLButtonElement>(".village-trend");
+  if (!row.trend) { button?.remove(); return; }
+  if (!button) {
+    button = document.createElement("button");
+    button.type = "button"; button.className = "village-trend";
+    head.insertBefore(button, head.querySelector(".village-value"));
+  }
+  button.setAttribute("aria-label", "History of " + row.label.toLowerCase() + ", season by season");
+  button.title = "Season by season";
+  var sig = row.trend.kind + row.trend.id + "|" + villageSparkSig(g, row.trend);
+  if (button.dataset.sig !== sig) { button.dataset.sig = sig; villageSpark(g, button, row.trend); }
+}
+
+function villageOpenChart(row: VillageRow) {
+  villageChart = { page: g.pop, key: row.key, label: row.label, trend: row.trend, scroll: villageList.scrollTop };
+  villageChartFilter = "all"; villageChartSig = "";
+  /* a loss that keeps to one season opens on that season, side by side */
+  if (row.trend.kind === "count") {
+    var bars = annalBars(g, row.trend.id), total = bars.reduce((s, b) => s + b.v, 0);
+    var winter = bars.filter(b => annalWinter(b.n)).reduce((s, b) => s + b.v, 0);
+    if (total >= 3 && winter >= total * 0.8) villageChartFilter = "winter";
+    else if (total >= 3 && winter <= total * 0.2) villageChartFilter = "summer";
+  }
+  villagePage = null;   /* (drawn afresh, as a new page) */
+  villageRefresh(g);
+}
+function villageCloseChart() {
+  var back = villageChart;
+  villageChart = null; villagePage = null;
+  villageRefresh(g);
+  if (!back) return;
+  villageList.scrollTop = back.scroll;
+  villageList.querySelector<HTMLElement>('[data-key="' + CSS.escape(back.key) + '"] .village-trend')?.focus({ preventScroll: true });
+}
+
+function villageStat(list: HTMLElement, label: string, value: string, note?: string) {
+  var row = document.createElement("div"), name = document.createElement("span"), val = document.createElement("span");
+  row.className = "village-stat"; name.className = "village-label"; val.className = "village-value";
+  name.textContent = label; val.textContent = value;
+  row.append(name, val);
+  if (note) { var small = document.createElement("small"); small.textContent = note; val.append(small); }
+  list.append(row);
+}
+function villageChange(now: number, before: number) {
+  if (before == null) return "";
+  if (now === before) return "same as before";
+  return (now > before ? "up from " : "down from ") + villageNum(before);
+}
+
+function villageCountChart(g: Game, box: HTMLElement, id: string) {
+  var all = annalBars(g, id), live = all[all.length - 1];
+  var done = all.filter(b => !b.live), winters = done.filter(b => annalWinter(b.n)), summers = done.filter(b => !annalWinter(b.n));
+  var shown = all.filter(b => villageChartFilter === "all" || annalWinter(b.n) === (villageChartFilter === "winter")).slice(-16);
+  /* the filter */
+  var tabs = document.createElement("div");
+  tabs.className = "village-tabs"; tabs.setAttribute("role", "group"); tabs.setAttribute("aria-label", "Seasons shown");
+  for (var [f, name] of [["all", "All seasons"], ["winter", "Winters"], ["summer", "Summers"]]) {
+    var tab = document.createElement("button");
+    tab.type = "button"; tab.dataset.filter = f; tab.textContent = name;
+    tab.setAttribute("aria-pressed", String(villageChartFilter === f));
+    tabs.append(tab);
+  }
+  box.append(tabs);
+  /* the bars */
+  var W = 310, H = 132, L = 4, R = 4, top = 16, base = 116, max = Math.max(1, ...shown.map(b => b.v));
+  var svg = villageSvg("svg", { viewBox: "0 0 " + W + " " + H, class: "village-plot", role: "img",
+    "aria-label": shown.map(b => (b.live ? "this " : "") + annalSeasonName(b.n) + ": " + b.v).join("; ") }, box);
+  villageSvg("line", { x1: L, x2: W - R, y1: base + 0.5, y2: base + 0.5, stroke: "#3a4659" }, svg);
+  villageSvg("line", { x1: L, x2: W - R, y1: top + 0.5, y2: top + 0.5, stroke: "#26313f", "stroke-dasharray": "2 3" }, svg);
+  var slot = (W - L - R) / Math.max(shown.length, 6), bw = Math.min(26, slot * 0.68);
+  shown.forEach((b, i) => {
+    var x = L + slot * i + (slot - bw) / 2, h = b.v ? Math.max(2, b.v / max * (base - top)) : 0;
+    var color = annalWinter(b.n) ? VILLAGE_WINTER : VILLAGE_SUMMER;
+    var bar = villageSvg("rect", { x: x, y: base - h, width: bw, height: Math.max(h, 0.01), rx: 1.5, fill: color,
+      opacity: b.live ? 0.5 : 1 }, svg);
+    if (b.live) bar.setAttribute("stroke", color), bar.setAttribute("stroke-dasharray", "2 2");
+    villageSvg("title", {}, bar).textContent = annalSeasonName(b.n) + (b.live ? " (so far)" : "") + ": " + b.v;
+    var label = villageSvg("text", { x: x + bw / 2, y: base - h - 4, "text-anchor": "middle", class: "village-plot-value" }, svg);
+    label.textContent = String(b.v);
+    var tick = villageSvg("text", { x: x + bw / 2, y: base + 12, "text-anchor": "middle", class: "village-plot-axis" }, svg);
+    tick.textContent = b.live ? "now" : annalSeasonName(b.n, true);
+  });
+  /* the numbers */
+  var stats = document.createElement("div");
+  stats.className = "village-stats";
+  box.append(stats);
+  if (!all.length) { villageStat(stats, "No record yet", ""); return; }
+  villageStat(stats, "This " + (annalWinter(live.n) ? "winter" : "summer") + " so far", String(live.v));
+  for (var [kind, list] of [["winter", winters], ["summer", summers]] as const) {
+    if (!list.length) continue;
+    if (!list.some(b => b.v)) { villageStat(stats, villageCap(kind) + "s", "none", "in " + list.length + " on record"); continue; }
+    var last = list[list.length - 1], prev = list[list.length - 2];
+    villageStat(stats, "Last " + kind, String(last.v), villageChange(last.v, prev?.v));
+    var worst = list.reduce((a, b) => b.v >= a.v ? b : a);
+    if (list.length > 1) villageStat(stats, "Worst " + kind, String(worst.v), annalSeasonName(worst.n).replace(kind + " of ", ""));
+    villageStat(stats, "Average " + kind, villageNum(list.reduce((s, b) => s + b.v, 0) / list.length));
+  }
+  var total = all.reduce((s, b) => s + b.v, 0), cold = all.filter(b => annalWinter(b.n)).reduce((s, b) => s + b.v, 0);
+  villageStat(stats, "On record", String(total), total ? Math.round(cold / total * 100) + "% in winter" : "");
+  villageNote(g, box);
+}
+
+function villageGaugeChart(g: Game, box: HTMLElement, id: string) {
+  var pts = villageRecent(annalPoints(g, id), 8), stats = document.createElement("div");
+  stats.className = "village-stats";
+  if (!pts.length) { box.append(stats); villageStat(stats, "No record yet", ""); return; }
+  var W = 310, H = 132, L = 22, R = 6, top = 12, base = 116;
+  var t0 = pts[0].t, t1 = Math.max(t0 + 0.05, pts[pts.length - 1].t), max = Math.max(1, ...pts.map(p => p.v));
+  var X = (t: number) => L + (t - t0) / (t1 - t0) * (W - L - R), Y = (v: number) => base - v / max * (base - top);
+  var svg = villageSvg("svg", { viewBox: "0 0 " + W + " " + H, class: "village-plot", role: "img",
+    "aria-label": "From " + pts[0].v + " to " + pts[pts.length - 1].v + " over the last " + Math.max(1, Math.round(t1 - t0)) + " seasons" }, box);
+  /* the seasons behind it: winters shaded, each one named */
+  for (var n = Math.floor(t0); n < t1; n++) {
+    var a = X(Math.max(n, t0)), b = X(Math.min(n + 1, t1));
+    if (annalWinter(n)) villageSvg("rect", { x: a, y: top, width: b - a, height: base - top, fill: "#8fc3ff", opacity: 0.16 }, svg);
+    if (b - a > 18) {
+      var name = villageSvg("text", { x: (a + b) / 2, y: base + 12, "text-anchor": "middle", class: "village-plot-axis",
+        fill: annalWinter(n) ? VILLAGE_WINTER : VILLAGE_SUMMER }, svg);
+      name.textContent = annalSeasonName(n, true);
+    }
+  }
+  villageSvg("line", { x1: L, x2: W - R, y1: base + 0.5, y2: base + 0.5, stroke: "#3a4659" }, svg);
+  villageSvg("line", { x1: L, x2: W - R, y1: top + 0.5, y2: top + 0.5, stroke: "#26313f", "stroke-dasharray": "2 3" }, svg);
+  for (var [v, y] of [[0, base], [max, top]]) {
+    var label = villageSvg("text", { x: L - 4, y: y + 3, "text-anchor": "end", class: "village-plot-axis" }, svg);
+    label.textContent = String(v);
+  }
+  var line = pts.map(p => X(p.t).toFixed(1) + "," + Y(p.v).toFixed(1)).join(" ");
+  villageSvg("polygon", { points: X(pts[0].t).toFixed(1) + "," + base + " " + line + " " + X(pts[pts.length - 1].t).toFixed(1) + "," + base,
+    fill: "#d6b56f", opacity: 0.07 }, svg);
+  villageSvg("polyline", { points: line, fill: "none", stroke: "#e6b958", "stroke-width": 1.8, "stroke-linejoin": "round" }, svg);
+  var end = pts[pts.length - 1];
+  villageSvg("circle", { cx: X(end.t), cy: Y(end.v), r: 3, fill: "#ffe3a2" }, svg);
+  box.append(stats);
+  villageStat(stats, "Now", String(end.v));
+  var ago = pts.filter(p => p.t <= end.t - 1).pop();
+  if (ago) villageStat(stats, "A season ago", String(ago.v), end.v === ago.v ? "no change since" : (end.v > ago.v ? "+" : "") + (end.v - ago.v) + " since");
+  var high = pts.reduce((a, b) => b.v >= a.v ? b : a), low = pts.reduce((a, b) => b.v <= a.v ? b : a);
+  villageStat(stats, "Highest", String(high.v), annalSeasonName(Math.floor(high.t)));
+  villageStat(stats, "Lowest", String(low.v), annalSeasonName(Math.floor(low.t)));
+  for (var w of [true, false]) {
+    var inside = pts.filter(p => annalWinter(Math.floor(p.t)) === w);
+    if (inside.length) villageStat(stats, "Average in " + (w ? "winter" : "summer"), villageNum(inside.reduce((s, p) => s + p.v, 0) / inside.length));
+  }
+  villageNote(g, box);
+}
+function villageNote(g: Game, box: HTMLElement) {
+  var a = annalsRead(g);
+  if (!a || !a.from) return;
+  var note = document.createElement("p");
+  note.className = "village-chart-note";
+  note.textContent = "The record begins with the " + annalSeasonName(a.from) + ". Earlier seasons are counted in the totals but not shown here.";
+  box.append(note);
+}
+
+function villageChartRender(g: Game) {
+  var c = villageChart, trend = c.trend;
+  var sig = villageChartFilter + "|" + (trend.kind === "count" ? annalBars(g, trend.id).map(b => b.n + ":" + b.v).join(",")
+    : villageRecent(annalPoints(g, trend.id), 8).map(p => p.v).join(","));
+  if (sig === villageChartSig && villageList.firstElementChild) return;
+  villageChartSig = sig;
+  var focused = (document.activeElement as HTMLElement)?.dataset?.filter;
+  var box = document.createElement("div"), lead = document.createElement("p");
+  box.className = "village-chart";
+  lead.className = "village-chart-lead";
+  lead.textContent = trend.kind === "count" ? "How many each season. Winter bars are blue, summer bars gold; the faint bar is the season under way. W3 is the winter of year 3."
+    : "How the count has moved over the last few seasons, sampled eight times a season. Winters are shaded blue.";
+  box.append(lead);
+  if (trend.kind === "count") villageCountChart(g, box, trend.id); else villageGaugeChart(g, box, trend.id);
+  villageList.replaceChildren(box);
+  if (focused) box.querySelector<HTMLElement>('[data-filter="' + focused + '"]')?.focus({ preventScroll: true });
 }

@@ -143,6 +143,7 @@ function dDie(g: Game, d: Duck, cause: string) {
   if (d.dead) return;
   d.dead = 1;
   g.duckRip = (g.duckRip || 0) + 1;
+  annalsLoss(g, "d");
   feed(g, pick(D_DEATH[cause] || D_DEATH.splat), "#ffb0a0", null, d.x);
   dFeathers(g, d, cause === "nuke" ? 0 : 8);
   if (cause === "fire" || cause === "zap") {
