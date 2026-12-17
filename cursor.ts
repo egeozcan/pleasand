@@ -386,7 +386,8 @@ function curFeedDuck(g: Game, d: Duck) {
 /* what of it burns, as the heat says: whatever catches by 400 degrees */
 var CUR_BURNS = new Uint8Array(NMAT);
 [MAT.WOOD, MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.SAPLING, MAT.LINEN, MAT.TRESTLE, MAT.CROP, MAT.WHEAT,
- ...MEADOW, MAT.PIP, MAT.KINDLING, MAT.LAMP, MAT.OIL, MAT.HONEY, MAT.THATCH, MAT.PLANT, MAT.FLOWER, MAT.SEED, MAT.COAL].forEach(function (v) { CUR_BURNS[v] = 1; });
+ ...MEADOW, MAT.PIP, MAT.KINDLING, MAT.LAMP, MAT.OIL, MAT.HONEY, MAT.THATCH, MAT.PLANT, MAT.FLOWER, MAT.SEED, MAT.COAL,
+ MAT.SOAP, MAT.SPRINGMOSS, MAT.GLOWCAP, MAT.PUFFBALL].forEach(function (v) { CUR_BURNS[v] = 1; });
 var CUR_EMBERS = new Uint8Array(NMAT);
 [MAT.WOOD, MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.TRESTLE, MAT.COAL, MAT.KINDLING].forEach(function (v) { CUR_EMBERS[v] = 1; });
 function curBurnable(g: Game, s: Site) {

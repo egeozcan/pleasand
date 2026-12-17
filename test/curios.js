@@ -94,13 +94,14 @@ module.exports = function (test, check) {
          burning from inside), while the pile left be keeps on flaming */
       var flames = function (x0) { return h.count(x0 + 1, 31, x0 + 14, 42, "FIRE"); }, a = { open: 0, foam: 0, mud: 0 };
       h.step(120);
-      for (var t = 0; t < 480; t++) { h.step(1); a.open += flames(50); a.foam += flames(80); a.mud += flames(110); }
+      for (var t = 0; t < 480; t++) { h.step(1); a.open += flames(50) ? 1 : 0; a.foam += flames(80) ? 1 : 0; a.mud += flames(110) ? 1 : 0; }
       a.oil = h.count(21, 31, 32, 42, "OIL"); a.oilFire = h.count(21, 31, 32, 42, "FIRE");
       return a;
     });
     check(r.oil === 72 && r.oilFire === 0, "foam did not keep the oil from catching: " + JSON.stringify(r));
-    check(r.open > 50, "the open woodpile did not flame: " + JSON.stringify(r));
-    check(r.foam < r.open / 10 && r.mud < r.open / 10, "foam or mud did not smother the flames: " + JSON.stringify(r));
+    /* (ticks with a flame showing, out of 480: a woodpile mostly smoulders, and flames now and then) */
+    check(r.open >= 30, "the open woodpile did not flame: " + JSON.stringify(r));
+    check(r.foam <= r.open / 4 && r.mud <= r.open / 4, "foam or mud did not smother the flames: " + JSON.stringify(r));
   });
 
   test("curios: mud sinks in water, heaps steeper than sand, dries to sand at about 100 and steam, and acid eats it", function () {
@@ -514,5 +515,41 @@ module.exports = function (test, check) {
     var spores = 0, fire = 0;
     for (var t = 0; t < 240; t++) { h.step(1); spores = Math.max(spores, h.count(30, 55, 50, 69, "SPORES")); fire = Math.max(fire, h.count(30, 50, 50, 62, "FIRE")); }
     check(spores >= 6 && fire >= 4 && h.spent() <= 1800, "no puff, or no flash: " + spores + " " + fire);
+  });
+
+  test("curios: the quick and the slow looks at footing agree over quicksilver, mushrooms, mud and soap", function () {
+    var h = H.open({ seed: 7, gw: 272 }), g = h.g, w = h.game, M = w.MAT, gw = g.gw, r = 4242;
+    h.key("c"); g.peasants = []; g.ducks = [];
+    var mats = [M.EMPTY, M.EMPTY, M.EMPTY, M.EMPTY, M.EMPTY, M.SAND, M.STONE, M.WATER, M.QUICKSILVER, M.QUICKSILVER, M.GLOWCAP, M.PUFFBALL,
+                M.MUD, M.SOAP, M.SPRINGMOSS, M.PLANT, M.WOOD, M.FOAM];
+    var rnd = function (n) { r = (r * 1664525 + 1013904223) >>> 0; return r % n; };
+    for (var y = 20; y < 100; y++) for (var x = 2; x < 120; x++) if (!rnd(2)) g.m[y * gw + x] = mats[rnd(mats.length)];
+    w.pGrate(g, 0);
+    check(!w.P_SINK && w.pNoGr(g), "(the test wants nobody sinking and no grates)");
+    var oa = [], ob = [], addA = function (a, b, c, m) { oa.push(a, b, c, m); }, addB = function (a, b, c, m) { ob.push(a, b, c, m); }, n = 0;
+    for (y = w.P_JUMP + 20; y < 100; y++) for (x = 2; x < 118; x++) {
+      var slow = w.pFoot(g, x - 1, y) || w.pFoot(g, x, y) || w.pFoot(g, x + 1, y);
+      if (w.pGround(g, x, y) !== slow) throw new Error("pGround and pFoot disagree at " + x + "," + y);
+      if (w.navGroundQ(g.m, gw, y * gw + x) !== slow) throw new Error("navGroundQ and pFoot disagree at " + x + "," + y);
+      oa.length = 0; ob.length = 0;
+      w.navSidesQ(g, x, y, addA); w.navSides(g, x, y, addB);
+      if (oa.join() !== ob.join()) throw new Error("navSidesQ and navSides disagree at " + x + "," + y);
+      if (g.m[(y + 1) * gw + x] === M.QUICKSILVER) n++;
+    }
+    var j = 60 * gw + 60;
+    g.m[j] = M.QUICKSILVER; g.m[j - gw] = M.EMPTY; check(w.pFoot(g, 60, 59), "the top of a pool does not hold them");
+    g.m[j - gw] = M.QUICKSILVER; check(!w.pFoot(g, 60, 59), "the inside of a pool holds them");
+    check(n > 200, "too few looks over quicksilver: " + n);
+  });
+
+  test("curios: a house site with glowcaps, mud and puffballs painted in its plan is cleared and finished", function () {
+    var h = H.open({ seed: 3 }), g = h.g, M = h.mat, s = null;
+    for (var t = 0; t < 20000 && !s; t += 30) { h.step(30); s = g.sites.find(function (q) { return !q.done && q.kind === "house" && q.plan && q.plan.length > 40; }); }
+    check(s, "no house planned");
+    var n = 0;
+    for (var e of s.plan) if (g.m[e.i] === M.EMPTY && n < 30) { h.game.sandPlace(g, e.i, [M.GLOWCAP, M.MUD, M.PUFFBALL][n % 3]); n++; }
+    check(n >= 12, "too little painted in the plan");
+    for (t = 0; t < 30000 && !s.done; t += 30) h.step(30);
+    check(s.done && s.plan.every(function (q) { return g.m[q.i] < M.SOAP; }), "the site did not finish, or kept curios in it");
   });
 };
