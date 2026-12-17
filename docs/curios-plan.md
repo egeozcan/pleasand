@@ -67,7 +67,7 @@ The tests in `test/curios.js` play each of these chains in both engines:
 | Muddy boots | bad | Brown boots, three fifths of their pace for 8 s. Water or foam washes them. | BOOTS |
 | Woozy, from fumes | bad, odd | Green skin. They sway, walk at 70%, and stop now and then. | WOOZY |
 | The giggles, from spores | odd | They stand and shake for 3 to 5 s, then cannot catch it again for 20 s. | GIGGLES |
-| Walking on quicksilver | odd | They stand on the surface of a pool lying on firm ground. One dropped in bobs up without swimming. A throw at it or a fall onto a held pool does them no harm, as water would. | AFLOAT |
+| Walking on quicksilver | odd | They stand on the surface of a pool lying on firm ground. One dropped in bobs up without swimming. A throw at it or a fall onto a held pool does them no harm, as water would. Under a roof too low to stand on it, as in a flooded mine gallery, it is water to them: they wade along the bottom or swim. | AFLOAT |
 
 The first of each makes village news. Urgent work goes on through the giggles and the woozy spells, only slower.
 None of the effects can kill. The one way to die in a curio is the old one: shut under a lid in a pool of
@@ -113,18 +113,23 @@ argument of `sim_sand`. Harness scenario version 21 turns it on.
   leaves. A soft cell beside the pool unholds it too.
 - Acid eating mud or foam, and a builder digging them out, settle the books with `heatVanish`, so the water they
   carry leaves no hot air behind.
+- Villagers bob up only where they have room to stand on top of the pool, both where they are and one step ahead.
+  Walking on the pool into a roof too low to stand under, they step down into it (`curiosDuck`, beside the old
+  duck under a lintel in `pStepX`). They go to the bottom if they can stand there, and otherwise as high as they fit.
+  Under the roof the pool is water to them.
 - The bridge trigger in `pStepX` ignores quicksilver.
 - Builders dig through soap, mud and the growing things, put boards through foam, fumes and spores, and shove
   quicksilver aside.
 
 ## Evidence
 
-- **Tests.** `test/curios.js` has 33 tests:
+- **Tests.** `test/curios.js` has 35 tests:
   - Each material scene runs in both engines, and the two must match cell for cell and die for die.
   - Each hint is set up through the picker with the real brushes, within 1800 ticks.
   - There are villager tests, a test that the fast and slow footing paths agree, and a building-site test.
   - Regression tests cover fumes in open air raining back, a long fall onto quicksilver, a soft cell over a
-    quicksilver film, acid on mud and foam leaving cool air, and mud dug out by a builder.
+    quicksilver film, acid on mud and foam leaving cool air, mud dug out by a builder, quicksilver flooding a mine gallery under a
+    shaft, and a blast in mud or foam.
 - **Full suite.** It passes, including every WebAssembly test and the old recordings.
 - **Soak.** The new `--preset curios` strews every curio along the road and adds an oil fire with ash falling into
   it. Seeds 1 to 20, 18,000 ticks each: no deaths, and nobody stuck but on seed 17 (see Known limits). In those villages the giggles, glowing,
@@ -136,6 +141,13 @@ argument of `sim_sand`. Harness scenario version 21 turns it on.
     same scene in like ids (PIP, ash and honey). Like PIP, the new ids miss Rust's 64-bit word masks.
 
 ## Known limits
+
+- Fumes are made at 357 °C and cool slowly. A villager who walks into them while they are still hot catches fire,
+  the old rule for any hot gas, steam and smoke included.
+- The harness `hash()` does not cover the villagers' curio timers (boots, glow, giggles, woozy). Replays still match,
+  and a drift would show once it moved somebody.
+- A blast turns foam to steam and mud to sand, as it does water. Mud sealed in a full box with no room for its steam
+  keeps the steam's heat in the sand, as the books require, so that sand runs hot.
 
 - Curios soak seed 17 flags a builder treading water for 2,400 ticks at the top of a flooded mine ladder, 35 cells
   from any curio. The same wait happens with the curio rules switched off at that tick, and the builder gives up
@@ -153,7 +165,7 @@ interactions and integrity. Each finding is fixed in the plan above. They includ
 - drift between the JS and WebAssembly engines from playing quicksilver through JS;
 - a moss bounce that gained height;
 - quicksilver footing that held peasants at any depth;
-- fumes hot enough to set breathers alight;
+- fumes hot enough to set breathers alight (they still can, as hot steam and smoke can; see Known limits);
 - mud that dried before it could smother a fire;
 - builders stuck on new cells;
 - heat books that did not close.

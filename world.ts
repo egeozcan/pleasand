@@ -775,7 +775,8 @@ function sandBoom(g: Game, i: number, R?: number, P?: number) {
     }
     if (t === MAT.RUBBLE) continue;
     if (t === MAT.GLASS || t === MAT.STAINED) { if (r < 0.5) m[j] = MAT.SAND; }
-    else if (t === MAT.WATER || t === MAT.FIZZ) heatForce(g, j, MAT.STEAM);
+    else if (t === MAT.WATER || t === MAT.FIZZ || t === MAT.FOAM) heatForce(g, j, MAT.STEAM);
+    else if (t === MAT.MUD) heatForce(g, j, MAT.SAND);   /* (its water blown off as steam would be: sand) */
     else if (t === MAT.SALTWATER) heatForce(g, j, MAT.SALT);
     else if (t === MAT.ICE || t === MAT.SNOW || t === MAT.PACKSNOW) heatForce(g, j, MAT.WATER);
     else if (t === MAT.SMOKE || t === MAT.STEAM || t === MAT.GAS) { m[j] = t === MAT.GAS ? MAT.FIRE : t; }

@@ -304,6 +304,30 @@ function curiosUnder(g: Game, x: number, y: number, v: number) {
   return pCell(g, x, y + 1) === v || pCell(g, x - 1, y + 1) === v || pCell(g, x + 1, y + 1) === v;
 }
 
+/* the top quicksilver cell of column x, from y (quicksilver) up */
+function curiosQsTop(g: Game, x: number, y: number) {
+  for (var n = 0; n < 48 && pCell(g, x, y - 1) === MAT.QUICKSILVER; n++) y--;
+  return y;
+}
+/* room for a peasant to stand on quicksilver whose top cell, in column x, is at yt */
+function curiosQsRoom(g: Game, x: number, yt: number) {
+  for (var k = 1; k <= 8; k++) if (pBody(g, x, yt - k)) return false;
+  return true;
+}
+/* (pStepX) walking on top of quicksilver into a roof too low to walk on under: down into the pool, to wade on under it
+   along the bottom (or, too deep for that, to swim it, from as high in it as they fit). how far down, or 0 */
+function curiosDuck(g: Game, x: number, fy: number) {
+  var dn = 0, top = 0;
+  while (dn < 24 && pCell(g, x, fy + dn + 1) === MAT.QUICKSILVER) {
+    dn++;
+    if (!top && curiosFits(g, x, fy + dn)) top = dn;
+  }
+  return dn && pFoot(g, x, fy + dn) && curiosFits(g, x, fy + dn) ? dn : top;
+}
+function curiosFits(g: Game, x: number, y: number) {
+  for (var k = 0; k <= 7; k++) if (pBody(g, x, y - k)) return false;
+  return true;
+}
 /* what the curios round them do to a peasant on their feet, each tick (pStep). true if it has moved them, and that is
    their turn: bobbing up out of quicksilver. cf, cm, ch, cb: the cells at their feet, chest, head and under them */
 function curiosBody(g: Game, p: Peasant, fx: number, fy: number, cf: number, cm: number, ch: number, cb: number) {
@@ -312,15 +336,15 @@ function curiosBody(g: Game, p: Peasant, fx: number, fy: number, cf: number, cm:
   if (cf < MAT.SOAP && cm < MAT.SOAP && ch < MAT.SOAP && cb < MAT.SOAP && side !== MAT.GLOWCAP && !(p.mudUntil > t)) return false;
   /* quicksilver holds them up: in it, they come up out of it, a cell a tick, before they could swim or run short of air */
   var fj = fy * g.gw + fx;
+  /* only where there is room to stand on top of the pool, here and a step ahead (unless ahead is a wall): under a roof
+     too low for that, in a mine or a tunnel, it is water to them, and they wade or swim it */
+  var x2 = fx + p.dir;
   if (((cf === MAT.QUICKSILVER && pQsHeld(g.m, fj, g.gw)) || (cm === MAT.QUICKSILVER && pQsHeld(g.m, fj - 4 * g.gw, g.gw))) && p.state === "walk") {
-    if (!pBody(g, fx, fy - 9)) {
+    var yt = curiosQsTop(g, fx, cf === MAT.QUICKSILVER ? fy : fy - 4);
+    if (curiosQsRoom(g, fx, yt) && (pBody(g, x2, fy) || pBody(g, x2, fy - 4) || curiosQsRoom(g, x2, yt))) {
       p.y = fy - 1; p.falling = false; p.jumping = false; p.vy = 0; p.fallY = p.y; p.swimming = false;
       if (!(p.floatT > t)) { p.floatT = t + 600; pSay(g, p, "qsfloat", true); curiosNews(g, p, CN_FLOAT); }
       return true;
-    }
-    /* a lid over them: along under it to where they can come up */
-    for (var d = 1; d <= 8; d++) for (var s = -1; s <= 1; s += 2) {
-      if (!pBody(g, fx + s * d, fy - 9) && !pBody(g, fx + s, fy) && !pBody(g, fx + s, fy - 4) && !pBody(g, fx + s, fy - 8)) { p.x += s; p.dir = s; return true; }
     }
   }
   if (cb === MAT.QUICKSILVER && cf !== MAT.QUICKSILVER && !(p.floatT > t) && p.state === "walk" && !p.sleep) {
@@ -432,7 +456,7 @@ function curiosFlyHit(g: Game, p: Peasant, nx: number, ny: number, hx: boolean, 
   return true;
 }
 /* (pFly) a quicksilver surface is a floor to somebody flying at it */
-function curiosFlyFloor(g: Game, nx: number, ny: number) { return pCell(g, Math.floor(nx), Math.floor(ny)) === MAT.QUICKSILVER; }
+function curiosFlyFloor(g: Game, nx: number, ny: number) { var x = Math.floor(nx), y = Math.floor(ny); return pCell(g, x, y) === MAT.QUICKSILVER && pQsHeldAt(g, x, y); }
 /* (pFly, landing; pLand) on springmoss: no harm done */
 function curiosOnMoss(g: Game, x: number, y: number) { return curiosUnder(g, x, y, MAT.SPRINGMOSS); }
 /* (pLand) a fall onto springmoss: up again, half as high, with room overhead; and no harm either way. onto quicksilver:

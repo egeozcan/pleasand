@@ -630,4 +630,36 @@ module.exports = function (test, check) {
     w.heatSync(g, j);
     check(g.m[j] === h.mat.EMPTY && g.T[j] < 40, "digging out mud left hot air: " + g.T[j]);
   });
+  test("curios peasants: quicksilver flooding a low gallery under a shaft is waded or swum, not a trap at the shaft", function () {
+    [2, 3, 6].forEach(function (depth) {
+      var h = H.open({ seed: 7, gw: 272 }), g = h.g, w = h.game;
+      h.key("c"); g.peasants = []; g.ducks = [];
+      h.fill(40, 55, 120, 35, "STONE"); h.fill(41, 70, 118, 10, "EMPTY"); h.fill(90, 56, 3, 14, "EMPTY");
+      h.fill(41, 80 - depth, 118, depth, "QUICKSILVER");
+      var p = w.peasantSpawn(g, 60.5, 79, true); p.dir = 1; p.hunger = 0;
+      for (var t = 0; t < 2000 && p.x < 140; t++) {
+        if (!p.task || p.task.kind !== "explore") p.task = { kind: "explore", x: 150, y: 79, t: 0, high: 0 };
+        h.step(1); p.hunger = 0;
+      }
+      check(p.x >= 140 && !p.dead, "caught in a gallery " + depth + " deep in quicksilver: x " + p.x.toFixed(1) + "," + p.y.toFixed(1));
+    });
+  });
+
+  test("curios: a blast turns foam to steam and mud to sand, as it does water, and sets neither alight", function () {
+    var hot = {};
+    ["WATER", "MUD", "FOAM"].forEach(function (mat) {
+      var h = H.open({ seed: 7, gw: 272 }), g = h.g, w = h.game;
+      h.key("c"); g.peasants = []; g.ducks = [];
+      h.fill(100, 40, 30, 30, "STONE"); h.fill(101, 41, 28, 28, mat);
+      w.sandBoom(g, 55 * g.gw + 115);
+      var maxT = 0, fire = 0;
+      for (var y = 41; y < 69; y++) for (var x = 101; x < 129; x++) {
+        var i = y * g.gw + x; w.heatSync(g, i);
+        if (g.m[i] === h.mat.FIRE) fire++; else maxT = Math.max(maxT, g.T[i]);
+      }
+      hot[mat] = { T: Math.round(maxT), fire: fire };
+    });
+    check(hot.MUD.fire <= hot.WATER.fire && hot.FOAM.fire <= hot.WATER.fire && hot.MUD.T <= hot.WATER.T && hot.FOAM.T <= hot.WATER.T,
+      "a blast in mud or foam burns hotter than in water: " + JSON.stringify(hot));
+  });
 };

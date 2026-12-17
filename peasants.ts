@@ -320,8 +320,6 @@ var P_SOFT = new Uint8Array(NMAT); P_SOFT[MAT.PLANT] = P_SOFT[MAT.FLOWER] = P_SO
 P_SOFT[MAT.CROP] = P_SOFT[MAT.WHEAT] = 1;   /* (a field of wheat is walked through, like a bush) */
 for (var leaf of MEADOW) P_SOFT[leaf] = P_LEAF[leaf] = 1;
 P_SOFT[MAT.GLOWCAP] = P_LEAF[MAT.GLOWCAP] = P_SOFT[MAT.PUFFBALL] = P_LEAF[MAT.PUFFBALL] = 1;   /* (mushrooms: walked through. curios.ts) */
-/* what holds a peasant up only with their feet out of it: anything soft, and a pool of quicksilver (curios.ts) */
-var P_FOOTOUT = P_SOFT.slice(); P_FOOTOUT[MAT.QUICKSILVER] = 1;
 /* and quicksilver holds anybody up only as a pool, lying on something firm and not in among leaves or wood: not drops
    caught in a bush, or in the air. (k: the quicksilver cell; off the sides of the valley is neither soft nor air, the
    bottom of the world is firm. pQsHeldAt is the same look, through pCell) */
@@ -334,7 +332,7 @@ function pQsHeld(m: Uint8Array, k: number, gw: number) {
    soft; quicksilver lying as a pool, with their feet anywhere but in it (in a log or a glowcap over a puddle of it, too) */
 function pFootOut(m: Uint8Array, k: number, gw: number) {
   var c = m[k], feet = m[k - gw];
-  return c === MAT.QUICKSILVER ? feet !== MAT.QUICKSILVER && pQsHeld(m, k, gw) : !P_FOOTOUT[feet];
+  return c === MAT.QUICKSILVER ? feet !== MAT.QUICKSILVER && pQsHeld(m, k, gw) : !P_SOFT[feet] && feet !== MAT.QUICKSILVER;
 }
 function pQsHeldAt(g: Game, x: number, y: number) {
   var b = pCell(g, x, y + 1);
@@ -369,11 +367,11 @@ function pFoot(g: Game, x: number, y: number) {
   if (x >= 0 && x < g.gw && y >= 0 && y < g.gh - 1 && pNoGrCol(g, x)) {
     var j = (y + 1) * g.gw + x;
     c = g.m[j];
-    return (SOLID[c] === 1 && !P_PASS[c] && !(P_SOFT[c] && (P_SINK || P_FOOTOUT[g.m[j - g.gw]])) && !(P_SINK && P_THIN[c])) ||
+    return (SOLID[c] === 1 && !P_PASS[c] && !(P_SOFT[c] && (P_SINK || P_SOFT[g.m[j - g.gw]] || g.m[j - g.gw] === MAT.QUICKSILVER)) && !(P_SINK && P_THIN[c])) ||
            (c === MAT.QUICKSILVER && !P_SINK && g.m[j - g.gw] !== MAT.QUICKSILVER && pQsHeld(g.m, j, g.gw));
   }
   c = pCell(g, x, y + 1);
-  return (SOLID[c] === 1 && !P_PASS[c] && !(P_SOFT[c] && (P_SINK || P_FOOTOUT[pCell(g, x, y)])) && !(P_SINK && P_THIN[c])) ||
+  return (SOLID[c] === 1 && !P_PASS[c] && !(P_SOFT[c] && (P_SINK || P_SOFT[pCell(g, x, y)] || pCell(g, x, y) === MAT.QUICKSILVER)) && !(P_SINK && P_THIN[c])) ||
          (c === MAT.QUICKSILVER && !P_SINK && pCell(g, x, y) !== MAT.QUICKSILVER && pQsHeldAt(g, x, y + 1)) ||
          (c === MAT.EMPTY && pGr(g, x, y + 1));
 }
@@ -404,7 +402,7 @@ var P_BODYM = (function () {
 var P_FOOTM = (function () {
   var t = new Uint8Array(NMAT);
   for (var c = 0; c < NMAT; c++) t[c] = SOLID[c] === 1 && !P_PASS[c] ? (P_SOFT[c] ? 2 : 1) : 0;
-  t[MAT.QUICKSILVER] = 2;   /* (it holds them up at the top, not in it: P_FOOTOUT) */
+  t[MAT.QUICKSILVER] = 2;   /* (it holds them up at the top, not in it: pFootOut) */
   return t;
 })();
 function pBody(g: Game, x: number, y: number) { var c = pCell(g, x, y); return P_BODYM[c] === 1 || (c === MAT.EMPTY && pGr(g, x, y)); }
@@ -2056,6 +2054,7 @@ function pStepX(g: Game, p: Peasant, sp: number, swim?: boolean) {
     /* (a lintel, or a low overhang, at head height: and room under it, a step or two down. ducking under it, down
        they go: as a route expects, paths.ts navEdges) */
     if (k > 3 && !swim) { var dn = pDuckUnder(g, nfx, fy); if (dn) { p.y = fy + dn; p.x = nx; return true; } }
+    if (k > 3 && !swim && CURIOS) { var dq = curiosDuck(g, nfx, fy); if (dq) { p.y = fy + dq; p.x = nx; return true; } }   /* (into quicksilver: curios.ts) */
     if (k > 3 && swim) { var dv = hardyDuck(g, p, nfx, fy); if (dv) { p.y = fy + dv; p.x = nx; return true; } }   /* (under a lip, for air: hardy.ts) */
     if (k > 3) {
       /* a ladder up it: that is what it is for */
