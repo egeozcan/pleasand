@@ -127,28 +127,32 @@ function paintIcon(c: CanvasRenderingContext2D, left: number, rows: string[], co
     if (ch !== ".") { c.fillStyle = cols[ch]; c.fillRect(left + x, y, 1, 1); }
   }
 }
-var SUMMER_STATUS = { name: "SUMMER", color: "#ffd784", icon: iconCanvas([
+var SUMMER_STATUS = { suffix: "", color: "#ffd784", icon: iconCanvas([
   ".....r.....", ".r...r...r.", "..r.....r..", "....hhh....", "...hyyyg...",
   "rr.hyyyg.rr", "...gyyyg...", "....ggg....", "..r.....r..", ".r...r...r.", ".....r....."
 ], { r: "#eaa64e", h: "#fff1bd", y: "#ffda84", g: "#efb057" }) };
-var WINTER_STATUS = { name: "WINTER", color: "#bfe9ff", icon: iconCanvas([
+var WINTER_STATUS = { suffix: "", color: "#bfe9ff", icon: iconCanvas([
   ".....c.....", "...b.c.b...", "....cic....", ".c...i...c.", ".bb..i..bb.",
   "...iiwii...", ".bb..i..bb.", ".c...i...c.", "....cic....", "...b.c.b...", ".....c....."
 ], { b: "#79b8df", c: "#a8daf2", i: "#d0efff", w: "#f0fbff" }) };
 var CLOUD_ROWS = ["....ccc....", "...clllcc..", ".cccllllcc.", "cllllllllld", ".ddddddddd."];
 var CLOUD_PALETTE = { c: "#8491ae", l: "#a4aec5", d: "#68758f", r: "#82b7f2" };
 var CLOUD_ICON = iconCanvas(["...........", "..........."].concat(CLOUD_ROWS), CLOUD_PALETTE);
-var SUMMER_CLOUD = { name: "SUMMER CLOUD", color: "#a4c9ef", icon: CLOUD_ICON };
-var WINTER_CLOUD = { name: "WINTER CLOUD", color: WINTER_STATUS.color, icon: CLOUD_ICON };
-var RAIN_STATUS = { name: "SUMMER RAIN", color: "#a4c9ef", icon: iconCanvas(CLOUD_ROWS.concat([
+var SUMMER_CLOUD = { suffix: " CLOUD", color: "#a4c9ef", icon: CLOUD_ICON };
+var WINTER_CLOUD = { suffix: " CLOUD", color: WINTER_STATUS.color, icon: CLOUD_ICON };
+var RAIN_STATUS = { suffix: " RAIN", color: "#a4c9ef", icon: iconCanvas(CLOUD_ROWS.concat([
   "...........", "...r...r...", "..r...r....", ".........r.", ".....r..r..", "....r......"
 ]), CLOUD_PALETTE) };
-var SNOW_STATUS = { name: "WINTER SNOW", color: WINTER_STATUS.color, icon: WINTER_STATUS.icon };
+var SNOW_STATUS = { suffix: " SNOW", color: WINTER_STATUS.color, icon: WINTER_STATUS.icon };
 function seasonStatus(g: Game) {
-  var winter = isWinter(g);
-  if (!seasonShower(g)) return winter ? WINTER_STATUS : SUMMER_STATUS;
-  if (!showerFalling(g)) return winter ? WINTER_CLOUD : SUMMER_CLOUD;
-  return winter ? SNOW_STATUS : RAIN_STATUS;
+  var winter = isWinter(g), status = winter ? WINTER_STATUS : SUMMER_STATUS;
+  if (seasonShower(g)) {
+    if (!showerFalling(g)) status = winter ? WINTER_CLOUD : SUMMER_CLOUD;
+    else status = winter ? SNOW_STATUS : RAIN_STATUS;
+  }
+  var name = seasonWeather(g).name.toUpperCase() + status.suffix;
+  if (VARIED_SEASONS && hardyLayingIn(g)) name += " > " + seasonWinter(g).name.toUpperCase();
+  return { name, color: status.color, icon: status.icon };
 }
 var ICONS = {
   /* an arrow, the pointer of any screen: the one tool that looks, and touches nothing it is not asked to (cursor.ts) */
@@ -1899,13 +1903,20 @@ function drawBar(c, line, rd, season) {
   c.font = "bold 7px " + UI_FONT;
   var iconX = Math.floor(VW - 6 - c.measureText(season.name).width) - 3 - season.icon.width;
   var readoutRight = iconX - 8;
-  var room = readoutRight - (rd ? c.measureText(rd).width + 8 : 0) - (PANEL + 5);
+  /* On a narrow touch screen the forecast and the cell under a finger
+     can fill the bar. Give those two priority over the tool description. */
+  var available = readoutRight - (PANEL + 5);
+  if (rd && c.measureText(rd).width > available) {
+    while (rd && c.measureText(rd + "...").width > available) rd = rd.slice(0, -1);
+    rd += "...";
+  }
+  var room = available - (rd ? c.measureText(rd).width + 8 : 0);
   c.font = "7px " + UI_FONT;
   if (c.measureText(line).width > room) {
     while (line.length > 8 && c.measureText(line + "...").width > room) line = line.slice(0, line.lastIndexOf(" "));
     line += "...";
   }
-  txt(c, line, PANEL + 5, by + 10, 7, "#c8d0dc");
+  if (c.measureText(line).width <= room) txt(c, line, PANEL + 5, by + 10, 7, "#c8d0dc");
   if (rd) txt(c, rd, readoutRight, by + 10, 7, "#ffd94a", "right", true);
   c.save();
   c.imageSmoothingEnabled = false;

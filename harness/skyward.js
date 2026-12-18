@@ -116,6 +116,7 @@ function village(spec) {
     setup: function (h) {
       W = h.game;
       if (!spec.on) h.eval("SKYWARD = false");
+      if (spec.ordinary) h.eval("VARIED_SEASONS = false");
       h.eval(LEDGER);
     },
     sample: function (h) {
@@ -231,19 +232,27 @@ var BRIDGE_SEED = 258;   /* the quick soak's village that must have a finished b
    where they still met the bars; 10 had no floors, and none of the kept ones a crossed bridge, so 10 gave way to the
    lowest seed that met both: none of 1-144 did, 258 was the first) */
 
+/* The pinned construction histories (including the bridge crossing) were
+   recorded in ordinary seasons. Also exercise the live climate through
+   three winters, with the same structural checks and floor requirement. */
+function pinnedVillages() {
+  return QUICK.map(seed => ({ seed, ticks: TICKS, on: true, ordinary: true }));
+}
+
 function quick(jobs) {
   var pins = readPins().quick || {};
-  runAll(QUICK.map(function (s) { return { seed: s, ticks: TICKS, on: true }; }), jobs, function (rs) {
+  var specs = pinnedVillages().concat([4, 7].map(seed => ({ seed, ticks: TICKS, on: true })));
+  runAll(specs, jobs, function (rs) {
     var failed = 0;
     console.log("PLEASAND skyward · quick · seeds " + QUICK.join(", ") + " · " + TICKS + " ticks");
-    rs.forEach(function (r) {
-      var seed = r.spec.seed, bad = hardFails(r), pin = pins[seed];
+    rs.forEach(function (r, i) {
+      var seed = r.spec.seed, bad = hardFails(r), pin = pins[seed], ordinary = specs[i].ordinary;
       if (r.audit && r.floors < 4) bad.push("highest floor " + r.floors + ", under 4");
       if (r.audit && seed === BRIDGE_SEED && !(r.bridges && r.crossings)) bad.push("no finished and crossed bridge");
-      if (r.audit && (!pin || JSON.stringify(pin) !== JSON.stringify(pinOf(r))))
+      if (ordinary && r.audit && (!pin || JSON.stringify(pin) !== JSON.stringify(pinOf(r))))
         bad.push("pinned " + JSON.stringify(pin || null) + ", now " + JSON.stringify(pinOf(r)) + " (a change that moves the dice: node harness/skyward.js --repin)");
       if (bad.length) failed++;
-      console.log((bad.length ? "!! " : "   ") + String(seed).padStart(3) + "  " + (r.audit ? r.floors + " floors, " + r.decks + " decks, " + r.ledger.cuts + " poles, " + r.bridges + " bridges crossed " + r.crossings + " times, " +
+      console.log((bad.length ? "!! " : "   ") + String(seed).padStart(3) + (ordinary ? " ordinary  " : " varied    ") + (r.audit ? r.floors + " floors, " + r.decks + " decks, " + r.ledger.cuts + " poles, " + r.bridges + " bridges crossed " + r.crossings + " times, " +
         r.state.counts.alive + " alive, " + (r.msPerTick || 0).toFixed(2) + "ms/t" : "") + (bad.length ? "\n        " + bad.join("\n        ") : ""));
     });
     console.log(failed ? failed + " of " + rs.length + " villages failed" : "all " + rs.length + " villages clean");
@@ -355,8 +364,10 @@ function table(rs) {
   }
 }
 function full(jobs, repin) {
-  runAll(fullSpecs(), jobs, function (rs) {
-    var specs = fullSpecs();
+  var specs = fullSpecs();
+  if (repin) specs.push(...pinnedVillages());
+  runAll(specs, jobs, function (rs) {
+    var pinned = repin ? rs.splice(-QUICK.length) : [];
     rs.forEach(function (r, i) { r.set = specs[i].set; r.spec = r.spec || specs[i]; });
     console.log("PLEASAND skyward · full · " + rs.length + " villages");
     table(rs);
@@ -367,7 +378,11 @@ function full(jobs, repin) {
     if (repin) {
       if (failed.length || hard.length) { console.log("not re-pinned: a gate failed"); process.exit(1); }
       var quickPins = {};
-      QUICK.forEach(function (s) { var r = rs.filter(function (q) { return q.set === "one" && q.spec.on && q.spec.seed === s && !q.spec.jitter; })[0]; quickPins[s] = pinOf(r); });
+      pinned.forEach(function (r) {
+        if (hardFails(r).length || !r.audit || r.floors < 4 || (r.spec.seed === BRIDGE_SEED && !(r.bridges && r.crossings)))
+          throw new Error("cannot pin seed " + r.spec.seed);
+        quickPins[r.spec.seed] = pinOf(r);
+      });
       fs.writeFileSync(PINS, JSON.stringify({ quick: quickPins }, null, 1) + "\n");
       console.log("pinned " + JSON.stringify(quickPins));
     }

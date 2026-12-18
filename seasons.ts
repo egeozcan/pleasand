@@ -4,6 +4,7 @@
 
 interface Game {
   seasonStart?: number; seasonTicks?: number; indoor?: Uint8Array;
+  weatherSeed?: number; weatherFrom?: number;
   shower?: { start: number; imports: number; spoken: boolean; lastDrop?: number }; airMoisture?: number;
 }
 interface Peasant { shelterRetry?: number; winterEmber?: number; }
@@ -17,6 +18,33 @@ P_SAY.fireOut = ["there goes our fire", "just ash now", "my fingers were nearly 
 var WINTER_LOSS = 0.025, WINTER_CHILLED_LOSS = 0.2;
 
 function isWinter(g: Game) { return Math.floor((g.tick - g.seasonStart) / SEASON_TICKS) % 2 === 1; }
+
+/* Each run of three winters gets one of each, in a valley-specific
+   order. Summers draw separately, after the gentle opening summer.
+   Looking ahead from summer must never roll the village's dice. */
+var VARIED_SEASONS = true;   /* harness recordings from version 22 */
+var WINTERS = [
+  { name: "mild winter", air: -2, loss: 0.016, layIn: 40 * 60, news: "mild winter. a little longer out at work" },
+  { name: "winter", air: WINTER_AIR, loss: WINTER_LOSS, layIn: 60 * 60, news: "winter is here. come in and get warm" },
+  { name: "harsh winter", air: -8, loss: 0.04, layIn: 90 * 60, news: "harsh winter. come in often to warm up" }
+];
+var SUMMERS = [
+  { name: "cool summer", air: 16, news: "cool summer. a slow thaw" },
+  { name: "summer", air: AMBIENT, news: "summer is here. the valley is thawing" },
+  { name: "hot summer", air: 32, news: "hot summer. we'll save the campfire wood" }
+];
+function seasonGrade(g: Game, winter: boolean) {
+  if (!VARIED_SEASONS || !isFinite(SEASON_TICKS)) return 1;
+  var year = Math.floor((g.tick - g.seasonStart) / (2 * SEASON_TICKS));
+  var first = g.weatherFrom ?? (winter ? 0 : 1);
+  if (year < first) return 1;
+  var n = year - first, block = Math.floor(n / 3);
+  /* One of three starting points, then forwards or backwards. */
+  var order = Math.floor(hHash(g.weatherSeed, 2 * block + (winter ? 1 : 0)) * 6);
+  return (order + (order < 3 ? 1 : 2) * (n % 3)) % 3;
+}
+function seasonWinter(g: Game) { return WINTERS[seasonGrade(g, true)]; }
+function seasonWeather(g: Game) { return isWinter(g) ? seasonWinter(g) : SUMMERS[seasonGrade(g, false)]; }
 
 /* A squall crosses from one edge to the other twice a season. The clock
    locates it even just after a load. The first twenty seconds are clear. */
@@ -103,14 +131,20 @@ function seasonRestoreClock(g: Game) {
   if (g.seasonStart == null || !isFinite(previous) || !isFinite(SEASON_TICKS)) g.seasonStart = g.tick;
   else if (previous !== SEASON_TICKS) g.seasonStart = g.tick - Math.floor((g.tick - g.seasonStart) * SEASON_TICKS / previous);
   g.seasonTicks = SEASON_TICKS;
+  /* An old save has already committed to ordinary weather for this year. */
+  if (g.weatherSeed == null) {
+    g.weatherSeed = g.gw ^ g.seasonStart;
+    g.weatherFrom = Math.floor((g.tick - g.seasonStart) / (2 * SEASON_TICKS)) + 1;
+  }
 }
 
 function seasonStep(g: Game) {
-  var winter = isWinter(g), target = winter ? WINTER_AIR : AMBIENT;
+  var winter = isWinter(g), weather = seasonWeather(g);
   if ((g.tick - g.seasonStart) % SEASON_TICKS === 0)
-    feed(g, winter ? "winter is here. come in and get warm" : "summer is here. the valley is thawing", winter ? "#bfe9ff" : "#ffd94a");
+    feed(g, weather.news, winter ? "#bfe9ff" : "#ffd94a");
+  if (VARIED_SEASONS && hardyLayingIn(g)) hardyForecast(g);
 
-  var outside = g.tick - g.seasonStart >= SEASON_TICKS ? seasonBreeze(g, target) : null;
+  var outside = g.tick - g.seasonStart >= SEASON_TICKS ? seasonBreeze(g, weather.air) : null;
   if (RAIN_WORKS && g.tick % BREEZE_TICKS === 0) seasonEvaporate(g, outside);
   seasonPrecipitate(g, winter);
   seasonRooms(g);

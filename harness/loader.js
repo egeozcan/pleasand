@@ -200,7 +200,7 @@ function loadGame(opts) {
 /* Both test loaders can start a village with the rules from before version 14.
    The harness can also run a checkout that predates some of these scripts. */
 function usePreMeadowRules(evaluate) {
-  for (var flag of ["MEADOWS", "RESCUES", "MINERAL_SUPPLY", "VILLAGE_PASTIMES", "SKYWARD", "GARDENS", "CURIOS"])
+  for (var flag of ["MEADOWS", "RESCUES", "MINERAL_SUPPLY", "VILLAGE_PASTIMES", "SKYWARD", "GARDENS", "CURIOS", "VARIED_SEASONS"])
     evaluate("if (typeof " + flag + " !== 'undefined') " + flag + " = false");
 }
 

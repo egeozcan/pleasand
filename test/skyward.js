@@ -60,6 +60,7 @@ module.exports = function (test, check, sim) {
 
   test("skyward: the idea comes soon after storeys, with a house up and the roofs in use, and not without storeys or the flag", () => {
     let w = sim.load(4), g = w.g, at = -1, storeyT = -1;
+    w.eval("VARIED_SEASONS = false");   /* this village needs the original timing of the housing shortage */
     for (let t = 0; t < 90000 && at < 0; t += 30) {
       sim.step(w, 30);
       if (g.know.storey && storeyT < 0) storeyT = g.tick;
@@ -847,7 +848,7 @@ module.exports = function (test, check, sim) {
   /* (seed 4: seed 5 bails its drowned bridge, puts up a second storey sooner, and has nobody left wanting a platform by
      60000) */
   test("skyward: the audit of a wide valley (seed 4, 1088 wide, to 60000 ticks) is clean", () => {
-    let r = SKY.village({ seed: 4, ticks: 60000, gw: 1088, on: true });
+    let r = SKY.village({ seed: 4, ticks: 60000, gw: 1088, on: true, ordinary: true });
     check(!r.stop && !r.threw && r.audit.decks >= 1, "stopped, or no deck: " + JSON.stringify(r.stop || r.threw || r.audit));
     check(SKY.auditClean(r.audit) && !r.falls, "audit " + JSON.stringify(r.audit) + ", " + r.falls + " falls");
   });
