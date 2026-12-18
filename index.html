@@ -30,6 +30,7 @@ body { position:fixed; inset:0; box-sizing:border-box; display:flex; align-items
 </style>
 <link rel="stylesheet" href="village.css">
 <link rel="stylesheet" href="title.css">
+<link rel="stylesheet" href="blueprints.css">
 </head>
 <body>
 <main id="title-screen">
@@ -91,6 +92,49 @@ body { position:fixed; inset:0; box-sizing:border-box; display:flex; align-items
   <div id="village-list"></div>
 </section>
 </div>
+<dialog id="blueprints" aria-label="Blueprints">
+  <section id="bp-editor">
+    <header>
+      <h2><svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M1 1h14v14H1zm2 2v10h4V9h2v4h4V8h-2V6h2V3H9v4H7V3z" fill-rule="evenodd"/></svg>Blueprints</h2>
+      <button id="bp-new">+ New</button>
+      <button id="bp-import">Import</button>
+      <button id="bp-export">Export</button>
+      <button id="bp-done">Done</button>
+    </header>
+    <div id="bp-work">
+      <div id="bp-tools">
+        <button id="bp-undo" title="Undo stroke (Ctrl+Z)">Undo</button>
+        <button id="bp-redo" title="Redo stroke (Ctrl+Shift+Z)">Redo</button>
+        <button id="bp-pan" aria-pressed="false">Pan</button>
+        <button id="bp-out" aria-label="Zoom out">−</button>
+        <button id="bp-fit" title="Fit grid">Fit</button>
+        <button id="bp-in" aria-label="Zoom in">+</button>
+      </div>
+      <div id="bp-view"><canvas id="bp-grid" aria-label="32 by 32 material grid"></canvas></div>
+      <div id="bp-readout"><span id="bp-xy"></span><span id="bp-scale"></span></div>
+    </div>
+    <aside>
+      <label for="bp-library">Village library</label>
+      <select id="bp-library" aria-label="Village library"></select>
+      <div><input id="bp-name" aria-label="Blueprint name" maxlength="40" autocomplete="off" spellcheck="false">
+        <button id="bp-delete">Delete</button></div>
+      <label for="bp-material">Materials</label>
+      <div id="bp-palette"></div>
+      <div id="bp-short"><select id="bp-material" aria-label="Material"></select><button id="bp-erase">Erase</button></div>
+      <button id="bp-place" class="bp-gold">Place in valley →</button>
+    </aside>
+    <footer id="bp-status" role="status"></footer>
+  </section>
+  <section id="bp-placement" hidden>
+    <canvas id="bp-ghost" aria-label="Position blueprint in valley"></canvas>
+    <div id="bp-actions">
+      <span role="status" id="bp-message"></span>
+      <button id="bp-back">Edit</button>
+      <button id="bp-stamp" class="bp-gold">Stamp</button>
+      <button id="bp-finish">Done</button>
+    </div>
+  </section>
+</dialog>
 <!-- the game, in the order it loads. one scope: vite.config.mts joins them into one module for the browser, and
      harness/loader.js does the same for node -->
 <script src="rng.ts"></script>
@@ -129,6 +173,8 @@ body { position:fixed; inset:0; box-sizing:border-box; display:flex; align-items
 <script src="hand.ts"></script>
 <script src="traders.ts"></script>
 <script src="cursor.ts"></script>
+<script src="blueprints.ts"></script>
+<script src="blueprint-editor.ts"></script>
 <script src="save.ts"></script>
 <script src="glr.ts"></script>
 <script src="touch.ts"></script>

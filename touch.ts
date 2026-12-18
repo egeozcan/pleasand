@@ -89,6 +89,7 @@ function tpRows(): any[] {
     [[["pause", 1], ["home", 1]], 1],
     [[["thermal", 1], ["bubbles", 1]], 1],
     [full ? [["sound", 1], ["full", 1]] : [["sound", 1], ["step", 1]], 1],
+    [[["plans", 1]], 1],
     [[["save", 1], ["load", 1]], 0.9],
     [[["clear", 1], ["new", 1]], 0.9]
   ];
@@ -96,7 +97,7 @@ function tpRows(): any[] {
     [[["brush", 2], ["r0", 1], ["r1", 1], ["r2", 1], ["r3", 1]], 1.15],
     [[["size-", 1], ["sizev", 1], ["size+", 1], ["slower", 1], ["speedv", 1], ["faster", 1]], 1],
     [[["pause", 1], ["home", 1], ["thermal", 1], ["bubbles", 1], ["sound", 1]].concat(full ? [["full", 1]] : [["step", 1]]), 1],
-    [[["draw", 1], ["pan", 1], ["save", 1], ["load", 1], ["clear", 1], ["new", 1]], 1]
+    [[["draw", 1], ["pan", 1], ["plans", 1], ["save", 1], ["load", 1], ["clear", 1], ["new", 1]], 1]
   ];
 }
 function tpLayout() {
@@ -164,13 +165,14 @@ function tpTap(g: Game, x: number, y: number) {
   else if (id === "home") { g.curFollow = false; if (!camHome(g, false)) g.camNote = g.t + 2; }
   else if (id === "step") { if (g.paused) gameTick(g); else g.paused = 1; }
   else if (id === "sound") { MUTED = !MUTED; }
-  else if (id === "full" || id === "save" || id === "load") TUI.deferred = id;
+  else if (id === "plans" || id === "full" || id === "save" || id === "load") TUI.deferred = id;
 }
 /* what is to be done as the finger lets go (a browser lets only that, not the press, open a file or go fullscreen) */
 function tpLetGo(g: Game) {
   var d = TUI.deferred;
   TUI.deferred = null;
-  if (d === "full") fsToggle();
+  if (d === "plans") blueprintOpen();
+  else if (d === "full") fsToggle();
   else if (d === "save") saveDownload(g);
   else if (d === "load") saveOpenFile(g);
 }
@@ -238,7 +240,7 @@ function drawTouchPanel(g: Game, c) {
       } else {
         var lab = { "size-": "−", "size+": "+", slower: "−", faster: "+", pause: g.paused ? "PLAY" : "PAUSE", home: "VILLAGE",
                     thermal: "THERMAL", bubbles: "BUBBLES", sound: "SOUND", full: "FULL\nSCREEN", step: g.paused ? "STEP" : "STEP",
-                    save: "SAVE", load: "LOAD", clear: "CLEAR", new: "NEW", draw: "\u270e DRAW", pan: "\u2194 PAN" }[id] || id;
+                    plans: "PLANS", save: "SAVE", load: "LOAD", clear: "CLEAR", new: "NEW", draw: "\u270e DRAW", pan: "\u2194 PAN" }[id] || id;
         var on = (id === "draw" && !TUI.pan) || (id === "pan" && TUI.pan) || (id === "pause" && !!g.paused) || (id === "thermal" && !!g.thermal) || (id === "bubbles" && !g.hush) ||
                  (id === "sound" && !MUTED) || (id === "full" && fsOn());
         var warn = TUI.sure === id;
@@ -253,7 +255,7 @@ function tpHint(id: string) {
             pan: "PAN  a finger on the field looks along the valley. flick it to glide", home: "VILLAGE  back to where they live", pause: "PAUSE  stop time. STEP moves it one tick",
             step: "STEP  one tick of the world at a time (it pauses first)", thermal: "THERMAL  how hot everything is. peasants are 37 degrees. mostly",
             bubbles: "BUBBLES  what they are saying, or a quieter village", sound: "SOUND  on or off", full: "FULL SCREEN  the whole screen, no browser",
-            save: "SAVE  the village, in a file to keep", load: "LOAD  a village from a file", clear: "CLEAR  everything goes. tap twice",
+            plans: "BLUEPRINTS  draw and stamp a design", save: "SAVE  the village, in a file to keep", load: "LOAD  a village from a file", clear: "CLEAR  everything goes. tap twice",
             new: "NEW  a new valley, and a new village. tap twice", "size-": "SIZE  a smaller brush", "size+": "SIZE  a bigger brush",
             slower: "SPEED  time goes slower", faster: "SPEED  time goes faster" })[id] || "";
 }

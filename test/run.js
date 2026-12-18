@@ -3908,6 +3908,7 @@ require("./hill.js")(test, check, sim);
 require("./valley.js")(test, check, sim);
 /* the picker's MORE row, and its flyout */
 require("./picker.js")(test, check, sim);
+require("./blueprints.js")(test, check);
 /* and the hand, under MORE: a lump of the valley lifted, carried and put down (hand.ts) */
 require("./hand.js")(test, check, sim);
 require("./cursor.js")(test, check, sim);

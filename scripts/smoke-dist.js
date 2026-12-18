@@ -173,6 +173,67 @@ async function checkVillageMenus() {
   if (!panel.hidden || nav.querySelector('[aria-expanded="true"]') || document.activeElement !== peasants) throw Error("Escape lost focus");
 }
 
+/* Exercise the actual canvas hit area, pointer capture and a zoomed one-cell
+   edit in the production bundle. The game exposes its state but no editor API. */
+async function checkBlueprints(cdp, sid) {
+  async function run(fn) {
+    var r = await cdp.send("Runtime.evaluate", {
+      expression: "(" + fn + ")()", awaitPromise: true, returnByValue: true
+    }, sid);
+    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception.description);
+    return r.result.value;
+  }
+  async function click({ x, y }) {
+    for (var type of ["mousePressed", "mouseReleased"])
+      await cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }, sid);
+  }
+  await click(await run(() => {
+    /* Start a slow village drop. Its reader must be discarded even if
+       it finishes after Done. A stale parse would post a load error. */
+    var file = new File([], "delayed.json");
+    file.text = () => new Promise(resolve => { window.finishVillageRead = resolve; });
+    var drop = new Event("drop");
+    drop.dataTransfer = { files: [file] };
+    window.dispatchEvent(drop);
+    var hit = PLEASAND.game().hdrHit.find(h => h.key === "plans");
+    var box = document.getElementById("cv").getBoundingClientRect();
+    return { x: box.left + (hit.x0 + hit.x1) / 2 * box.height / 410, y: box.top + 7 * box.height / 410 };
+  }));
+  await click(await run(() => {
+    if (!document.getElementById("blueprints").open) throw Error("PLANS did not open");
+    document.getElementById("bp-new").click();
+    document.getElementById("bp-in").click();
+    document.getElementById("bp-name").focus();
+    var box = document.getElementById("bp-grid").getBoundingClientRect();
+    return { x: box.left + box.width / 2 + 3, y: box.top + box.height / 2 + 3 };
+  }));
+  await run(async () => {
+    var g = PLEASAND.game(), tick = g.tick, p = g.blueprints[0], el = id => document.getElementById("bp-" + id);
+    if (!p.cells[528] || p.cells.filter(Boolean).length !== 1) throw Error("wrong blueprint pixel");
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }));
+    if (p.cells.some(Boolean) || !el("place").disabled) throw Error("undo left ink");
+    el("redo").click();
+    g.camT = g.camX = g.camI = g.gw - 272;
+    var right = g.camI;
+    el("place").click();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    if (g.camI !== right) throw Error("preview moved the camera");
+    if (tick !== g.tick || el("stamp").disabled || el("ghost").width < 1) throw Error("placement preview failed");
+    el("stamp").click();
+    var i = Math.floor(g.gh / 2) * g.gw + g.camI + Math.floor(el("ghost").width / 2);
+    if (g.m[i] !== p.cells[528]) throw Error("stamp missed target");
+    el("finish").click();
+    if (g.camI !== right) throw Error("leaving placement moved the camera");
+    var last = g.feed.at(-1);
+    window.finishVillageRead("invalid JSON");
+    await Promise.resolve();
+    if (g.feed.at(-1) !== last) throw Error("stale village file processed after editing");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", repeat: true }));
+    if (g.blueprints?.[0] !== p) throw Error("held editor key reset the village");
+    if (document.getElementById("blueprints").open || g.down) throw Error("editor left input captured");
+  });
+}
+
 async function runMode(cdp, url, modeName, expect) {
   var t = await cdp.send("Target.createTarget", { url: "about:blank" });
   var att = await cdp.send("Target.attachToTarget", { targetId: t.targetId, flatten: true });
@@ -239,6 +300,7 @@ async function runMode(cdp, url, modeName, expect) {
     await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sid);
     var menus = await cdp.send("Runtime.evaluate", { expression: "(" + checkVillageMenus + ")()", awaitPromise: true }, sid);
     if (menus.exceptionDetails) throw Error("village menus " + width + "x" + height + ": " + menus.exceptionDetails.exception.description);
+    if (expect.blueprints && width === expect.sizes[0][0]) await checkBlueprints(cdp, sid);
   }
   await cdp.send("Target.closeTarget", { targetId: t.targetId });
   if (errors.length) throw new Error(modeName + ": browser errors: " + errors.join("; "));
@@ -263,7 +325,7 @@ async function runMode(cdp, url, modeName, expect) {
     chrome = await startChrome(bin, profileDir);
     cdp = await cdpConnect(chrome.wsUrl);
     var base = "http://127.0.0.1:" + srvObj.port + "/pleasand";
-    await runMode(cdp, base + "/", "default", { wasm: true, sizes: [[1280, 820], [720, 500], [320, 568]] });
+    await runMode(cdp, base + "/", "default", { wasm: true, blueprints: true, sizes: [[1280, 820], [720, 500], [320, 568]] });
     await runMode(cdp, base + "/?gl", "webgl+wasm", { wasm: true, gl: true });
     await runMode(cdp, base + "/?2d&js", "2d+js", { wasm: false, canvas2d: true });
     await runMode(cdp, base + "/?desk", "desktop load", { wasm: true, load: true, sizes: [[1024, 320], [900, 300]] });
