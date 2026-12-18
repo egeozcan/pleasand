@@ -1062,6 +1062,32 @@ see `harness/README.md`) say whether the two still agree.
   of where everybody was, and a few older copies of the world) so a bug can be chased
   from it: `node harness/cli.js save-info FILE`, and see `harness/README.md`
 
+## Blueprints
+
+Open **PLANS** beside **SAVE** on the header or touch panel. Time stops while you
+work. Draw on the grid to start your first design. Give it a name, pick a
+material and tap one square or drag a line. Each square is one pixel of the
+valley. **Erase** (or the right mouse button) makes a square transparent.
+Use **+** and **−** or the wheel to zoom up to 8×, **Pan** to drag the grid,
+and **Fit** to see it all. **Undo** and **Redo** work one stroke at a time
+until you close the editor or switch designs.
+
+Try making a glass basin with a faucet above it. Choose **Place in valley**,
+tap or drag to aim, then press **Stamp**. Aim again to place a second copy.
+The painted squares replace whatever is there. Blank squares leave it alone.
+If any painted square would hit inert or go out of view, move the design
+until the outline turns gold. **Edit** takes you back to the grid. **Done**
+or **Esc** returns to the game at its previous speed and pause setting.
+
+Each village keeps up to 32 named blueprints, each 32 × 32 cells. Use **+ New**
+in the editor to add one. Edits go straight into the village, so use **SAVE**
+in the game to keep the library on disk. **CLEAR** keeps the designs. Starting
+a new village or loading an older save without blueprints gives you an empty
+library. **Export** downloads just the selected design as a `.blueprint.json`
+file. Use **Import** in another village to add a copy, even if a design there
+already has that name. Blueprints store materials only. Water will start
+flowing and sand will start falling when time resumes.
+
 ## Things to try
 
 - **Return the favour.** Pause by an open pool about four peasants deep

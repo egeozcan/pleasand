@@ -389,6 +389,7 @@ function gameResize(g: Game, w) {
 }
 /* NEW: a valley the width a new one is (it may have been another, loaded from a save) */
 function gameNew(g: Game) {
+  delete g.blueprints;
   /* (in a wide valley, whatever stroke or line the hand had going belongs to the old one: it ends, and the press with it) */
   if (camMax(g) > 0 || g.gw !== (g.bootW || gameBootW())) { g.lx = null; g.ax = null; if (g.down) g.eaten = 1; }
   if (g.gw !== (g.bootW || gameBootW())) gameResize(g, g.bootW || gameBootW());
@@ -1389,7 +1390,7 @@ function gameDraw(g: Game, c) {
 
   /* the shaking part */
   var sx = 0, sy = 0;
-  if (g.shake > 0.25) { sx = (Math.random() * 2 - 1) * g.shake; sy = (Math.random() * 2 - 1) * g.shake; }
+  if (!blueprintActive() && g.shake > 0.25) { sx = (Math.random() * 2 - 1) * g.shake; sy = (Math.random() * 2 - 1) * g.shake; }
   if (R) { glrDraw(R, g, C[0], cw, cam, sx, sy, !!(hot || g.np)); gameDrawFx(g, sx, sy); }
   c.save();
   c.beginPath(); c.rect(PANEL, PLAY_Y, PW, PH); c.clip();
@@ -1408,6 +1409,7 @@ function gameDraw(g: Game, c) {
   drawCursor(g, c);
   drawPanel(g, c);
   drawStrip(g, c);
+  if (blueprintActive()) { villageRefresh(g); return; }
   drawOverlays(g, c);
   drawCur(g, c);   /* (cursor.ts) */
   drawMore(g, c);
@@ -1782,6 +1784,7 @@ function drawPanel(g: Game, c) {
   var hd = inPlay(g) && !hp ? duckAt(g, g.cx, g.cy, 1) : null, cl;
   var cart = inPlay(g) && traderAt(g, g.cx, g.cy);
   if (tui && TUI.open) line = TUI.group ? "BRUSHES  pick one or tap BACK" : "BRUSHES  tap a brush or open a group";
+  else if (hot === "plans") line = "BLUEPRINTS  draw a design, save it and stamp copies";
   else if (tb && tpHint(tb.id)) line = tpHint(tb.id);
   else if (tui && TUI.pan && !tpIn(g.mx, g.my)) line = "PAN  drag to look along the valley. DRAW to paint again";
   else if (tui && tpIn(g.mx, g.my)) line = info.name + "  " + info.desc;
@@ -1857,7 +1860,7 @@ function drawHeader(g: Game, c, segs) {
   /* SAVE and LOAD, left of the sound: a file to keep, a file to open (or drop one on the game) */
   c.font = "7px " + UI_FONT;
   var fx = tui ? VW - 5 : VW - 5 - c.measureText("M: SOUND OFF").width - 12;
-  var actions = tui ? [] : ["LOAD", "SAVE"];
+  var actions = tui ? [] : ["LOAD", "SAVE", "PLANS"];
   if (!tui && fsOk()) actions.unshift(fsOn() ? "WINDOW" : "FULL");
   actions.forEach(function (lb) {
     c.font = "bold 7px " + UI_FONT;
@@ -2119,6 +2122,7 @@ function gameTap(g: Game, x: number, y: number, act?) {
   if (y < PLAY_Y && (tuiOn() || x >= PANEL)) {
     moreClose(g);   /* (one popup at a time) */
     for (var h = 0; h < g.hdrHit.length; h++) if (x >= g.hdrHit[h].x0 && x < g.hdrHit[h].x1) {
+      if (g.hdrHit[h].key === "plans") { g.pop = null; g.eaten = 1; TUI.deferred = "plans"; return; }
       if (g.hdrHit[h].key === "save") { g.pop = null; saveDownload(g); return; }
       if (g.hdrHit[h].key === "full") { g.pop = null; fsToggle(); return; }
       if (g.hdrHit[h].key === "load") { g.pop = null; saveOpenFile(g); return; }
@@ -2415,7 +2419,7 @@ function frame(ts) {
      second update, or a third, only while they and the drawing still fit in a frame: on a machine too slow to keep up,
      catching up would make this frame late too, and the next one further behind, and so on. there the world goes a
      little slower instead, and the frames keep coming */
-  acc += dt;
+  acc = blueprintActive() ? 0 : acc + dt;
   var steps = 0, behind = false;
   while (acc >= 1 / 60 && steps < 3) {
     if (steps > 0 && performance.now() - t0 + UPD_MS + DRAW_MS > FRAME_BUDGET_MS) { behind = true; break; }
@@ -2496,7 +2500,7 @@ function toGame(clientX, clientY) {
 
 function initInput() {
   window.addEventListener("keydown", function (e) {
-    if (villageKey(e)) return;
+    if (blueprintActive() || villageKey(e)) return;
     /* ctrl/cmd-S keeps the village in a file, ctrl/cmd-O opens one */
     if ((e.metaKey || e.ctrlKey) && !e.repeat && (e.key === "s" || e.key === "o")) {
       e.preventDefault();
@@ -2516,11 +2520,12 @@ function initInput() {
     gameKey(g, k);
   });
   window.addEventListener("keyup", function (e) {
+    if (blueprintActive()) return;
     g.keys[e.key.toLowerCase()] = 0;
     g.keys.shift = e.shiftKey ? 1 : 0;
     g.keys.alt = e.altKey ? 1 : 0;
   });
-  window.addEventListener("blur", function () { g.keys = {}; g.ptr = null; TUI.drag = null; CAM_HELD = false; if (g.down) { g.down = 0; sandRelease(g); g.btn = 0; } });
+  window.addEventListener("blur", function () { g.keys = {}; g.ptr = null; TUI.drag = null; TUI.deferred = null; CAM_HELD = false; if (g.down) { g.down = 0; sandRelease(g); g.btn = 0; } });
   window.addEventListener("resize", resize);
   /* (a phone turned round, its address bar coming and going, fullscreen: all of them a new shape) */
   if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
@@ -2587,8 +2592,9 @@ function initInput() {
   cv.addEventListener("pointerdown", down);
   window.addEventListener("pointerup", up);
   /* (a press the page took away is no click: CURSOR's picks nobody. cursor.ts) */
-  window.addEventListener("pointercancel", function (e) { if (g.curGrab && e.pointerId === g.ptr) g.curGrab.moved = true; up(e); });
+  window.addEventListener("pointercancel", function (e) { if (e.pointerId === g.ptr) { TUI.deferred = null; if (g.curGrab) g.curGrab.moved = true; } up(e); });
   window.addEventListener("pointermove", function (e) {
+    if (blueprintActive()) return;
     if (touches[e.pointerId]) { touches[e.pointerId].x = e.clientX; touches[e.pointerId].y = e.clientY; }
     if (PAN) {
       /* two fingers: the picture goes with them (a finger more or less: picked up from where they are now) */
@@ -2665,8 +2671,9 @@ function boot() {
   titleInit(g, () => {
     resize();
     villageInit();
+    blueprintInit();
     initInput();
-    saveDropInit(file => saveReadFile(g, file));
+    saveDropInit(file => { if (!blueprintActive()) saveReadFile(g, file); });
     requestAnimationFrame(frame);
   });
 }

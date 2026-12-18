@@ -607,6 +607,7 @@ function saveLoad(g: Game, doc, opts) {
     src = kf.state;
   }
   var st = saveDecodeWorld(src, doc.version);
+  if (st && "blueprints" in st) st.blueprints = blueprintLibrary(st.blueprints);
   /* (decoded first: a file that will not decode leaves the game as it was. then, if the save is of a valley another
      width, the game is made that wide) */
   /* (the state's own width: a keyframe may be of a valley another width than the save it is in) */
@@ -677,15 +678,18 @@ function saveFileName(g: Game) {
   return "pleasand-" + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) +
     "-t" + g.tick + ".json";
 }
+function saveDownloadJSON(doc: object, name: string) {
+  var blob = new Blob([JSON.stringify(doc)], { type: "application/json" });
+  var url = URL.createObjectURL(blob), a = document.createElement("a");
+  a.href = url; a.download = name; a.style.display = "none";
+  document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
+}
 function saveDownload(g: Game) {
   try {
     saveNote(g, "saved", {});
     var doc = saveDocument(g), name = saveFileName(g);
-    var blob = new Blob([JSON.stringify(doc)], { type: "application/json" });
-    var url = URL.createObjectURL(blob), a = document.createElement("a");
-    a.href = url; a.download = name; a.style.display = "none";
-    document.body.appendChild(a); a.click();
-    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
+    saveDownloadJSON(doc, name);
     feed(g, "saved the village to " + name, "#9fe08a");
   } catch (e) {
     saveError(g, e, "save");
@@ -696,6 +700,7 @@ async function saveReadFile(g: Game, f: File, fail = (message: string) => feed(g
   var file = f.name, text: string, doc;
   try { text = await f.text(); }
   catch { fail("Could not read " + file); return false; }
+  if (blueprintActive()) return false;
   try { doc = JSON.parse(text); } catch (e) { fail("Could not load " + file + ". Choose a JSON save."); return false; }
   try {
     saveLoad(g, doc, { file: file, keepPointer: true });
