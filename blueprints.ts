@@ -5,8 +5,19 @@
 interface Blueprint { name: string; cells: number[] }
 interface Game { blueprints?: Blueprint[] }
 var BP_SIDE = 32, BP_LIMIT = 32;
-var BP_PALETTE = [MAT.WOOD, MAT.STONE, MAT.BRICK, MAT.METAL, MAT.GLASS, MAT.CONCRETE,
-  MAT.FIREBRICK, MAT.TURF, MAT.INERT, MAT.SAND, MAT.WATER, MAT.ICE, MAT.TORCH, MAT.FAUCET, MAT.DRAIN, MAT.CLONER];
+/* What a blueprint may hold, in the editor's sections: every brush the stamp places as the brush would. Not the
+   meadow plants (the brush plants those whole: meadowDab), nor the nuke, nor the tools. */
+var BP_GROUPS: [string, number[]][] = [
+  ["Building", [MAT.WOOD, MAT.STONE, MAT.BRICK, MAT.METAL, MAT.GLASS, MAT.STAINED, MAT.CONCRETE, MAT.FIREBRICK,
+    MAT.VALVE, MAT.TRESTLE, MAT.TURF, MAT.INERT]],
+  ["Rock & ore", [MAT.COAL, MAT.ORE, MAT.GOLD, MAT.ROCKSALT, MAT.RUBBLE, MAT.RIMESTONE]],
+  ["Powders", [MAT.SAND, MAT.GUNPOWDER, MAT.ASH, MAT.SALT, MAT.SOAP, MAT.MUD, MAT.SNOW]],
+  ["Fluids", [MAT.WATER, MAT.OIL, MAT.SALTWATER, MAT.HONEY, MAT.FIZZ, MAT.ACID, MAT.QUICKSILVER, MAT.MORTAR, MAT.GAS]],
+  ["Heat & cold", [MAT.TORCH, MAT.FIRE, MAT.LAVA, MAT.ICE, MAT.FIREWORK]],
+  ["Growing", [MAT.PLANT, MAT.SEED, MAT.SPRINGMOSS, MAT.GLOWCAP, MAT.PUFFBALL]],
+  ["Utilities", [MAT.FAUCET, MAT.DRAIN, MAT.CLONER]]
+];
+var BP_PALETTE = BP_GROUPS.flatMap(group => group[1]);
 
 function blueprintNew(name: string): Blueprint {
   return { name, cells: Array(BP_SIDE * BP_SIDE).fill(0) };
@@ -88,7 +99,11 @@ function blueprintStamp(g: Game, ink: ReturnType<typeof blueprintInk>, at: Bluep
     if (g.m[y * g.gw + x] === MAT.INERT) return "Inert blocks the stamp.";
   }
   if (commit) {
-    for (var p of ink) sandPlace(g, (at.y + p.y) * g.gw + at.x + p.x, p.v);
+    for (var p of ink) {
+      var j = (at.y + p.y) * g.gw + at.x + p.x;
+      sandPlace(g, j, p.v);
+      if (p.v === MAT.STAINED) g.aux[j] = irnd(3);   /* (a pane of its own colour, as the brush paints it: sandDab) */
+    }
     saveInput(g, "stamp", { x: at.x, y: at.y, cells: ink.length });
   }
   return "";

@@ -1067,12 +1067,17 @@ see `harness/README.md`) say whether the two still agree.
 Open **PLANS** beside **SAVE** on the header or touch panel. Time stops while you
 work. Draw on the grid to start your first design. Give it a name, pick a
 material and tap one square or drag a line. Each square is one pixel of the
-valley. **Erase** (or the right mouse button) makes a square transparent.
+valley. The materials come in sections, as in the picker: everything you can
+paint except the meadow plants, which are planted whole, and the nuke. Stained
+glass comes out in its three colours, as the brush paints it.
+**Erase** (or the right mouse button) makes a square transparent.
 Use **+** and **−** or the wheel to zoom up to 8×, **Pan** to drag the grid,
 and **Fit** to see it all. **Undo** and **Redo** work one stroke at a time
 until you close the editor or switch designs.
 
-Try making a glass basin with a faucet above it. Choose **Place in valley**,
+Try making a glass basin with a faucet above it, or an iron pot full of water
+with one SAFETY VALVE square in its lid and a row of torch under it. Stamp the
+pot in open air: with sand or earth over the valve it is only iron. Choose **Place in valley**,
 tap or drag to aim, then press **Stamp**. Aim again to place a second copy.
 The painted squares replace whatever is there. Blank squares leave it alone.
 If any painted square would hit inert or go out of view, move the design
