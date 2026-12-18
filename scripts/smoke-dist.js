@@ -194,23 +194,31 @@ async function checkBlueprints(cdp, sid) {
   }));
   await click(await run(() => {
     if (!document.getElementById("blueprints").open) throw Error("PLANS did not open");
+    document.getElementById("bp-new").click();
     document.getElementById("bp-in").click();
+    document.getElementById("bp-name").focus();
     var box = document.getElementById("bp-grid").getBoundingClientRect();
     return { x: box.left + box.width / 2 + 3, y: box.top + box.height / 2 + 3 };
   }));
   await run(async () => {
     var g = PLEASAND.game(), tick = g.tick, p = g.blueprints[0], el = id => document.getElementById("bp-" + id);
     if (!p.cells[528] || p.cells.filter(Boolean).length !== 1) throw Error("wrong blueprint pixel");
-    el("undo").click();
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }));
     if (p.cells.some(Boolean) || !el("place").disabled) throw Error("undo left ink");
     el("redo").click();
+    g.camT = g.camX = g.camI = g.gw - 272;
+    var right = g.camI;
     el("place").click();
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    if (g.camI !== right) throw Error("preview moved the camera");
     if (tick !== g.tick || el("stamp").disabled || el("ghost").width < 1) throw Error("placement preview failed");
     el("stamp").click();
     var i = Math.floor(g.gh / 2) * g.gw + g.camI + Math.floor(el("ghost").width / 2);
     if (g.m[i] !== p.cells[528]) throw Error("stamp missed target");
     el("finish").click();
+    if (g.camI !== right) throw Error("leaving placement moved the camera");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", repeat: true }));
+    if (g.blueprints?.[0] !== p) throw Error("held editor key reset the village");
     if (document.getElementById("blueprints").open || g.down) throw Error("editor left input captured");
   });
 }

@@ -82,7 +82,6 @@
 #bp-status { font-size: 13px; color: #b7cde5; }
 #blueprints.placing { width: 100%; height: 100%; background: transparent; border: 0; }
 #blueprints.placing::backdrop { background: transparent; }
-body:has(#blueprints.placing) { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
 #bp-ghost { position: fixed; image-rendering: pixelated; }
 #bp-actions {
   justify-content: center;

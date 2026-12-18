@@ -4,6 +4,9 @@
 var blueprintDialog: HTMLDialogElement;
 var blueprintOpen: () => void;
 function blueprintActive() { return !!blueprintDialog?.open; }
+function blueprintRoom() {
+  return blueprintDialog?.classList.contains("placing") ? document.getElementById("bp-actions").offsetHeight : 0;
+}
 
 function blueprintInit() {
   var dialog = blueprintDialog = document.querySelector<HTMLDialogElement>("#blueprints");
@@ -125,14 +128,16 @@ function blueprintInit() {
   }
   button("undo").onclick = () => undo(false);
   button("redo").onclick = () => undo(true);
-  dialog.onkeydown = e => {
-    if (!(e.ctrlKey || e.metaKey)) return;
+  /* Focus can fall back to the body when the name field loses focus
+     or when switching between the editor and placement. */
+  window.addEventListener("keydown", e => {
+    if (!dialog.open || !(e.ctrlKey || e.metaKey)) return;
     var k = e.key.toLowerCase();
     if (k === "o" || k === "s") e.preventDefault();
     if (e.target !== name && !el("editor").hidden && (k === "z" || k === "y")) {
       e.preventDefault(); undo(k === "y" || e.shiftKey);
     }
-  };
+  });
 
   /* Integral CSS pixels per cell keep the lines sharp. Clamp each axis
      independently so the last row stays reachable on a short screen. */
@@ -306,6 +311,6 @@ function blueprintInit() {
   button("stamp").onclick = () => {
     var reason = blueprintStamp(g, ink, target, true);
     preview();
-    if (!reason && !button("stamp").disabled) message.textContent = "Stamped. Tap another spot to place a copy.";
+    if (!reason) message.textContent = "Stamped. Tap another spot to place a copy.";
   };
 }

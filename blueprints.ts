@@ -12,7 +12,7 @@ function blueprintNew(name: string): Blueprint {
   return { name, cells: Array(BP_SIDE * BP_SIDE).fill(0) };
 }
 function blueprintName(name: unknown): name is string {
-  return typeof name === "string" && name.length > 0 && name.length <= 40 && name === name.trim() && !/[\x00-\x1f\x7f]/.test(name);
+  return typeof name === "string" && name.length > 0 && name.length <= 40 && name === name.trim() && !/[\x00-\x1f\x7f-\x9f]/.test(name);
 }
 function blueprintRead(value: any): Blueprint {
   if (!blueprintName(value?.name)) throw Error("A blueprint needs a name of 1–40 characters.");

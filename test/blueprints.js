@@ -85,7 +85,7 @@ module.exports = function (test, check) {
     for (var bad of [null, { ...file, version: 2 }, { ...file, format: "pleasand-save" }])
       rejects(() => w.blueprintImport(JSON.stringify(bad)));
     rejects(() => w.blueprintImport("{"));
-    for (var name of ["", " ", "a\nb", "x".repeat(41), 5]) rejects(() => w.blueprintRead({ ...p, name }));
+    for (var name of ["", " ", "a\nb", "a\u0085b", "x".repeat(41), 5]) rejects(() => w.blueprintRead({ ...p, name }));
     for (var cells of [null, [], p.cells.slice(1), [...p.cells, 1]]) rejects(() => w.blueprintRead({ ...p, cells }));
     for (var v of [null, false, "1", 1.25, -1, 200, w.MAT.DOOR]) {
       copy.cells[10] = v;

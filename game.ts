@@ -2475,10 +2475,13 @@ function resize() {
   var menuRoom = room ? villageFit(room.w, room.h) : 0;
   if (real) layoutFit(room.w, room.h - menuRoom);
   if (stage) {
-    var k = Math.min(room.w / VW, (room.h - menuRoom) / VH);
+    /* Scale the same columns into the space above Stamp. Changing the
+       column count here would move the camera at the end of the valley. */
+    var stampRoom = blueprintRoom();
+    var k = Math.min(room.w / VW, Math.max(1, room.h - menuRoom - stampRoom) / VH);
     stage.classList.toggle("village-room", !!menuRoom);
     stage.style.setProperty("--menu-room", menuRoom + "px");
-    stage.style.top = (menuRoom / 2) + "px";
+    stage.style.top = ((menuRoom - stampRoom) / 2) + "px";
     stage.style.width = Math.floor(VW * k) + "px"; stage.style.height = Math.floor(VH * k) + "px";
   }
   var r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -2509,6 +2512,8 @@ function initInput() {
     }
     if (e.metaKey || e.ctrlKey) return;
     var k = e.key.toLowerCase();
+    /* A held key from the editor must not start a game action on closing it (R starts over). */
+    if (e.repeat && !g.keys[k]) return;
     if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright", "home", "end"].indexOf(k) >= 0) e.preventDefault();
     g.keys.shift = e.shiftKey ? 1 : 0;
     g.keys.alt = e.altKey ? 1 : 0;
