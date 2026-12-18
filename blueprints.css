@@ -103,6 +103,8 @@
   #blueprints :is(button, input, select) { padding: 0 6px; height: 34px; }
   #bp-short button { flex-shrink: 0; }
   #bp-status, #bp-readout, #bp-message { font-size: 11px; }
+  /* The first stroke changes the hint. Keep every cell under the pointer. */
+  #bp-status { line-height: 1.3; min-height: 2.6em; }
 }
 @media (max-width: 520px) {
   #bp-editor { grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr); }
@@ -111,5 +113,4 @@
   #bp-editor header { flex-wrap: wrap; }
   #bp-editor h2 { font-size: 12px; }
   #blueprints :is(button, input, select) { padding: 0 4px; }
-  #bp-status { min-height: 2.5em; }
 }

@@ -574,6 +574,7 @@ function saveHutRoofs(st: Game) {
    pile, the stone store, and individual rock fragments have that meaning. */
 function saveDecodeWorld(src, version: number) {
   var st = saveDecode(src);
+  if (st && "blueprints" in st) st.blueprints = blueprintLibrary(st.blueprints);
   if (!st || !st.m) return st;
   if (version < 3 && HUT_THATCH) saveHutRoofs(st);
   if (version !== 1) return st;
@@ -607,7 +608,6 @@ function saveLoad(g: Game, doc, opts) {
     src = kf.state;
   }
   var st = saveDecodeWorld(src, doc.version);
-  if (st && "blueprints" in st) st.blueprints = blueprintLibrary(st.blueprints);
   /* (decoded first: a file that will not decode leaves the game as it was. then, if the save is of a valley another
      width, the game is made that wide) */
   /* (the state's own width: a keyframe may be of a valley another width than the save it is in) */
@@ -702,7 +702,7 @@ var saveReadGeneration = 0;
 async function saveReadFile(g: Game, f: File, fail = (message: string) => feed(g, message, "#ff7a6a")) {
   var request = ++saveReadGeneration, file = f.name, text: string, doc;
   try { text = await f.text(); }
-  catch { fail("Could not read " + file); return false; }
+  catch { if (request === saveReadGeneration) fail("Could not read " + file); return false; }
   if (request !== saveReadGeneration || blueprintActive()) return false;
   try { doc = JSON.parse(text); } catch (e) { fail("Could not load " + file + ". Choose a JSON save."); return false; }
   try {

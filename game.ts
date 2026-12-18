@@ -389,6 +389,7 @@ function gameResize(g: Game, w) {
 }
 /* NEW: a valley the width a new one is (it may have been another, loaded from a save) */
 function gameNew(g: Game) {
+  saveReadGeneration++;
   delete g.blueprints;
   /* (in a wide valley, whatever stroke or line the hand had going belongs to the old one: it ends, and the press with it) */
   if (camMax(g) > 0 || g.gw !== (g.bootW || gameBootW())) { g.lx = null; g.ax = null; if (g.down) g.eaten = 1; }

@@ -64,6 +64,9 @@ module.exports = function (test, check) {
     w.saveLoad(g, doc, {});
     check(g.blueprints.length === 2 && g.blueprints[0].name === "Arch" &&
       g.blueprints[0].cells[1023] === w.MAT.FAUCET && !g.blueprints[1].cells.some(Boolean), "save changed designs");
+    doc.keyframes[0].state.blueprints[0].cells[0] = w.MAT.NUKE;
+    rejects(() => w.saveLoad(g, doc, { keyframe: 0 }));
+    check(!h.load(doc).keyframes.length, "harness offered an invalid blueprint checkpoint");
     var previous = g.blueprints, grid = g.m;
     doc.state.blueprints[0].cells[0] = w.MAT.NUKE;
     rejects(() => w.saveLoad(g, doc, {}));
