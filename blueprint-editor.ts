@@ -22,6 +22,7 @@ function blueprintInit() {
 
   blueprintOpen = () => {
     if (g.down || blueprintActive()) return;
+    saveReadGeneration++;
     g.keys = {}; g.mx = g.my = -50;
     moreClose(g); TUI.open = false;
     dialog.showModal();
@@ -293,7 +294,11 @@ function blueprintInit() {
     } else fit();
   }
   new ResizeObserver(align).observe(cv);
-  window.addEventListener("resize", align);
+  window.addEventListener("resize", () => {
+    if (!dialog.open) return;
+    if (el("editor").hidden) align();
+    else { endStroke(); fit(); }
+  });
   function aim(e: PointerEvent) {
     var r = ghost.getBoundingClientRect();
     target.x = g.camI + Math.floor((e.clientX - r.left) * ghost.width / r.width);

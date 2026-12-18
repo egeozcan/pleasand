@@ -188,6 +188,13 @@ async function checkBlueprints(cdp, sid) {
       await cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }, sid);
   }
   await click(await run(() => {
+    /* Start a slow village drop. Its reader must be discarded even if
+       it finishes after Done. A stale parse would post a load error. */
+    var file = new File([], "delayed.json");
+    file.text = () => new Promise(resolve => { window.finishVillageRead = resolve; });
+    var drop = new Event("drop");
+    drop.dataTransfer = { files: [file] };
+    window.dispatchEvent(drop);
     var hit = PLEASAND.game().hdrHit.find(h => h.key === "plans");
     var box = document.getElementById("cv").getBoundingClientRect();
     return { x: box.left + (hit.x0 + hit.x1) / 2 * box.height / 410, y: box.top + 7 * box.height / 410 };
@@ -217,6 +224,10 @@ async function checkBlueprints(cdp, sid) {
     if (g.m[i] !== p.cells[528]) throw Error("stamp missed target");
     el("finish").click();
     if (g.camI !== right) throw Error("leaving placement moved the camera");
+    var last = g.feed.at(-1);
+    window.finishVillageRead("invalid JSON");
+    await Promise.resolve();
+    if (g.feed.at(-1) !== last) throw Error("stale village file processed after editing");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", repeat: true }));
     if (g.blueprints?.[0] !== p) throw Error("held editor key reset the village");
     if (document.getElementById("blueprints").open || g.down) throw Error("editor left input captured");

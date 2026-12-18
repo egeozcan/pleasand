@@ -696,11 +696,14 @@ function saveDownload(g: Game) {
     feed(g, "could not save: " + (e && e.message || e), "#ff7a6a");
   }
 }
+/* A second load or a visit to the blueprint editor supersedes a village
+   file still being read, even if the editor closes before it arrives. */
+var saveReadGeneration = 0;
 async function saveReadFile(g: Game, f: File, fail = (message: string) => feed(g, message, "#ff7a6a")) {
-  var file = f.name, text: string, doc;
+  var request = ++saveReadGeneration, file = f.name, text: string, doc;
   try { text = await f.text(); }
   catch { fail("Could not read " + file); return false; }
-  if (blueprintActive()) return false;
+  if (request !== saveReadGeneration || blueprintActive()) return false;
   try { doc = JSON.parse(text); } catch (e) { fail("Could not load " + file + ". Choose a JSON save."); return false; }
   try {
     saveLoad(g, doc, { file: file, keepPointer: true });
