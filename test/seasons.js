@@ -73,7 +73,7 @@ module.exports = function (test, check, sim) {
     for (let n = 0; n < 3; n++, g.tick += 2 * ticks) summers.add(w.seasonWeather(g).air);
     check(summers.size === 3, "old valley never got varied summers");
     w.gameNew(g);
-    check(g.weatherFrom == null && !w.isWinter(g), "NEW kept the old weather clock");
+    check(g.weatherFrom == null && !w.isWinter(g) && !g.feed.some(f => f.text.includes("winter")), "NEW kept the old winter");
   });
 
   test("seasons: old villages of the same width get distinct repeatable weather seeds", function () {
@@ -110,6 +110,17 @@ module.exports = function (test, check, sim) {
     check(h.replay(sc).matches, "the recorded forecast did not replay");
     sc.ops[1].args.value = harsh;
     check(h.replay(sc).matches === false, "replay accepted a different winter");
+  });
+
+  test("seasons: replay keeps the initial climate with other rules off or a midwinter switch", function () {
+    for (const mixed of [true, false]) {
+      const h = require("../harness").open({ seed: 11 });
+      if (mixed) h.set("CURIOS", false);
+      h.set("g.seasonStart", -17999); h.step(480);
+      if (!mixed) h.set("VARIED_SEASONS", false);
+      const sc = h.scenario();
+      check(h.replay(sc).matches, "lost the starting climate in version " + sc.version);
+    }
   });
 
   test("seasons: a version 21 winter plays with its original weather and a new recording repeats", function () {

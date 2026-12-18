@@ -142,7 +142,7 @@ function seasonRestoreClock(g: Game) {
 function seasonStep(g: Game) {
   var winter = isWinter(g), weather = seasonWeather(g);
   if ((g.tick - g.seasonStart) % SEASON_TICKS === 0)
-    feed(g, weather.news, winter ? "#bfe9ff" : "#ffd94a", VARIED_SEASONS ? "season" : undefined);
+    feed(g, weather.news, winter ? "#bfe9ff" : "#ffd94a");
   if (VARIED_SEASONS && hardyLayingIn(g)) hardyForecast(g);
 
   var outside = g.tick - g.seasonStart >= SEASON_TICKS ? seasonBreeze(g, weather.air) : null;
