@@ -133,7 +133,8 @@ function seasonRestoreClock(g: Game) {
   g.seasonTicks = SEASON_TICKS;
   /* An old save has already committed to ordinary weather for this year. */
   if (g.weatherSeed == null) {
-    g.weatherSeed = g.gw ^ g.seasonStart;
+    /* The saved grain shades were rolled when this valley was made. */
+    g.weatherSeed = g.sh[0] | (g.sh[1] << 8) | (g.sh[2] << 16) | (g.sh[3] << 24);
     g.weatherFrom = Math.floor((g.tick - g.seasonStart) / (2 * SEASON_TICKS)) + 1;
   }
 }
@@ -141,7 +142,7 @@ function seasonRestoreClock(g: Game) {
 function seasonStep(g: Game) {
   var winter = isWinter(g), weather = seasonWeather(g);
   if ((g.tick - g.seasonStart) % SEASON_TICKS === 0)
-    feed(g, weather.news, winter ? "#bfe9ff" : "#ffd94a");
+    feed(g, weather.news, winter ? "#bfe9ff" : "#ffd94a", VARIED_SEASONS ? "season" : undefined);
   if (VARIED_SEASONS && hardyLayingIn(g)) hardyForecast(g);
 
   var outside = g.tick - g.seasonStart >= SEASON_TICKS ? seasonBreeze(g, weather.air) : null;

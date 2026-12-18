@@ -9,16 +9,21 @@ module.exports = function (test, check, sim) {
     for (const seed of [2, 5, 11]) {
       const h = H.open({ seed }), w = h.game, g = h.g, dice = h.loaded.rng.state;
       check(w.seasonStatus(g).name === "SUMMER", "lost the gentle opening");
-      const winters = [], summers = [];
-      for (let i = 1; i <= 6; i++) {
+      const winters = [], summers = [], blocks = new Set();
+      for (let i = 1; i <= 24; i++) {
         g.tick = g.seasonStart + i * w.SEASON_TICKS;
         const weather = w.seasonWeather(g);
         (i % 2 ? winters : summers).push(weather.air);
         g.tick += w.SEASON_TICKS - 1;
         check(w.seasonWeather(g) === weather, "changed within season " + i);
+        if (i % 6 === 0) {
+          blocks.add(winters.join());
+          if (i === 6) orders.add(winters.join());
+          check(winters.sort().join() === "-2,-6,-8" && summers.sort().join() === "16,20,32", "missing weather");
+          winters.length = summers.length = 0;
+        }
       }
-      orders.add(winters.join());
-      check(winters.sort().join() === "-2,-6,-8" && summers.sort().join() === "16,20,32", "missing weather");
+      check(blocks.size > 1, "same winter order every three years");
       check(h.loaded.rng.state === dice, "forecast used simulation dice");
     }
     check(orders.size > 1, "every valley got the same winter sequence");
@@ -49,7 +54,9 @@ module.exports = function (test, check, sim) {
     g.tick++; w.seasonStep(g);
     check(g.feed.includes(line), "repeated forecast");
     const save = w.saveDocument(g);
-    w.gameNew(g); w.saveLoad(g, save);
+    w.gameNew(g);
+    check(!g.feed.some(f => f.key === "layin"), "NEW kept the previous forecast");
+    w.saveLoad(g, save);
     check(w.seasonStatus(g).name === "SUMMER > HARSH WINTER", "lost forecast");
     g.tick = ticks; w.seasonStep(g);
     check(w.seasonStatus(g).name === "HARSH WINTER" && g.feed.some(f => f.text.includes("come in often")), "forecast missed");
@@ -67,6 +74,20 @@ module.exports = function (test, check, sim) {
     check(summers.size === 3, "old valley never got varied summers");
     w.gameNew(g);
     check(g.weatherFrom == null && !w.isWinter(g), "NEW kept the old weather clock");
+  });
+
+  test("seasons: old villages of the same width get distinct repeatable weather seeds", function () {
+    const seeds = new Set();
+    for (const seed of [2, 5, 11]) {
+      const w = sim.load(seed), g = w.g, old = w.saveDocument(g);
+      delete old.state.weatherSeed;
+      w.saveLoad(g, old);
+      const first = g.weatherSeed;
+      w.gameNew(g); w.saveLoad(g, old);
+      check(g.weatherSeed === first, "reloading changed the old valley's seed");
+      seeds.add(first);
+    }
+    check(seeds.size === 3, "different old valleys shared one weather seed");
   });
 
   test("seasons: a village loaded during preparations keeps the same winter, work and warmth", function () {

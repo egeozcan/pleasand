@@ -396,6 +396,7 @@ function gameNew(g: Game) {
   /* (and CURSOR: nothing of the old valley selected, nor the view held) */
   if (g.curGrab) { g.curGrab = null; CAM_HELD = false; }
   g.cur = null; g.curGone = null; g.curCard = null; g.curFollow = false; g.curArm = null;
+  if (VARIED_SEASONS) g.feed = g.feed.filter(f => f.key !== "layin" && f.key !== "season" && f.key !== "weather");
   sandLandscape(g);
   camHome(g, true);
   g.camJ = g.camI;
