@@ -14,7 +14,10 @@
    presets: plain (a village left alone), leftovers (snow, ice, salt, ash, glass and powder about, and the ideas for
    them), rich (every idea, iron and
    barrels to build with), chaos (a deterministic scatter of lava, oil,
-   powder, acid and ice, then a few ideas).
+   powder, acid and ice, then a few ideas), curios (the curios of curios.ts strewn
+   along the village's ground: puffballs, mud, wet soap, a film of
+   quicksilver, springmoss, glowcaps, fumes, spores, and a little oil fire
+   with ash falling into it).
 
    a worker that stops, throws or hangs is a finding: the parent says so
    and exits 1. stuck peasants and ducks are reported on the side;
@@ -113,6 +116,24 @@ function applyPreset(h, preset) {
       h.paintDisc(x, y, 2 + Math.floor(rnd() * 4), paints[Math.floor(rnd() * paints.length)]);
     }
     h.give(["bucket", "farm", "mine", "dig", "masonry", "festival"]);
+  } else if (preset === "curios") {
+    h.give(["farm", "bucket", "dig", "fish", "festival", "mine", "masonry"]);
+    var px = Math.floor(h.eval("g.peasants[0].x"));
+    var lay = function (x0, x1, v, n, step) {
+      for (var x = Math.max(4, x0); x <= Math.min(h.g.gw - 5, x1); x += step || 1) {
+        var G = h.eval("mGround(g, " + x + ")");
+        for (var q = 1; q <= n && G > 2; q++) if (h.eval("AIRY[g.m[" + ((G - q) * h.g.gw + x) + "]]")) h.place(x, G - q, v);
+      }
+    };
+    lay(px - 60, px - 40, "PUFFBALL", 1, 4);
+    lay(px - 35, px - 25, "MUD", 1);
+    lay(px + 20, px + 30, "SOAP", 1); lay(px + 20, px + 30, "WATER", 1, 3);
+    lay(px + 40, px + 52, "QUICKSILVER", 1);
+    lay(px + 60, px + 75, "SPRINGMOSS", 1); lay(px + 62, px + 72, "WATER", 1, 5);
+    lay(px - 80, px - 66, "GLOWCAP", 1, 3); lay(px - 80, px - 66, "MUD", 1, 5);
+    lay(px + 90, px + 96, "OIL", 2); lay(px + 92, px + 94, "FIRE", 1); lay(px + 90, px + 96, "ASH", 1, 2);
+    var fy = h.eval("mGround(g, " + (px - 10) + ")") - 12;
+    if (fy > 4) { h.paintDisc(px - 10, fy, 2, "FUMES"); h.paintDisc(px + 10, fy, 2, "SPORES"); }
   } else if (preset === "leftovers") {
     /* what is left over (leftovers.ts): snow and ice about the village, salt, ash, a lump of glass, a pinch of powder,
        and the ideas that make something of them */

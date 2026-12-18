@@ -50,7 +50,7 @@ interface SimExports {
   sim_bind(...ptrsAndSize: number[]): void;
   sim_bind_draw(...ptrsAndSize: number[]): void;
   sim_rng_mode(own: number): void;
-  sim_sand(tick: number, parity: number, pgen: number, dmask: number, ownRng: number, plantLife: number): void;
+  sim_sand(tick: number, parity: number, pgen: number, dmask: number, ownRng: number, flags: number): void;
   sim_heat(dmask: number, ownRng: number): void;
   sim_press_n(): number;
   sim_pgen(): number;
@@ -86,7 +86,7 @@ var SIM_WASM = !(typeof location !== "undefined" && location && /[?&]js(&|=|$)/.
 /* (the module, compiled once; the instance and its views, made at the first step that wants them) */
 var SIM_MOD: WebAssembly.Module = null, SIM: Sim = null, SIM_DEAD = false, SIM_BUSY = false;
 /* how many kinds of thing the Rust knows the rules of: a MAT it does not know, and the JS plays the world */
-var SIM_ABI = 10;
+var SIM_ABI = 11;
 var SIM_FIRE_BUF: Int32Array = null;
 
 function simBytes(s: string) {
@@ -304,7 +304,7 @@ function simSyncSandTables(S: Sim) {
 }
 function simPushDrawPalettes(S: Sim): boolean {
   if (!SAND_PAL || !SAND_LIT || !SAND_WET || !SAND_DEEP || !MUSH_PAL || !GLOW_PAL || GLOW_PAL.length < 1 || GLOW_PAL.length > 1024) return false;
-  var ex = S.ex, buf = S.mem.buffer, k, v, deepCnt = 0, deepSlots = 6;   /* DEEP in wasm/src/lib.rs */
+  var ex = S.ex, buf = S.mem.buffer, k, v, deepCnt = 0, deepSlots = 7;   /* DEEP in wasm/src/lib.rs */
   for (v = 0; v < SAND_DEEP.length; v++) {
     if (!SAND_DEEP[v]) continue;
     deepCnt++;
@@ -617,7 +617,7 @@ function simRun(S: Sim, g: Game, heat: boolean) {
   SIM_BUSY = true;
   try {
     if (heat) S.ex.sim_heat(g.dmask ? 1 : 0, own);
-    else S.ex.sim_sand(g.tick, g.parity, g.pgen >>> 0, g.dmask ? 1 : 0, own, PLANT_LIFE ? 1 : 0);
+    else S.ex.sim_sand(g.tick, g.parity, g.pgen >>> 0, g.dmask ? 1 : 0, own, (PLANT_LIFE ? 1 : 0) | (CURIOS ? 2 : 0));
   } finally {
     SIM_BUSY = false;
     if (own === 1 || own === 2) R.state = S.u32[S.rngAt];

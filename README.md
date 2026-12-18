@@ -4,7 +4,7 @@ A falling sand game, with peasants in it. The valley is four screens wide, and y
 along it: swipe sideways, Shift-wheel, the arrow keys, or drag the strip of the whole
 valley under the field.
 
-Dozens of kinds of pixel (sand, water, salt water, oil, honey, fizz, wood, plant, fire,
+Dozens of kinds of pixel (sand, water, salt water, oil, honey, fizz, quicksilver, soap, mud, wood, plant, fire,
 lava, stone, metal, ice, snow, gunpowder, ash, salt, seed, glass, acid, gas,
 torch, faucet, drain, cloner, wet concrete, and inert: a magic block that stays where you put
 it, carries no heat and ignores everything but the eraser), plus fireworks, a
@@ -63,6 +63,52 @@ and past 200°C it burns. A peckish villager who steps in cool honey will
 eat a drop. Even a well-fed one comes away with golden boots. They last
 eight seconds, or until a rinse in water or a step in fizz, whichever comes
 first. Pick the villager with CURSOR to see how long they have left.
+
+Open **Powders** and sprinkle **Soap** on a pond. Each white flake
+lathers six cells of fresh water into **foam**, then goes to foam itself.
+Brine will not lather. The foam floats on anything wet, heaps up and pops
+in a while, now and then leaving a drop of water behind. A flame touching
+foam goes out, so a blanket of it over a pool of oil keeps the oil from
+catching. There is more soap to be had: sprinkle ash into oil heated past
+60 and it sinks through as soap. Pour water into that pot and watch the
+foam boil up through the oil. Wet soap underfoot trips a walker onto their
+back. A villager in the foam comes out squeaky clean, free of honey, mud,
+acid, a briar sting or a fire.
+
+**Mud**, in the same flyout, sinks in water and heaps steeper than sand.
+Drop it on a fire and the flames go out (the embers inside a woodpile
+smoulder on under it). Put a torch to it and it dries, slowly, as a pond
+boils, to warm sand and a puff of steam. Paint it across a road and watch
+the boots go brown. A muddy villager walks at three fifths of their pace
+for eight seconds, or until they find water or foam.
+
+Open **Fluids** for **Quicksilver**. It is so heavy that everything else
+wet floats on it, and so do sand, rubble and the villagers: they walk
+across a pool of it, and one dropped in bobs up to the top. Thrown at it,
+they skip off. Pour it over gold and the gold dissolves into it, tinting
+the pool. Put a torch under the dish: at 357 the quicksilver boils off as
+fumes and the gold drops out where it was, glowing hot. The fumes rise,
+cool, and drip back down as quicksilver from whatever they touch, or rain
+back down from the top of the sky, the same number of drops as went up. On the way they wither plants, and a
+villager who breathes them goes woozy: green about the gills, slow, and
+stopping now and then to say something strange.
+
+Three odd things grow in **Plants**. **Springmoss** spreads along a wet
+bank as a green carpet, and salt, brine or fumes turn it to ash. Throw a
+peasant at it: they bounce, each time lower, and land unhurt, where the
+same throw at stone would kill them. A **Glowcap** lights itself. Paint it
+in a cave or under a roof, near mud or water, and it creeps over the wood,
+ash and mud. A peckish villager who passes one eats it and glows for a
+minute, which keeps the cold off them by half. A **Puffball** bursts when
+it is trodden on, squashed by a grain of sand, or warmed, in a puff of
+pink **giggle spores**. A villager in the cloud stands and shakes with
+laughter for a few seconds, and cannot catch it again for twenty. Spores
+that drift onto a flame go up in a flash that runs through the whole
+cloud. The rest fade, or settle on damp mud, wood, ash or turf into a new
+puffball, never close to another.
+
+The first villager to meet each of these makes the news, and CURSOR shows
+how long muddy boots, a glow, the giggles or a woozy spell have left.
 
 Every pixel has a temperature. Heat flows from hot to cold, fast through metal
 and slowly through wood, ash and air; hot air and hot water rise, cold air sinks.

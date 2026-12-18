@@ -63,8 +63,8 @@ module.exports = function (test, check) {
     }
     var expected = [
       "TOOLS|CURSOR|HAND|ERASE",
-      "LIFE|PEASANT|DUCK|PLANTS(PLANT,SEED,BREADBERRY,BALM,BRIAR,MATCHRUSH,FRAMECANE,HONEYBELL,RAINCUP)",
-      "ELEMENTS|SAND|WATER|POWDERS(GUNPOWDER,ASH,SALT)|FLUIDS(OIL,SALT WATER,HONEY,FIZZ,ACID,GAS,WET CONCRETE)|" +
+      "LIFE|PEASANT|DUCK|PLANTS(PLANT,SEED,BREADBERRY,BALM,BRIAR,MATCHRUSH,FRAMECANE,HONEYBELL,RAINCUP,SPRINGMOSS,GLOWCAP,PUFFBALL)",
+      "ELEMENTS|SAND|WATER|POWDERS(GUNPOWDER,ASH,SALT,SOAP,MUD)|FLUIDS(OIL,SALT WATER,HONEY,FIZZ,ACID,GAS,WET CONCRETE,QUICKSILVER)|" +
         "HEAT & COLD(HEAT,COOL,FIRE,LAVA,TORCH,ICE,SNOW)|DISASTERS(LIGHTNING,FIREWORK,NUKE)",
       "BUILD & MINE|WOOD|STONE|GLASS|METAL|ROCK & ORE(COAL,IRON ORE,GOLD,ROCK SALT,RUBBLE,RIMESTONE)|" +
         "BUILDING(STONEWORK,CONCRETE,FIREBRICK,STAINED GLASS,TRESTLE,TURF,SAFETY VALVE)",
@@ -153,7 +153,7 @@ module.exports = function (test, check) {
     for (var wheel of [false, true]) {
       var h = H.open({ seed: 7, gw: 272 }), sc = h.scenario();
       delete sc.flyoutTabs;
-      sc.picks = sc.picks.filter(n => n !== "HONEY" && n !== "FIZZ");
+      sc.picks = sc.picks.filter(n => n !== "HONEY" && n !== "FIZZ" && n !== "QUICKSILVER");
       sc.ops = [{ at: 0, op: "tap", args: { x: -38.5, y: 123, act: "group:FLUIDS" } }];
       if (wheel) sc.ops.push({ at: 0, op: "mouse", args: { x: 10, y: 172 } }, { at: 0, op: "wheel", args: { d: 1 } });
       else sc.ops.push({ at: 0, op: "tap", args: { x: 10, y: 164, act: "more:eat" } });
@@ -161,7 +161,7 @@ module.exports = function (test, check) {
       h.replay(sc);
       check(h.pick[h.g.sel].name === "SAND" && h.g.size === (wheel ? 4 : 5), "the taller flyout changed an old " + (wheel ? "wheel" : "tap"));
       var fluids = h.game.BRUSH_GROUPS.find(gr => gr && gr.title === "FLUIDS");
-      check(fluids.picks.length === 7 && fluids.rows.length === 7 && fluids.h === 117, "the current flyout wasn't restored");
+      check(fluids.picks.length === 8 && fluids.rows.length === 8 && fluids.h === 131, "the current flyout wasn't restored");
     }
   });
 
@@ -201,7 +201,7 @@ module.exports = function (test, check) {
     h.key("5"); check(g.sel === h.idx("PLANT"), "the old plant key changed");
     h.tapScreen(12, w.rowY(g.sel) + 4);
     var group = w.BRUSH_GROUPS[g.moreOpen];
-    check(group.title === "PLANTS" && group.picks.length === 9, "no Plants category");
+    check(group.title === "PLANTS" && group.picks.length === 12, "no Plants category");
     h.key("escape");
     for (var name of ["BREADBERRY", "BALM", "BRIAR", "MATCHRUSH", "FRAMECANE", "HONEYBELL", "RAINCUP"]) {
       var k = h.idx(name);

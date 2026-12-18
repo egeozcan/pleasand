@@ -41,7 +41,7 @@ function withFixture(name, fn, prepare, leafRoofs = false) {
 test.fixedClimate = function (name, fn, recordedVillage) {
   withFixture(name, fn, function (w) {
     require("../harness/loader").useOriginalClimate(expr => w.eval(expr));
-    if (recordedVillage) w.eval("PLANT_LIFE = false; TRADER_VISITS = false; SKYWARD = false; HARDY = false");
+    if (recordedVillage) w.eval("PLANT_LIFE = false; TRADER_VISITS = false; SKYWARD = false; HARDY = false; CURIOS = false");
     w.eval("heatReset(g)");
   }, recordedVillage);
 };
@@ -3924,6 +3924,7 @@ require("./wasm.js")(test, check, sim);
 /* liquids and gases sorting themselves out by weight (world.ts) */
 require("./fluids.js")(test, check, sim);
 require("./fizz.js")(test, check);
+require("./curios.js")(test, check);
 require("./honey-boots.js")(test, check, sim);
 require("./rescue.js")(test, check);
 require("./pressure.js")(test, check, sim);

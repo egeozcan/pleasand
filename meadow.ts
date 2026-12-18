@@ -382,6 +382,7 @@ function meadowStep(g: Game) {
     var v = m[i];
     if (v < MAT.BREADBERRY) continue;
     if (v === MAT.PIP) { meadowPip(g, i); continue; }
+    if (v >= MAT.SOAP) { if (CURIOS) curiosNote(i); continue; }   /* (their turn comes after: curios.ts) */
     if (!meadowPlant(v)) continue;
     var x = i % gw, y = Math.floor(i / gw), age = aux[i];
     if (age >= PLANT_WILT || meadowRoot(g, i) < 0 || (age < MEADOW_STEM && !meadowGround(g, i)) ||

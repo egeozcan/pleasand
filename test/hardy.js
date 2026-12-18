@@ -296,7 +296,7 @@ module.exports = function (test, check, sim) {
     h.set("g.seasonStart", h.g.tick - (h.game.SEASON_TICKS - 1200));   /* the laying in, straight away */
     h.step(1500);
     const sc = h.scenario(), stocked = q => q.g.peasants.some(p => p.firewood > 0);
-    check(sc.version === 20 && stocked(h), "recorded as version " + sc.version + ", or nobody laid in");
+    check(sc.version >= 20 && stocked(h), "recorded as version " + sc.version + ", or nobody laid in");
     const r = H.open();
     check(r.replay(sc).matches && stocked(r), "the recording did not replay");
     r.replay({ ...sc, version: 19 });

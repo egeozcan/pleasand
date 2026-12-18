@@ -116,8 +116,19 @@ const HONEYBELL: u8 = 69;
 const RAINCUP: u8 = 70;
 const PIP: u8 = 71;
 const KINDLING: u8 = 72;
+/* curios.ts: the mobile ones move by the shared powder, liquid and gas steps; the growing ones (78 to 80) are STILL
+   and grow on the meadow's beat, in JS */
+const SOAP: u8 = 73;
+const FOAM: u8 = 74;
+const MUD: u8 = 75;
+const QUICKSILVER: u8 = 76;
+const FUMES: u8 = 77;
+const GLOWCAP: u8 = 79;
+const SPORES: u8 = 81;
 const MAT_SHIFT: usize = 7;
 const FIZZ_RISE: u8 = 42;
+/* curios.ts CURIO_SOAP_T: ash sinking through oil this hot turns to soap */
+const SOAP_T: f64 = 60.0;
 const FIZZ_PAUSE: u8 = 10;
 /* plants.ts: an ordinary leaf's age, and the ochre stage */
 const PLANT_MATURE: u8 = 64;
@@ -128,8 +139,8 @@ fn plant_tip(a: u8) -> bool {
 }
 
 /* how many kinds of thing this port knows the rules of */
-const KNOWN_MATS: i32 = KINDLING as i32 + 1;
-const ABI: i32 = 10;
+const KNOWN_MATS: i32 = SPORES as i32 + 1;
+const ABI: i32 = 11;
 const FIRE_CAP: usize = 4096;
 static mut FIRE_BUF: [i32; FIRE_CAP] = [0; FIRE_CAP];
 
@@ -466,6 +477,7 @@ struct G {
     tick: u32,
     has_dmask: bool,
     plant_life: bool,
+    curios: bool,
 }
 static mut GRID: Option<G> = None;
 
@@ -829,11 +841,40 @@ fn heat_up(g: &G, i: i32, v: u8) -> f64 {
             g.aux.s(i, 0);
             0.0
         }
-        GAS => {
+        GAS | SPORES => {
             m.s(i, FIRE);
             g.sh.s(i, unsafe { CLEAN_U8 });
             g.aux.s(i, 0);
             score(C_WHOOSH);
+            0.0
+        }
+        FOAM => {
+            m.s(i, STEAM);
+            g.aux.s(i, 0);
+            if rnd() < 0.05 {
+                score(C_HISS);
+            }
+            0.0
+        }
+        MUD => {
+            let j = heat_room(g, i);
+            m.s(i, SAND);
+            g.aux.s(i, 0);
+            g.vy.s(i, 0);
+            let paid = if j >= 0 {
+                heat_spawn(g, i, j, STEAM)
+            } else {
+                unsafe { tf(&HC, STEAM) * (g.t.g(i) as f64 - AMBIENT) + heat_h0(STEAM, 0, g.sh.g(i)) }
+            };
+            if rnd() < 0.05 {
+                score(C_HISS);
+            }
+            paid
+        }
+        QUICKSILVER => {
+            m.s(i, if g.aux.g(i) != 0 { GOLD } else { FUMES });
+            g.aux.s(i, 0);
+            g.vy.s(i, 0);
             0.0
         }
         GUNPOWDER => {
@@ -865,6 +906,10 @@ fn heat_down(g: &G, i: i32, v: u8) -> f64 {
     g.lat.s(i, 0.0);
     if v == WATER || v == FIZZ {
         m.s(i, if i + gw < g.n && m.g(i + gw) == EMPTY { SNOW } else { ICE });
+        g.aux.s(i, 0);
+        g.vy.s(i, 0);
+    } else if v == FOAM {
+        m.s(i, SNOW);
         g.aux.s(i, 0);
         g.vy.s(i, 0);
     } else if v == STEAM {
@@ -2643,7 +2688,7 @@ fn heat_step(g: &G) {
                     if !pure_rng || v == GUNPOWDER || v == FIREWORK || v == NUKE {
                         still = false;
                         row_still = false;
-                    } else if v == SALTWATER {
+                    } else if v == SALTWATER || v == MUD {
                         row_still = false;
                         next_row_dirty = true;
                     }
@@ -2661,7 +2706,7 @@ fn heat_step(g: &G) {
                     if !pure_rng || v == GUNPOWDER || v == FIREWORK || v == NUKE {
                         still = false;
                         row_still = false;
-                    } else if v == SALTWATER {
+                    } else if v == SALTWATER || v == MUD {
                         row_still = false;
                         next_row_dirty = true;
                     }
@@ -2678,7 +2723,7 @@ fn heat_step(g: &G) {
                     if !pure_rng {
                         still = false;
                         row_still = false;
-                    } else if v == SALTWATER {
+                    } else if v == SALTWATER || v == MUD {
                         row_still = false;
                         next_row_dirty = true;
                     }
@@ -2696,7 +2741,7 @@ fn heat_step(g: &G) {
                     if !pure_rng {
                         still = false;
                         row_still = false;
-                    } else if v == SALTWATER {
+                    } else if v == SALTWATER || v == MUD {
                         row_still = false;
                         next_row_dirty = true;
                     }
@@ -2925,6 +2970,10 @@ fn fire(g: &G, i: i32, x: i32, y: i32) {
             heat_become(g, i, SMOKE);
             score(C_HISS);
             return;
+        } else if (n == FOAM || n == MUD) && r < 0.3 {
+            heat_become(g, i, SMOKE);
+            score(C_HISS);
+            return;
         }
     }
     let clean = (g.sh.g(i) as f64) >= unsafe { CLEAN };
@@ -3110,7 +3159,7 @@ fn smoke(g: &G, i: i32, x: i32, y: i32) {
 
 fn gas(g: &G, i: i32, x: i32, y: i32) {
     let m = g.m;
-    if hot_nb(g, x, y) >= 0 {
+    if m.g(i) != FUMES && hot_nb(g, x, y) >= 0 {
         m.s(i, FIRE);
         g.sh.s(i, unsafe { CLEAN_U8 });
         score(C_WHOOSH);
@@ -3483,6 +3532,16 @@ fn powder(g: &G, i: i32, x: i32, y: i32) {
             m.s(i, EMPTY);
             return;
         }
+    } else if v == ASH && g.curios {
+        let soap_t = SOAP_T;
+        for k in 0..4 {
+            let j = nb(g, x, y, k);
+            if j >= 0 && m.g(j) == OIL && (g.t.g(j) as f64) >= soap_t {
+                heat_become(g, i, SOAP);
+                g.vy.s(i, 0);
+                return;
+            }
+        }
     } else if v == SEED && y + 1 < g.gh {
         let t = m.g(i + gw);
         if (t == SAND || t == ASH || (!g.plant_life && t == PLANT) || t == SOIL || t == TURF) && has(g, x, y, WATER) >= 0 && rnd() < 0.04 {
@@ -3505,6 +3564,9 @@ fn powder(g: &G, i: i32, x: i32, y: i32) {
         if !(nx < 0 || nx >= g.gw || ny >= g.gh) {
             let j = ny * g.gw + nx;
             if can(g, v, j) {
+                if v == MUD && rnd() >= 1.0 / 6.0 {
+                    return;
+                }
                 swap(g, i, j);
                 return;
             }
@@ -3738,14 +3800,21 @@ fn liquid(g: &G, i: i32, x: i32, y: i32) {
                 || t == GUNPOWDER
                 || t == ASH
                 || t == SNOW
+                || t == SOAP
+                || t == MUD
+                || t == FOAM
                 || t == PACKSNOW
                 || t == MORTAR
             {
                 p = 0.04;
             }
             if p != 0.0 && rnd() < p {
-                g.lat.s(j, 0.0);
-                m.s(j, EMPTY);
+                if t == MUD || t == FOAM {
+                    heat_vanish(g, j);
+                } else {
+                    g.lat.s(j, 0.0);
+                    m.s(j, EMPTY);
+                }
                 if rnd() < 0.3 {
                     gone = true;
                 }
@@ -3989,11 +4058,11 @@ fn turn(g: &G, i: i32, x: i32, y: i32, v: u8) {
         FIRE => fire(g, i, x, y),
         SMOKE => smoke(g, i, x, y),
         STEAM => steam(g, i, x, y),
-        GAS => gas(g, i, x, y),
+        GAS | FUMES | SPORES => gas(g, i, x, y),
         RUBBLE => {
             fall(g, i, x, y, v);
         }
-        SAND | ASH | GUNPOWDER | SALT | SEED | PIP | SNOW | LITTER => powder(g, i, x, y),
+        SAND | ASH | GUNPOWDER | SALT | SEED | PIP | SNOW | LITTER | SOAP | FOAM | MUD => powder(g, i, x, y),
         FIREWORK | NUKE => unsafe { js_turn(i, x, y, v as i32) },
         _ if tb(unsafe { &LIQ }, v) => liquid(g, i, x, y),
         PLANT | EMBER | TORCH | SOIL | FAUCET | DRAIN | GRATE => statics(g, i, x, y, v),
@@ -4442,7 +4511,7 @@ fn sand_step(g: &G, parity: i32) {
 static mut PAL: [u32; 32768] = [0; 32768];
 static mut LIT: [u32; 32768] = [0; 32768];
 static mut WETS: [u32; 256] = [0; 256];
-static mut DEEP: [u32; 6 * 17 * 256] = [0; 6 * 17 * 256];
+static mut DEEP: [u32; 7 * 17 * 256] = [0; 7 * 17 * 256];
 static mut DEEP_SLOT: [u8; 256] = [0; 256];
 static mut MUSH: [u32; 256] = [0; 256];
 static mut GLOWP: [u32; 1024] = [0; 1024];
@@ -4637,7 +4706,7 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                 d.dep.s(x, dd as u8);
                 let glint = (dd == 0 && (d.wave.g(x) & 1) != 0) || (g.lat.g(i) as f64 > 0.0 && rnd() < 0.3);
                 let k = (if glint { 16 << 8 } else { dd << 8 }) | s;
-                let mut c = unsafe { *DEEP.get_unchecked((slot as usize - 1) * 17 * 256 + k as usize) };   /* (slot 1 to 6, k under 17 * 256) */
+                let mut c = unsafe { *DEEP.get_unchecked((slot as usize - 1) * 17 * 256 + k as usize) };   /* (slot 1 to 7, k under 17 * 256) */
                 if v == FIZZ || v == HONEY {
                     let a = aux.g(i);
                     if a > FIZZ_RISE {
@@ -4652,6 +4721,10 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                     } else if v == FIZZ && ((x * 13 + (x * x >> 2) + y + flick) & 31) == 0 {
                         c = blend32(c, 0xffffffff, 0.68);
                     }
+                }
+                /* quicksilver with gold in it (curios.ts) */
+                if v == QUICKSILVER && aux.g(i) != 0 {
+                    c = blend32(c, pal(GOLD, s), 0.45);
                 }
                 let latent = g.lat.g(i);
                 if (v == WATER || v == SALTWATER || v == FIZZ) && latent < 0.0 {
@@ -4863,6 +4936,11 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                 if ((x * 7 + y * 13 + flick) % 89) == 0 {
                     px.s(i, col(K_GLINT));
                 }
+            } else if v == GLOWCAP {
+                /* a glowcap lights itself, and pulses slowly (curios.ts) */
+                px.s(i, pal(v, s));
+                gp.s(i, pal(v, if ((x + y + (flick >> 2)) & 7) < 4 { 0 } else { 3 }));
+                hot += 1;
             } else {
                 px.s(i, if y > 0 && m.g(i - gw) == EMPTY { lit(v, s) } else { pal(v, s) });
                 if v == TORCH && y > 0 {
@@ -5192,6 +5270,7 @@ pub extern "C" fn sim_bind(
             tick: 0,
             has_dmask: false,
             plant_life: true,
+            curios: true,
         });
     }
 }
@@ -5295,12 +5374,13 @@ pub extern "C" fn sim_rng_mode(internal: i32) {
 }
 /* one sand step's walk and its pressure tries (world.ts sandStep, but for the heat step, which JS asks for after) */
 #[no_mangle]
-pub extern "C" fn sim_sand(tick: i32, parity: i32, pgen: i32, has_dmask: i32, own_rng: i32, plant_life: i32) {
+pub extern "C" fn sim_sand(tick: i32, parity: i32, pgen: i32, has_dmask: i32, own_rng: i32, flags: i32) {
     unsafe {
         let Some(mut g) = GRID else { return };
         RNG_MODE = own_rng as u8;
         g.tick = tick as u32;
-        g.plant_life = plant_life != 0;
+        g.plant_life = (flags & 1) != 0;
+        g.curios = (flags & 2) != 0;
         g.has_dmask = has_dmask != 0;
         PRESS_N = 0;
         CNT[3] = 0;
