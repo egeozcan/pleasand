@@ -72,7 +72,12 @@ function plantSupport(g: Game) {
     plantDistance = new Uint8Array(m.length);
     plantQueue = new Int32Array(m.length);
   } else plantDistance.fill(0);
+  var scan = simScanner(m);
   for (i = 0; i < m.length; i++) {
+    if (scan && !plantFoliage(m[i])) {
+      i = scan.sim_find(i + 1, SIM_FIND_FOLIAGE);
+      if (i < 0) break;
+    }
     if (plantFoliage(m[i]) && plantRoot(g, i, i % gw)) {
       plantDistance[i] = 1;
       plantQueue[tail++] = i;
@@ -146,8 +151,12 @@ function plantStep(g: Game) {
   }
   if (!PLANT_LIFE || g.tick % PLANT_EVERY !== 0) return;
   plantSupport(g);
-  var m = g.m, aux = g.aux;
+  var m = g.m, aux = g.aux, scan = simScanner(m);
   for (var i = 0; i < m.length; i++) {
+    if (scan && !plantFoliage(m[i]) && m[i] !== MAT.LITTER) {
+      i = scan.sim_find(i + 1, SIM_FIND_FOLIAGE);
+      if (i < 0) break;
+    }
     var v = m[i];
     if (v === MAT.LITTER) {
       if (++aux[i] >= 5 + (g.sh[i] & 3)) heatVanish(g, i);

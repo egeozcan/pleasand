@@ -378,9 +378,14 @@ function meadowWilt(g: Game, j: number) {
 }
 function meadowStep(g: Game) {
   var m = g.m, aux = g.aux, gw = g.gw, echoes: number[] = [], rushes: number[] = [];
+  var scan = simScanner(m);
   for (var i = 0; i < m.length; i++) {
+    if (m[i] < MAT.BREADBERRY) {
+      if (!scan) continue;
+      i = scan.sim_find(i + 1, SIM_FIND_MEADOW);
+      if (i < 0) break;
+    }
     var v = m[i];
-    if (v < MAT.BREADBERRY) continue;
     if (v === MAT.PIP) { meadowPip(g, i); continue; }
     if (v >= MAT.SOAP) { if (CURIOS) curiosNote(i); continue; }   /* (their turn comes after: curios.ts) */
     if (!meadowPlant(v)) continue;

@@ -118,6 +118,8 @@ function prStep(g: Game) {
 var PR_M32: Int32Array = null, PR_M32Of: Uint8Array = null;
 function prFind(m: Uint8Array, i: number) {
   var n = m.length, S = MAT.STEAM, q, N, v;
+  var scan = simScanner(m);
+  if (scan && i >= 0 && i < n && i === (i | 0)) return scan.sim_find(i, SIM_FIND_STEAM);
   if ((m.byteOffset & 3) !== 0) return m.indexOf(S, i);
   if (PR_M32Of !== m || PR_M32.buffer !== m.buffer) { PR_M32 = new Int32Array(m.buffer, m.byteOffset, n >> 2); PR_M32Of = m; }
   var M = PR_M32, X = S * 0x01010101;

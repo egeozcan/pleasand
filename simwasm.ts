@@ -56,6 +56,7 @@ interface SimExports {
   sim_pgen(): number;
   sim_draw_ok(x0: number, x1: number): number;
   sim_draw(x0: number, x1: number, t: number, flick: number, ownRng: number): number;
+  sim_find(start: number, kind: 0 | 1 | 2): number;
   sim_fire_scan(): number;
 }
 type SimArray = Uint8Array | Int8Array | Uint32Array | Int32Array | Float32Array;
@@ -86,7 +87,7 @@ var SIM_WASM = !(typeof location !== "undefined" && location && /[?&]js(&|=|$)/.
 /* (the module, compiled once; the instance and its views, made at the first step that wants them) */
 var SIM_MOD: WebAssembly.Module = null, SIM: Sim = null, SIM_DEAD = false, SIM_BUSY = false;
 /* how many kinds of thing the Rust knows the rules of: a MAT it does not know, and the JS plays the world */
-var SIM_ABI = 11;
+var SIM_ABI = 12;
 var SIM_FIRE_BUF: Int32Array = null;
 
 function simBytes(s: string) {
@@ -664,6 +665,12 @@ function heatStep(g: Game) {
     try { return heatStepJs(g); } finally { SIM_BUSY = wasBusy; }
   }
   simRun(S, g, true);
+}
+/* Read-only scans need just the current material view. Never rebind the
+   grid in the middle of a JS walk (it may be holding the old views). */
+const SIM_FIND_STEAM = 0, SIM_FIND_MEADOW = 1, SIM_FIND_FOLIAGE = 2;
+function simScanner(m: Uint8Array) {
+  return SIM_WASM && !SIM_BUSY && SIM && SIM.views && SIM.views.m === m && m.buffer === SIM.mem.buffer ? SIM.ex : null;
 }
 /* scan live g.m for FIRE/EMBER cells into SIM_FIRE_BUF (row-major); returns count (0..=4096) or -1 to fall back */
 function simFireScan(g: Game) {

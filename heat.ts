@@ -723,6 +723,25 @@ function heatIdleTables() {
   }
 }
 var heatF32Dirty = false;
+/* The harness can compare the whole conductivity matrix with a native
+   byte comparison. Keep the same bitwise test in browsers. */
+var heatPairView: Int32Array<ArrayBufferLike> = null, heatPairBuf: SimBuf = null, heatPairSnap: SimBuf = null;
+function heatPairsChanged(pairs: Int32Array<ArrayBufferLike>) {
+  var snap = HEAT_SNAP_KP;
+  if (typeof SIM_BUF !== "undefined" && SIM_BUF !== null) {
+    if (heatPairView !== pairs) {
+      heatPairBuf = SIM_BUF.from(pairs.buffer, pairs.byteOffset, pairs.byteLength);
+      heatPairSnap = SIM_BUF.from(snap.buffer, snap.byteOffset, snap.byteLength);
+      heatPairView = pairs;
+    }
+    return !heatPairBuf.equals(heatPairSnap);
+  }
+  for (var v = 0; v < pairs.length; v += 4) {
+    if ((pairs[v] ^ snap[v]) | (pairs[v + 1] ^ snap[v + 1]) |
+        (pairs[v + 2] ^ snap[v + 2]) | (pairs[v + 3] ^ snap[v + 3])) return true;
+  }
+  return false;
+}
 function heatSyncTables() {
   if (!heatF32Tables()) { heatF32Dirty = true; return; }
   var dirty = heatF32Dirty;
@@ -756,10 +775,7 @@ function heatSyncTables() {
     if (!wBad && (pow32[v] !== spow[v] || hl32[v] !== shl[v] || ll32[v] !== sll[v] || c32[v] !== sc[v] ||
                   t032[v] !== st0[v] || llv32[v] !== sllv[v] || hs32[v] !== shs[v] || hlat32[v] !== shlat[v])) wBad = true;
   }
-  if (!wBad) {
-    var skp = HEAT_SNAP_KP, nk = kp32.length;
-    for (v = 0; v < nk; v++) if (kp32[v] !== skp[v]) { wBad = true; break; }
-  }
+  if (!wBad) wBad = heatPairsChanged(kp32);
   if (qBad) heatQuietTables();
   if (iBad) heatIdleTables();
   if (bBad) heatRangeBand();

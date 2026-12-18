@@ -47,6 +47,89 @@ module.exports = function (test, check) {
     run(p, 1500, 250, "seed 3, 1088 wide, at the top speed");
   });
 
+  test("wasm: winter air, convection across a block edge and phase changes after a recount", function () {
+    var p = pair(3, 276);
+    both(p, function (h) {
+      var g = h.g, row = 10 * g.gw;
+      g.m.fill(h.mat.EMPTY);
+      g.hm.fill(h.mat.EMPTY);
+      g.T.fill(-8);
+      g.lat.fill(0);
+      g.T[row + 19] += 0.049;
+      g.T[row + 20] += 0.051;
+      g.T[row + 35] -= 0.6;
+      g.T[row + 52] += 0.6;
+      g.T[row + 84] = 90;
+      g.m[row + 117] = h.mat.WATER;
+      g.hm[row + 117] = h.mat.WATER;
+      g.lat[row + 117] = -1;
+      g.m[g.m.length - 1] = h.mat.STONE;
+    });
+    for (var i = 0; i < 12; i++) {
+      both(p, h => h.eval("heatStep(g)"));
+      same(p, "winter heat " + i);
+    }
+  });
+
+  test("wasm: sleeping sand mixed with stone preserves stamps, velocity and dice in both directions", function () {
+    var p = pair(7, 276);
+    both(p, function (h) {
+      var g = h.g, row = 10 * g.gw;
+      g.m.fill(h.mat.STONE);
+      g.vy.fill(3);
+      for (var x = 4; x < g.gw - 4; x++) {
+        if (x % 3) g.m[row + x] = h.mat.SAND;
+      }
+      g.stamp[row + 62] = g.tick + 1;
+      g.m[row + g.gw + 116] = h.mat.EMPTY;
+      g.hm.set(g.m);
+      g.T.fill(20);
+      g.lat.fill(0);
+    });
+    for (var i = 0; i < 3; i++) {
+      both(p, h => h.eval("sandStep(g)"));
+      same(p, "mixed sand " + i);
+    }
+  });
+
+  test("wasm: quiet mixed blocks respect the Float64 conduction cutoff and outside diagonals", function () {
+    var p = pair(14, 276);
+    both(p, function (h) {
+      var g = h.g, row = 20 * g.gw;
+      g.m.fill(h.mat.EMPTY);
+      g.T.fill(0);
+      g.lat.fill(0);
+      for (var x = 8; x < g.gw - 4; x += 16) g.m[row + x] = h.mat.STONE;
+      g.hm.set(g.m);
+      g.T[row + 18] = 0.049999997;
+      g.T[row + 34] = 0.05; // rounds just above .05 in Float32
+      g.T[row - g.gw + 51] = -1;
+      g.T[row - g.gw + 100] = -1;
+      g.T[row + 115] = 3;
+    });
+    for (var i = 0; i < 4; i++) {
+      both(p, h => h.eval("heatStep(g)"));
+      same(p, "mixed heat " + i);
+    }
+  });
+
+  test("wasm: material searches see edits, unaligned starts and the last partial block", function () {
+    var h = lib.open({ seed: 3, gw: 276 });
+    h.step(1);
+    var m = h.g.m, scan = h.eval("simScanner(g.m)"), last = m.length - 1;
+    check(!!scan, "expected the bound material view");
+    [h.mat.STEAM, h.mat.BREADBERRY, h.mat.FLOWER].forEach(function (v, kind) {
+      m.fill(0);
+      m[16] = m[last] = v;
+      check(scan.sim_find(1, kind) === 16, "missed lane 15");
+      m[17] = v;
+      check(scan.sim_find(17, kind) === 17, "missed a new neighbour");
+      check(scan.sim_find(18, kind) === last, "missed the tail");
+      check(scan.sim_find(last + 1, kind) === -1, "walked past the end");
+    });
+    check(h.eval("simScanner(g.m.slice()) === null"), "searched an unrelated grid");
+  });
+
   test("wasm: a wet orchard, falling pips, cups and burning rushes play identically above material 63", function () {
     var p = pair(13, 272);
     both(p, function (h) {

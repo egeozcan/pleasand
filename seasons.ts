@@ -154,11 +154,11 @@ function seasonStep(g: Game) {
 /* Exchange heat once per 32 ticks. Stagger the open sky across columns. */
 var BREEZE_TICKS = 32;
 function seasonBreeze(g: Game, target: number) {
-  var offset = g.tick % BREEZE_TICKS;
-  for (var x = offset; x < g.gw; x += BREEZE_TICKS) {
-    for (var j = x; j < g.m.length; j += g.gw) {
-      var m = g.m[j];
-      if (m === MAT.EMPTY) g.T[j] += clamp(target - g.T[j], -2, 2);
+  var offset = g.tick % BREEZE_TICKS, grid = g.m, temps = g.T, gw = g.gw;
+  for (var x = offset; x < gw; x += BREEZE_TICKS) {
+    for (var j = x; j < grid.length; j += gw) {
+      var m = grid[j];
+      if (m === MAT.EMPTY) temps[j] += clamp(target - temps[j], -2, 2);
       else if (!AIRY[m] && !P_LEAF[m]) break;
     }
   }
@@ -354,6 +354,7 @@ function evaporationReadout(g: Game, j: number) {
 function seasonRooms(g: Game, heat = true) {
   if (!g.indoor || g.indoor.length !== g.m.length) g.indoor = new Uint8Array(g.m.length);
   else g.indoor.fill(0);
+  var gw = g.gw, gh = g.gh, m = g.m, temps = g.T, marks = g.bmark, indoor = g.indoor;
   for (var s of g.sites) {
     if (!(s.done || s.hut || s.repair) || (s.handH && handAway(g, s))) continue;
     var left = s.x0 + 1, right = s.x1 - 1, top = s.y0, bottom = s.y1;
@@ -386,20 +387,23 @@ function seasonRooms(g: Game, heat = true) {
     /* Only the part under a standing roof counts. This follows a dome, a
        partly melted vault, or a hole the player has just made in a hut. */
     var safety = s.burning ? 1 : 2;
-    for (var x = Math.max(0, left); x <= right && x < g.gw; x++) {
-      var covered = s.kind === "baths" && s.done;
-      for (var y = Math.max(0, top); y <= bottom && y < g.gh; y++) {
-        var j = y * g.gw + x, v = g.m[j];
+    var y0 = Math.max(0, top), y1 = Math.min(bottom, gh - 1), x1 = Math.min(right, gw - 1);
+    var roofed = s.kind === "baths" && s.done, structure = s.dug || s.whole || s.kind === "tunnel";
+    var interior = dwelling ? s.iy0 : y0;
+    for (var x = Math.max(0, left); x <= x1; x++) {
+      var covered = roofed;
+      for (var y = y0; y <= y1; y++) {
+        var j = y * gw + x, v = m[j];
         if (!covered) {
           if (y > lastRoof) break;  /* furniture cannot replace a missing roof */
-          var structural = (g.bmark && g.bmark[j]) || s.dug || s.whole || s.kind === "tunnel";
+          var structural = !!(structure || (marks && marks[j]));
           if (dwelling && !s.dug) structural = structural && (v === MAT.WOOD || v === MAT.PLANK || v === MAT.BRICK || v === MAT.LADDER || v === MAT.THATCH);
-          covered = !!structural && !!SOLID[v] && (!P_PASS[v] || v === MAT.LADDER);
+          covered = structural && !!SOLID[v] && (!P_PASS[v] || v === MAT.LADDER);
           continue;
         }
-        if ((!dwelling || y >= s.iy0) && (AIRY[v] || P_PASS[v] || P_LEAF[v] || WET[v])) {
-          g.indoor[j] = Math.max(g.indoor[j], safety);
-          if (heat && AIRY[v] && g.T[j] < ROOM_TEMP) g.T[j] = ROOM_TEMP;
+        if (y >= interior && (AIRY[v] || P_PASS[v] || P_LEAF[v] || WET[v])) {
+          indoor[j] = Math.max(indoor[j], safety);
+          if (heat && AIRY[v] && temps[j] < ROOM_TEMP) temps[j] = ROOM_TEMP;
         }
       }
     }

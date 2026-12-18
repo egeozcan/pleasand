@@ -140,7 +140,7 @@ fn plant_tip(a: u8) -> bool {
 
 /* how many kinds of thing this port knows the rules of */
 const KNOWN_MATS: i32 = SPORES as i32 + 1;
-const ABI: i32 = 11;
+const ABI: i32 = 12;
 const FIRE_CAP: usize = 4096;
 static mut FIRE_BUF: [i32; FIRE_CAP] = [0; FIRE_CAP];
 
@@ -457,36 +457,16 @@ struct G {
     fast_hi: P<i32>,
     dmask: P<u8>,
     plist: P<i32>,
-    /* the heat step's scratch: which rows it passed by, and its bitsets (heat.ts heatBits) */
-    skip: P<u8>,
     may_phase: P<u8>,
-    ba: P<i32>,
-    bb: P<i32>,
-    bc: P<i32>,
-    bd: P<i32>,
-    be: P<i32>,
-    bf: P<i32>,
-    bk: P<i32>,
-    cp: P<i32>,
-    dn: P<i32>,
     gw: i32,
     gh: i32,
     n: i32,
-    nw: i32,
-    nb: i32,
     tick: u32,
     has_dmask: bool,
     plant_life: bool,
     curios: bool,
 }
 static mut GRID: Option<G> = None;
-
-/* how much scratch the heat step wants for a valley gw by gh, in bytes */
-fn scratch_layout(gw: i32, gh: i32) -> (i32, i32) {
-    let nw = gw >> 2;
-    let nb = (nw + 31) >> 5;
-    (nb, 4 * (7 * nb + 2 * gh * nb + gw * gh) + 2 * gh + 16)
-}
 
 /* -------------------------------------------------------------------
    THE DICE
@@ -993,19 +973,6 @@ unsafe fn word_t_in_band(t: &[f32], i: usize, bh: u32) -> bool {
     let p = t.as_ptr().add(i) as *const u32;
     *p <= bh && *p.add(1) <= bh && *p.add(2) <= bh && *p.add(3) <= bh
 }
-/* the word at cell i is cold now (heat.ts heatWordCold) */
-#[inline(always)]
-fn word_cold_sl(m32: &[u32], t: &[f32], lat: &[f32], i: usize, amb32: u32, aq_mask: u64) -> bool {
-    unsafe {
-        if !word_t_amb(t, i, amb32) {
-            return false;
-        }
-        if !word_lat_zero(lat, i) {
-            return false;
-        }
-        word_in_mask(sl_g(m32, i >> 2), aq_mask)
-    }
-}
 #[cold]
 #[inline(never)]
 fn recount_cell_sl(
@@ -1034,187 +1001,6 @@ fn recount_cell_sl(
         sl_s(ha, i, a);
         sl_s(hs, i, s);
     }
-}
-/* fused Step 0 (m != hm -> recount) + cold-word bitset snapshot for one row, 16 cells (4 words) at a time with SIMD128.
-   returns true iff every word on this row is cold (all cf[b] == -1) */
-fn snap_bits_sl<const RECOUNT: bool>(
-    m: &[u8],
-    m32: &[u32],
-    aux: &[u8],
-    sh: &[u8],
-    hm: &mut [u8],
-    ha: &mut [u8],
-    hs: &mut [u8],
-    t: &mut [f32],
-    lat: &mut [f32],
-    cf: &mut [i32],
-    a: usize,
-    nw: usize,
-    amb32: u32,
-    aq_mask: u64,
-) -> bool {
-    let nbk = (nw + 31) >> 5;
-    let empty_aq = (aq_mask & 1) != 0;
-    let mut i = a;
-    let mut k = a >> 2;
-    let mut all_bits: i32 = -1;
-    #[cfg(target_feature = "simd128")]
-    let amb_v = i32x4_splat(amb32 as i32);
-    #[cfg(target_feature = "simd128")]
-    let aq_v = mask_to_v128(aq_mask);
-    for b in 0..nbk {
-        let mut bits: i32 = 0;
-        let mut lim = nw - (b << 5);
-        if lim > 32 {
-            lim = 32;
-        }
-        let mut o: usize = 0;
-        #[cfg(target_feature = "simd128")]
-        while o + 4 <= lim {
-            chk_range(i, 16, m.len());
-            chk_range(i, 16, hm.len());
-            chk_range(i, 16, t.len());
-            chk_range(i, 16, lat.len());
-            unsafe {
-                let mv = v128_load_sl(m, i);
-                let all_empty = if RECOUNT {
-                    let hmv = v128_load_sl(hm, i);
-                    /* 78% of all 16-cell chunks are all-EMPTY with hm == 0: 1 OR proves both m == hm and all-EMPTY! */
-                    let ae = empty_aq && !v128_any_true(v128_or(mv, hmv));
-                    if !ae {
-                        let meq = i8x16_eq(mv, hmv);
-                        if !i8x16_all_true(meq) {
-                            let mut diff = (!i8x16_bitmask(meq)) & 0xFFFF;
-                            while diff != 0 {
-                                let tz = diff.trailing_zeros() as usize;
-                                diff &= diff - 1;
-                                recount_cell_sl(m, aux, sh, hm, ha, hs, t, lat, i + tz);
-                            }
-                        }
-                    }
-                    ae
-                } else {
-                    empty_aq && !v128_any_true(mv)
-                };
-                let eq0 = i32x4_eq(v128_load_sl(t, i), amb_v);
-                let eq1 = i32x4_eq(v128_load_sl(t, i + 4), amb_v);
-                let eq2 = i32x4_eq(v128_load_sl(t, i + 8), amb_v);
-                let eq3 = i32x4_eq(v128_load_sl(t, i + 12), amb_v);
-                if i32x4_all_true(v128_and(v128_and(eq0, eq1), v128_and(eq2, eq3))) {
-                    let l0 = v128_load_sl(lat, i);
-                    let l1 = v128_load_sl(lat, i + 4);
-                    let l2 = v128_load_sl(lat, i + 8);
-                    let l3 = v128_load_sl(lat, i + 12);
-                    let l_or = v128_or(v128_or(l0, l1), v128_or(l2, l3));
-                    if all_empty {
-                        if !v128_any_true(i32x4_shl(l_or, 1)) {
-                            bits |= 0xFi32 << o;
-                        } else {
-                            if !v128_any_true(i32x4_shl(l0, 1)) { bits |= 1i32 << o; }
-                            if !v128_any_true(i32x4_shl(l1, 1)) { bits |= 1i32 << (o + 1); }
-                            if !v128_any_true(i32x4_shl(l2, 1)) { bits |= 1i32 << (o + 2); }
-                            if !v128_any_true(i32x4_shl(l3, 1)) { bits |= 1i32 << (o + 3); }
-                        }
-                    } else {
-                        let m_miss = v128_not_in_mask_16(mv, aq_v);
-                        if !v128_any_true(v128_or(i32x4_shl(l_or, 1), m_miss)) {
-                            bits |= 0xFi32 << o;
-                        } else {
-                            let mm = i8x16_bitmask(m_miss);
-                            if (mm & 0x000F) == 0 && !v128_any_true(i32x4_shl(l0, 1)) { bits |= 1i32 << o; }
-                            if (mm & 0x00F0) == 0 && !v128_any_true(i32x4_shl(l1, 1)) { bits |= 1i32 << (o + 1); }
-                            if (mm & 0x0F00) == 0 && !v128_any_true(i32x4_shl(l2, 1)) { bits |= 1i32 << (o + 2); }
-                            if (mm & 0xF000) == 0 && !v128_any_true(i32x4_shl(l3, 1)) { bits |= 1i32 << (o + 3); }
-                        }
-                    }
-                } else if v128_any_true(v128_or(v128_or(eq0, eq1), v128_or(eq2, eq3))) {
-                    if i32x4_all_true(eq0)
-                        && !v128_any_true(i32x4_shl(v128_load_sl(lat, i), 1))
-                        && (all_empty || word_in_mask(sl_g(m32, k), aq_mask))
-                    {
-                        bits |= 1i32 << o;
-                    }
-                    if i32x4_all_true(eq1)
-                        && !v128_any_true(i32x4_shl(v128_load_sl(lat, i + 4), 1))
-                        && (all_empty || word_in_mask(sl_g(m32, k + 1), aq_mask))
-                    {
-                        bits |= 1i32 << (o + 1);
-                    }
-                    if i32x4_all_true(eq2)
-                        && !v128_any_true(i32x4_shl(v128_load_sl(lat, i + 8), 1))
-                        && (all_empty || word_in_mask(sl_g(m32, k + 2), aq_mask))
-                    {
-                        bits |= 1i32 << (o + 2);
-                    }
-                    if i32x4_all_true(eq3)
-                        && !v128_any_true(i32x4_shl(v128_load_sl(lat, i + 12), 1))
-                        && (all_empty || word_in_mask(sl_g(m32, k + 3), aq_mask))
-                    {
-                        bits |= 1i32 << (o + 3);
-                    }
-                }
-            }
-            k += 4;
-            i += 16;
-            o += 4;
-        }
-        while o < lim {
-            unsafe {
-                if RECOUNT {
-                    chk_range(i, 4, hm.len());
-                    if sl_g(m32, k) != *(hm.as_ptr().add(i) as *const u32) {
-                        for c in 0..4usize {
-                            if sl_g(m, i + c) != sl_g(hm, i + c) {
-                                recount_cell_sl(m, aux, sh, hm, ha, hs, t, lat, i + c);
-                            }
-                        }
-                    }
-                }
-                if word_t_amb(t, i, amb32)
-                    && word_lat_zero(lat, i)
-                    && word_in_mask(sl_g(m32, k), aq_mask)
-                {
-                    bits |= 1i32 << o;
-                }
-            }
-            k += 1;
-            i += 4;
-            o += 1;
-        }
-        if lim < 32 {
-            bits |= -1i32 << lim;
-        }
-        all_bits &= bits;
-        unsafe { sl_s(cf, b, bits) };
-    }
-    all_bits == -1
-}
-fn row_cold_now_sl(m32: &[u32], t: &[f32], lat: &[f32], cc: &[i32], sp: &[i32], a: usize, nw: usize, amb32: u32, aq_mask: u64) -> bool {
-    let nbk = (nw + 31) >> 5;
-    for b in 0..nbk {
-        if unsafe { sl_g(cc, b) | !sl_g(sp, b) } != -1 {
-            return false;
-        }
-    }
-    for b in 0..nbk {
-        let mut s = unsafe { !sl_g(sp, b) };
-        while s != 0 {
-            let k = (s as u32).trailing_zeros() as usize;
-            s &= s.wrapping_sub(1);
-            if !word_cold_sl(m32, t, lat, a + (((b << 5) + k) << 2), amb32, aq_mask) {
-                return false;
-            }
-        }
-    }
-    true
-}
-fn row_cold_fresh_sl(m32: &[u32], t: &[f32], lat: &[f32], a: usize, nw: usize, amb32: u32, aq_mask: u64) -> bool {
-    for k in 0..nw {
-        if !word_cold_sl(m32, t, lat, a + (k << 2), amb32, aq_mask) {
-            return false;
-        }
-    }
-    true
 }
 /* exact power-of-2 check: (k * d) * ic === (k * ic) * d bit-for-bit in IEEE-754 f64 when ic is a normal power of 2 */
 #[inline(always)]
@@ -1302,7 +1088,13 @@ unsafe fn cond_vert_f64x2(
     *oc |= v128_any_true(u32x4_gt(t_f32, bh_v)) as u32;
 }
 
-/* heat.ts heatIdleWord, reusing preloaded SIMD tv/rv/bv/dr/db (already checked <= 0.051 on simd128) */
+// Largest Float32 strictly below the Float64 cutoff. A rounded difference
+// at or below it cannot cross .05 in double precision. Borderline lanes
+// take the normal conduction path, which uses the original Float64 test.
+#[cfg(target_feature = "simd128")]
+const QUIET_DIFF: f32 = 0.049999997;
+
+/* heat.ts heatIdleWord. The SIMD caller already checked conduction. */
 #[inline(always)]
 fn idle_word_sl(
     m: &[u8],
@@ -1313,10 +1105,6 @@ fn idle_word_sl(
     no_conv_mask: u64,
     liq: &[u8; 256],
     #[cfg(target_feature = "simd128")] tv: v128,
-    #[cfg(target_feature = "simd128")] rv: v128,
-    #[cfg(target_feature = "simd128")] bv: v128,
-    #[cfg(target_feature = "simd128")] dr: v128,
-    #[cfg(target_feature = "simd128")] db: v128,
 ) -> bool {
     unsafe {
         chk_range(i - gw - 1, 6, m.len());
@@ -1326,28 +1114,6 @@ fn idle_word_sl(
         chk_range(i + gw, 4, t.len());
         let t_ptr = t.as_ptr();
         let m_ptr = m.as_ptr();
-        #[cfg(target_feature = "simd128")]
-        {
-            /* fast 4-instruction f32x4 accept (<= 0.049 guarantees exact f64 diff <= 0.05 up to 4000°) */
-            let thr_lo = f32x4_splat(0.049);
-            if !i32x4_all_true(v128_and(f32x4_le(dr, thr_lo), f32x4_le(db, thr_lo))) {
-                /* exact IEEE-754 double-precision tie-breaker via f64x2 */
-                let thr = f64x2_splat(0.05);
-                let t01 = f64x2_promote_low_f32x4(tv);
-                let t23 = f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(tv, tv));
-                let r01 = f64x2_promote_low_f32x4(rv);
-                let r23 = f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(rv, rv));
-                let b01 = f64x2_promote_low_f32x4(bv);
-                let b23 = f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(bv, bv));
-                let ok_r01 = f64x2_le(f64x2_abs(f64x2_sub(r01, t01)), thr);
-                let ok_r23 = f64x2_le(f64x2_abs(f64x2_sub(r23, t23)), thr);
-                let ok_b01 = f64x2_le(f64x2_abs(f64x2_sub(b01, t01)), thr);
-                let ok_b23 = f64x2_le(f64x2_abs(f64x2_sub(b23, t23)), thr);
-                if !i64x2_all_true(v128_and(v128_and(ok_r01, ok_r23), v128_and(ok_b01, ok_b23))) {
-                    return false;
-                }
-            }
-        }
         #[cfg(not(target_feature = "simd128"))]
         {
             let b = i + gw;
@@ -1591,7 +1357,7 @@ fn air_word_conv<const MODE: u8>(
 /* heat.ts heatAirWord: specialized for 4 known-EMPTY cells with SIMD f64x2 no-convection path
    and const-specialized MODE 1/2 convecting path */
 #[inline(always)]
-fn air_word_sl(
+fn air_word_sl<const OPEN: bool>(
     m: &[u8],
     m32: &[u32],
     tt: &mut [f32],
@@ -1622,9 +1388,9 @@ fn air_word_sl(
         let k00 = *kp_t.get_unchecked(0) as f64;
         let up0 = i0 - gw;
         let dn0 = i0 + gw;
-        let up_all_air = sl_g(m32, up0 >> 2) == 0 && *m_ptr.add(up0 - 1) == 0 && *m_ptr.add(up0 + 4) == 0;
-        let dn_all_air = sl_g(m32, dn0 >> 2) == 0;
-        let r4_air = *m_ptr.add(i0 + 4) == 0;
+        let up_all_air = OPEN || sl_g(m32, up0 >> 2) == 0 && *m_ptr.add(up0 - 1) == 0 && *m_ptr.add(up0 + 4) == 0;
+        let dn_all_air = OPEN || sl_g(m32, dn0 >> 2) == 0;
+        let r4_air = OPEN || *m_ptr.add(i0 + 4) == 0;
 
         /* Open-sky fast paths (up_all_air && dn_all_air): covers ~98.6% of all non-idle air words */
         if up_all_air && dn_all_air {
@@ -1637,16 +1403,22 @@ fn air_word_sl(
                 let uv1 = v128_load_raw(t_ptr, up0 - 1, t_len);
                 let uv2 = v128_load_raw(t_ptr, up0 + 1, t_len);
                 let eps = f32x4_splat(0.45);
-                let umin = f32x4_min(uv0, f32x4_min(uv1, uv2));
-                let up_ok = f32x4_le(f32x4_sub(tv, umin), eps);
+                // Check the three neighbours separately. A NaN rejects the fast path.
+                let up_ok = v128_and(f32x4_le(f32x4_sub(tv, uv0), eps), v128_and(
+                    f32x4_le(f32x4_sub(tv, uv1), eps), f32x4_le(f32x4_sub(tv, uv2), eps)));
                 let dn_ok = f32x4_le(f32x4_sub(bv, tv), eps);
                 let rt_ok = f32x4_le(dr, eps);
                 if i32x4_all_true(v128_and(up_ok, v128_and(dn_ok, rt_ok))) {
+                    let quiet = f32x4_splat(QUIET_DIFF);
+                    if i32x4_all_true(v128_and(f32x4_le(dr, quiet), f32x4_le(f32x4_abs(f32x4_sub(tv, bv)), quiet))) {
+                        *oob_cur |= v128_any_true(u32x4_gt(tv, u32x4_splat(bh))) as u32;
+                        return;
+                    }
                     let mut oc = *oob_cur;
                     let mut od = *oob_dn;
                     let b01 = f64x2_promote_low_f32x4(bv);
                     let b23 = f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(bv, bv));
-                    let (t01, t23) = if i32x4_all_true(f32x4_le(dr, f32x4_splat(0.049))) {
+                    let (t01, t23) = if i32x4_all_true(f32x4_le(dr, f32x4_splat(QUIET_DIFF))) {
                         /* ZERO horizontal conduction: 100% pure f64x2 SIMD vertical conduction! */
                         (
                             f64x2_promote_low_f32x4(tv),
@@ -1864,7 +1636,7 @@ fn solid_word_sl(
             if sl_g(m32, dn0 >> 2) == wq {
                 let b01 = f64x2_promote_low_f32x4(bv);
                 let b23 = f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(bv, bv));
-                let (t01, t23) = if i32x4_all_true(f32x4_le(dr, f32x4_splat(0.049))) {
+                let (t01, t23) = if i32x4_all_true(f32x4_le(dr, f32x4_splat(QUIET_DIFF))) {
                     (
                         f64x2_promote_low_f32x4(tv),
                         f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(tv, tv)),
@@ -2054,7 +1826,7 @@ fn solid_word_sl(
         *oob_dn = od;
     }
 }
-/* heat.ts heatSteadyScan: SIMD128 + u64 BQ_MASK + bit-run skipping */
+/* heat.ts heatSteadyScan: SIMD128 + u64 BQ_MASK */
 #[inline(always)]
 fn steady_word(g: &G, i: i32, bh: u32, bq_mask: u64) -> bool {
     let w = g.m32.g(i >> 2);
@@ -2069,6 +1841,11 @@ fn steady_word(g: &G, i: i32, bh: u32, bq_mask: u64) -> bool {
             return false;
         }
         let tv = v128_load_p(g.t, iu);
+        // A winter sky is below the general band but still well inside
+        // air's phase limits. Compare absolute bits so NaNs also fall through.
+        if w == 0 && LO[0] <= -1.0e9 && HI[0] >= 1.0e9 {
+            return i32x4_all_true(u32x4_le(f32x4_abs(tv), f32x4_splat(1.0e9)));
+        }
         i32x4_all_true(u32x4_le(tv, u32x4_splat(bh)))
     }
     #[cfg(not(target_feature = "simd128"))]
@@ -2089,30 +1866,42 @@ fn steady_scan(g: &G, mut i: i32, end: i32, bh: u32, bq_mask: u64) -> i32 {
     }
     end
 }
-fn steady_scan_k(g: &G, mut i: i32, end: i32, bh: u32, bq_mask: u64, kk: P<i32>, r: i32, nw: i32) -> i32 {
-    while i < end {
-        let k = (i - r) >> 2;
-        let bits = ((kk.g(k >> 5) as u32) >> (k & 31)) as i32;
-        if (bits & 1) != 0 {
-            let nb = !bits;
-            let mut run = if nb == 0 { 32 } else { (nb as u32).trailing_zeros() as i32 };
-            if k + run > nw {
-                run = nw - k;
-            }
-            i += run << 2;
-            continue;
-        }
-        if !steady_word(g, i, bh, bq_mask) {
-            return i;
-        }
-        i += 4;
-    }
-    end
-}
+// Conduction reads right and down. Convection also reads the three cells
+// above. Test them live, after the previous block has finished writing.
+#[cfg(target_feature = "simd128")]
 #[inline(always)]
-fn fill_sl(s: &mut [i32], v: i32) {
-    for x in s.iter_mut() {
-        *x = v;
+fn uniform16(temps: &[f32], i: usize, gw: usize, t: f32) -> bool {
+    let tv = f32x4_splat(t);
+    let same = |j| unsafe {
+        let delta = |k| v128_xor(v128_load_sl(temps, k), tv);
+        let a = v128_or(delta(j), delta(j + 4));
+        let b = v128_or(delta(j + 8), delta(j + 12));
+        !v128_any_true(v128_or(a, b))
+    };
+    same(i) && same(i + gw) && same(i - gw)
+        && unsafe { sl_g(temps, i + 16) == t && sl_g(temps, i - gw - 1) == t && sl_g(temps, i - gw + 16) == t }
+}
+
+#[cfg(target_feature = "simd128")]
+#[inline(always)]
+fn quiet16(t: &[f32], i: usize, gw: usize, bh: u32) -> bool {
+    unsafe {
+        // If adjacent cells differ by at most .05, the vertical bound
+        // also excludes both diagonals inside the block (.44 + .05 < .5).
+        let quiet = |j| {
+            let v = v128_load_sl(t, j);
+            let d = |k| f32x4_abs(f32x4_sub(v, v128_load_sl(t, k)));
+            let thr = f32x4_splat(QUIET_DIFF);
+            let across = f32x4_le(d(j + 1), thr);
+            let down = f32x4_le(d(j + gw), thr);
+            let up = f32x4_le(f32x4_sub(v, v128_load_sl(t, j - gw)), f32x4_splat(0.44));
+            v128_and(v128_and(across, down), v128_and(up, u32x4_le(v, u32x4_splat(bh))))
+        };
+        let a = v128_and(quiet(i), quiet(i + 4));
+        let b = v128_and(quiet(i + 8), quiet(i + 12));
+        i32x4_all_true(v128_and(a, b))
+            && sl_g(t, i) - sl_g(t, i - gw - 1) <= 0.49
+            && sl_g(t, i + 15) - sl_g(t, i - gw + 16) <= 0.49
     }
 }
 
@@ -2133,11 +1922,7 @@ fn heat_step(g: &G) {
     let bh = unsafe { BAND_HI32 };
     let airw = unsafe { AIRW };
 
-    /* 0 + 1. recount changed cells (fused per row into snap_bits_sl) + make/lose/move heat
-       (zero js_* calls other than js_rnd when mode == 0: disjoint Rust slices unlock LLVM noalias) */
-    let nw = g.nw as usize;
-    let nbk = g.nb as usize;
-    let pad: i32 = if (nw & 31) == 0 { 0 } else { -1i32 << (nw & 31) };
+    // The heat pass reads its neighbours live, so it only needs one flag per row for phase changes.
     let mut nf: usize = 0;
     {
         let m_sl = unsafe { core::slice::from_raw_parts(g.m.p as *const u8, n) };
@@ -2152,18 +1937,8 @@ fn heat_step(g: &G) {
         let lat_sl = unsafe { core::slice::from_raw_parts_mut(g.lat.p, n) };
         let fast_sl = unsafe { core::slice::from_raw_parts_mut(g.fast.p, n) };
         let fast_hi_sl = unsafe { core::slice::from_raw_parts_mut(g.fast_hi.p, n) };
-        let skip_sl = unsafe { core::slice::from_raw_parts_mut(g.skip.p, gh) };
         let may_sl = unsafe { core::slice::from_raw_parts_mut(g.may_phase.p, gh) };
         may_sl.fill(0);
-        let mut cc = unsafe { core::slice::from_raw_parts_mut(g.ba.p, nbk) };
-        let mut cn = unsafe { core::slice::from_raw_parts_mut(g.bb.p, nbk) };
-        let mut sp = unsafe { core::slice::from_raw_parts_mut(g.bc.p, nbk) };
-        let mut sc = unsafe { core::slice::from_raw_parts_mut(g.bd.p, nbk) };
-        let aw = unsafe { core::slice::from_raw_parts_mut(g.be.p, nbk) };
-        let ic_ = unsafe { core::slice::from_raw_parts_mut(g.bf.p, nbk) };
-        let cpa = unsafe { core::slice::from_raw_parts_mut(g.cp.p, gh * nbk) };
-        let dna = unsafe { core::slice::from_raw_parts_mut(g.dn.p, gh * nbk) };
-
         let kp_p = &raw const KP as *const f32;
         let ic_p = &raw const IC as *const f32;
         let hc_p = &raw const HC as *const f32;
@@ -2176,67 +1951,30 @@ fn heat_step(g: &G) {
         let draught = unsafe { W_DRAUGHT };
         let mut rng = LocalRng::load();
         let pure_s1 = rng.mode != 0;
-        if !pure_s1 {
-            for j in 0..n {
-                if unsafe { sl_g(m_sl, j) != sl_g(hm_sl, j) } {
-                    recount_cell_sl(m_sl, aux_sl, sh_sl, hm_sl, ha_sl, hs_sl, t_sl, lat_sl, j);
+        // Recount material changes before any neighbour can exchange heat.
+        let mut j = 0;
+        #[cfg(target_feature = "simd128")]
+        while j + 16 <= n {
+            unsafe {
+                let v = v128_load_sl(m_sl, j);
+                let old = v128_load_sl(hm_sl, j);
+                let mut diff = i8x16_bitmask(i8x16_ne(v, old));
+                while diff != 0 {
+                    let k = diff.trailing_zeros() as usize;
+                    diff &= diff - 1;
+                    recount_cell_sl(m_sl, aux_sl, sh_sl, hm_sl, ha_sl, hs_sl, t_sl, lat_sl, j + k);
                 }
             }
+            j += 16;
         }
-
-        fill_sl(sp, -1);
-        let mut prev_sp_all = true;
-        let mut cur_cc_all = if pure_s1 {
-            snap_bits_sl::<true>(m_sl, m32_sl, aux_sl, sh_sl, hm_sl, ha_sl, hs_sl, t_sl, lat_sl, cc, 0, nw, ab, aq_mask)
-        } else {
-            false
-        };
-        let mut prev_s: i32;
+        while j < n {
+            if unsafe { sl_g(m_sl, j) != sl_g(hm_sl, j) } {
+                recount_cell_sl(m_sl, aux_sl, sh_sl, hm_sl, ha_sl, hs_sl, t_sl, lat_sl, j);
+            }
+            j += 1;
+        }
         for y in 0..gh {
             let row = y * gw;
-            let next_cn_all = if pure_s1 {
-                if y < gh1 {
-                    snap_bits_sl::<true>(m_sl, m32_sl, aux_sl, sh_sl, hm_sl, ha_sl, hs_sl, t_sl, lat_sl, cn, row + gw, nw, ab, aq_mask)
-                } else {
-                    fill_sl(cn, -1);
-                    true
-                }
-            } else {
-                false
-            };
-            if pure_s1
-                && next_cn_all
-                && ((cur_cc_all && prev_sp_all) || row_cold_now_sl(m32_sl, t_sl, lat_sl, cc, sp, row, nw, ab, aq_mask))
-                && (y == 0 || unsafe { sl_g(skip_sl, y - 1) } == 1 || row_cold_fresh_sl(m32_sl, t_sl, lat_sl, row - gw, nw, ab, aq_mask))
-            {
-                unsafe { sl_s(skip_sl, y, 1) };
-                if !prev_sp_all {
-                    fill_sl(sp, -1);
-                    prev_sp_all = true;
-                }
-                core::mem::swap(&mut cc, &mut cn);
-                cur_cc_all = next_cn_all;
-                continue;
-            }
-            prev_sp_all = false;
-            unsafe { sl_s(skip_sl, y, 0) };
-            if pure_s1 {
-                for bq in 0..nbk {
-                    let lo2 = if bq > 0 { ((unsafe { sl_g(sp, bq - 1) } as u32) >> 31) as i32 } else { 1 };
-                    let mut hi2 = if bq + 1 < nbk { unsafe { sl_g(sp, bq + 1) << 31 } } else { i32::MIN };
-                    let s0 = unsafe { sl_g(sp, bq) };
-                    let bits = s0 & ((s0 << 1) | lo2) & ((((s0 as u32) >> 1) as i32) | hi2);
-                    hi2 = if bq + 1 < nbk { unsafe { sl_g(cc, bq + 1) << 31 } } else { i32::MIN };
-                    let c0 = unsafe { sl_g(cc, bq) };
-                    unsafe {
-                        sl_s(aw, bq, bits & c0 & ((((c0 as u32) >> 1) as i32) | hi2) & sl_g(cn, bq));
-                        sl_s(sc, bq, 0);
-                        sl_s(ic_, bq, 0);
-                    }
-                }
-                unsafe { sl_s(sc, nbk - 1, pad) };
-            }
-            prev_s = 1;
             let mut oob_up: u32 = 0;
             let mut oob_cur: u32 = 0;
             let mut oob_dn: u32 = 0;
@@ -2244,20 +1982,57 @@ fn heat_step(g: &G) {
             while x < gw {
                 let i = row + x;
                 if pure_s1 && (x & 3) == 0 {
-                    let kw = x >> 2;
-                    let bw = kw >> 5;
-                    let ow = kw & 31;
-                    if prev_s == 1 {
-                        let bits = ((unsafe { sl_g(aw, bw) } as u32) >> ow) as i32;
-                        if (bits & 1) != 0 {
-                            let nb = !bits;
-                            let mut run = if nb == 0 { 32 } else { (nb as u32).trailing_zeros() as usize };
-                            if kw + run > nw {
-                                run = nw - kw;
+                    #[cfg(target_feature = "simd128")]
+                    if (x & 15) == 4 && y > 0 && y < gh1 && x + 16 < gw {
+                        let end = x + 16;
+                        let mv = unsafe { v128_load_sl(m_sl, i) };
+                        let sky = airw && !v128_any_true(mv);
+                        if sky || !v128_any_true(v128_not_in_mask_16(mv, mask_to_v128(iq_mask))) {
+                            // Even a stationary block can contain latent heat or
+                            // a material outside the common phase-change band.
+                            if oob_cur == 0 {
+                                let latent = unsafe {
+                                    let a = v128_or(v128_load_sl(lat_sl, i), v128_load_sl(lat_sl, i + 4));
+                                    let b = v128_or(v128_load_sl(lat_sl, i + 8), v128_load_sl(lat_sl, i + 12));
+                                    v128_any_true(v128_or(a, b))
+                                };
+                                let in_band = if sky {
+                                    mat_in_mask(EMPTY, bq_mask)
+                                } else {
+                                    !v128_any_true(v128_not_in_mask_16(mv, mask_to_v128(bq_mask)))
+                                };
+                                oob_cur = (latent || !in_band) as u32;
                             }
-                            let mask = if run == 32 { -1 } else { ((1i32 << run).wrapping_sub(1)).wrapping_shl(ow as u32) };
-                            unsafe { sl_s(sc, bw, sl_g(sc, bw) | mask) };
-                            x += run << 2;
+                            let t = unsafe { sl_g(t_sl, i) };
+                            if uniform16(t_sl, i, gw, t) {
+                                oob_cur |= (t.to_bits() > bh) as u32;
+                                x = end;
+                                continue;
+                            }
+                            if quiet16(t_sl, i, gw, bh) {
+                                x = end;
+                                continue;
+                            }
+                        }
+                        let open = sky && unsafe {
+                            let up = v128_load_sl(m_sl, i - gw);
+                            let dn = v128_load_sl(m_sl, i + gw);
+                            !v128_any_true(v128_or(up, dn)) &&
+                                (sl_g(m_sl, i - gw - 1) | sl_g(m_sl, i - gw + 16) | sl_g(m_sl, i + 16)) == 0
+                        };
+                        if open {
+                            while x < end {
+                                let j = row + x;
+                                unsafe {
+                                    let tv = v128_load_sl(t_sl, j);
+                                    let bv = v128_load_sl(t_sl, j + gw);
+                                    let rv = v128_load_sl(t_sl, j + 1);
+                                    let dr = f32x4_abs(f32x4_sub(rv, tv));
+                                    air_word_sl::<true>(m_sl, m32_sl, t_sl, j, gw, &KP, &IC, bh, &mut rng,
+                                        tv, bv, dr, &mut oob_up, &mut oob_cur, &mut oob_dn);
+                                }
+                                x += 4;
+                            }
                             continue;
                         }
                     }
@@ -2278,26 +2053,23 @@ fn heat_step(g: &G) {
                                 && (x == 0 || unsafe { sl_g(t_sl, i - gw - 1) }.to_bits() == ab)
                                 && (x + 4 == gw || unsafe { sl_g(t_sl, i - gw + 4) }.to_bits() == ab)));
                     if cold {
-                        unsafe { sl_s(sc, bw, sl_g(sc, bw) | (1i32 << ow)) };
                         /* note: cold in Step 1 didn't check lat of word i; if lat != 0, mark may_phase */
                         if oob_cur == 0 && unsafe { !word_lat_zero(lat_sl, i) } {
                             oob_cur = 1;
                         }
-                        prev_s = 1;
                         x += 4;
                         continue;
                     }
-                    prev_s = 0;
                     if x > 0 && x + 4 < gw && y > 0 && y < gh1 {
                         #[cfg(target_feature = "simd128")]
-                        let (rv, bv, dr, db, maybe_idle) = unsafe {
+                        let (bv, dr, maybe_idle) = unsafe {
                             let rv = v128_load_sl(t_sl, i + 1);
                             let bv = v128_load_sl(t_sl, i + gw);
                             let dr = f32x4_abs(f32x4_sub(rv, tv));
                             let db = f32x4_abs(f32x4_sub(bv, tv));
-                            let thr_hi = f32x4_splat(0.051);
-                            let mi = i32x4_all_true(v128_and(f32x4_le(dr, thr_hi), f32x4_le(db, thr_hi)));
-                            (rv, bv, dr, db, mi)
+                            let quiet = f32x4_splat(QUIET_DIFF);
+                            let mi = i32x4_all_true(v128_and(f32x4_le(dr, quiet), f32x4_le(db, quiet)));
+                            (bv, dr, mi)
                         };
                         #[cfg(not(target_feature = "simd128"))]
                         let maybe_idle = true;
@@ -2306,13 +2078,8 @@ fn heat_step(g: &G) {
                             && idle_word_sl(
                                 m_sl, t_sl, i, gw, wq, no_conv_mask, unsafe { &LIQ },
                                 #[cfg(target_feature = "simd128")] tv,
-                                #[cfg(target_feature = "simd128")] rv,
-                                #[cfg(target_feature = "simd128")] bv,
-                                #[cfg(target_feature = "simd128")] dr,
-                                #[cfg(target_feature = "simd128")] db,
                             )
                         {
-                            unsafe { sl_s(ic_, bw, sl_g(ic_, bw) | (1i32 << ow)) };
                             if oob_cur == 0 {
                                 #[cfg(target_feature = "simd128")]
                                 let in_band = i32x4_all_true(u32x4_le(tv, u32x4_splat(bh)));
@@ -2322,7 +2089,6 @@ fn heat_step(g: &G) {
                                     oob_cur = 1;
                                 }
                             }
-                            prev_s = 1;
                             x += 4;
                             continue;
                         }
@@ -2330,7 +2096,7 @@ fn heat_step(g: &G) {
                             if oob_cur == 0 && (!mat_in_mask(EMPTY, bq_mask) || unsafe { !word_lat_zero(lat_sl, i) }) {
                                 oob_cur = 1;
                             }
-                            air_word_sl(
+                            air_word_sl::<false>(
                                 m_sl, m32_sl, t_sl, i, gw, unsafe { &KP }, unsafe { &IC }, bh, &mut rng,
                                 #[cfg(target_feature = "simd128")] tv,
                                 #[cfg(target_feature = "simd128")] bv,
@@ -2560,19 +2326,6 @@ fn heat_step(g: &G) {
             if oob_dn != 0 && y < gh1 {
                 unsafe { sl_s(may_sl, y + 1, 1) };
             }
-            if pure_s1 {
-                let mut kw = y * nbk;
-                for bq in 0..nbk {
-                    unsafe {
-                        sl_s(cpa, kw, sl_g(sc, bq) & sl_g(cc, bq));
-                        sl_s(dna, kw, sl_g(sc, bq) | sl_g(ic_, bq));
-                    }
-                    kw += 1;
-                }
-                core::mem::swap(&mut sp, &mut sc);
-                core::mem::swap(&mut cc, &mut cn);
-                cur_cc_all = next_cn_all;
-            }
         }
         rng.store();
         /* metal gets a few more goes, between metal only, so a bar carries heat end to end */
@@ -2618,56 +2371,24 @@ fn heat_step(g: &G) {
     let tt = g.t;
     let lat = g.lat;
     let aux = g.aux;
-    let skip = g.skip;
     let may_phase = g.may_phase;
-    let cpa = g.cp;
-    let dna = g.dn;
-    let kk = g.bk;
     let gw_i = g.gw;
     let gh_i = g.gh;
-    let gh1_i = gh_i - 1;
-    let nw_i = g.nw;
-    let nbk_i = g.nb;
     let mut still = true;
     let mut next_row_dirty = false;
     let pure_rng = unsafe { RNG_MODE != 0 };
-    let s2 = pure_rng && has_bq2;
     let mut i: i32 = 0;
     for y in 0..gh_i {
         let end = i + gw_i;
-        let mut row_still = still && !next_row_dirty;
+        let row_still = still && !next_row_dirty;
         next_row_dirty = false;
-        if pure_rng && row_still
-            && ((skip.g(y) == 1 && (y == gh1_i || skip.g(y + 1) == 1))
-                || (has_bq2 && aq_in_bq && may_phase.g(y) == 0))
-        {
+        if pure_rng && row_still && has_bq2 && aq_in_bq && may_phase.g(y) == 0 {
             i = end;
             continue;
         }
-        if s2 && row_still {
-            let r2 = y * nbk_i;
-            let o2 = r2 + nbk_i;
-            let sy = skip.g(y) == 1;
-            let sn = y == gh1_i || skip.g(y + 1) == 1;
-            for bq in 0..nbk_i {
-                let cp = if sy { -1 } else { cpa.g(r2 + bq) };
-                if sn {
-                    kk.s(bq, cp);
-                    continue;
-                }
-                let dn = dna.g(o2 + bq);
-                let dl = if bq > 0 { ((dna.g(o2 + bq - 1) as u32) >> 31) as i32 } else { 1 };
-                let dr = if bq + 1 < nbk_i { dna.g(o2 + bq + 1) << 31 } else { i32::MIN };
-                kk.s(bq, cp & dn & ((dn << 1) | dl) & ((((dn as u32) >> 1) as i32) | dr));
-            }
-        }
         while i < end {
             if pure_rng && (i & 3) == 0 && has_bq2 {
-                i = if row_still && s2 {
-                    steady_scan_k(g, i, end, bh, bq_mask, kk, end - gw_i, nw_i)
-                } else {
-                    steady_scan(g, i, end, bh, bq_mask)
-                };
+                i = steady_scan(g, i, end, bh, bq_mask);
                 if i >= end {
                     break;
                 }
@@ -2687,9 +2408,7 @@ fn heat_step(g: &G) {
                 if l <= 0.0 {
                     if !pure_rng || v == GUNPOWDER || v == FIREWORK || v == NUKE {
                         still = false;
-                        row_still = false;
                     } else if v == SALTWATER || v == MUD {
-                        row_still = false;
                         next_row_dirty = true;
                     }
                     let q = heat_q(g, i);
@@ -2705,9 +2424,7 @@ fn heat_step(g: &G) {
                 if e >= l * heat_f(g.sh.g(i)) {
                     if !pure_rng || v == GUNPOWDER || v == FIREWORK || v == NUKE {
                         still = false;
-                        row_still = false;
                     } else if v == SALTWATER || v == MUD {
-                        row_still = false;
                         next_row_dirty = true;
                     }
                     lat.s(i, e as f32);
@@ -2722,9 +2439,7 @@ fn heat_step(g: &G) {
                 if l <= 0.0 {
                     if !pure_rng {
                         still = false;
-                        row_still = false;
                     } else if v == SALTWATER || v == MUD {
-                        row_still = false;
                         next_row_dirty = true;
                     }
                     let q = heat_q(g, i);
@@ -2740,9 +2455,7 @@ fn heat_step(g: &G) {
                 if -e >= l * heat_f(g.sh.g(i)) {
                     if !pure_rng {
                         still = false;
-                        row_still = false;
                     } else if v == SALTWATER || v == MUD {
-                        row_still = false;
                         next_row_dirty = true;
                     }
                     lat.s(i, e as f32);
@@ -4274,6 +3987,38 @@ fn rest_plant_word(g: &G, i0: i32, q: i32, tk: u32, not_wet_mask: u64) -> bool {
     }
 }
 
+// A mixed strip of sand and fixed material can rest as a unit. Check
+// only the neighbours of the sand lanes, and consume one draw per grain.
+#[cfg(target_feature = "simd128")]
+#[inline(always)]
+fn sand_strip(g: &G, i: i32, still: u64, sc: u64, sn: u64) -> bool {
+    unsafe {
+        let mv = v128_load_p(g.m, i as usize);
+        let sand = i8x16_eq(mv, u8x16_splat(SAND));
+        let allowed = mask_to_v128(still | (1 << SAND));
+        if !v128_any_true(sand) || v128_any_true(v128_not_in_mask_16(mv, allowed)) {
+            return false;
+        }
+        let j = (i + g.gw) as usize;
+        let can_fall = |k| v128_not_in_mask_16(v128_load_p(g.m, k), mask_to_v128(sc));
+        let float = v128_not_in_mask_16(v128_load_p(g.m, (i - g.gw) as usize), mask_to_v128(sn));
+        let sides = v128_or(can_fall(j - 1), can_fall(j + 1));
+        if v128_any_true(v128_and(sand, v128_or(sides, v128_or(can_fall(j), float)))) {
+            return false;
+        }
+        let stamped = |k| i32x4_eq(v128_load_p(g.stamp, (i + k) as usize), u32x4_splat(g.tick));
+        if v128_any_true(v128_or(v128_or(stamped(0), stamped(4)), v128_or(stamped(8), stamped(12)))) {
+            return false;
+        }
+        let vy = v128_load_p(g.vy, i as usize);
+        if v128_any_true(v128_and(vy, sand)) {
+            v128_store(g.vy.p.add(i as usize).cast(), v128_andnot(vy, sand));
+        }
+        skip_rnd(i8x16_bitmask(sand).count_ones());
+        true
+    }
+}
+
 fn sand_step(g: &G, parity: i32) {
     let gw = g.gw;
     let gh = g.gh;
@@ -4365,6 +4110,13 @@ fn sand_step(g: &G, parity: i32) {
                         x = i - row;
                     }
                     if inner_y && x >= 4 && x < gw - 1 {
+                        #[cfg(target_feature = "simd128")]
+                        if s_ok && still_mask_ok && x >= 16 && unsafe { RNG_MODE != 0 }
+                            && sand_strip(g, i - 15, still_mask, sc_mask, sn_mask)
+                        {
+                            x -= 16;
+                            continue;
+                        }
                         if w == SAND4 && s_ok && rest_sand_word(g, q << 2, q, tk, sc_mask, sn_mask) {
                             x -= 4;
                             continue;
@@ -4451,6 +4203,13 @@ fn sand_step(g: &G, parity: i32) {
                         x = i - row;
                     }
                     if inner_y && x > 0 && x + 4 < gw {
+                        #[cfg(target_feature = "simd128")]
+                        if s_ok && still_mask_ok && x + 16 < gw && unsafe { RNG_MODE != 0 }
+                            && sand_strip(g, i, still_mask, sc_mask, sn_mask)
+                        {
+                            x += 16;
+                            continue;
+                        }
                         if w == SAND4 && s_ok && rest_sand_word(g, i, q, tk, sc_mask, sn_mask) {
                             x += 4;
                             continue;
@@ -5183,7 +4942,8 @@ pub extern "C" fn sim_heat_consts(has_bq2: i32, band_hi32: i32, airw: i32, amb32
 }
 #[no_mangle]
 pub extern "C" fn sim_scratch_bytes(gw: i32, gh: i32) -> i32 {
-    scratch_layout(gw, gh).1
+    // Overflow metal pairs, followed by one phase flag per row.
+    4 * gw * gh + gh
 }
 /* the grid's arrays, where JS has put them (sim.js simLayout). every one starts on a 16-byte boundary */
 #[no_mangle]
@@ -5208,25 +4968,8 @@ pub extern "C" fn sim_bind(
     gh: i32,
 ) {
     let n = gw * gh;
-    let (nbk, _) = scratch_layout(gw, gh);
-    let mut s = scratch;
-    let mut take = |words: i32| {
-        let p = s;
-        s += words * 4;
-        p
-    };
-    let ba = take(nbk);
-    let bb = take(nbk);
-    let bc = take(nbk);
-    let bd = take(nbk);
-    let be = take(nbk);
-    let bf = take(nbk);
-    let bk = take(nbk);
-    let cp = take(gh * nbk);
-    let dn = take(gh * nbk);
-    let fast_hi = take(n);
-    let skip = s;
-    let may_phase = s + gh;
+    let fast_hi = scratch;
+    let may_phase = scratch + 4 * n;
     unsafe {
         GRID = Some(G {
             m: mk(m, n),
@@ -5251,22 +4994,10 @@ pub extern "C" fn sim_bind(
             fast_hi: mk(fast_hi, n),
             dmask: mk(dmask, n),
             plist: mk(plist, n),
-            skip: mk(skip, gh),
             may_phase: mk(may_phase, gh),
-            ba: mk(ba, nbk),
-            bb: mk(bb, nbk),
-            bc: mk(bc, nbk),
-            bd: mk(bd, nbk),
-            be: mk(be, nbk),
-            bf: mk(bf, nbk),
-            bk: mk(bk, nbk),
-            cp: mk(cp, gh * nbk),
-            dn: mk(dn, gh * nbk),
             gw,
             gh,
             n,
-            nw: gw >> 2,
-            nb: nbk,
             tick: 0,
             has_dmask: false,
             plant_life: true,
@@ -5319,6 +5050,40 @@ pub extern "C" fn sim_draw(x0: i32, x1: i32, t: f64, flick: i32, own_rng: i32) -
         let (Some(g), Some(d)) = (GRID, DGRID) else { return -1 };
         RNG_MODE = own_rng as u8;
         draw(&g, &d, x0, x1, t, flick)
+    }
+}
+/* Find the next cell on the live grid. Plant turns can change cells later in the
+   walk, so a list made at the start of the tick would miss new growth. */
+#[no_mangle]
+pub extern "C" fn sim_find(start: u32, kind: u32) -> i32 {
+    unsafe {
+        let Some(g) = GRID else { return -1 };
+        let mut i = start as usize;
+        let n = g.n as usize;
+        if i >= n { return -1; }
+        #[cfg(target_feature = "simd128")]
+        while i + 16 <= n {
+            let v = v128_load_p(g.m, i);
+            let hit = match kind {
+                0 => i8x16_eq(v, u8x16_splat(STEAM)),
+                1 => u8x16_ge(v, u8x16_splat(BREADBERRY)),
+                _ => v128_or(i8x16_eq(v, u8x16_splat(LITTER)),
+                    v128_or(i8x16_eq(v, u8x16_splat(PLANT)), i8x16_eq(v, u8x16_splat(FLOWER)))),
+            };
+            let mask = i8x16_bitmask(hit);
+            if mask != 0 { return i as i32 + mask.trailing_zeros() as i32; }
+            i += 16;
+        }
+        while i < n {
+            let v = g.m.g(i as i32);
+            if match kind {
+                0 => v == STEAM,
+                1 => v >= BREADBERRY,
+                _ => matches!(v, PLANT | FLOWER | LITTER),
+            } { return i as i32; }
+            i += 1;
+        }
+        -1
     }
 }
 /* scan live g.m for FIRE or EMBER cells into FIRE_BUF in row-major order; returns count (0..=FIRE_CAP) or -1 on overflow */
