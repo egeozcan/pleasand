@@ -1223,6 +1223,9 @@ Harness.prototype.scenario = function () {
   if (version === 20 && this._eval("typeof CURIOS !== 'undefined' && CURIOS")) version = 21;
   if (version === 21 && this._eval("typeof VARIED_SEASONS !== 'undefined' && VARIED_SEASONS")) version = 22;
   var sc = { version: version, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
+  /* The historical grid hash cannot see a changed forecast until it affects
+     the village. Compare the weather clock separately to keep old pins valid. */
+  if (version >= 22) sc.weather = { seed: this.g.weatherSeed, from: this.g.weatherFrom, start: this.g.seasonStart };
   /* Flyouts cover part of the field. Keep their positions separate from the simulation version. */
   var groups = this._eval("typeof BRUSH_GROUPS !== 'undefined' && BRUSH_GROUPS");
   if (groups) sc.flyoutTabs = Object.fromEntries(groups.slice(2).map(gr => [gr.title, gr.tab]));
@@ -1410,8 +1413,9 @@ Harness.prototype.replay = function (sc, opts) {
       var MR2 = this._eval("MORE_ROWS"); MR2.length = 0; flyout[2].forEach(function (r) { MR2.push(r); });
     }
   }
-  var hash = this.hash();
-  return { ticks: this.ticks, hash: hash, expected: sc.hash || null, matches: sc.hash ? hash === sc.hash : null };
+  var hash = this.hash(), weather = sc.version >= 22 && sc.weather;
+  var weatherMatches = !weather || (weather.seed === this.g.weatherSeed && weather.from === this.g.weatherFrom && weather.start === this.g.seasonStart);
+  return { ticks: this.ticks, hash: hash, expected: sc.hash || null, matches: sc.hash ? hash === sc.hash && weatherMatches : null };
 };
 
 /* -------------------------------------------------------------------

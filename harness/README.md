@@ -436,7 +436,8 @@ h.replay(sc);                  // resets, replays, compares hashes
 ```
 Every harness action that changes the world (paint, heat, spawn, input,
 `set`) is recorded with the tick it happened on. Version 22 introduces shuffled
-summer and winter weather, forecasts and seasonal work times. Earlier
+summer and winter weather, forecasts and seasonal work times. Replay checks
+the weather seed and clock alongside the historical grid hash. Earlier
 recordings retain ordinary seasons during playback. Version 19 adds kitchen gardens.
 Version 18 adds autonomous platforms and cane beds. Version 17 gives shoppers
 more time on long roads, lets villagers meet around a summer fire and

@@ -82,6 +82,15 @@ module.exports = function (test, check, sim) {
     }
   });
 
+  test("seasons: replay detects a changed forecast before the weather reaches the grid", function () {
+    const h = require("../harness").open({ seed: 11 });
+    h.set("g.seasonStart", -15900); h.set("g.weatherSeed", mild);
+    const sc = JSON.parse(JSON.stringify(h.scenario()));
+    check(h.replay(sc).matches, "the recorded forecast did not replay");
+    sc.ops[1].args.value = harsh;
+    check(h.replay(sc).matches === false, "replay accepted a different winter");
+  });
+
   test("seasons: a version 21 winter plays with its original weather and a new recording repeats", function () {
     const h = require("../harness").open({ seed: 7 });
     h.set("g.seasonStart", -17999);
