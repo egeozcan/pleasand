@@ -127,28 +127,32 @@ function paintIcon(c: CanvasRenderingContext2D, left: number, rows: string[], co
     if (ch !== ".") { c.fillStyle = cols[ch]; c.fillRect(left + x, y, 1, 1); }
   }
 }
-var SUMMER_STATUS = { name: "SUMMER", color: "#ffd784", icon: iconCanvas([
+var SUMMER_STATUS = { suffix: "", color: "#ffd784", icon: iconCanvas([
   ".....r.....", ".r...r...r.", "..r.....r..", "....hhh....", "...hyyyg...",
   "rr.hyyyg.rr", "...gyyyg...", "....ggg....", "..r.....r..", ".r...r...r.", ".....r....."
 ], { r: "#eaa64e", h: "#fff1bd", y: "#ffda84", g: "#efb057" }) };
-var WINTER_STATUS = { name: "WINTER", color: "#bfe9ff", icon: iconCanvas([
+var WINTER_STATUS = { suffix: "", color: "#bfe9ff", icon: iconCanvas([
   ".....c.....", "...b.c.b...", "....cic....", ".c...i...c.", ".bb..i..bb.",
   "...iiwii...", ".bb..i..bb.", ".c...i...c.", "....cic....", "...b.c.b...", ".....c....."
 ], { b: "#79b8df", c: "#a8daf2", i: "#d0efff", w: "#f0fbff" }) };
 var CLOUD_ROWS = ["....ccc....", "...clllcc..", ".cccllllcc.", "cllllllllld", ".ddddddddd."];
 var CLOUD_PALETTE = { c: "#8491ae", l: "#a4aec5", d: "#68758f", r: "#82b7f2" };
 var CLOUD_ICON = iconCanvas(["...........", "..........."].concat(CLOUD_ROWS), CLOUD_PALETTE);
-var SUMMER_CLOUD = { name: "SUMMER CLOUD", color: "#a4c9ef", icon: CLOUD_ICON };
-var WINTER_CLOUD = { name: "WINTER CLOUD", color: WINTER_STATUS.color, icon: CLOUD_ICON };
-var RAIN_STATUS = { name: "SUMMER RAIN", color: "#a4c9ef", icon: iconCanvas(CLOUD_ROWS.concat([
+var SUMMER_CLOUD = { suffix: " CLOUD", color: "#a4c9ef", icon: CLOUD_ICON };
+var WINTER_CLOUD = { suffix: " CLOUD", color: WINTER_STATUS.color, icon: CLOUD_ICON };
+var RAIN_STATUS = { suffix: " RAIN", color: "#a4c9ef", icon: iconCanvas(CLOUD_ROWS.concat([
   "...........", "...r...r...", "..r...r....", ".........r.", ".....r..r..", "....r......"
 ]), CLOUD_PALETTE) };
-var SNOW_STATUS = { name: "WINTER SNOW", color: WINTER_STATUS.color, icon: WINTER_STATUS.icon };
+var SNOW_STATUS = { suffix: " SNOW", color: WINTER_STATUS.color, icon: WINTER_STATUS.icon };
 function seasonStatus(g: Game) {
-  var winter = isWinter(g);
-  if (!seasonShower(g)) return winter ? WINTER_STATUS : SUMMER_STATUS;
-  if (!showerFalling(g)) return winter ? WINTER_CLOUD : SUMMER_CLOUD;
-  return winter ? SNOW_STATUS : RAIN_STATUS;
+  var winter = isWinter(g), status = winter ? WINTER_STATUS : SUMMER_STATUS;
+  if (seasonShower(g)) {
+    if (!showerFalling(g)) status = winter ? WINTER_CLOUD : SUMMER_CLOUD;
+    else status = winter ? SNOW_STATUS : RAIN_STATUS;
+  }
+  var name = seasonWeather(g).name.toUpperCase() + status.suffix;
+  if (VARIED_SEASONS && hardyLayingIn(g)) name += " > " + seasonWinter(g).name.toUpperCase();
+  return { name, color: status.color, icon: status.icon };
 }
 var ICONS = {
   /* an arrow, the pointer of any screen: the one tool that looks, and touches nothing it is not asked to (cursor.ts) */
@@ -392,6 +396,7 @@ function gameNew(g: Game) {
   /* (and CURSOR: nothing of the old valley selected, nor the view held) */
   if (g.curGrab) { g.curGrab = null; CAM_HELD = false; }
   g.cur = null; g.curGone = null; g.curCard = null; g.curFollow = false; g.curArm = null;
+  if (VARIED_SEASONS) g.feed.length = 0;   /* the last valley’s news, including unkeyed forecasts in old saves */
   sandLandscape(g);
   camHome(g, true);
   g.camJ = g.camI;
@@ -1899,13 +1904,20 @@ function drawBar(c, line, rd, season) {
   c.font = "bold 7px " + UI_FONT;
   var iconX = Math.floor(VW - 6 - c.measureText(season.name).width) - 3 - season.icon.width;
   var readoutRight = iconX - 8;
-  var room = readoutRight - (rd ? c.measureText(rd).width + 8 : 0) - (PANEL + 5);
+  /* On a narrow touch screen the forecast and the cell under a finger
+     can fill the bar. Give those two priority over the tool description. */
+  var available = readoutRight - (PANEL + 5);
+  if (rd && c.measureText(rd).width > available) {
+    while (rd && c.measureText(rd + "...").width > available) rd = rd.slice(0, -1);
+    rd += "...";
+  }
+  var room = available - (rd ? c.measureText(rd).width + 8 : 0);
   c.font = "7px " + UI_FONT;
   if (c.measureText(line).width > room) {
     while (line.length > 8 && c.measureText(line + "...").width > room) line = line.slice(0, line.lastIndexOf(" "));
     line += "...";
   }
-  txt(c, line, PANEL + 5, by + 10, 7, "#c8d0dc");
+  if (c.measureText(line).width <= room) txt(c, line, PANEL + 5, by + 10, 7, "#c8d0dc");
   if (rd) txt(c, rd, readoutRight, by + 10, 7, "#ffd94a", "right", true);
   c.save();
   c.imageSmoothingEnabled = false;
@@ -2011,6 +2023,7 @@ function drawOverlays(g: Game, c) {
   /* the news, top right. a line about somewhere out of view has an arrow on it: click it to go there */
   c.font = "bold 7px " + UI_FONT;
   g.feedHit = [];
+  var speedRoom = VW - PANEL - 12;
   for (k = 0; k < g.feed.length; k++) {
     var f = g.feed[k], a = Math.min(1, (7 - f.t) / 0.8, f.t * 6), yy = PLAY_Y + 5 + k * 10;
     var side = feedSide(g, f), ft = f.text, w = c.measureText(ft).width + 8;
@@ -2020,6 +2033,7 @@ function drawOverlays(g: Game, c) {
       while (ft.length > 8 && c.measureText(ft + "...").width + 8 > room) ft = ft.slice(0, -1);
       ft += "..."; w = c.measureText(ft).width + 8;
     }
+    if (k === 0) speedRoom -= w + (side ? 10 : 0);
     c.globalAlpha = Math.max(0, a);
     rct(c, VW - 4 - w, yy, w, 9, "rgba(6,8,14,0.7)");
     txt(c, ft, VW - 8, yy + 7, 7, f.col, "right", true);
@@ -2053,7 +2067,10 @@ function drawOverlays(g: Game, c) {
     txt(c, "PAUSED", cx, PLAY_Y + PLAY_H / 2 + 1, 12, "#ffd94a", "center", true);
     txt(c, tuiOn() ? "STEP = ONE TICK" : ". = ONE STEP", cx, PLAY_Y + PLAY_H / 2 + 10, 7, "#c8d0dc", "center");
   } else if (g.speed !== SPEED_1) {
-    txt(c, (g.speed < SPEED_1 ? "SLOW " : "FAST ") + SPEED_NAMES[g.speed], PANEL + 6, PLAY_Y + 12, 8, "#ffd94a", "left", true);
+    /* The controls also show the speed. Leave long headlines legible. */
+    var speed = (g.speed < SPEED_1 ? "SLOW " : "FAST ") + SPEED_NAMES[g.speed];
+    c.font = "bold 8px " + UI_FONT;
+    if (c.measureText(speed).width <= speedRoom) txt(c, speed, PANEL + 6, PLAY_Y + 12, 8, "#ffd94a", "left", true);
   }
   if (g.debug) {
     var dbg = (g.fps | 0) + " fps  " + g.ms.toFixed(1) + " ms  particles " + g.np + "  " + simWho(g) + (GLR ? " gl" : " 2d");

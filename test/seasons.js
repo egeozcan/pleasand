@@ -1,6 +1,147 @@
 "use strict";
 
 module.exports = function (test, check, sim) {
+  /* Weather seeds with a mild, ordinary and harsh first winter respectively. */
+  const mild = 0, ordinary = 5, harsh = 2;
+
+  test("seasons: each valley shuffles winters and later summers without rolling the village dice", function () {
+    const H = require("../harness"), orders = new Set();
+    for (const seed of [2, 5, 11]) {
+      const h = H.open({ seed }), w = h.game, g = h.g, dice = h.loaded.rng.state;
+      check(w.seasonStatus(g).name === "SUMMER", "lost the gentle opening");
+      const winters = [], summers = [], blocks = new Set();
+      for (let i = 1; i <= 24; i++) {
+        g.tick = g.seasonStart + i * w.SEASON_TICKS;
+        const weather = w.seasonWeather(g);
+        (i % 2 ? winters : summers).push(weather.air);
+        g.tick += w.SEASON_TICKS - 1;
+        check(w.seasonWeather(g) === weather, "changed within season " + i);
+        if (i % 6 === 0) {
+          blocks.add(winters.join());
+          if (i === 6) orders.add(winters.join());
+          check(winters.sort().join() === "-2,-6,-8" && summers.sort().join() === "16,20,32", "missing weather");
+          winters.length = summers.length = 0;
+        }
+      }
+      check(blocks.size > 1, "same winter order every three years");
+      check(h.loaded.rng.state === dice, "forecast used simulation dice");
+    }
+    check(orders.size > 1, "every valley got the same winter sequence");
+  });
+
+  test("seasons: harsh air freezes a pond sooner than mild air", function () {
+    function ice(seed) {
+      const w = sim.load(5), g = w.g, M = w.MAT;
+      w.sandClear(g); g.weatherSeed = seed; g.tick = w.SEASON_TICKS; g.peasants = []; g.ducks = [];
+      for (let j = 80 * g.gw; j < 81 * g.gw; j++) {
+        w.sandPlace(g, j + g.gw, M.INERT);
+        w.sandPlace(g, j, M.WATER);
+        /* The same 35 units of heat left to lose before each cell freezes. */
+        g.T[j] = 0; g.lat[j] = 35 - w.heatLat(g, j, w.HEAT_LO_L[M.WATER]);
+      }
+      sim.step(w, 1000);
+      return g.m.filter(m => m === M.ICE).length;
+    }
+    check(ice(harsh) > ice(mild) + 100, "little difference in ice cover");
+  });
+
+  test("seasons: forecast, dry cloud and snowfall agree through a save, an old save and NEW", function () {
+    const w = sim.load(3), g = w.g, ticks = w.SEASON_TICKS;
+    g.weatherSeed = harsh; g.peasants = []; g.tick = ticks - 5400;
+    w.seasonStep(g);
+    const line = g.feed.find(f => f.key === "layin");
+    check(line?.text.includes("harsh winter") && w.seasonStatus(g).name === "SUMMER > HARSH WINTER", "missing forecast");
+    g.tick++; w.seasonStep(g);
+    check(g.feed.includes(line), "repeated forecast");
+    const save = w.saveDocument(g);
+    w.gameNew(g);
+    check(!g.feed.some(f => f.key === "layin"), "NEW kept the previous forecast");
+    w.saveLoad(g, save);
+    check(w.seasonStatus(g).name === "SUMMER > HARSH WINTER", "lost forecast");
+    g.tick = ticks; w.seasonStep(g);
+    check(w.seasonStatus(g).name === "HARSH WINTER" && g.feed.some(f => f.text.includes("come in often")), "forecast missed");
+    while (!w.seasonShower(g)) g.tick++;
+    check(w.seasonStatus(g).name === "HARSH WINTER CLOUD", "dry cloud called snow");
+    g.shower = { start: g.tick, imports: 0, spoken: false, lastDrop: g.tick };
+    check(w.seasonStatus(g).name === "HARSH WINTER SNOW", "lost snow or harsh winter");
+    const old = w.saveDocument(g);
+    delete old.state.weatherSeed;
+    w.saveLoad(g, old);
+    check(w.seasonStatus(g).name === "WINTER SNOW", "changed old winter midstream");
+    g.tick = 2 * ticks;
+    const summers = new Set();
+    for (let n = 0; n < 3; n++, g.tick += 2 * ticks) summers.add(w.seasonWeather(g).air);
+    check(summers.size === 3, "old valley never got varied summers");
+    w.gameNew(g);
+    check(g.weatherFrom == null && !w.isWinter(g) && !g.feed.some(f => f.text.includes("winter")), "NEW kept the old winter");
+  });
+
+  test("seasons: old villages of the same width get distinct repeatable weather seeds", function () {
+    const seeds = new Set();
+    for (const seed of [2, 5, 11]) {
+      const w = sim.load(seed), g = w.g, old = w.saveDocument(g);
+      delete old.state.weatherSeed;
+      w.saveLoad(g, old);
+      const first = g.weatherSeed;
+      w.gameNew(g); w.saveLoad(g, old);
+      check(g.weatherSeed === first, "reloading changed the old valley's seed");
+      seeds.add(first);
+    }
+    check(seeds.size === 3, "different old valleys shared one weather seed");
+  });
+
+  test("seasons: a village loaded during preparations keeps the same winter, work and warmth", function () {
+    const H = require("../harness");
+    const live = H.open({ seed: 11 }), loaded = H.open({ seed: 3 });
+    live.g.seasonStart = 100 - live.game.SEASON_TICKS;
+    live.step(10);
+    loaded.load(live.saveDoc());
+    for (const ticks of [200, 300]) {
+      live.step(ticks); loaded.step(ticks);
+      check(live.hash() === loaded.hash() && loaded.g.peasants.every((p, i) => p.cold === live.g.peasants[i].cold),
+        "saved winter drifted at " + live.g.tick);
+    }
+  });
+
+  test("seasons: replay detects a changed forecast before the weather reaches the grid", function () {
+    const h = require("../harness").open({ seed: 11 });
+    h.set("g.seasonStart", -15900); h.set("g.weatherSeed", mild);
+    const sc = JSON.parse(JSON.stringify(h.scenario()));
+    check(h.replay(sc).matches, "the recorded forecast did not replay");
+    sc.ops[1].args.value = harsh;
+    check(h.replay(sc).matches === false, "replay accepted a different winter");
+  });
+
+  test("seasons: replay keeps the initial climate with other rules off or a midwinter switch", function () {
+    for (const mixed of [true, false]) {
+      const h = require("../harness").open({ seed: 11 });
+      if (mixed) h.set("CURIOS", false);
+      h.set("g.seasonStart", -17999); h.step(480);
+      if (!mixed) h.set("VARIED_SEASONS", false);
+      const sc = h.scenario();
+      check(h.replay(sc).matches, "lost the starting climate in version " + sc.version);
+    }
+  });
+
+  test("seasons: a version 21 winter plays with its original weather and a new recording repeats", function () {
+    const h = require("../harness").open({ seed: 7 });
+    h.set("g.seasonStart", -17999);
+    h.set("g.weatherSeed", harsh); h.step(480);
+    const sc = h.scenario(), old = { ...sc, ops: sc.ops.slice(0, 1), version: 21, hash: "25bb4bbe" };  /* recorded at ef95494 */
+    check(sc.version >= 22 && sc.hash !== old.hash && h.replay(old).matches && h.game.VARIED_SEASONS, "old winter changed or leaked");
+    check(h.replay(sc).matches, "new winter diverged");
+  });
+
+  test("seasons: the same peasant goes for warmth sooner in a harsher winter", function () {
+    for (const [seed, ticks] of [[mild, 5000], [ordinary, 3200], [harsh, 2000]]) {
+      const w = winterCamp(5), g = w.g, p = g.peasants[0];
+      g.weatherSeed = seed; p.cold = 0; p.idle = 6000; p.coal = 3;
+      let t = 0;
+      while (!p.task && t < ticks + 35) { g.tick++; t++; w.pStep(g, p); }
+      check(p.task?.winterFire && t >= ticks && t <= ticks + 31, "warmth sought at " + t + " instead of " + ticks);
+    }
+  });
+
   test("seasons: a summer shower waters exposed wheat and leaves the roofed room dry", function () {
     var w = sim.load(7), g = w.g, M = w.MAT, roof = 26, floor = 43, wall = g.gw >> 1;
     w.sandClear(g); g.peasants = []; g.ducks = [];
@@ -199,18 +340,19 @@ module.exports = function (test, check, sim) {
     var probe = 45 * g.gw + 65, vent = 48 * g.gw + 150;
     function weather() { for (var t = 0; t < 480; t++, g.tick++) w.seasonStep(g); }
     g.tick = w.SEASON_TICKS;
+    const winterAir = w.seasonWeather(g).air;
     weather();
     check(g.T[probe] === w.AMBIENT, "winter blew through a sealed wall");
     w.sandPlace(g, vent, M.EMPTY);
     weather();
-    check(g.T[probe] === w.WINTER_AIR, "the open side did not cool the far side of the partition");
+    check(g.T[probe] === winterAir, "the open side did not cool the far side of the partition");
     wall(150, 48);
     g.tick = 2 * w.SEASON_TICKS;
     weather();
-    check(g.T[probe] === w.WINTER_AIR, "the thaw blew through the repaired wall");
+    check(g.T[probe] === winterAir, "the thaw blew through the repaired wall");
     w.sandPlace(g, vent, M.EMPTY);
     weather();
-    check(g.T[probe] === w.AMBIENT, "the reopened side did not admit summer air");
+    check(g.T[probe] === w.seasonWeather(g).air, "the reopened side did not admit summer air");
   });
 
   test("seasons: roofed rooms heat to 21, hotter air stays hot and the roof itself is outside", function () {
@@ -236,6 +378,7 @@ module.exports = function (test, check, sim) {
 
   test("winter camp: a stranded woodcutter cuts three logs, lights them and recovers outdoors", function () {
     var w = winterCamp(5), g = w.g, p = g.peasants[0], M = w.MAT;
+    g.weatherSeed = harsh;
     for (var x = 115; x < 120; x++) w.sandPlace(g, 110 * g.gw + x, M.WOOD);
     var cut = false, laid = false, warmAt = -1;
     for (var t = 0; t < 650; t++) {
@@ -421,6 +564,7 @@ module.exports = function (test, check, sim) {
 
   test("seasons: a village works, warms up and gets back to work through a whole winter", function () {
     var w = sim.load(5), g = w.g, villagers = g.peasants.slice();
+    g.weatherSeed = harsh;
     var chilly = new Set(), warmAgain = new Set(), backAtWork = new Set(), tookBreak = false;
     g.tick = w.SEASON_TICKS;
     for (var t = 0; t < w.SEASON_TICKS; t++) {
@@ -440,6 +584,7 @@ module.exports = function (test, check, sim) {
   test("seasons: an unsheltered peasant has a work interval and can freeze before the thaw", function () {
     var w = sim.load(3), g = w.g, p = g.peasants[0], x = 50, y = 100;
     w.sandClear(g); w.seasonRooms(g); g.tick = w.SEASON_TICKS;
+    g.weatherSeed = ordinary;
     p.x = x + 0.5; p.y = y; p.cold = 0; p.sayT = 10000;
     for (var t = 0; t < w.SEASON_TICKS && !p.dead; t++) {
       w.pHeat(g, p, x, y);

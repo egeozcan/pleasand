@@ -1081,7 +1081,7 @@ function pHeat(g: Game, p: Peasant, fx: number, fy: number) {
     return false;
   }
   /* too cold. a fire nearby, or warm air, thaws them out again */
-  var loss = exposed ? (p.cold >= SHELTER_COLD ? WINTER_CHILLED_LOSS : WINTER_LOSS) : 0;
+  var loss = exposed ? (p.cold >= SHELTER_COLD ? WINTER_CHILLED_LOSS : seasonWinter(g).loss) : 0;
   if (!sheltered && lo < P_CHILL) loss = Math.max(loss, Math.min(6, (P_CHILL - lo) / 12));
   if (loss > 0 && !p.fire) {
     p.cold += p.snugUntil > g.tick || p.huddleUntil > g.tick || (CURIOS && curiosWarm(g, p)) ? loss * 0.5 : loss;
@@ -2715,7 +2715,7 @@ function pCampSurplus(g: Game, p: Peasant) {
   return null;
 }
 function pGoCamp(g: Game, p: Peasant) {
-  if (isWinter(g) || g.tick - g.seasonStart < 1800 || g.nextCamp > g.tick || p.campRetry > g.tick) return false;
+  if (isWinter(g) || seasonGrade(g, false) === 2 || g.tick - g.seasonStart < 1800 || g.nextCamp > g.tick || p.campRetry > g.tick) return false;
   var fuel = pCampSurplus(g, p);
   if (!fuel || g.peasants.some(q => !q.dead && pReservedTask(q)?.kind === "camp")) return false;
   p.campRetry = g.tick + 600;
@@ -2909,6 +2909,7 @@ function pTask(g: Game, p: Peasant) {
   if (k.kind === "forage") return meadowTask(g, p, k);
   if (k.kind === "garden") return gardenTask(g, p, k);
   if (k.kind === "layin") return hardyLayInTask(g, p, k);
+  if (VARIED_SEASONS && k.stock && !hardyLayingIn(g)) return iDone(p, false);
   if (k.kind === "huddle") return hardyHuddleTask(g, p, k);
   if (k.kind === "bite") return hardyBiteTask(g, p, k);
   if (k.winterFire && !isWinter(g)) return iDone(p, true);

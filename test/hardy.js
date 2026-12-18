@@ -87,13 +87,38 @@ module.exports = function (test, check, sim) {
     check(/hurrying inside/.test(w.pMood(g, p)), "no word of the hurry: " + w.pMood(g, p));
   });
 
+  test("hardy: a harsh forecast brings woodcutting forward, but a hungry villager still eats first", function () {
+    for (const [seed, seconds] of [[0, 40], [5, 60], [2, 90]]) {
+      const w = field(5, 1, false), g = w.g, p = g.peasants[0];
+      g.weatherSeed = seed;
+      w.sandPlace(g, 110 * g.gw + 105, w.MAT.WOOD);
+      g.tick = w.SEASON_TICKS - seconds * 60 - 1;
+      check(!w.hardyLayIn(g, p), "laid in before the forecast");
+      g.tick++; p.hunger = w.P_HUNGRY + 1;
+      check(!w.hardyLayIn(g, p), "went logging hungry");
+      p.hunger = 0;
+      check(w.hardyLayIn(g, p) && p.task.stock, "no woodcutting with " + seconds + " seconds left");
+      for (let t = 0; t < 100 && !p.firewood; t++) w.pTask(g, p);
+      check(p.firewood === 1, "failed to put by a log");
+    }
+  });
+
+  test("hardy: winter ends an unfinished stockpiling trip without cutting another log", function () {
+    const w = field(5, 1, false), g = w.g, p = g.peasants[0], tree = 110 * g.gw + 105;
+    w.sandPlace(g, tree, w.MAT.WOOD);
+    g.tick = w.SEASON_TICKS - 1;
+    check(w.hardyLayIn(g, p) && p.task.stock, "no last trip for wood");
+    g.tick++; w.pTask(g, p);
+    check(!p.task && !p.firewood && g.m[tree] === w.MAT.WOOD, "stockpiling continued into winter");
+  });
+
   test("hardy: at the end of summer the village lays in firewood and sheaves, and the builders leave the firewood be", function () {
     var w = sim.load(5), g = w.g, M = w.MAT;
     g.know.farm = "TEST";
     sim.step(w, 600);
-    g.seasonStart = g.tick - (w.SEASON_TICKS - w.HARDY_LAY_IN) - 2;
+    g.seasonStart = g.tick - (w.SEASON_TICKS - w.seasonWinter(g).layIn) - 2;
     var stock = new Set(), reaped = new Set(), mood = new Set(), said = new Set(), news = false;
-    for (var t = 0; t < w.HARDY_LAY_IN - 20; t++) {
+    for (var t = 0; t < w.seasonWinter(g).layIn - 20; t++) {
       sim.step(w, 1);
       for (var p of g.peasants) {
         if (p.say) said.add(p.say);
@@ -176,7 +201,7 @@ module.exports = function (test, check, sim) {
     g.peasants = g.peasants.slice(0, 1);
     var p = g.peasants[0];
     Object.assign(p, { x: 70.5, y: 79, hunger: 0, cold: 0, task: null, firewood: 3, sheaves: 0, chopCD: 0 });
-    g.seasonStart = g.tick - (w.SEASON_TICKS - w.HARDY_LAY_IN) - 2;
+    g.seasonStart = g.tick - (w.SEASON_TICKS - w.seasonWinter(g).layIn) - 2;
     var mood = "", said = new Set();
     for (var t = 0; t < 1500 && p.sheaves < 3; t++) { sim.step(w, 1); if (p.task?.kind === "layin") mood = w.pMood(g, p); if (p.say) said.add(p.say); }
     check(p.sheaves === 3 && /reaping sheaves/.test(mood), "reaped " + p.sheaves + ": " + mood);
@@ -376,9 +401,9 @@ module.exports = function (test, check, sim) {
     delete save.state.layInNews;
     for (var q of save.state.peasants) { delete q.firewood; delete q.noRoom; delete q.huddleUntil; delete q.biteFrom; }
     w.saveLoad(g, save);
-    g.seasonStart = g.tick - (w.SEASON_TICKS - w.HARDY_LAY_IN) - 2;
+    g.seasonStart = g.tick - (w.SEASON_TICKS - w.seasonWinter(g).layIn) - 2;
     var laid = false;
-    for (var t = 0; t < w.HARDY_LAY_IN + 3000; t++) {
+    for (var t = 0; t < w.seasonWinter(g).layIn + 3000; t++) {
       sim.step(w, 1);
       if (g.peasants.some(q2 => q2.firewood > 0)) laid = true;
     }

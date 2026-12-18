@@ -12,6 +12,15 @@ module.exports = function (test, check, sim) {
     return { w, g, p, q };
   }
 
+  test("pastimes: a hot summer saves the wood for winter", function () {
+    const { w, g, p } = clearing();
+    g.tick += 2 * w.SEASON_TICKS;
+    g.weatherSeed = 0;
+    check(w.seasonWeather(g).air === 32 && !w.pGoCamp(g, p) && p.logs === 6 && !p.campRetry, "made a hot summer fire");
+    g.weatherSeed = 4;
+    check(w.seasonWeather(g).air === 16 && w.pGoCamp(g, p) && p.task.social, "no cool summer fire");
+  });
+
   test("pastimes: walk to a clearing, save the stack, then light it and welcome a neighbour", function () {
     var { w, g, p, q } = clearing();
     /* No fire on turf. The builder must take a walk to bare ground. */

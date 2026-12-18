@@ -2016,6 +2016,9 @@ function sandLandscape(g: Game) {
   sandClear(g);
   g.seasonStart = g.tick;
   g.seasonTicks = SEASON_TICKS;
+  g.weatherSeed = Math.floor(ph * 0x10000000);
+  delete g.weatherFrom;
+  delete g.layInNews;
   ideasReset(g);   /* a new village has had no ideas yet */
   var hgt = [];
   /* (the rock goes a good way down: somebody may want to dig in it, one day. and in a wide valley a long slow swell

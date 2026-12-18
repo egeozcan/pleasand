@@ -18,7 +18,6 @@ interface Peasant { firewood?: number; noRoom?: { x: number; y: number; until: n
 interface Game { layInNews?: number; }
 
 var HARDY = true;   /* harness recordings before version 20 */
-var HARDY_LAY_IN = 3600;     /* the last minute of summer: laying in */
 var HARDY_FIREWOOD = 3, HARDY_SHEAVES = 3;
 var HARDY_HUDDLE_RANGE = 60, HARDY_BITE_RANGE = 160;
 var HARDY_WHEAT = new Uint8Array(NMAT); HARDY_WHEAT[MAT.WHEAT] = 1;
@@ -31,9 +30,20 @@ P_SAY.huddle = ["budge up", "share a bit of warmth?", "your elbow's cold", "clos
 P_SAY.bring = ["here, eat something", "you look starved", "i saved you a bite"];
 P_SAY.thanks = ["thank you!", "oh, bless you", "*munch*", "you're a star"];
 
-/* the last minute of summer, every summer */
+/* Summer preparations follow the coming winter, even in a hot summer. */
 function hardyLayingIn(g: Game) {
-  return HARDY && !isWinter(g) && SEASON_TICKS - (g.tick - g.seasonStart) % SEASON_TICKS <= HARDY_LAY_IN;
+  return HARDY && !isWinter(g) && SEASON_TICKS - (g.tick - g.seasonStart) % SEASON_TICKS <= seasonWinter(g).layIn;
+}
+
+function hardyForecast(g: Game) {
+  var season = Math.floor((g.tick - g.seasonStart) / SEASON_TICKS);
+  if (g.layInNews === season) return;
+  g.layInNews = season;
+  var winter = seasonWinter(g);
+  var news = winter === WINTERS[2] ? "harsh winter ahead. lay in some firewood early" :
+    winter === WINTERS[0] ? "mild winter ahead. time to lay in some firewood" :
+    "the evenings are drawing in. time to lay in some firewood";
+  feed(g, news, "#e8c890", "layin");
 }
 
 /* -------------------------------------------------------------------
@@ -44,8 +54,7 @@ function hardyLayIn(g: Game, p: Peasant) {
   var busy = 0;
   for (var q of g.peasants) if (q !== p && !q.dead && q.task && (q.task.stock || q.task.kind === "layin")) busy++;
   if (busy * 2 >= bAlive(g)) return false;   /* (half the village at most, so the building goes on) */
-  var season = Math.floor((g.tick - g.seasonStart) / SEASON_TICKS);
-  if (g.layInNews !== season) { g.layInNews = season; feed(g, "the evenings are drawing in. time to lay in some firewood", "#e8c890", "layin"); }
+  if (!VARIED_SEASONS) hardyForecast(g);
   if ((p.firewood || 0) < HARDY_FIREWOOD && !p.chopCD) {
     var t = pFind(g, p, P_WOOD, 140, (g2, x, y) => !pAvoid(g2, p, x) && pChoppable(g2, x, y), 60);
     if (t) {

@@ -156,21 +156,37 @@ and it dries faster. Brine leaves salt behind. Moisture escapes through
 open windows and around overhangs. Seal a pot and the air inside saturates.
 Hover over the water's edge to see how quickly it is drying. The next cloud
 returns the moisture to the valley as rain or snow.
-In winter the open air cools towards −6°C. Cold air can enter from the side
-under bridges and overhangs, and through an open passage into a cave. A warm peasant can
-work outdoors for about 53 seconds before looking for a warm room. Anyone can
+
+The first summer is gentle. After that, each valley gets cool, ordinary and
+hot summers in shuffled groups of three. The open air drifts towards 16°C,
+20°C or 32°C. In a hot summer villagers skip their social campfires and
+save the wood. Each group of three winters has its own shuffle, starting
+with the very first winter. Watch the status bar near the end of summer.
+It shows the winter ahead alongside today's weather.
+
+| Winter | Outdoor air | Time set aside to stock up | Time outside before seeking warmth |
+| --- | ---: | ---: | ---: |
+| Mild | −2°C | 40 seconds | about 83 seconds |
+| Ordinary | −6°C | 60 seconds | about 53 seconds |
+| Harsh | −8°C | 90 seconds | about 33 seconds |
+
+These times assume normal speed and a warm peasant without extra protection.
+Cold air can enter from the side under bridges and overhangs, and through an
+open passage into a cave. When it's time for a warming break, anyone can
 use a roofed village building, including the old huts and somebody else's house.
 If they cannot get indoors, they look for a fire to share. With no fire nearby,
 they cut wood, or use the logs or coal in their pockets. They look for dry ground
 a few steps away. On snow or ice the first spark can hiss out, and they have
 to strike again. Watch them warm their hands until the frost fades. Water can
 douse the embers, and a wall between a peasant and the fire cuts off its warmth.
-They go back to work once warm. About two minutes of uninterrupted
-winter exposure is enough to freeze a peasant. Saves keep the season and each
-peasant's warmth. Villages saved before seasons were added start in summer.
+They go back to work once warm. Once chilled, a peasant has about another
+68 seconds to find warmth before freezing in ordinary outdoor conditions.
+Saves keep the forecast and each peasant's warmth. Older villages finish
+their current year with ordinary weather. Villages saved before seasons
+were added start in summer.
 
-In the last minute of summer the ticker says the evenings are drawing in, and
-the village lays in for winter, no more than half of it at a time. A peasant
+When the ticker announces the forecast, the village starts laying in for
+winter, no more than half of it at a time. A peasant
 with trees nearby cuts wood until they carry three logs of firewood. In a
 village with fields they also reap a few ripe sheaves, leaving the stalks
 standing. Pick one with CURSOR to see what they carry. The firewood is kept
