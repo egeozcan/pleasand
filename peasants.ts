@@ -2909,6 +2909,7 @@ function pTask(g: Game, p: Peasant) {
   if (k.kind === "forage") return meadowTask(g, p, k);
   if (k.kind === "garden") return gardenTask(g, p, k);
   if (k.kind === "layin") return hardyLayInTask(g, p, k);
+  if (VARIED_SEASONS && k.stock && !hardyLayingIn(g)) return iDone(p, false);
   if (k.kind === "huddle") return hardyHuddleTask(g, p, k);
   if (k.kind === "bite") return hardyBiteTask(g, p, k);
   if (k.winterFire && !isWinter(g)) return iDone(p, true);

@@ -103,6 +103,15 @@ module.exports = function (test, check, sim) {
     }
   });
 
+  test("hardy: winter ends an unfinished stockpiling trip without cutting another log", function () {
+    const w = field(5, 1, false), g = w.g, p = g.peasants[0], tree = 110 * g.gw + 105;
+    w.sandPlace(g, tree, w.MAT.WOOD);
+    g.tick = w.SEASON_TICKS - 1;
+    check(w.hardyLayIn(g, p) && p.task.stock, "no last trip for wood");
+    g.tick++; w.pTask(g, p);
+    check(!p.task && !p.firewood && g.m[tree] === w.MAT.WOOD, "stockpiling continued into winter");
+  });
+
   test("hardy: at the end of summer the village lays in firewood and sheaves, and the builders leave the firewood be", function () {
     var w = sim.load(5), g = w.g, M = w.MAT;
     g.know.farm = "TEST";

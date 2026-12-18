@@ -2022,6 +2022,7 @@ function drawOverlays(g: Game, c) {
   /* the news, top right. a line about somewhere out of view has an arrow on it: click it to go there */
   c.font = "bold 7px " + UI_FONT;
   g.feedHit = [];
+  var speedRoom = VW - PANEL - 12;
   for (k = 0; k < g.feed.length; k++) {
     var f = g.feed[k], a = Math.min(1, (7 - f.t) / 0.8, f.t * 6), yy = PLAY_Y + 5 + k * 10;
     var side = feedSide(g, f), ft = f.text, w = c.measureText(ft).width + 8;
@@ -2031,6 +2032,7 @@ function drawOverlays(g: Game, c) {
       while (ft.length > 8 && c.measureText(ft + "...").width + 8 > room) ft = ft.slice(0, -1);
       ft += "..."; w = c.measureText(ft).width + 8;
     }
+    if (k === 0) speedRoom -= w + (side ? 10 : 0);
     c.globalAlpha = Math.max(0, a);
     rct(c, VW - 4 - w, yy, w, 9, "rgba(6,8,14,0.7)");
     txt(c, ft, VW - 8, yy + 7, 7, f.col, "right", true);
@@ -2064,7 +2066,10 @@ function drawOverlays(g: Game, c) {
     txt(c, "PAUSED", cx, PLAY_Y + PLAY_H / 2 + 1, 12, "#ffd94a", "center", true);
     txt(c, tuiOn() ? "STEP = ONE TICK" : ". = ONE STEP", cx, PLAY_Y + PLAY_H / 2 + 10, 7, "#c8d0dc", "center");
   } else if (g.speed !== SPEED_1) {
-    txt(c, (g.speed < SPEED_1 ? "SLOW " : "FAST ") + SPEED_NAMES[g.speed], PANEL + 6, PLAY_Y + 12, 8, "#ffd94a", "left", true);
+    /* The controls also show the speed. Leave long headlines legible. */
+    var speed = (g.speed < SPEED_1 ? "SLOW " : "FAST ") + SPEED_NAMES[g.speed];
+    c.font = "bold 8px " + UI_FONT;
+    if (c.measureText(speed).width <= speedRoom) txt(c, speed, PANEL + 6, PLAY_Y + 12, 8, "#ffd94a", "left", true);
   }
   if (g.debug) {
     var dbg = (g.fps | 0) + " fps  " + g.ms.toFixed(1) + " ms  particles " + g.np + "  " + simWho(g) + (GLR ? " gl" : " 2d");
