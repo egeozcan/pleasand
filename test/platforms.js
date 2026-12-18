@@ -140,7 +140,7 @@ module.exports = function (test, check, sim) {
     }
   });
 
-  test("indoor flooding: a lake under a bridge or over its sides is left alone", function () {
+  test("indoor flooding: a lake under a bridge is left alone, and one over its sides is bailed to the boards", function () {
     var w = sim.load(1), g = w.g, M = w.MAT, plan = [], floor = 60;
     for (var x = 70; x <= 80; x++) {
       plan.push(w.bE(g, x, floor, M.PLANK, 1));
@@ -152,7 +152,48 @@ module.exports = function (test, check, sim) {
     }
     check(w.tHousePuddle(g, s, true)?.length === 54, "the water under the boards was mixed with the flood");
     for (x = 69; x <= 81; x++) w.sandPlace(g, (floor - 7) * g.gw + x, M.WATER);
-    check(!w.tHousePuddle(g, s, true), "a lake over the sides of the bridge was bailed");
+    /* Over the sides, it is the lake come up over the bridge: all of it down to the boards is bailed. */
+    check(w.tHousePuddle(g, s, true)?.length === 67, "a lake over the sides of the bridge was not bailed down to the boards");
+  });
+
+  /* A bridge across a sloping stone bowl, drowned under four rows of rainwater. The rim is at row floor - 8, and past
+     the right one the ground falls away to floor + 6, somewhere for the water to go. */
+  function drownedBridge() {
+    var w = sim.load(1), g = w.g, M = w.MAT, p = g.peasants[0], floor = 60, bank = floor - 8, plan = [], x, y;
+    know(g, ["bucket", "dig"]);
+    for (x = 28; x <= 162; x++) for (y = bank - 12; y <= floor + 8; y++) w.sandPlace(g, y * g.gw + x, M.EMPTY);
+    for (x = 28; x <= 120; x++) for (y = bank; y <= floor + 1; y++) {
+      var d = y - bank;
+      if (y === floor + 1 || x <= 80 + d || x >= 110 - d) w.sandPlace(g, y * g.gw + x, M.STONE);
+    }
+    for (x = 121; x <= 162; x++) w.sandPlace(g, (floor + 6) * g.gw + x, M.STONE);
+    for (x = 90; x <= 100; x++) plan.push(w.bE(g, x, floor, M.PLANK, 1));
+    var s = sim.build(w, w.bNew(g, "bridge", null, plan, [90, floor, 100, floor]));
+    for (x = 81; x <= 109; x++) for (y = floor - 4; y <= floor; y++) {
+      if (y === floor && x >= 90 && x <= 100) continue;
+      if (x > 80 + (y - bank) && x < 110 - (y - bank)) w.sandPlace(g, y * g.gw + x, M.WATER);
+    }
+    g.peasants.forEach(function (o) { o.task = null; });
+    p.x = 114.5; p.y = bank - 1; p.dir = -1; p.logs = 20; p.planCD = 0;
+    return { w, g, p, floor, bank, s, M };
+  }
+
+  test("indoor flooding: no new bridge is built on top of a drowned one", function () {
+    var { w, g, p, floor, s } = drownedBridge();
+    var n = sites(g, "bridge").length;
+    check(!w.bTryBridge(g, p, 106, floor - 5, false) && sites(g, "bridge").length === n, "a second bridge went up over the drowned one");
+    check(g.feed.some(f => f.key === "drown" + s.id), "nobody said why there was no new bridge");
+  });
+
+  test.clearSkies("indoor flooding: the lake over a drowned bridge is bailed out of the basin", function () {
+    var { w, g, p, floor, s, M } = drownedBridge();
+    check(w.tHousePuddle(g, s, true)?.length === 72, "the water over the boards was not seen as a flood on the bridge");
+    check(w.tGoBail(g, p) && p.task.of === s.id && p.task.drown, "nobody went to bail the drowned bridge");
+    check(p.task.dump.x > 120, "the bucket was aimed back into the basin, at " + p.task.dump.x);
+    function over() { var n = 0; for (var x = 85; x <= 105; x++) for (var y = floor - 6; y < floor - 2; y++) if (g.m[y * g.gw + x] === M.WATER) n++; return n; }
+    for (var t = 0; t < 20000 && (over() > 0 || w.tDrownedWater(g, s, true)); t += 20) sim.step(w, 20);
+    check(over() === 0 && !w.tDrownedWater(g, s, true) && !g.rip, over() + " cells still more than a film over the boards");
+    check(!g.sites.some(o => o !== s && o.kind === "bridge" && o.x1 >= 85 && o.x0 <= 105), "a bridge went up over the drowned one anyway");
   });
 
   test("platforms: TRESTLE holds sand and water up, is walked through, burns, and is in MORE under BUILDING", function () {

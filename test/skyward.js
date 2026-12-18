@@ -844,8 +844,10 @@ module.exports = function (test, check, sim) {
     check(r.ledger.cuts > 0 && r.ledger.boards === 4 * r.ledger.cuts, "cane: " + JSON.stringify(r.ledger));
   });
 
-  test("skyward: the audit of a wide valley (seed 5, 1088 wide, to 60000 ticks) is clean", () => {
-    let r = SKY.village({ seed: 5, ticks: 60000, gw: 1088, on: true });
+  /* (seed 4: seed 5 bails its drowned bridge, puts up a second storey sooner, and has nobody left wanting a platform by
+     60000) */
+  test("skyward: the audit of a wide valley (seed 4, 1088 wide, to 60000 ticks) is clean", () => {
+    let r = SKY.village({ seed: 4, ticks: 60000, gw: 1088, on: true });
     check(!r.stop && !r.threw && r.audit.decks >= 1, "stopped, or no deck: " + JSON.stringify(r.stop || r.threw || r.audit));
     check(SKY.auditClean(r.audit) && !r.falls, "audit " + JSON.stringify(r.audit) + ", " + r.falls + " falls");
   });

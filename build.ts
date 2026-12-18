@@ -839,6 +839,14 @@ function bLadderPlan(g: Game, wx, fy: number, sy: number, dir: number) {
   for (y = fy; y >= sy + 1; y--) for (k = 2; k >= 0; k--) plan.push(bE(g, cols[k], y, MAT.LADDER, 10 + fy - y, cols[k] - xl));
   return { plan: plan, box: [xl, sy + 1, xl + 2, fy] };
 }
+/* a bridge of theirs in columns xa .. xb, lower down than row, with water standing on its deck: drowned */
+function bDrownedBelow(g: Game, xa: number, xb: number, row: number) {
+  for (var s of g.sites) {
+    if (s.kind !== "bridge" || s.x1 < xa || s.x0 > xb || s.y0 <= row || s.y0 - row > 24) continue;
+    for (var x = Math.max(s.x0, xa); x <= Math.min(s.x1, xb); x++) if (LIQUID[pCell(g, x, s.y0 - 1)]) return s;
+  }
+  return null;
+}
 /* a gap too wide to leap, or a pond: a plank bridge across, at the height they are standing at (or a little higher,
    to clear the water), to ground on the far side about level with it. true if they did something about it */
 function bTryBridge(g: Game, p: Peasant, fx: number, fy: number, water: boolean) {
@@ -885,6 +893,12 @@ function bTryBridge(g: Game, p: Peasant, fx: number, fy: number, water: boolean)
   }
   if (plan.length < 3 || (water && wet < (far - 1) / 2) || bPlanClash(g, plan)) return false;
   var xa = fx + dir, xb = fx + dir * (far - 1);
+  /* A bridge of theirs drowned under this water is not built over again: the water is bailed off it (tidy.ts tDrownedWater) */
+  var under = bDrownedBelow(g, Math.min(xa, xb), Math.max(xa, xb), row);
+  if (under) {
+    if (!(under.drownNews > g.tick)) { under.drownNews = g.tick + 20000; feed(g, "the bridge is under water. no new one on top of it: the water has to go", "#9ad0ff", "drown" + under.id); }
+    return false;
+  }
   /* The intake is already a crossing. Leave the space over its slats open. */
   if (g.sites.some(drain => drain.kind === "rain drain" && Math.abs(row - drain.y0) <= 2 &&
       Math.min(xa, xb) < drain.x1 && Math.max(xa, xb) > drain.x0)) return false;
