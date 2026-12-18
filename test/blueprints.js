@@ -97,4 +97,57 @@ module.exports = function (test, check) {
     check(w.blueprintLibrary(Array(32).fill(p)).length === 32, "full library rejected");
     rejects(() => w.blueprintLibrary(Array(33).fill(p)));
   });
+
+  test("blueprints: every brush a stamp can place as the brush does is in the palette, and stamps as itself", function () {
+    var h = H.open({ seed: 5, gw: 1088 }), w = h.game, g = h.g, M = w.MAT;
+    var palette = new Set(w.BP_PALETTE), groups = w.BP_GROUPS.flatMap(group => group[1]);
+    check(palette.size === groups.length && w.BP_PALETTE.join() === groups.join(), "a material in two sections");
+    /* a new brush has to be put in the palette or here, on purpose: the safety valve was once missed */
+    var left = w.PICK.filter(p => !p.tool && p.m !== M.EMPTY && !palette.has(p.m)).map(p => p.name);
+    var kept = w.PICK.filter(p => !p.tool && p.m !== M.NUKE && !w.meadowPlant(p.m)).map(p => p.m);
+    check(left.every(n => w.PICK.some(p => p.name === n && (p.m === M.NUKE || w.meadowPlant(p.m)))),
+      "brushes left out of the palette: " + left.join(", "));
+    check(w.BP_PALETTE.every(v => kept.includes(v)), "a palette material no brush paints, or one the brush plants whole");
+    var plan = w.blueprintNew("Everything");
+    w.BP_PALETTE.forEach((v, i) => plan.cells[(i >> 3) * 2 * 32 + (i & 7) * 2] = v);
+    var ink = w.blueprintInk(plan), at = { x: g.camI + 60, y: 30 };
+    h.fill(at.x - 20, at.y - 20, 40, 40, "EMPTY");
+    check(!w.blueprintStamp(g, ink, at, true), "stamp refused");
+    for (var p of ink) {
+      var j = (at.y + p.y) * g.gw + at.x + p.x;
+      check(g.m[j] === p.v && g.T[j] === w.HEAT_T0[p.v], w.MAT_NAME[p.v] + " stamped as " + w.MAT_NAME[g.m[j]]);
+    }
+  });
+
+  test("blueprints: stamped stained glass comes in its three colours", function () {
+    var h = H.open({ seed: 6, gw: 1088 }), w = h.game, g = h.g, plan = w.blueprintNew("Window"), seen = new Set();
+    for (var i = 0; i < 64; i++) plan.cells[i] = w.MAT.STAINED;
+    var ink = w.blueprintInk(plan), at = { x: g.camI + 60, y: 30 };
+    check(!w.blueprintStamp(g, ink, at, true), "stamp refused");
+    for (var p of ink) seen.add(g.aux[(at.y + p.y) * g.gw + at.x + p.x]);
+    check(seen.size === 3 && [...seen].every(c => c >= 0 && c < 3), "pane colours " + [...seen].join());
+  });
+
+  test("blueprints: a valved steam pot stamped into the sky whistles and holds, and under sand it is only iron", function () {
+    function pot(w) {
+      var M = w.MAT, plan = w.blueprintNew("Valved steam pot");
+      for (var y = 0; y < 12; y++) for (var x = 0; x < 16; x++)
+        plan.cells[y * 32 + x] = y === 0 || y === 11 || x === 0 || x === 15 ? M.METAL : M.WATER;
+      plan.cells[8] = M.VALVE;
+      for (var x = 0; x < 16; x++) plan.cells[12 * 32 + x] = M.TORCH;
+      return w.blueprintImport(JSON.stringify(w.blueprintFile(plan)));
+    }
+    function play(buried) {
+      var h = H.open({ seed: 1, gw: 1088 }), w = h.game, g = h.g, at = { x: g.camI + 60, y: 40 };
+      h.fill(at.x - 12, at.y - 20, 24, 28, "EMPTY");
+      check(!w.blueprintStamp(g, w.blueprintInk(pot(w)), at, true), "stamp refused");
+      if (buried) h.fill(at.x - 8, at.y - 8, 16, 2, "SAND");   /* (sand on the lid: no air past the valve) */
+      h.eval("var _pv = prVent; prVent = function (g, P, V, gp, np) { var r = _pv(g, P, V, gp, np); g._vented = (g._vented || 0) + r; return r; }");
+      h.step(600);
+      return { vented: g._vented || 0, burst: !!g.got.pressure };
+    }
+    var sky = play(false), ground = play(true);
+    check(sky.vented > 20 && !sky.burst, "in the sky: " + JSON.stringify(sky));
+    check(ground.vented === 0 && ground.burst, "under sand: " + JSON.stringify(ground));
+  });
 };

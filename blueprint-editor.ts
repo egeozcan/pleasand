@@ -110,14 +110,34 @@ function blueprintInit() {
     grid.style.cursor = v === pan ? "grab" : "crosshair";
     readout();
   }
-  for (let v of [...BP_PALETTE, MAT.EMPTY]) {
-    var b = document.createElement("button"), label = v ? MAT_NAME[v][0] + MAT_NAME[v].slice(1).toLowerCase() : "Erase";
-    b.value = String(v); b.textContent = label;
-    b.style.setProperty("--swatch", SAND_SHADES[v][0]);
+  /* Each material's button wears the picker's own swatch (drawSwatch), so a valve and a torch are told apart here
+     as they are there. The short layout's select has the same sections. */
+  function materialButton(v: number, label: string) {
+    var b = document.createElement("button"), text = document.createElement("span");
+    b.value = String(v); b.title = text.textContent = label;
+    if (v) {
+      var swatch = document.createElement("canvas");
+      swatch.width = swatch.height = 8;
+      drawSwatch(swatch.getContext("2d"), { m: v }, 0, 0);
+      b.style.setProperty("--swatch", "url(" + swatch.toDataURL() + ")");
+    }
+    b.append(text);
     b.onclick = () => pick(v);
     el("palette").append(b);
-    material.add(new Option(label, String(v)));
   }
+  for (let [section, materials] of BP_GROUPS) {
+    var heading = document.createElement("h3"), options = document.createElement("optgroup");
+    heading.textContent = options.label = section;
+    el("palette").append(heading);
+    for (let v of materials) {
+      var label = MAT_NAME[v][0] + MAT_NAME[v].slice(1).toLowerCase();
+      materialButton(v, label);
+      options.append(new Option(label, String(v)));
+    }
+    material.add(options);
+  }
+  materialButton(MAT.EMPTY, "Erase");
+  material.add(new Option("Erase", String(MAT.EMPTY)));
   material.add(new Option("Pan", String(pan)));
   material.onchange = () => pick(+material.value);
   button("erase").onclick = () => pick(MAT.EMPTY);
