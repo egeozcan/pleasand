@@ -607,8 +607,9 @@ function simFor(g: Game, needPressList?: boolean) {
   simBind(S, g);
   return S;
 }
+var SIM_TABLES_SYNCED = false;
 function simRun(S: Sim, g: Game, heat: boolean) {
-  heatSyncTables();
+  if (!SIM_TABLES_SYNCED) heatSyncTables();
   if (S.tabGen !== HEAT_TAB_GEN) simSyncHeatTables(S);
   if (!heat) simSyncSandTables(S);
   simPushConsts(S);
@@ -656,7 +657,9 @@ function sandStep(g: Game) {
   if (g.gw > VIEW_GW && T % 300 === 0) vRangeSet(g);   /* (the village's range, now and then: world.ts) */
   simRun(S, g, false);
   prStep(g);   /* (steam shut in: pressure.ts, in JS whichever step played the tick) */
-  heatStep(g);
+  var wasSynced = SIM_TABLES_SYNCED;
+  SIM_TABLES_SYNCED = true;
+  try { heatStep(g); } finally { SIM_TABLES_SYNCED = wasSynced; }
 }
 function heatStep(g: Game) {
   var S = simFor(g);

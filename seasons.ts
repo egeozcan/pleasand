@@ -154,12 +154,14 @@ function seasonStep(g: Game) {
 /* Exchange heat once per 32 ticks. Stagger the open sky across columns. */
 var BREEZE_TICKS = 32;
 function seasonBreeze(g: Game, target: number) {
-  var offset = g.tick % BREEZE_TICKS, grid = g.m, temps = g.T, gw = g.gw;
+  var offset = g.tick % BREEZE_TICKS, m = g.m, T = g.T, gw = g.gw, n = m.length;
   for (var x = offset; x < gw; x += BREEZE_TICKS) {
-    for (var j = x; j < grid.length; j += gw) {
-      var m = grid[j];
-      if (m === MAT.EMPTY) temps[j] += clamp(target - temps[j], -2, 2);
-      else if (!AIRY[m] && !P_LEAF[m]) break;
+    for (var j = x; j < n; j += gw) {
+      var v = m[j];
+      if (v === MAT.EMPTY) {
+        var d = target - T[j];
+        T[j] += d < -2 ? -2 : d > 2 ? 2 : d;
+      } else if (!AIRY[v] && !P_LEAF[v]) break;
     }
   }
   if (offset === 0) return seasonSideBreeze(g, target);
@@ -351,9 +353,24 @@ function evaporationReadout(g: Game, j: number) {
   return rate < 0.09 ? "  evaporating slowly" : rate > 0.35 ? "  evaporating quickly" : "  evaporating";
 }
 
+var INDOOR_SET = new WeakMap<Uint8Array, number[]>();
 function seasonRooms(g: Game, heat = true) {
-  if (!g.indoor || g.indoor.length !== g.m.length) g.indoor = new Uint8Array(g.m.length);
-  else g.indoor.fill(0);
+  var prev: number[] | undefined;
+  if (!g.indoor || g.indoor.length !== g.m.length) {
+    g.indoor = new Uint8Array(g.m.length);
+    prev = [];
+    INDOOR_SET.set(g.indoor, prev);
+  } else {
+    prev = INDOOR_SET.get(g.indoor);
+    if (!prev) {
+      g.indoor.fill(0);
+      prev = [];
+      INDOOR_SET.set(g.indoor, prev);
+    } else {
+      for (var k = 0; k < prev.length; k++) g.indoor[prev[k]] = 0;
+      prev.length = 0;
+    }
+  }
   var gw = g.gw, gh = g.gh, m = g.m, temps = g.T, marks = g.bmark, indoor = g.indoor;
   for (var s of g.sites) {
     if (!(s.done || s.hut || s.repair) || (s.handH && handAway(g, s))) continue;
@@ -387,22 +404,24 @@ function seasonRooms(g: Game, heat = true) {
     /* Only the part under a standing roof counts. This follows a dome, a
        partly melted vault, or a hole the player has just made in a hut. */
     var safety = s.burning ? 1 : 2;
-    var y0 = Math.max(0, top), y1 = Math.min(bottom, gh - 1), x1 = Math.min(right, gw - 1);
-    var roofed = s.kind === "baths" && s.done, structure = s.dug || s.whole || s.kind === "tunnel";
-    var interior = dwelling ? s.iy0 : y0;
-    for (var x = Math.max(0, left); x <= x1; x++) {
+    var x0 = left < 0 ? 0 : left, x1 = right < gw ? right : gw - 1;
+    var y0 = top < 0 ? 0 : top, y1 = bottom < gh ? bottom : gh - 1;
+    var roofed = s.kind === "baths" && s.done, structure = !!(s.dug || s.whole || s.kind === "tunnel");
+    var isWoodCheck = dwelling && !s.dug, interior = dwelling ? s.iy0 : y0;
+    for (var x = x0; x <= x1; x++) {
       var covered = roofed;
-      for (var y = y0; y <= y1; y++) {
-        var j = y * gw + x, v = m[j];
+      for (var y = y0, j = y0 * gw + x; y <= y1; y++, j += gw) {
+        var v = m[j];
         if (!covered) {
           if (y > lastRoof) break;  /* furniture cannot replace a missing roof */
-          var structural = !!(structure || (marks && marks[j]));
-          if (dwelling && !s.dug) structural = structural && (v === MAT.WOOD || v === MAT.PLANK || v === MAT.BRICK || v === MAT.LADDER || v === MAT.THATCH);
+          var structural = structure || !!(marks && marks[j]);
+          if (isWoodCheck) structural = structural && (v === MAT.WOOD || v === MAT.PLANK || v === MAT.BRICK || v === MAT.LADDER || v === MAT.THATCH);
           covered = structural && !!SOLID[v] && (!P_PASS[v] || v === MAT.LADDER);
           continue;
         }
         if (y >= interior && (AIRY[v] || P_PASS[v] || P_LEAF[v] || WET[v])) {
-          indoor[j] = Math.max(indoor[j], safety);
+          if (indoor[j] === 0) { prev.push(j); indoor[j] = safety; }
+          else if (safety > indoor[j]) indoor[j] = safety;
           if (heat && AIRY[v] && temps[j] < ROOM_TEMP) temps[j] = ROOM_TEMP;
         }
       }

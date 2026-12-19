@@ -907,7 +907,11 @@ function gameUpdate1(g: Game, dt: number) {
     g.speedAcc += SPEEDS[g.speed];
     while (g.speedAcc >= 1) { g.speedAcc--; steps++; }
   }
-  for (var n = 0; n < steps; n++) gameTick(g);
+  if (steps > 0) {
+    heatSyncTables();
+    SIM_TABLES_SYNCED = true;
+    try { for (var n = 0; n < steps; n++) gameTick(g); } finally { SIM_TABLES_SYNCED = false; }
+  }
   if (!steps) {
     if (g.held) pHeld(g, g.held);
     if (g.heldDuck) dHeld(g, g.heldDuck);

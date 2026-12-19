@@ -376,49 +376,72 @@ function meadowWilt(g: Game, j: number) {
   if (g.aux[j] < PLANT_WILT) g.aux[j] = PLANT_WILT;
   else if (++g.aux[j] >= PLANT_WILT + 4) heatBecome(g, j, MAT.LITTER);
 }
+var MEADOW_M32: Uint32Array = null, MEADOW_M32Of: Uint8Array = null;
+function meadowStepCell(g: Game, i: number, echoes: number[], rushes: number[]) {
+  var m = g.m, aux = g.aux, gw = g.gw, v = m[i];
+  if (v < MAT.BREADBERRY) return;
+  if (v === MAT.PIP) { meadowPip(g, i); return; }
+  if (v >= MAT.SOAP) { if (CURIOS) curiosNote(i); return; }   /* (their turn comes after: curios.ts) */
+  if (!meadowPlant(v)) return;
+  var x = i % gw, y = Math.floor(i / gw), age = aux[i];
+  if (age >= PLANT_WILT || meadowRoot(g, i) < 0 || (age < MEADOW_STEM && !meadowGround(g, i)) ||
+      plantLoaded(g, i, x) || sandHas(g, x, y, MAT.SALT) >= 0 || sandHas(g, x, y, MAT.SALTWATER) >= 0) {
+    meadowWilt(g, i);
+    return;
+  }
+  if (age >= MEADOW_STEM || g.T[i] <= 0) return;
+  var water = meadowWater(g, i);
+  if (v === MAT.HONEYBELL) {
+    if (age >= BELL_RING) {
+      if (meadowStands(g, i, v)) echoes.push(i, age - BELL_RING);
+      age = BELL_SPENT;
+    } else if (age > BELL_READY) {
+      if (water < 0) age--;
+    } else if (age === BELL_READY && water >= 0 && meadowStands(g, i, v)) {
+      meadowRing(g, i, 16);
+      return;
+    } else age = Math.min(BELL_READY, age + 1);
+  } else if (v === MAT.BREADBERRY) {
+    age = Math.min(BERRY_DROP, age + (water >= 0 && age < BERRY_RIPE ? 2 : 1));
+    if (age >= BERRY_DROP && meadowStands(g, i, v)) { meadowDrop(g, i); return; }
+  } else if (v === MAT.BALM) age = Math.min(BALM_OPEN, age + (water >= 0 ? 2 : 1));
+  else if (v === MAT.FRAMECANE) age = Math.min(CANE_TALL, age + (water >= 0 ? 3 : 1));
+  else if (v === MAT.MATCHRUSH) age = Math.min(water >= 0 ? 20 : RUSH_DRY, age + 1);
+  else if (v === MAT.RAINCUP) age = Math.min(CUP_OPEN, age + 1);
+  else if (v === MAT.BRIAR) age = Math.min(BRIAR_TALL, age + 1);
+  aux[i] = meadowGrow(g, i, age);
+  if (v === MAT.MATCHRUSH && aux[i] === RUSH_DRY) rushes.push(i);
+  if (v === MAT.RAINCUP && aux[i] === CUP_OPEN) meadowCup(g, i, water);
+  if (v === MAT.BRIAR && aux[i] === BRIAR_TALL && water >= 0) meadowRunner(g, i);
+}
 function meadowStep(g: Game) {
-  var m = g.m, aux = g.aux, gw = g.gw, echoes: number[] = [], rushes: number[] = [];
+  var m = g.m, n = m.length, echoes: number[] = [], rushes: number[] = [];
   var scan = simScanner(m);
-  for (var i = 0; i < m.length; i++) {
-    if (m[i] < MAT.BREADBERRY) {
-      if (!scan) continue;
-      i = scan.sim_find(i + 1, SIM_FIND_MEADOW);
-      if (i < 0) break;
+  if (scan) {
+    for (var i = 0; i < n; i++) {
+      if (m[i] < MAT.BREADBERRY) {
+        i = scan.sim_find(i + 1, SIM_FIND_MEADOW);
+        if (i < 0) break;
+      }
+      meadowStepCell(g, i, echoes, rushes);
     }
-    var v = m[i];
-    if (v === MAT.PIP) { meadowPip(g, i); continue; }
-    if (v >= MAT.SOAP) { if (CURIOS) curiosNote(i); continue; }   /* (their turn comes after: curios.ts) */
-    if (!meadowPlant(v)) continue;
-    var x = i % gw, y = Math.floor(i / gw), age = aux[i];
-    if (age >= PLANT_WILT || meadowRoot(g, i) < 0 || (age < MEADOW_STEM && !meadowGround(g, i)) ||
-        plantLoaded(g, i, x) || sandHas(g, x, y, MAT.SALT) >= 0 || sandHas(g, x, y, MAT.SALTWATER) >= 0) {
-      meadowWilt(g, i);
-      continue;
+  } else if ((m.byteOffset & 3) === 0 && n >= 4) {
+    if (MEADOW_M32Of !== m || MEADOW_M32.buffer !== m.buffer) {
+      MEADOW_M32 = new Uint32Array(m.buffer, m.byteOffset, n >> 2);
+      MEADOW_M32Of = m;
     }
-    if (age >= MEADOW_STEM || g.T[i] <= 0) continue;
-    var water = meadowWater(g, i);
-    if (v === MAT.HONEYBELL) {
-      if (age >= BELL_RING) {
-        if (meadowStands(g, i, v)) echoes.push(i, age - BELL_RING);
-        age = BELL_SPENT;
-      } else if (age > BELL_READY) {
-        if (water < 0) age--;
-      } else if (age === BELL_READY && water >= 0 && meadowStands(g, i, v)) {
-        meadowRing(g, i, 16);
-        continue;
-      } else age = Math.min(BELL_READY, age + 1);
-    } else if (v === MAT.BREADBERRY) {
-      age = Math.min(BERRY_DROP, age + (water >= 0 && age < BERRY_RIPE ? 2 : 1));
-      if (age >= BERRY_DROP && meadowStands(g, i, v)) { meadowDrop(g, i); continue; }
-    } else if (v === MAT.BALM) age = Math.min(BALM_OPEN, age + (water >= 0 ? 2 : 1));
-    else if (v === MAT.FRAMECANE) age = Math.min(CANE_TALL, age + (water >= 0 ? 3 : 1));
-    else if (v === MAT.MATCHRUSH) age = Math.min(water >= 0 ? 20 : RUSH_DRY, age + 1);
-    else if (v === MAT.RAINCUP) age = Math.min(CUP_OPEN, age + 1);
-    else if (v === MAT.BRIAR) age = Math.min(BRIAR_TALL, age + 1);
-    aux[i] = meadowGrow(g, i, age);
-    if (v === MAT.MATCHRUSH && aux[i] === RUSH_DRY) rushes.push(i);
-    if (v === MAT.RAINCUP && aux[i] === CUP_OPEN) meadowCup(g, i, water);
-    if (v === MAT.BRIAR && aux[i] === BRIAR_TALL && water >= 0) meadowRunner(g, i);
+    var m32 = MEADOW_M32, nw = m32.length, q = 0;
+    for (; q + 4 <= nw; q += 4) {
+      if (((m32[q] | m32[q + 1] | m32[q + 2] | m32[q + 3]) & 0xC0C0C0C0) === 0) continue;
+      for (var w = 0; w < 4; w++) {
+        if ((m32[q + w] & 0xC0C0C0C0) === 0) continue;
+        var base = (q + w) << 2;
+        for (var c = 0; c < 4; c++) if (m[base + c] >= MAT.BREADBERRY) meadowStepCell(g, base + c, echoes, rushes);
+      }
+    }
+    for (var i = q << 2; i < n; i++) if (m[i] >= MAT.BREADBERRY) meadowStepCell(g, i, echoes, rushes);
+  } else {
+    for (var i = 0; i < n; i++) if (m[i] >= MAT.BREADBERRY) meadowStepCell(g, i, echoes, rushes);
   }
   if (rushes.length) meadowBurn(g, rushes);
   for (var k = 0; k < echoes.length; k += 2) meadowEcho(g, echoes[k], echoes[k + 1]);

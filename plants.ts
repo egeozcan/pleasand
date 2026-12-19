@@ -65,22 +65,68 @@ function plantShootAge(g: Game, i: number, x: number) {
 /* Scratch is rebuilt from the grid on each look, including after a cut or a
    load. The multi-source walk visits each reachable leaf once. A diagonal
    counts as one link, the way a growing stalk can step sideways as it rises. */
-var plantDistance = new Uint8Array(0), plantQueue = new Int32Array(0);
+var plantDistance = new Uint8Array(0), plantQueue = new Int32Array(0), plantTail = 0;
+var PLANT_M32: Uint32Array = null, PLANT_M32Of: Uint8Array = null;
+function plantM32(m: Uint8Array): Uint32Array | null {
+  if ((m.byteOffset & 3) !== 0 || m.length < 4) return null;
+  if (PLANT_M32Of !== m || PLANT_M32.buffer !== m.buffer) {
+    PLANT_M32 = new Uint32Array(m.buffer, m.byteOffset, m.length >> 2);
+    PLANT_M32Of = m;
+  }
+  return PLANT_M32;
+}
 function plantSupport(g: Game) {
-  var m = g.m, gw = g.gw, i, x, tail = 0;
-  if (plantDistance.length !== m.length) {
-    plantDistance = new Uint8Array(m.length);
-    plantQueue = new Int32Array(m.length);
-  } else plantDistance.fill(0);
+  var m = g.m, n = m.length, gw = g.gw, i, x, tail = 0;
+  if (plantDistance.length !== n) {
+    plantDistance = new Uint8Array(n);
+    plantQueue = new Int32Array(n);
+    plantTail = 0;
+  } else {
+    for (i = 0; i < plantTail; i++) plantDistance[plantQueue[i]] = 0;
+  }
   var scan = simScanner(m);
-  for (i = 0; i < m.length; i++) {
-    if (scan && !plantFoliage(m[i])) {
-      i = scan.sim_find(i + 1, SIM_FIND_FOLIAGE);
-      if (i < 0) break;
+  if (scan) {
+    for (i = 0; i < n; i++) {
+      if (!plantFoliage(m[i])) {
+        i = scan.sim_find(i + 1, SIM_FIND_FOLIAGE);
+        if (i < 0) break;
+      }
+      if (plantFoliage(m[i]) && plantRoot(g, i, i % gw)) {
+        plantDistance[i] = 1;
+        plantQueue[tail++] = i;
+      }
     }
-    if (plantFoliage(m[i]) && plantRoot(g, i, i % gw)) {
-      plantDistance[i] = 1;
-      plantQueue[tail++] = i;
+  } else {
+    var m32 = plantM32(m);
+    if (m32) {
+      var nw = m32.length, q = 0;
+      for (; q + 4 <= nw; q += 4) {
+        if ((m32[q] | m32[q + 1] | m32[q + 2] | m32[q + 3]) === 0) continue;
+        for (var w = 0; w < 4; w++) {
+          if (m32[q + w] === 0) continue;
+          var base = (q + w) << 2;
+          for (var c = 0; c < 4; c++) {
+            i = base + c;
+            if (plantFoliage(m[i]) && plantRoot(g, i, i % gw)) {
+              plantDistance[i] = 1;
+              plantQueue[tail++] = i;
+            }
+          }
+        }
+      }
+      for (i = q << 2; i < n; i++) {
+        if (plantFoliage(m[i]) && plantRoot(g, i, i % gw)) {
+          plantDistance[i] = 1;
+          plantQueue[tail++] = i;
+        }
+      }
+    } else {
+      for (i = 0; i < n; i++) {
+        if (plantFoliage(m[i]) && plantRoot(g, i, i % gw)) {
+          plantDistance[i] = 1;
+          plantQueue[tail++] = i;
+        }
+      }
     }
   }
   for (var head = 0; head < tail; head++) {
@@ -88,7 +134,7 @@ function plantSupport(g: Game) {
     if (plantDistance[i] >= PLANT_REACH) continue;
     x = i % gw;
     var lo = x === 0 ? 0 : -1, hi = x === gw - 1 ? 0 : 1;
-    for (var row = i >= gw ? i - gw : i; row <= Math.min(i + gw, m.length - 1); row += gw) {
+    for (var row = i >= gw ? i - gw : i; row <= Math.min(i + gw, n - 1); row += gw) {
       for (var dx = lo; dx <= hi; dx++) {
         var j = row + dx;
         if (!plantDistance[j] && plantFoliage(m[j])) {
@@ -98,6 +144,7 @@ function plantSupport(g: Game) {
       }
     }
   }
+  plantTail = tail;
 }
 
 /* A whole bloom has one golden heart. In a grove only an occasional leaf
@@ -144,6 +191,32 @@ function plantShed(g: Game, i: number) {
 
 /* A wilted leaf stays ochre on the stem for two or three looks. Remember
    its seed in its saved age byte until it gets out or the husk drops. */
+function plantStepCell(g: Game, i: number) {
+  var m = g.m, aux = g.aux, v = m[i];
+  if (v === MAT.LITTER) {
+    if (++aux[i] >= 5 + (g.sh[i] & 3)) heatVanish(g, i);
+    return;
+  }
+  if (!plantFoliage(v)) return;
+  var a = aux[i], stressed = !plantDistance[i] || plantLoaded(g, i, i % g.gw);
+  if (a < PLANT_WILT) {
+    if (stressed) aux[i] = PLANT_STRESSED;
+    else if (!plantTip(a)) aux[i] = plantAge(g, i) + 1;
+    return;
+  }
+  var looks = a & 3, stage = a - looks;
+  if (stage === PLANT_WILT && stressed) stage = PLANT_STRESSED;
+  if (PLANT_SCATTER && (stage === PLANT_WILT || stage === PLANT_STRESSED)) {
+    stage = plantBearsSeed(g, i, stage) ? PLANT_HOLDING : PLANT_SPENT;
+  }
+  if (stage === PLANT_HOLDING && plantShed(g, i)) stage = PLANT_SPENT;
+  if (++looks < 2 + (g.sh[i] & 1)) aux[i] = stage + looks;
+  else {
+    var seed = stage === PLANT_HOLDING || (!PLANT_SCATTER && plantBearsSeed(g, i, stage));
+    heatBecome(g, i, seed ? MAT.SEED : MAT.LITTER);
+    g.vy[i] = 0;
+  }
+}
 function plantStep(g: Game) {
   if (g.tick % MEADOW_BEAT === 0) {
     if (MEADOWS) meadowStep(g);
@@ -151,35 +224,30 @@ function plantStep(g: Game) {
   }
   if (!PLANT_LIFE || g.tick % PLANT_EVERY !== 0) return;
   plantSupport(g);
-  var m = g.m, aux = g.aux, scan = simScanner(m);
-  for (var i = 0; i < m.length; i++) {
-    if (scan && !plantFoliage(m[i]) && m[i] !== MAT.LITTER) {
-      i = scan.sim_find(i + 1, SIM_FIND_FOLIAGE);
-      if (i < 0) break;
+  var m = g.m, n = m.length, scan = simScanner(m);
+  if (scan) {
+    for (var i = 0; i < n; i++) {
+      if (!plantFoliage(m[i]) && m[i] !== MAT.LITTER) {
+        i = scan.sim_find(i + 1, SIM_FIND_FOLIAGE);
+        if (i < 0) break;
+      }
+      plantStepCell(g, i);
     }
-    var v = m[i];
-    if (v === MAT.LITTER) {
-      if (++aux[i] >= 5 + (g.sh[i] & 3)) heatVanish(g, i);
-      continue;
-    }
-    if (!plantFoliage(v)) continue;
-    var a = aux[i], stressed = !plantDistance[i] || plantLoaded(g, i, i % g.gw);
-    if (a < PLANT_WILT) {
-      if (stressed) aux[i] = PLANT_STRESSED;
-      else if (!plantTip(a)) aux[i] = plantAge(g, i) + 1;
-      continue;
-    }
-    var looks = a & 3, stage = a - looks;
-    if (stage === PLANT_WILT && stressed) stage = PLANT_STRESSED;
-    if (PLANT_SCATTER && (stage === PLANT_WILT || stage === PLANT_STRESSED)) {
-      stage = plantBearsSeed(g, i, stage) ? PLANT_HOLDING : PLANT_SPENT;
-    }
-    if (stage === PLANT_HOLDING && plantShed(g, i)) stage = PLANT_SPENT;
-    if (++looks < 2 + (g.sh[i] & 1)) aux[i] = stage + looks;
-    else {
-      var seed = stage === PLANT_HOLDING || (!PLANT_SCATTER && plantBearsSeed(g, i, stage));
-      heatBecome(g, i, seed ? MAT.SEED : MAT.LITTER);
-      g.vy[i] = 0;
+  } else {
+    var m32 = plantM32(m);
+    if (m32) {
+      var nw = m32.length, q = 0;
+      for (; q + 4 <= nw; q += 4) {
+        if ((m32[q] | m32[q + 1] | m32[q + 2] | m32[q + 3]) === 0) continue;
+        for (var w = 0; w < 4; w++) {
+          if (m32[q + w] === 0) continue;
+          var base = (q + w) << 2;
+          for (var c = 0; c < 4; c++) if (m[base + c] !== 0) plantStepCell(g, base + c);
+        }
+      }
+      for (var i = q << 2; i < n; i++) if (m[i] !== 0) plantStepCell(g, i);
+    } else {
+      for (var i = 0; i < n; i++) if (m[i] !== 0) plantStepCell(g, i);
     }
   }
 }

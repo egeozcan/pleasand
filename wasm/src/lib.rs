@@ -1400,20 +1400,21 @@ fn air_word_sl<const OPEN: bool>(
             let kic = k00 * ic0;
             #[cfg(target_feature = "simd128")]
             if k00.is_finite() && ic0.is_finite() && kic >= 0.0 && kic <= 0.05 {
-                let uv1 = v128_load_raw(t_ptr, up0 - 1, t_len);
-                let uv2 = v128_load_raw(t_ptr, up0 + 1, t_len);
                 let eps = f32x4_splat(0.45);
-                // Check the three neighbours separately. A NaN rejects the fast path.
-                let up_ok = v128_and(f32x4_le(f32x4_sub(tv, uv0), eps), v128_and(
-                    f32x4_le(f32x4_sub(tv, uv1), eps), f32x4_le(f32x4_sub(tv, uv2), eps)));
                 let dn_ok = f32x4_le(f32x4_sub(bv, tv), eps);
                 let rt_ok = f32x4_le(dr, eps);
-                if i32x4_all_true(v128_and(up_ok, v128_and(dn_ok, rt_ok))) {
-                    let quiet = f32x4_splat(QUIET_DIFF);
-                    if i32x4_all_true(v128_and(f32x4_le(dr, quiet), f32x4_le(f32x4_abs(f32x4_sub(tv, bv)), quiet))) {
-                        *oob_cur |= v128_any_true(u32x4_gt(tv, u32x4_splat(bh))) as u32;
-                        return;
-                    }
+                if i32x4_all_true(v128_and(dn_ok, rt_ok)) {
+                    let uv1 = v128_load_raw(t_ptr, up0 - 1, t_len);
+                    let uv2 = v128_load_raw(t_ptr, up0 + 1, t_len);
+                    // Check the three neighbours separately. A NaN rejects the fast path.
+                    let up_ok = v128_and(f32x4_le(f32x4_sub(tv, uv0), eps), v128_and(
+                        f32x4_le(f32x4_sub(tv, uv1), eps), f32x4_le(f32x4_sub(tv, uv2), eps)));
+                    if i32x4_all_true(up_ok) {
+                        let quiet = f32x4_splat(QUIET_DIFF);
+                        if i32x4_all_true(v128_and(f32x4_le(dr, quiet), f32x4_le(f32x4_abs(f32x4_sub(tv, bv)), quiet))) {
+                            *oob_cur |= v128_any_true(u32x4_gt(tv, u32x4_splat(bh))) as u32;
+                            return;
+                        }
                     let mut oc = *oob_cur;
                     let mut od = *oob_dn;
                     let b01 = f64x2_promote_low_f32x4(bv);
@@ -1475,6 +1476,7 @@ fn air_word_sl<const OPEN: bool>(
                     *oob_cur = oc;
                     *oob_dn = od;
                     return;
+                    }
                 }
             }
 
@@ -4078,6 +4080,14 @@ fn sand_step(g: &G, parity: i32) {
                                         q -= 4;
                                     }
                                 } else if still_mask_ok {
+                                    while q - 7 >= q0 {
+                                        let v0 = unsafe { v128_load_p(g.m, ((q - 7) as usize) << 2) };
+                                        let v1 = unsafe { v128_load_p(g.m, ((q - 3) as usize) << 2) };
+                                        if v128_any_true(v128_or(v128_not_in_mask_16(v0, still_v), v128_not_in_mask_16(v1, still_v))) {
+                                            break;
+                                        }
+                                        q -= 8;
+                                    }
                                     while q - 3 >= q0 {
                                         let v = unsafe { v128_load_p(g.m, ((q - 3) as usize) << 2) };
                                         if v128_any_true(v128_not_in_mask_16(v, still_v)) {
@@ -4171,6 +4181,14 @@ fn sand_step(g: &G, parity: i32) {
                                         q += 4;
                                     }
                                 } else if still_mask_ok {
+                                    while q + 8 <= q1 {
+                                        let v0 = unsafe { v128_load_p(g.m, (q as usize) << 2) };
+                                        let v1 = unsafe { v128_load_p(g.m, ((q + 4) as usize) << 2) };
+                                        if v128_any_true(v128_or(v128_not_in_mask_16(v0, still_v), v128_not_in_mask_16(v1, still_v))) {
+                                            break;
+                                        }
+                                        q += 8;
+                                    }
                                     while q + 4 <= q1 {
                                         let v = unsafe { v128_load_p(g.m, (q as usize) << 2) };
                                         if v128_any_true(v128_not_in_mask_16(v, still_v)) {
