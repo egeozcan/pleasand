@@ -49,7 +49,9 @@ or holding back a deep pond with a hedge. The leaves turn ochre, then drop. Loos
 float on water and crumble away. Watch a withering flower flick a seed from its golden
 middle before the petals fall. A lone plant does the same in old age, as do scattered
 leaves in a grove. Follow a seed to where it lands. On sand, ash, soil or turf,
-a drop of fresh water touching it can start a new stalk.
+a drop of fresh water can wake it up. Give a handful of seeds room to grow
+and you can get tall flowers mixed with any of the seven meadow plants.
+The red pips from a Breadberry always grow another Breadberry.
 
 Open **Fluids** and pour some pink **Fizz**. It floats on water, under oil.
 Drop a pinch of **Salt** in at one end. Follow the white ripple round the

@@ -129,7 +129,7 @@ Harness.prototype.compile = function (expr) {
 Harness.prototype.get = function (path) { return this._eval(String(path)); };
 Harness.prototype.set = function (path, value) {
   var args = { path: String(path), value: value };
-  if (args.path === "VARIED_SEASONS") args.before = this._eval("VARIED_SEASONS");
+  if (args.path === "VARIED_SEASONS" || args.path === "MIXED_SEEDS") args.before = this._eval(args.path);
   this._op("set", args);
   return this._doSet(path, value);
 };
@@ -1223,12 +1223,16 @@ Harness.prototype.scenario = function () {
   if (version === 18 && this._eval("typeof GARDENS !== 'undefined' && GARDENS")) version = 19;
   if (version === 19 && this._eval("typeof HARDY !== 'undefined' && HARDY")) version = 20;
   if (version === 20 && this._eval("typeof CURIOS !== 'undefined' && CURIOS")) version = 21;
-  /* A recorded change of climate is applied at its own tick. Start with
+  /* A recorded change of rules is applied at its own tick. Start with
      the rule in effect before the first change, even in a mixed ruleset. */
   var switchWeather = this.ops.find(o => o.op === "set" && o.args.path === "VARIED_SEASONS");
   var varied = switchWeather ? switchWeather.args.before : this._eval("typeof VARIED_SEASONS !== 'undefined' && VARIED_SEASONS");
   if (version === 21 && varied) version = 22;
+  var switchSeeds = this.ops.find(o => o.op === "set" && o.args.path === "MIXED_SEEDS");
+  var mixed = switchSeeds ? switchSeeds.args.before : this._eval("typeof MIXED_SEEDS !== 'undefined' && MIXED_SEEDS");
+  if (version === 22 && mixed) version = 23;
   var sc = { version: version, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
+  if (version >= 14 && version < 23 && mixed) sc.mixedSeeds = true;
   /* The historical grid hash cannot see a changed forecast until it affects
      the village. Compare the weather clock separately to keep old pins valid. */
   if (version < 22 && (varied || switchWeather)) sc.variedSeasons = !!varied;
@@ -1379,6 +1383,8 @@ Harness.prototype.replay = function (sc, opts) {
   if (curios != null) this._eval("CURIOS = " + (this._scVersion >= 21));
   var varied = this._eval("typeof VARIED_SEASONS !== 'undefined' ? VARIED_SEASONS : null");
   if (varied != null) this._eval("VARIED_SEASONS = " + (this._scVersion >= 22 || sc.variedSeasons === true));
+  var mixed = this._eval("typeof MIXED_SEEDS !== 'undefined' ? MIXED_SEEDS : null");
+  if (mixed != null) this._eval("MIXED_SEEDS = " + (this._scVersion >= 23 || sc.mixedSeeds === true));
   var oldRoad = this._scVersion < 10 && this._eval("typeof TRADER_VISITS !== 'undefined' && TRADER_VISITS");
   if (oldRoad) this._eval("TRADER_VISITS = false");
   try {
@@ -1405,6 +1411,7 @@ Harness.prototype.replay = function (sc, opts) {
     if (hardy != null) this._eval("HARDY = " + hardy);
     if (curios != null) this._eval("CURIOS = " + curios);
     if (varied != null) this._eval("VARIED_SEASONS = " + varied);
+    if (mixed != null) this._eval("MIXED_SEEDS = " + mixed);
     if (oldRoad) this._eval("TRADER_VISITS = true");
     if (oldSeeds) this._eval("PLANT_SCATTER = true");
     if (oldPlants) this._eval("PLANT_LIFE = true");

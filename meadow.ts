@@ -7,6 +7,7 @@ interface Peasant { stingUntil?: number; thornSafe?: number; kindling?: number; 
 
 var MEADOWS = true;   /* the harness can play valleys recorded before wild patches */
 const MEADOW_BEAT = 15, MEADOW_STEM = 128, MEADOW_LEFT = 144, MEADOW_RIGHT = 160;
+const MEADOW_SEEDLING = 1;   /* dark root until a sprouting seed reaches full height */
 const BRIAR_TALL = 12, BRIAR_GENERATION = 96;  /* bits 5 and 6 in the root shade */
 const BERRY_HIGH = 3, BERRY_RIPE = 48, BERRY_DROP = BERRY_RIPE + 60, BALM_OPEN = 20;
 const RUSH_DRY = 24, RUSH_REACH = 6, CANE_TALL = 32, BELL_READY = 16, BELL_SPENT = BELL_READY + 48, BELL_RING = 96;
@@ -39,9 +40,9 @@ function meadowRoom(g: Game, i: number, v: number, gap: number) {
   }
   return true;
 }
-function meadowStart(g: Game, i: number, v: number) {
+function meadowStart(g: Game, i: number, v: number, seedling = false) {
   heatBecome(g, i, v);
-  g.vy[i] = 0; g.sh[i] = (g.sh[i] & 248) | 2;
+  g.vy[i] = 0; g.sh[i] = (g.sh[i] & 248) | (seedling ? MEADOW_SEEDLING : 2);
   if (v === MAT.BRIAR) g.sh[i] &= ~BRIAR_GENERATION;
   heatAccept(g, i);
 }
@@ -181,6 +182,7 @@ function meadowBud(v: number, age: number, dx: number, h: number) {
 }
 function meadowGrow(g: Game, i: number, age: number) {
   var v = g.m[i], rows = MEADOW_SHAPE[v], x = i % g.gw;
+  var seedling = MIXED_SEEDS && (g.sh[i] & 7) === MEADOW_SEEDLING;
   var height = Math.min(rows.length - 1, age >> 2), spent = v === MAT.HONEYBELL && age > BELL_READY;
   /* A soaked sheaf still stands at full height while it dries. */
   if (v === MAT.MATCHRUSH && meadowStands(g, i, v)) height = meadowHeight(v);
@@ -194,6 +196,8 @@ function meadowGrow(g: Game, i: number, age: number) {
       /* A broken stem has to grow back from the cut. A spent bell
          keeps its full recharge time, even if its stem is cut. */
       if (!dx && !spent && g.aux[i] >= h * 4 && (g.m[n] !== v || g.aux[n] !== a)) return (h - 1) * 4;
+      /* Like a flowering stalk, a seedling can drink through the water above it. */
+      if (seedling && !dx && g.m[n] === MAT.WATER && !g.bmark?.[n]) heatVanish(g, n);
       if (meadowOpen(g, n)) {
         heatBecome(g, n, v); g.aux[n] = a; g.vy[n] = 0;
       } else if (g.m[n] !== v || g.aux[n] !== a) {
@@ -204,6 +208,10 @@ function meadowGrow(g: Game, i: number, age: number) {
       g.sh[n] = (g.sh[n] & 248) | colour;
       heatAccept(g, n);
     }
+  }
+  if (seedling && height === rows.length - 1) {
+    g.sh[i] = (g.sh[i] & 248) | 2;
+    heatAccept(g, i);
   }
   return age;
 }

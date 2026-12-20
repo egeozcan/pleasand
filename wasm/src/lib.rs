@@ -28,7 +28,7 @@
    custom Math.random callbacks fall back to JS in simwasm.ts.
 
    what is not here is asked of JS, through the imports: a bang, a
-   rocket, a nuke, a flower in bloom, and the whole turn of the few
+   rocket, a nuke, a sprouting seed, a flower in bloom, and the whole turn of the few
    things whose rules are elsewhere (cloners, saplings, crops, rockets
    on their fuse, nukes). JS reads and writes the same memory: the
    grid's arrays are views into this module's memory (sim.js binds them).
@@ -142,7 +142,7 @@ fn plant_tip(a: u8) -> bool {
 
 /* how many kinds of thing this port knows the rules of */
 const KNOWN_MATS: i32 = POPSEED as i32 + 1;
-const ABI: i32 = 12;
+const ABI: i32 = 13;
 const FIRE_CAP: usize = 4096;
 static mut FIRE_BUF: [i32; FIRE_CAP] = [0; FIRE_CAP];
 
@@ -159,6 +159,7 @@ extern "C" {
     fn js_launch(j: i32);
     fn js_nuke(j: i32);
     fn js_shoot_age(i: i32, x: i32) -> i32;
+    fn js_sprout(i: i32);
     fn js_bloom(x: i32, y: i32);
     /* (for the picture: Math.sin, and wonders.ts wLitGlass) */
     fn js_sin(x: f64) -> f64;
@@ -4413,9 +4414,7 @@ fn powder(g: &G, i: i32, x: i32, y: i32) {
     } else if v == SEED && y + 1 < g.gh {
         let t = m.g(i + gw);
         if (t == SAND || t == ASH || (!g.plant_life && t == PLANT) || t == SOIL || t == TURF) && has(g, x, y, WATER) >= 0 && rnd() < 0.04 {
-            m.s(i, PLANT);
-            g.aux.s(i, (12 + irnd(30)) as u8);
-            score(C_SCORE);
+            unsafe { js_sprout(i) };
             return;
         }
     }

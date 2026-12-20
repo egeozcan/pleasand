@@ -1020,7 +1020,8 @@ module.exports = function (test, check, sim) {
     g.kiln = [];
     check(w.hCoal(g, p, s) && f.stock.coal === 3, "no order in, and the pile was let be: " + f.stock.coal);
   });
-  test("foundry: a bell is not charged without coal enough to see it through; charcoal is burnt for it meanwhile, and then it is cast", function () {
+  /* Keep the founder's route clear of rain-fed plants while testing the coal order. */
+  test.clearSkies("foundry: a bell is not charged without coal enough to see it through; charcoal is burnt for it meanwhile, and then it is cast", function () {
     var F = fflat(6), w = F.w, g = F.g, p = F.p, s = fFoundry(F), i;
     var r = fRocketWantingBell(F);
     var f = w.bNew(g, "furnace", p, [], [230, 140, 240, 149], { mouth: -1, fc: 231, sx: 229, sy: 149, G: 150 }); f.done = true;

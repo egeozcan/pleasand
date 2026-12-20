@@ -5,6 +5,7 @@
 
 var PLANT_LIFE = true;   /* the harness replays older recordings under their original rules */
 var PLANT_SCATTER = true;
+var MIXED_SEEDS = true;
 var PLANT_EVERY = 64, PLANT_REACH = 48;
 var PLANT_MATURE = 64, PLANT_SHOOT_COST = 21, PLANT_WILT = 232, PLANT_STRESSED = 240;
 var PLANT_HOLDING = 244, PLANT_SPENT = 248;   /* low two bits count looks since wilting */
@@ -13,6 +14,24 @@ var PLANT_SEED_SPACE = 6;   /* a short toss separates a lone plant from a thinni
 function plantFoliage(v: number) { return v === MAT.PLANT || v === MAT.FLOWER; }
 function plantTip(a: number) { return a > 0 && a < PLANT_MATURE; }
 function plantAge(g: Game, i: number) { return g.aux[i] || PLANT_MATURE + (g.sh[i] >> 2); }
+
+/* A seed carries its shade through a fall, a flight or a save. Half the
+   shades try a meadow plant. The same roll chooses its kind or, on a
+   crowded bank, the height of the flowering stalk that grows instead. */
+function plantSprout(g: Game, i: number) {
+  var roll = Math.random();
+  g.score++;
+  if (MIXED_SEEDS && MEADOWS && g.sh[i] < 128 && !g.bmark?.[i] && meadowGround(g, i)) {
+    var v = MEADOW[Math.floor(roll * MEADOW.length)], above = i - g.gw;
+    if ((g.m[above] === MAT.EMPTY || g.m[above] === MAT.WATER) && !g.bmark?.[above] && meadowRoom(g, i, v, 3)) {
+      meadowStart(g, i, v, true);
+      g.aux[i] = meadowGrow(g, i, 4);   /* put out the first leaves before neighbouring vines close over it */
+      return;
+    }
+  }
+  g.m[i] = MAT.PLANT;
+  g.aux[i] = 12 + Math.floor(roll * 30);
+}
 
 /* A loose grain carries no plant age. When the husk breaks, only its
    remaining contents can fall, even if somebody shook the tree. */

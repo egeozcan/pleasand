@@ -4,8 +4,8 @@ var harness = require("../harness");
 var path = require("path");
 
 module.exports = function (test, check) {
-  function lab() {
-    var h = harness.open({ seed: 5, gw: 272 });
+  function lab(seed = 5) {
+    var h = harness.open({ seed, gw: 272 });
     h.key("c");
     return h;
   }
@@ -188,12 +188,57 @@ module.exports = function (test, check) {
     check(g.m[pot] === M.SEED, "seed grew a second stalk on a plant");
   });
 
-  test("plants: a lone plant scatters a seed that waits on dry sand or ash, then flowers after watering", function () {
-    ["SAND", "ASH"].forEach(function (bed) {
+  test("plants: one sowing grows flowers and all seven meadow plants, and replays on either engine", function () {
+    var h = lab(3), g = h.g, w = h.game, M = h.mat, roots = [];
+    h.fill(0, 111, g.gw, 1, "STONE"); h.fill(0, 110, g.gw, 1, "SAND");
+    for (var x = 10; x < g.gw - 8; x += 10) {
+      h.place(x - 1, 109, "STONE"); h.place(x + 2, 109, "STONE");
+      h.place(x, 109, "SEED"); h.place(x + 1, 109, "WATER");
+      roots.push(109 * g.gw + x);
+    }
+    h.step(480);
+    check(g.got.bloom && roots.some(i => g.m[i] === M.PLANT), "no flowering stalks");
+    for (var v of w.MEADOW) {
+      check(roots.some(i => w.meadowStands(g, i, v)), "no full-grown " + w.MAT_NAME[v]);
+    }
+    var sc = h.scenario(), old = { ...sc, version: 22, hash: "e089b053" };  /* recorded at a74754b */
+    check(sc.version >= 23 && h.replay(old).matches && w.MIXED_SEEDS, "old seeds changed or their rules leaked");
+    h.eval("SIM_WASM = false");
+    check(h.replay(sc).matches, "the JS step grew a different garden");
+  });
+
+  test("plants: a meadow seed beside another root grows a stalk without spending an extra roll", function () {
+    var h = lab(), g = h.g, w = h.game, M = h.mat, i = 80 * g.gw + 100;
+    h.fill(96, 81, 10, 1, "SOIL");
+    h.place(98, 80, "BALM"); h.place(100, 80, "SEED"); h.place(101, 80, "WATER");
+    g.sh[i] = 0;
+    var dice = h.rng(), score = g.score, height = 12 + w.irnd(30), after = h.rng();
+    h.setRng(dice);
+    w.plantSprout(g, i);
+    check(h.rng() === after, "a crowded seed rolled twice");
+    check(g.m[i] === M.PLANT && g.aux[i] === height && g.score === score + 1, "crowded seed did not get its ordinary stalk");
+    check(g.m[i - 2] === M.BALM && g.m[i + 1] === M.WATER, "sprouting disturbed its neighbours");
+  });
+
+  test("plants: a sweep of the seed and water brushes grows a mixed bank across a save", function () {
+    var h = lab(17), g = h.g, w = h.game;
+    h.fill(0, 142, g.gw, 4, "STONE"); h.fill(0, 140, g.gw, 2, "SAND");
+    h.select("SEED"); h.drag(40, 115, 230, 115, { ticks: 30 }); h.step(80);
+    h.select("WATER"); h.drag(30, 120, 240, 120, { ticks: 35 });
+    var copy = lab();
+    copy.load(h.saveDoc({ keyframes: 0 }));
+    copy.eval("SIM_WASM = false");
+    h.step(700); copy.step(700);
+    check(h.hash() === copy.hash(), "a saved seedling grew differently on the JS step");
+    check(g.got.bloom && g.m.some((v, i) => w.meadowPlant(v) && w.meadowStands(g, i, v)), "only one kind of plant grew through the pour");
+  });
+
+  test("plants: a scattered seed waits on dry sand or ash, then grows a flower or meadow plant after watering", function () {
+    for (var bed of ["SAND", "ASH"]) for (var shade of [31, 159]) {
       var h = lab(), g = h.g, M = h.mat, gw = g.gw, i = 70 * gw + 130;
       h.fill(0, 81, gw, 1, "STONE"); h.fill(0, 80, gw, 1, bed);
       h.fill(130, 71, 1, 6, "WOOD"); h.place(130, 70, "PLANT");
-      g.sh[i] = 31; g.aux[i] = h.game.PLANT_WILT - 1;
+      g.sh[i] = shade; g.aux[i] = h.game.PLANT_WILT - 1;
       h.step(128);
       check(g.m[i] === M.PLANT && g.np === 1 && g.pm[0] === M.SEED, "no seed in flight from the live parent");
       var restored = harness.open({ seed: 91 });
@@ -207,8 +252,9 @@ module.exports = function (test, check) {
       // Keep one drop over the seed. Loose ash beside an uncontained drop floats out of the way.
       h.fill(x - 1, y - 1, 1, 2, "STONE"); h.fill(x + 1, y - 1, 1, 2, "STONE"); h.place(x, y - 1, "WATER");
       h.step(800);
-      check(g.m[at] === M.PLANT && g.m.includes(M.FLOWER), "the seed on watered " + bed + " failed to flower");
-    });
+      if (shade === 159) check(g.m[at] === M.PLANT && g.m.includes(M.FLOWER), "the seed on watered " + bed + " failed to flower");
+      else check(h.game.meadowPlant(g.m[at]) && h.game.meadowStands(g, at, g.m[at]), "the meadow stem on " + bed + " failed to grow through its drop");
+    }
   });
 
   test("plants: seeds from equally high plants land at different distances on both sides", function () {

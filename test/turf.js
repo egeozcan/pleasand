@@ -57,7 +57,11 @@ module.exports = function (test, check, sim) {
     H2.fill(x + 2, y - 1, 1, 2, "STONE"); H2.fill(x - 1, y - 1, 1, 1, "STONE"); H2.fill(x - 1, y, 1, 1, "STONE");
     H2.fill(x + 1, y - 1, 1, 1, "WATER"); H2.fill(x, y - 1, 1, 1, "SEED");
     var grew = false;
-    for (var t = 0; t < 1200 && !grew; t++) { H2.step(1); if (g2.m[(y - 1) * g2.gw + x] === H2.mat.PLANT) grew = true; }
+    for (var t = 0; t < 1200 && !grew; t++) {
+      H2.step(1);
+      var sprout = g2.m[(y - 1) * g2.gw + x];
+      grew = sprout === H2.mat.PLANT || H2.game.meadowPlant(sprout);
+    }
     check(grew, "a seed on turf, with water by it, did not sprout");
   });
 

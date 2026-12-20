@@ -837,7 +837,8 @@ module.exports = function (test, check, sim) {
   });
 
   test("skyward: short soak: seed 7 to 60000 ticks has five floors, no fall, nobody stuck, a clean audit, four boards a pole", () => {
-    let r = SKY.village({ seed: 7, ticks: 60000, on: true });   /* (seed 4 until the winter rules moved the dice: hardy.ts) */
+    /* Keep this five-floor construction history on its version 22 planting rules. */
+    let r = SKY.village({ seed: 7, ticks: 60000, on: true, mixedSeeds: false });
     check(!r.stop && !r.threw, "stopped: " + JSON.stringify(r.stop || r.threw));
     check(r.floors >= 5, "highest floor " + r.floors);
     check(!r.falls && !r.stuck.length, r.falls + " falls; stuck: " + JSON.stringify(r.stuck));

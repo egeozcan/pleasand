@@ -387,9 +387,10 @@ a fall, anybody stuck up a tower, an audit finding (stray rungs, shared plan
 cells, missing or hanging rungs), cane boards other than four a pole, or a
 highest floor under 4, and on each village's floors and decks differing from
 `harness/skyward-pins.json` (and on seed 258 having no finished bridge somebody has crossed).
-These four pinned villages use the ordinary seasons they were recorded with.
-Seeds 4 and 7 also run with varied seasons and the same structural checks
-and minimum height, allowing different construction histories.
+These four pinned villages use the original seasons and flowering seeds they
+were recorded with. Seed 7 also runs with varied seasons under version 22
+rules. Seeds 4 and 11 run with varied seasons and mixed seeds. The same
+structural checks and minimum height apply to every run.
 `--full` runs the tables and gates of
 docs/ambitious-platforms-plan.md §7.3; `--repin` writes the pins from it.
 
@@ -435,7 +436,8 @@ const sc = h.scenario();       // { seed, ticks, hash, ops: [{at, op, args}] }
 h.replay(sc);                  // resets, replays, compares hashes
 ```
 Every harness action that changes the world (paint, heat, spawn, input,
-`set`) is recorded with the tick it happened on. Version 22 introduces shuffled
+`set`) is recorded with the tick it happened on. Version 23 lets seeds grow
+into meadow plants as well as flowering stalks. Version 22 introduces shuffled
 summer and winter weather, forecasts and seasonal work times. Replay checks
 the weather seed and clock alongside the historical grid hash. Earlier
 recordings retain ordinary seasons during playback. Version 19 adds kitchen gardens.

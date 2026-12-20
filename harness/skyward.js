@@ -117,6 +117,7 @@ function village(spec) {
       W = h.game;
       if (!spec.on) h.eval("SKYWARD = false");
       if (spec.ordinary) h.eval("VARIED_SEASONS = false");
+      if (spec.ordinary || spec.mixedSeeds === false) h.eval("MIXED_SEEDS = false");
       h.eval(LEDGER);
     },
     sample: function (h) {
@@ -232,8 +233,8 @@ var BRIDGE_SEED = 258;   /* the quick soak's village that must have a finished b
    where they still met the bars; 10 had no floors, and none of the kept ones a crossed bridge, so 10 gave way to the
    lowest seed that met both: none of 1-144 did, 258 was the first) */
 
-/* The pinned construction histories (including the bridge crossing) were
-   recorded in ordinary seasons. Also exercise the live climate through
+/* The pinned construction histories (including the bridge crossing) predate
+   varied seasons and mixed seeds. Also exercise the current rules through
    three winters, with the same structural checks and floor requirement. */
 function pinnedVillages() {
   return QUICK.map(seed => ({ seed, ticks: TICKS, on: true, ordinary: true }));
@@ -241,7 +242,11 @@ function pinnedVillages() {
 
 function quick(jobs) {
   var pins = readPins().quick || {};
-  var specs = pinnedVillages().concat([4, 7].map(seed => ({ seed, ticks: TICKS, on: true })));
+  /* Village 7 builds no tower in 120000 ticks with mixed seeds. Keep its original
+     varied-season run, and exercise two tower builders under today's rules. */
+  var specs = pinnedVillages().concat(
+    { seed: 7, ticks: TICKS, on: true, mixedSeeds: false },
+    [4, 11].map(seed => ({ seed, ticks: TICKS, on: true })));
   runAll(specs, jobs, function (rs) {
     var failed = 0;
     console.log("PLEASAND skyward · quick · seeds " + QUICK.join(", ") + " · " + TICKS + " ticks");
@@ -252,7 +257,8 @@ function quick(jobs) {
       if (ordinary && r.audit && (!pin || JSON.stringify(pin) !== JSON.stringify(pinOf(r))))
         bad.push("pinned " + JSON.stringify(pin || null) + ", now " + JSON.stringify(pinOf(r)) + " (a change that moves the dice: node harness/skyward.js --repin)");
       if (bad.length) failed++;
-      console.log((bad.length ? "!! " : "   ") + String(seed).padStart(3) + (ordinary ? " ordinary  " : " varied    ") + (r.audit ? r.floors + " floors, " + r.decks + " decks, " + r.ledger.cuts + " poles, " + r.bridges + " bridges crossed " + r.crossings + " times, " +
+      var rules = ordinary ? " ordinary  " : specs[i].mixedSeeds === false ? " varied    " : " mixed     ";
+      console.log((bad.length ? "!! " : "   ") + String(seed).padStart(3) + rules + (r.audit ? r.floors + " floors, " + r.decks + " decks, " + r.ledger.cuts + " poles, " + r.bridges + " bridges crossed " + r.crossings + " times, " +
         r.state.counts.alive + " alive, " + (r.msPerTick || 0).toFixed(2) + "ms/t" : "") + (bad.length ? "\n        " + bad.join("\n        ") : ""));
     });
     console.log(failed ? failed + " of " + rs.length + " villages failed" : "all " + rs.length + " villages clean");

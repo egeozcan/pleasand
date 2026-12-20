@@ -130,7 +130,7 @@ var PICK = [
   { m: MAT.SALT,       name: "SALT",      key: "",  desc: "a powder. melts ice, kills plants, dissolves in water. boil the water off and get it back." },
   { m: MAT.SALTWATER,  name: "SALT WATER",key: "",  desc: "heavier than water, so it sinks under it. freezes at -21. boil it: steam goes up, salt stays." },
   { m: MAT.SNOW,       name: "SNOW",      key: "",  desc: "falls softly and piles up. melts above zero. very cold steam comes down as this." },
-  { m: MAT.SEED,       name: "SEED",      key: "",  desc: "a withering flower scatters one from its golden middle. give it sand, ash or earth and a drop of fresh water." },
+  { m: MAT.SEED,       name: "SEED",      key: "",  desc: "give it sand, ash or earth and a drop of fresh water. a tall flower or one of seven meadow plants may sprout." },
   { m: MAT.GLASS,      name: "GLASS",     key: "",  desc: "does not move. acid cannot touch it. hot sand and lightning make it. melts at 1400." },
   { m: MAT.MORTAR,     name: "WET CONCRETE", key: "", desc: "pours like porridge, sets like stone. hurry. it goes off in fifteen seconds, faster warm, and frost ruins it." },
   { m: MAT.METAL,      name: "METAL",     key: "",  desc: "does not move. carries heat end to end, and lightning too. glows when hot, melts at 1500." },
@@ -1308,11 +1308,10 @@ function sandPowder(g: Game, i: number, x: number, y: number) {
       if (j >= 0 && m[j] === MAT.OIL && g.T[j] >= CURIO_SOAP_T) { heatBecome(g, i, MAT.SOAP); g.vy[i] = 0; return; }
     }
   } else if (v === MAT.SEED && y + 1 < g.gh) {
-    /* a seed sitting on soil, with water touching it, sprouts. the number it is
-       given is how tall it is going to get. */
+    /* A seed needs fresh water and ground under it. */
     t = m[i + g.gw];
     if ((t === MAT.SAND || t === MAT.ASH || (!PLANT_LIFE && t === MAT.PLANT) || t === MAT.SOIL || t === MAT.TURF) && sandHas(g, x, y, MAT.WATER) >= 0 && Math.random() < 0.04) {
-      m[i] = MAT.PLANT; g.aux[i] = 12 + irnd(30); g.score++; return;
+      plantSprout(g, i); return;
     }
   }
   if (y + 1 < g.gh && sandFall(g, i, x, y, v)) return;

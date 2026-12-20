@@ -87,7 +87,7 @@ var SIM_WASM = !(typeof location !== "undefined" && location && /[?&]js(&|=|$)/.
 /* (the module, compiled once; the instance and its views, made at the first step that wants them) */
 var SIM_MOD: WebAssembly.Module = null, SIM: Sim = null, SIM_DEAD = false, SIM_BUSY = false;
 /* how many kinds of thing the Rust knows the rules of: a MAT it does not know, and the JS plays the world */
-var SIM_ABI = 12;
+var SIM_ABI = 13;
 var SIM_FIRE_BUF: Int32Array = null;
 
 function simBytes(s: string) {
@@ -131,6 +131,7 @@ function simGet() {
       js_launch: function (j) { simOut(S); sandLaunch(S.g, j); simIn(S); },
       js_nuke: function (j) { simOut(S); sandNuke(S.g, j); simIn(S); },
       js_shoot_age: function (i, x) { return plantShootAge(S.g, i, x); },
+      js_sprout: function (i) { simOut(S); plantSprout(S.g, i); simIn(S); },
       js_bloom: function (x, y) { simOut(S); sandBloom(S.g, x, y); simIn(S); },
       /* (the picture's) */
       js_sin: Math.sin,
