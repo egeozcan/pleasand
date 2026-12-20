@@ -2022,7 +2022,7 @@ function pCooler(g: Game, fx: number, fy: number) {
   return Math.abs(s[0] - s[1]) < 20 ? 0 : (s[0] < s[1] ? -1 : 1);
 }
 var P_ROLL_NO = new Uint8Array(NMAT);
-[MAT.GUNPOWDER, MAT.FIREWORK, MAT.NUKE].forEach(function (v) { P_ROLL_NO[v] = 1; });
+[MAT.GUNPOWDER, MAT.BLASTGUM, MAT.POPSEED, MAT.FIREWORK, MAT.NUKE].forEach(function (v) { P_ROLL_NO[v] = 1; });
 /* rolling on the ground, on fire: where they lie, back and forth, until it is smothered (or somebody with a bucket gets
    there first, or it is no good here any more: up and running again). true while they are at it */
 function pRoll(g: Game, p: Peasant) {
@@ -2364,9 +2364,9 @@ function pSlide(g: Game, p: Peasant) {
 var P_FOOD = new Uint8Array(NMAT); P_FOOD[MAT.BREADBERRY] = P_FOOD[MAT.PLANT] = P_FOOD[MAT.FLOWER] = P_FOOD[MAT.SEED] = P_FOOD[MAT.WHEAT] = 1;
 var P_WOOD = new Uint8Array(NMAT); P_WOOD[MAT.WOOD] = 1;
 var P_FLAM = new Uint8Array(NMAT);
-[...MEADOW, MAT.PIP, MAT.KINDLING, MAT.WOOD, MAT.PLANT, MAT.FLOWER, MAT.SEED, MAT.OIL, MAT.HONEY, MAT.GAS, MAT.GUNPOWDER, MAT.FIREWORK, MAT.NUKE, MAT.EMBER,
+[...MEADOW, MAT.PIP, MAT.KINDLING, MAT.WOOD, MAT.PLANT, MAT.FLOWER, MAT.SEED, MAT.OIL, MAT.HONEY, MAT.GAS, MAT.GUNPOWDER, MAT.BLASTGUM, MAT.FIREWORK, MAT.NUKE, MAT.EMBER,
  MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.SAPLING, MAT.CROP, MAT.WHEAT, MAT.LAMP, MAT.COAL, MAT.TRESTLE].forEach(function (v) { P_FLAM[v] = 1; });
-var P_BANG = new Uint8Array(NMAT); P_BANG[MAT.GAS] = P_BANG[MAT.GUNPOWDER] = P_BANG[MAT.FIREWORK] = P_BANG[MAT.NUKE] = 1;
+var P_BANG = new Uint8Array(NMAT); P_BANG[MAT.GAS] = P_BANG[MAT.GUNPOWDER] = P_BANG[MAT.BLASTGUM] = P_BANG[MAT.FIREWORK] = P_BANG[MAT.NUKE] = 1;
 var P_TINDER = new Uint8Array(NMAT); P_TINDER[MAT.KINDLING] = P_TINDER[MAT.WOOD] = P_TINDER[MAT.PLANT] = P_TINDER[MAT.FLOWER] = P_TINDER[MAT.SEED] = P_TINDER[MAT.OIL] = 1;
 
 /* the nearest cell of a kind they could reach from about where they stand: from their feet to just over their

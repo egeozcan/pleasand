@@ -30,7 +30,7 @@ interface Game {
   ax?: any; down?: number; keys?: any; btn?: number; samp?: any; ptr?: any[];
 }
 
-var SAVE_FORMAT = "pleasand-save", SAVE_VERSION = 5;   /* (5: curios, ids 73 to 81) */
+var SAVE_FORMAT = "pleasand-save", SAVE_VERSION = 6;   /* (6: blastgum and popseed, ids 82 and 83) */
 /* the grids a village cannot go on without: a save without any of them, or with one the wrong size, is not loaded */
 var SAVE_GRID = ["m", "aux", "sh", "T", "lat", "stamp", "vy"];
 var SAVE_GRID_TYPES: Record<string, any> = {
@@ -546,7 +546,7 @@ function saveApplyState(g: Game, state, keepPointer: boolean) {
 function saveSelOf(doc, st, own: boolean) {
   if (typeof PICK === "undefined") return null;
   var names = (doc.ui && doc.ui.picks) || PICK.filter(function (q) { return !q.more && !meadowPlant(q.m) && !curiosIs(q.m); }).map(function (q) { return q.name; }).filter(function (n) {
-    return ("tales" in st || n !== "WET CONCRETE") && n !== "CURSOR" && n !== "HONEY" && n !== "FIZZ";
+    return ("tales" in st || n !== "WET CONCRETE") && n !== "CURSOR" && n !== "HONEY" && n !== "FIZZ" && n !== "BLASTGUM" && n !== "POPSEED";
   });
   var sel = own && doc.ui && doc.ui.sel ? doc.ui.sel : names[st.sel];
   for (var k = 0; k < PICK.length; k++) if (PICK[k].name === sel) return k;

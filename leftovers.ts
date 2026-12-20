@@ -56,7 +56,7 @@ interface Game {
 interface Peasant {
   ash?: any; powder?: number; salt?: number; sand?: any; fish?: number; lNext?: number; lGatherT?: number; lPlayT?: number;
   lSnowT?: number; lSkateT?: number; lGritT?: number; lBlastT?: number; lBombT?: number; lStoreT?: number; brine?: number;
-  lBrineT?: number;
+  lBrineT?: number; blastgum?: number; popseed?: number;
 }
 /* (what this file keeps on a site) */
 interface Site {
@@ -64,12 +64,14 @@ interface Site {
   up?: boolean; eyes?: boolean; name?: any; x?: any; R?: any; built?: any;
 }
 
-var L_POCKET = { stone: M_POCKET.stone, ash: 12, salt: 12, glass: 12, powder: 4, fish: 3, sand: 6, iron: 20 };
+var L_POCKET = { stone: M_POCKET.stone, ash: 12, salt: 12, glass: 12, powder: 4, blastgum: 2, popseed: 3, fish: 3, sand: 6, iron: 20 };
 var L_LOOSE = new Uint8Array(NMAT);   /* what is picked up off the ground, and what it goes in a pocket as */
 L_LOOSE[MAT.ASH] = L_LOOSE[MAT.SALT] = L_LOOSE[MAT.GLASS] = L_LOOSE[MAT.GUNPOWDER] = L_LOOSE[MAT.METAL] = L_LOOSE[MAT.RUBBLE] = 1;
 var L_AS = []; L_AS[MAT.ASH] = "ash"; L_AS[MAT.SALT] = "salt"; L_AS[MAT.GLASS] = "glass"; L_AS[MAT.GUNPOWDER] = "powder";
 L_AS[MAT.METAL] = "iron";   /* (a lump of metal lying about is scrap: a fifth of a bar a cell, to a village that smelts) */
 L_AS[MAT.RUBBLE] = "stone";
+L_LOOSE[MAT.BLASTGUM] = L_LOOSE[MAT.POPSEED] = 1;
+L_AS[MAT.BLASTGUM] = "blastgum"; L_AS[MAT.POPSEED] = "popseed";
 var L_TAKE = { powder: 0.5, iron: 0.2 };   /* how much a cell is worth in a pocket (one, unless it says here) */
 var L_LUMP = 14;            /* glass in a lump this big or smaller is a lump; bigger is somebody's window, and is let be */
 var L_POTASH = 14000;       /* ticks a raking of ash keeps a field going */
@@ -104,6 +106,8 @@ P_SAY.gather = ["finders keepers", "that'll come in handy", "*sweep sweep*", "ti
 P_SAY.gatherAsh = ["ash. lovely ash", "the fire left us a present", "*sweep*", "it's still warm"];
 P_SAY.gatherSalt = ["salt!", "a pinch of this", "it's like sand, but tastier", "salt. for the fish"];
 P_SAY.gatherGlass = ["the lightning made this", "it's sand, but glass", "shiny!", "see-through sand"];
+P_SAY.blastgum = ["it's stuck to my thumb", "for the hard bit of the mine", "mind the wick"];
+P_SAY.popseed = ["keep this one dry", "fish for tea", "what if it rains"];
 P_SAY.gatherPowder = ["what's this black stuff", "it smells like fireworks", "careful with this one", "*sniff* ...bangy"];
 P_SAY.gatherScrap = ["scrap!", "that's iron, that is", "the furnace'll want this", "*clank*"];
 P_SAY.snowball = ["SNOWBALL!", "take that!", "heads up!", "incoming!", "*whump*", "hyah!", "eat snow!"];
@@ -166,6 +170,8 @@ function lPockets(p: Peasant) {
   var out = [];
   if (p.ash >= 1) out.push(Math.floor(p.ash) + " ash");
   if (p.salt >= 1) out.push(Math.floor(p.salt) + " salt");
+  if (p.blastgum > 0) out.push(p.blastgum + " dab" + (p.blastgum === 1 ? "" : "s") + " of blastgum");
+  if (p.popseed > 0) out.push(p.popseed + " popseed" + (p.popseed === 1 ? "" : "s"));
   if (p.powder > 0) out.push((p.powder >= 1 ? Math.floor(p.powder) + (p.powder % 1 ? " and a half" : "") : "half a") + " charge" + (p.powder >= 1.5 ? "s" : "") + " of black powder");
   if (p.sand >= 1) out.push(Math.floor(p.sand) + " sand (for glass)");
   if (p.glass >= 1) out.push(Math.floor(p.glass) + " glass");
@@ -258,6 +264,8 @@ function lPickable(g: Game, p: Peasant, x: number, y: number) {
   var c = pCell(g, x, y), r = L_AS[c];
   if (!r || bMarked(g, x, y) || (p[r] || 0) >= L_POCKET[r]) return false;
   if (!AIRY[pCell(g, x, y - 1)] || g.T[y * g.gw + x] > 60) return false;
+  if ((c === MAT.BLASTGUM || c === MAT.POPSEED) &&
+      (g.aux[y * g.gw + x] || p.leaving || p.fire || p.swimming || sandWet(g, x, y) >= 0 || sandHotNb(g, x, y) >= 0)) return false;
   if ((c === MAT.GLASS || c === MAT.METAL) && lLump(g, x, y) > L_LUMP) return false;   /* (a window, a girder: somebody's) */
   if (c === MAT.METAL && !g.know.smelt) return false;   /* (it is only scrap to somebody who knows what iron is for) */
   if (c === MAT.SALT && (sandHas(g, x, y, MAT.ICE) >= 0 || sandHas(g, x, y, MAT.SNOW) >= 0)) return false;   /* (at work on the ice) */
@@ -271,7 +279,8 @@ function lGoGather(g: Game, p: Peasant, nearby = false) {
   if (nearby && (Math.floor(g.tick / 20) + p.id) % 8) return false;
   var t = pFind(g, p, L_LOOSE, nearby ? 32 : 70, function (g2, x, y) {
     var c = pCell(g2, x, y);
-    if (nearby && c !== MAT.ASH && c !== MAT.SALT) return false;
+    if (nearby && !(g2.know.mine && (c === MAT.ASH || c === MAT.SALT || c === MAT.BLASTGUM)) &&
+        !(g2.know.fish && c === MAT.POPSEED)) return false;
     return !pAvoid(g2, p, x) && lPickable(g2, p, x, y);
   }, 16);
   if (t || !nearby) p.lGatherT = g.tick + 900 + irnd(900);
@@ -308,6 +317,12 @@ function lTake(g: Game, p: Peasant, x: number, y: number, chat: boolean) {
   pChips(g, x + 0.5, y + 0.5, 2, [SAND_PAL[c][0], SAND_PAL[c][120]]);
   p[r] = (p[r] || 0) + (L_TAKE[r] || 1);   /* (two pinches of gunpowder make a charge; five lumps of scrap, a bar) */
   g.found[r] = (g.found[r] || 0) + 1;
+  if (r === "blastgum" || r === "popseed") {
+    if (g.found[r] === 1) feed(g, p.name + (r === "blastgum" ? " found blastgum. that should shift some rock" :
+      " found a popseed. keep it dry till the pond"), r === "blastgum" ? "#ff9878" : "#dcff88", "find" + r, p);
+    if (chat || g.found[r] === 1) pSay(g, p, r);
+    return;
+  }
   if (g.found[r] === 1) {
     feed(g, p.name + (r === "ash" ? " swept up the ash. it might come in handy" : r === "salt" ? " picked up some salt" :
          r === "stone" ? " picked up a piece of loose stone" : r === "glass" ? " picked up a lump of glass. the sand, melted" : r === "iron" ? " picked up some scrap metal. good for a bar of iron, near enough" :
@@ -323,11 +338,13 @@ function lTake(g: Game, p: Peasant, x: number, y: number, chat: boolean) {
   else if (r === "powder" && g.know.mine) iSpark(g, p, "powder");
 }
 /* on the way past, on whatever errand: something lying right at their feet goes in a pocket without stopping (lStep) */
-function lPassBy(g: Game, p: Peasant) {
+function lPassBy(g: Game, p: Peasant, chargesOnly = false) {
   if (p.dead || p.state !== "walk" || p.climb || p.rope || p.swimming || p.fire || p.sleep || p.slip > 0 || p.panic > 0) return;
   var fx = Math.floor(p.x), fy = Math.floor(p.y), x, y;
   for (y = fy - 1; y <= fy + 1; y++) for (x = fx - 2; x <= fx + 2; x++) {
-    if (!L_LOOSE[pCell(g, x, y)] || !lPickable(g, p, x, y)) continue;
+    var v = pCell(g, x, y);
+    if (chargesOnly && v !== MAT.BLASTGUM && v !== MAT.POPSEED) continue;
+    if (!L_LOOSE[v] || !lPickable(g, p, x, y)) continue;
     lTake(g, p, x, y, Math.random() < 0.2);
     return;
   }
@@ -419,8 +436,12 @@ function lAim(p: Peasant, tx: number, ty: number, wobble: number) {
   var T = clamp(Math.abs(dx) / 1.4, 10, 42) + (wobble ? (Math.random() - 0.5) * 3 : 0);
   return { x: x, y: y, vx: dx / T + (wobble ? (Math.random() - 0.5) * 0.08 : 0), vy: (dy - 0.5 * L_BALL_G * T * T) / T };
 }
+/* Check both when aiming and at impact. A stray drop can cross the arc in flight. */
+function lSeedPond(g: Game, x: number, y: number) {
+  return g.m[y * g.gw + x] === MAT.WATER && iDeep(g, x, y, true);
+}
 /* would a throw on arc a come down in water (true), or hit something on the way (a roof, the bank, a bush: false) */
-function lArcWet(g: Game, a) {
+function lArcWet(g: Game, a, popseed = false) {
   /* (step for step as lBallsStep flies it, so what the look says is what the throw does) */
   var x = a.x, y = a.y, vx = a.vx, vy = a.vy, t, j, n, s, nx, ny;
   for (t = 1; t <= 300; t++) {
@@ -431,7 +452,7 @@ function lArcWet(g: Game, a) {
       if (nx < 0 || nx >= g.gw || ny >= g.gh) return false;
       if (ny >= 0) {
         j = Math.floor(ny) * g.gw + Math.floor(nx);
-        if (WET[g.m[j]]) return true;
+        if (WET[g.m[j]]) return !popseed || lSeedPond(g, Math.floor(nx), Math.floor(ny));
         if (LIQUID[g.m[j]]) return false;
         if (!AIRY[g.m[j]]) return false;
       }
@@ -445,7 +466,7 @@ function lBallsStep(g: Game) {
   var B = g.lballs, k, b, q, n, s, x, y, j, hit;
   for (k = B.length - 1; k >= 0; k--) {
     b = B[k]; b.t++; b.vy += L_BALL_G;
-    if (b.kind === "bomb" && Math.random() < 0.5) partAdd(g, PK_GLINT, b.x, b.y, (Math.random() - 0.5) * 0.2, -0.2, 6, pick(SPARK_HOT));
+    if (b.kind === "bomb" && !b.popseed && Math.random() < 0.5) partAdd(g, PK_GLINT, b.x, b.y, (Math.random() - 0.5) * 0.2, -0.2, 6, pick(SPARK_HOT));
     n = Math.ceil(Math.max(Math.abs(b.vx), Math.abs(b.vy)) * 1.5) || 1; hit = null;
     for (s = 0; s < n && !hit; s++) {
       x = b.x + b.vx / n; y = b.y + b.vy / n;
@@ -471,7 +492,15 @@ function lBallsStep(g: Game) {
     }
     if (!hit) continue;
     B.splice(k, 1);
-    if (b.kind === "bomb") { if (hit === "water") lUnderwater(g, b); else if (hit === "ground") lDud(g, b); continue; }
+    if (b.kind === "bomb") {
+      if (hit === "water") lUnderwater(g, b);
+      else if (hit === "ground" && b.popseed) {
+        /* The bank changed after the throw. A dry seed can be picked up again. */
+        var land = Math.floor(b.y) * g.gw + Math.floor(b.x);
+        if (g.m[land] === MAT.EMPTY) sandPlace(g, land, MAT.POPSEED);
+      } else if (hit === "ground") lDud(g, b);
+      continue;
+    }
     /* a snowball: splat */
     sparks(g, b.x, b.y, 6, 0.5, [hex32("#ffffff"), hex32("#dfeaf6")], 10, 0.2, PK_GLINT);
     if (hit === "gone") continue;
@@ -881,6 +910,7 @@ function lGoBlast(g: Game, p: Peasant) {
   }
   if (!best) return false;
   p.task = { kind: "blast", site: best.s.id, ph: best.f.ph, x: best.f.x, y: best.s.B, t: 0, act: 0, set: false };
+  if (p.blastgum > 0) p.task.blastgum = true;
   return true;
 }
 /* where to stand back to from charge c, and how far off from it is far enough: the column it gives, or the shaft (a charge
@@ -921,7 +951,8 @@ function lTaskBlast(g: Game, p: Peasant, k: Task) {
   var s = bSite(g, k.site), go;
   if (!k.set) {
     /* (the face dug out from under them by the time they got there, and the like: not this one, then, for a while) */
-    if (!s || s.done || ++k.t > 3000 || (p.powder || 0) < 1 || mFlooded(g, s) || mRetired(g, s)) { p.lBlastT = g.tick + 3000; return iDone(p, false); }   /* (or written off while they were on their way: mines.ts) */
+    var stock = k.blastgum ? "blastgum" : "powder";
+    if (!s || s.done || ++k.t > 3000 || (p[stock] || 0) < 1 || mFlooded(g, s) || mRetired(g, s) || lChargeOn(g, s.id)) { p.lBlastT = g.tick + 3000; return iDone(p, false); }   /* (or written off while they were on their way: mines.ts) */
     var f = lFace(g, s);
     if (!f) { p.lBlastT = g.tick + 3000; return iDone(p, false); }
     k.ph = f.ph; k.x = f.x;
@@ -931,14 +962,15 @@ function lTaskBlast(g: Game, p: Peasant, k: Task) {
     p.dir = s.dir; k.act++;
     p.pose = (k.act % 10) < 5 ? "hammerA" : "hammerB";   /* (tamping it in) */
     if (k.act < 50) return true;
-    p.powder--;
+    p[stock]--;
     var cy = k.y - 3, cx = k.x - s.dir;
     k.run = clamp(k.x - s.dir * L_CLEAR, Math.min(s.col, cx), Math.max(s.col, cx));
     k.cid = ++g.sid;
-    g.lcharges.push({ id: k.cid, x: k.x, y: cy, site: s.id, ph: k.ph, who: p.id, fuse: L_FUSE, run: k.run, dir: s.dir });
+    g.lcharges.push({ id: k.cid, x: k.x, y: cy, site: s.id, ph: k.ph, who: p.id, fuse: L_FUSE, run: k.run, dir: s.dir,
+      ...(k.blastgum && { blastgum: true }) });
     k.set = true; k.act = 0;
     pSay(g, p, "charge", true);
-    feed(g, p.name + " has set a charge in " + bLabel(s) + ". FIRE IN THE HOLE", "#ffb070", "charge" + s.id);
+    feed(g, p.name + (k.blastgum ? " stuck blastgum to the face of " : " has set a charge in ") + bLabel(s) + ". FIRE IN THE HOLE", "#ffb070", "charge" + s.id);
     /* and everybody else down there is told, at the tops of their voices */
     /* (anybody working this gallery, wherever they are, and anybody else down there: back to where the one who lit it
        is going, and wait there for the bang) */
@@ -1030,7 +1062,7 @@ function lBlast(g: Game, c) {
     else if (d < L_STUN) { q.stun = 80; q.task = null; q.taskCD = 120; pSay(g, q, "blasted", true); }   /* (flat on their back, eyebrows gone) */
     else if (d < 30 && (q.sayT <= 0 || Math.random() < 0.3)) { if (Math.random() < 0.5) pSay(g, q, "blasted"); }
   }
-  if (s) feed(g, "BOOM. " + iCap(bLabel(s)) + " is " + n + " cells of rock further on", "#ffb070", "charge" + c.site);
+  if (s) feed(g, (c.blastgum ? "BLASTGUM! " : "BOOM. ") + iCap(bLabel(s)) + " is " + n + " cells of rock further on", "#ffb070", "charge" + c.site);
   if (n) achieve(g, "blast");
 }
 /* a pond, and a charge to throw in it: somewhere on the bank a good throw from water that is deep enough */
@@ -1046,10 +1078,12 @@ function lGoBombFish(g: Game, p: Peasant) {
   }
   if (!best || !mReachable(g, p, best.x + (best.x < fx ? 10 : -10), best.y - 1) && !mReachable(g, p, best.x + (best.x < fx ? 6 : -6), best.y - 1)) return false;
   p.task = { kind: "bombfish", x: best.x, y: best.y, t: 0, act: 0 };
+  if (p.popseed > 0) p.task.popseed = true;
   return true;
 }
 function lTaskBombFish(g: Game, p: Peasant, k: Task) {
-  if (++k.t > 2400 || (p.powder || 0) < 1 || pCell(g, k.x, k.y) !== MAT.WATER) return iDone(p, false);
+  var stock = k.popseed ? "popseed" : "powder";
+  if (++k.t > 2400 || (p[stock] || 0) < 1 || pCell(g, k.x, k.y) !== MAT.WATER) return iDone(p, false);
   var dx = k.x + 0.5 - p.x, lo = 6 + 3 * ((k.shift || 0) % 4), hi = lo + 5;   /* (each look that found no clear throw: try from further back) */
   if (k.side == null) k.side = p.x < k.x ? -1 : 1;
   if ((p.x - k.x - 0.5) * ((k.shift || 0) >= 4 ? -k.side : k.side) < 0 || Math.abs(dx) > hi || Math.abs(dx) < lo || Math.abs(k.y - p.y) > 10 || p.wade) {
@@ -1062,7 +1096,7 @@ function lTaskBombFish(g: Game, p: Peasant, k: Task) {
   }
   p.dir = dx < 0 ? -1 : 1; k.act++;
   p.pose = k.act < 40 ? "chopB" : "hammerA";   /* (the fuse, lit; and the arm back) */
-  if (k.act % 5 === 0 && k.act < 40) pChips(g, p.x + p.dir * 2, p.y - 4, 1, SPARK_HOT);
+  if (k.act % 5 === 0 && k.act < 40) pChips(g, p.x + p.dir * 2, p.y - 4, 1, k.popseed ? SEED_SPRAY : SPARK_HOT);
   if (k.act === 10 && (p.sayT <= 0 || Math.random() < 0.5)) pSay(g, p, "bombfish");
   if (k.act < 48) return true;
   /* a careful look first: an arc that comes down in the water, at the spot or a little either side of it. none clear
@@ -1072,7 +1106,7 @@ function lTaskBombFish(g: Game, p: Peasant, k: Task) {
     var tx = k.x + o * sg, a;
     if (pCell(g, tx, k.y) !== MAT.WATER) continue;
     a = lAim(p, tx + 0.5, k.y + 2, 0);
-    if (lArcWet(g, a)) aim = a;
+    if (lArcWet(g, a, k.popseed)) aim = a;
   }
   if (!aim) {
     k.act = 0; k.shift = (k.shift || 0) + 1;
@@ -1080,8 +1114,9 @@ function lTaskBombFish(g: Game, p: Peasant, k: Task) {
     if (p.sayT <= 0 && Math.random() < 0.5) pSay(g, p, "noclear");
     return false;   /* (further back along the bank, and look again) */
   }
-  p.powder--;
-  g.lballs.push({ x: aim.x, y: aim.y, vx: aim.vx, vy: aim.vy, from: p.id, kind: "bomb", t: 0, fuse: 80 });
+  p[stock]--;
+  g.lballs.push({ x: aim.x, y: aim.y, vx: aim.vx, vy: aim.vy, from: p.id, kind: "bomb", t: 0, fuse: k.popseed ? 0 : 80,
+    ...(k.popseed && { popseed: true }) });
   /* (anybody in the water, or on the bank close by, gets out of it) */
   p.bored = 0; p.calmT = 200;
   return iDone(p, true);
@@ -1092,23 +1127,35 @@ function lNoThrow(g: Game, p: Peasant, k: Task) {
   if (!g.lNoThrow) g.lNoThrow = {};
   for (var x = k.x - 10; x <= k.x + 10; x++) g.lNoThrow[x] = g.tick + 20000;
   pSay(g, p, "noclear", true);
-  feed(g, p.name + " could not get a clear throw at the pond from either bank. the charge goes back in a pocket", "#c8d0dc", "bombfish");
+  feed(g, p.name + " could not get a clear throw at the pond from either bank. the " +
+    (k.popseed ? "popseed" : "charge") + " goes back in a pocket", "#c8d0dc", "bombfish");
   p.lBombT = g.tick + 6000;
   iDone(p, false);
 }
-/* a charge, under water: a great heave of it, some steam, and the fish come up. everybody on the bank eats */
-function lUnderwater(g: Game, b) {
-  var gw = g.gw, cx = Math.floor(b.x), cy = Math.floor(b.y), k, x, y, j, n = 0, who = lAlive(g, b.from);
+/* A cold pop throws water too. Only a fisher's throw brings up lunch. */
+function lFountain(g: Game, cx: number, cy: number, seed: boolean) {
+  var gw = g.gw, x, y, j, drops = 0;
   g.fx.boom++; g.fx.splash++; g.shake = Math.min(6, g.shake + 2);
   if (g.rings.length < 8) g.rings.push({ x: cx, y: cy, r: 0, R: 12, t: 0 });
   for (y = cy - 4; y <= cy + 3; y++) for (x = cx - 4; x <= cx + 4; x++) {
     if (x < 0 || y < 0 || x >= gw || y >= g.gh) continue;
     j = y * gw + x;
+    /* A pinch swelling together goes up in one splash. Leave dry grains alone. */
+    if (seed && g.m[j] === MAT.POPSEED && g.aux[j] && Math.abs(x - cx) <= 2 && Math.abs(y - cy) <= 2) heatVanish(g, j);
     if (!WET[g.m[j]]) continue;
-    /* (the top of it goes up in a fountain; a little of it boils) */
-    if (!WET[g.m[j - gw]] && Math.random() < 0.6) { sandFling(g, j, (x - cx) * 0.12 + (Math.random() - 0.5) * 0.3, -1.6 - Math.random() * 1.2); continue; }
-    if (Math.random() < 0.05) heatForce(g, j, MAT.STEAM);
+    if (!WET[g.m[j - gw]] && ((seed && !drops) || Math.random() < 0.6)) {
+      if (sandFling(g, j, (x - cx) * 0.12 + (Math.random() - 0.5) * 0.3, -1.6 - Math.random() * 1.2)) drops++;
+      continue;
+    }
+    if (!seed && Math.random() < 0.05) heatForce(g, j, MAT.STEAM);
   }
+  if (seed) sparks(g, cx + 0.5, cy, 12, 1.1, SEED_SPRAY, 12, 0.9, PK_GLINT);
+}
+function lUnderwater(g: Game, b) {
+  var cx = Math.floor(b.x), cy = Math.floor(b.y), k, who = lAlive(g, b.from);
+  var catchFish = !b.popseed || lSeedPond(g, cx, cy);
+  lFountain(g, cx, cy, !!b.popseed);
+  if (!catchFish) return;
   var fish = 2 + irnd(5);
   for (k = 0; k < fish; k++) partAdd(g, PK_GLINT, cx + 0.5, cy - 1, (Math.random() - 0.5) * 1.4, -1.4 - Math.random(), 30 + irnd(20), pick([hex32("#c8d4e0"), hex32("#8aa0b8"), hex32("#f0a040")]));
   /* the ducks are off */
@@ -1126,7 +1173,8 @@ function lUnderwater(g: Game, b) {
     if (q.sayT <= 0 || Math.random() < 0.5) pSay(g, q, "fishrain", true);
   }
   if (who && ate.indexOf(who.short) < 0 && ate.length < fish) { who.hunger = Math.max(0, who.hunger - 1200); ate.push(who.short); }
-  feed(g, (who ? who.name : "somebody") + " threw a charge in the pond. " + fish + " fish" + (ate.length > 1 ? ", and lunch for " + ate.length : ""), "#9ad0ff", "bombfish");
+  feed(g, (who ? who.name : "somebody") + " threw a " + (b.popseed ? "popseed" : "charge") + " in the pond. " +
+    fish + " fish" + (ate.length > 1 ? ", and lunch for " + ate.length : ""), "#9ad0ff", "bombfish", b.popseed ? cx : undefined);
   achieve(g, "bombfish");
 }
 /* a charge that missed the water: mostly the fuse goes out in the sand. not always */
@@ -1566,8 +1614,8 @@ function lStep(g: Game) {
   }
   /* (old bangs forgotten) */
   if (g.booms) while (g.booms.length && g.tick - g.booms[0].t > 200) g.booms.shift();
-  /* things picked up in passing */
-  for (k = 0; k < g.peasants.length; k++) if (Math.random() < 0.5) lPassBy(g, g.peasants[k]);
+  /* Always notice the two bright charges. Keep the usual coin toss for everything else. */
+  for (k = 0; k < g.peasants.length; k++) lPassBy(g, g.peasants[k], Math.random() >= 0.5);
   /* a peasant on fire with black powder in their pockets */
   for (k = 0; k < g.peasants.length; k++) {
     var p = g.peasants[k];
@@ -1693,8 +1741,10 @@ function lMood(g: Game, p: Peasant) {
     case "grit": return "is salting the ice";
     case "potash": return "is raking ash into the field";
     case "grind": return "is grinding black powder. nobody sneeze";
-    case "blast": return k.set ? "has lit a charge in the gallery, and is standing well back" : "is taking a charge of black powder down the mine";
-    case "bombfish": return "is going fishing. with black powder";
+    case "blast":
+      if (k.blastgum) return k.set ? "has lit the blastgum. everybody back!" : "is taking blastgum to the rock face";
+      return k.set ? "has lit a charge in the gallery, and is standing well back" : "is taking a charge of black powder down the mine";
+    case "bombfish": return k.popseed ? "is going fishing with a popseed" : "is going fishing. with black powder";
     case "glassblow": return (p.sand || 0) >= 3 ? "is making glass at the furnace" : "is fetching sand to make glass";
     case "standback": return "is standing well back. there is a lit fuse down there";
     case "store": return k.put ? "is putting spare " + k.what + " in the store by the furnace" : "is fetching " + k.what + " out of the store by the furnace";
@@ -1724,7 +1774,9 @@ function lDraw(g: Game) {
   }
   for (k = 0; k < g.lcharges.length; k++) {
     var c = g.lcharges[k];
-    iPut(g, c.x, c.y, L_STICK); iPut(g, c.x, c.y + 1, L_STICK);
+    var stick = c.blastgum ? SAND_PAL[MAT.BLASTGUM][2] : L_STICK;
+    iPut(g, c.x, c.y, stick); iPut(g, c.x, c.y + 1, stick);
+    if (c.blastgum) iPut(g, c.x - c.dir, c.y, SAND_PAL[MAT.BLASTGUM][0]);
     if ((g.tick >> 1) & 1) { iPut(g, c.x, c.y - 1, SPARK_HOT[(g.tick + k) & 3], true); hot++; }
   }
   for (k = 0; k < g.lsnowmen.length; k++) {
@@ -1752,6 +1804,7 @@ function lDrawOver(g: Game) {
   for (var k = 0; k < (g.lballs || []).length; k++) {
     var b = g.lballs[k], x = Math.floor(b.x), y = Math.floor(b.y);
     if (b.kind === "snow") { iPut(g, x, y, hex32("#ffffff")); iPut(g, x, y + 1, hex32("#dfeaf6")); }
+    else if (b.popseed) { iPut(g, x, y, SAND_PAL[MAT.POPSEED][1], true); iPut(g, x, y - 1, SAND_PAL[MAT.POPSEED][0]); }
     else { iPut(g, x, y, L_STICK); iPut(g, x, y - 1, SPARK_HOT[(g.tick + k) & 3], true); }
   }
 }

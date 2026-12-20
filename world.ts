@@ -97,9 +97,10 @@ var MAT = { EMPTY: 0, SAND: 1, WATER: 2, OIL: 3, WOOD: 4, FIRE: 5, LAVA: 6, STON
             PIP: 71, KINDLING: 72,
             /* curios (curios.ts): soap flakes and the foam they lather, mud, quicksilver and its fumes, and three odd
                growing things: a bouncy moss, a mushroom that glows and a puffball full of giggle spores */
-            SOAP: 73, FOAM: 74, MUD: 75, QUICKSILVER: 76, FUMES: 77, SPRINGMOSS: 78, GLOWCAP: 79, PUFFBALL: 80, SPORES: 81 };
+            SOAP: 73, FOAM: 74, MUD: 75, QUICKSILVER: 76, FUMES: 77, SPRINGMOSS: 78, GLOWCAP: 79, PUFFBALL: 80, SPORES: 81,
+            BLASTGUM: 82, POPSEED: 83 };
 /* Material pairs have a power-of-two stride, also used in wasm/src/lib.rs. */
-var NMAT = MAT.SPORES + 1;
+var NMAT = MAT.POPSEED + 1;
 const MAT_SHIFT = 7, MAT_PAIRS = NMAT << MAT_SHIFT;
 var MEADOW = [MAT.BREADBERRY, MAT.BALM, MAT.BRIAR, MAT.MATCHRUSH, MAT.FRAMECANE, MAT.HONEYBELL, MAT.RAINCUP];
 function meadowPlant(v: number) { return v >= MAT.BREADBERRY && v <= MAT.RAINCUP; }
@@ -155,6 +156,8 @@ var PICK = [
   { m: MAT.SPRINGMOSS, name: "SPRINGMOSS", key: "", desc: "throw a peasant at it. boing. water spreads it, salt and fumes kill it." },
   { m: MAT.GLOWCAP,    name: "GLOWCAP",   key: "", desc: "glows in the dark: paint it in a cave or under a roof. creeps over damp wood and mud. peckish villagers snack on it, and glow." },
   { m: MAT.PUFFBALL,   name: "PUFFBALL",  key: "", desc: "step on it, or drop sand on it: a puff of giggle spores. spores near a flame go up in a flash." },
+  { m: MAT.BLASTGUM,   name: "BLASTGUM",  key: "", desc: "sticks. FIRE lights the fuse. miners use it to open galleries." },
+  { m: MAT.POPSEED,    name: "POPSEED",   key: "", desc: "pops in water or brine. fishers throw it into ponds for lunch." },
   { m: MAT.EMPTY,      name: "ERASE",     key: "E", desc: "removes whatever it touches. right-drag erases from anywhere, too." },
   /* Keep the original MORE tags and order for old recordings. The menus in game.ts
      now give these brushes their own places in Tools and Build & Mine. */
@@ -209,6 +212,9 @@ SAND_DENS[MAT.HONEY] = 2.7; SAND_FREE[MAT.HONEY] = 1; SAND_POUR[MAT.HONEY] = 0.2
 SAND_DENS[MAT.FIZZ] = 1.9; SAND_FREE[MAT.FIZZ] = 1; SAND_POUR[MAT.FIZZ] = 0.35;
 for (var v of [...MEADOW, MAT.KINDLING]) { SAND_DENS[v] = 9; SAND_FREE[v] = SAND_POUR[v] = 0; }
 SAND_DENS[MAT.PIP] = 3; SAND_FREE[MAT.PIP] = 1; SAND_POUR[MAT.PIP] = 0.03;
+SAND_DENS[MAT.BLASTGUM] = 9; SAND_FREE[MAT.BLASTGUM] = SAND_POUR[MAT.BLASTGUM] = 0;
+/* No heavier than water, so even a fast fall stops at the surface. */
+SAND_DENS[MAT.POPSEED] = 2; SAND_FREE[MAT.POPSEED] = 1; SAND_POUR[MAT.POPSEED] = 0.12;
 /* (curios.ts) soap floats on water and sinks in oil; foam floats on everything wet; quicksilver sinks under every other
    liquid, and only a liquid lets it through; the two gases are a little heavier than smoke */
 SAND_DENS[MAT.SOAP] = 1.8; SAND_FREE[MAT.SOAP] = 1; SAND_POUR[MAT.SOAP] = 0.3;
@@ -315,7 +321,9 @@ var SAND_SHADES = [
   ["#5fbf6a", "#4aa85a", "#78d27c", "#3f9550"],  /* springmoss */
   ["#6ff0e6", "#4fd8d0", "#a8fff6", "#38b8b8", "#2a8f9a", "#d4fffb"],  /* glowcaps */
   ["#efe2c0", "#e2d2a8", "#f7efd8", "#d6c290"],  /* puffballs */
-  ["#ffb6d9", "#ffd2e8", "#f79ac8", "#ffe7a8"]   /* giggle spores */
+  ["#ffb6d9", "#ffd2e8", "#f79ac8", "#ffe7a8"],  /* giggle spores */
+  ["#f74b40", "#d62c47", "#ff8668", "#fa5c46"],  /* blastgum */
+  ["#caf345", "#e7ff83", "#9dce24", "#f4ffae"]   /* popseed */
 ];
 
 /* every (thing, shade) pair is worked out once, up here, not sixty times a second */
@@ -406,7 +414,7 @@ SOLID[MAT.KINDLING] = WOODY[MAT.KINDLING] = STILL[MAT.KINDLING] = 1;
 SOLID[MAT.PIP] = LEAFY[MAT.PIP] = 1;
 /* (curios.ts) soap and mud heap like sand; foam is a froth nobody stands on; the three growing things stay put and run
    on the meadow's beat; moss and glowcaps burn like leaves, a puffball does not (it bursts first) */
-SOLID[MAT.SOAP] = SOLID[MAT.MUD] = 1;
+SOLID[MAT.SOAP] = SOLID[MAT.MUD] = SOLID[MAT.BLASTGUM] = SOLID[MAT.POPSEED] = 1;
 for (var v of [MAT.SPRINGMOSS, MAT.GLOWCAP, MAT.PUFFBALL]) SOLID[v] = STILL[v] = 1;
 LEAFY[MAT.SPRINGMOSS] = LEAFY[MAT.GLOWCAP] = 1;
 /* (wet concrete is a liquid, but not a fluid: nothing sinks into it, it sinks into nothing but water. sand sits on it) */
@@ -476,6 +484,7 @@ function sandHeld(g: Game, j: number) { return g.m[j] === MAT.MORTAR && (g.aux[j
 /* A rising drop also gets its own turn, even under a heavier liquid. It doesn't obstruct the hand. */
 function sandBusy(g: Game, j: number) {
   var v = g.m[j];
+  if (v === MAT.POPSEED) return g.aux[j] !== 0 || sandWet(g, j % g.gw, (j / g.gw) | 0) >= 0;
   return ((v === MAT.FIZZ || v === MAT.HONEY) && g.aux[j] !== 0) || sandHeld(g, j);
 }
 /* index of a touching cell holding water of either kind, or -1 */
@@ -494,6 +503,9 @@ function sandEmpty(g: Game, j: number) { return g.m[j] === MAT.EMPTY; }
 function jsF32(v: number) { return v !== v ? v + 0 : v; }
 function sandSwap(g: Game, i: number, j: number) {
   var m = g.m, t = m[j];
+  /* Both cells move, sometimes several times in one fall. Either may be a passing trigger. */
+  sandPrimeBeside(g, i, m[i]);
+  if (t !== MAT.EMPTY) sandPrimeBeside(g, j, t);
   m[j] = m[i]; m[i] = t;
   t = g.sh[j]; g.sh[j] = g.sh[i]; g.sh[i] = t;
   t = g.vy[j]; g.vy[j] = g.vy[i]; g.vy[i] = t;
@@ -540,6 +552,11 @@ function sandFall(g: Game, i: number, x: number, y: number, v: number) {
     if (!sandCan(g, v, j)) break;
     t = m[j];
     sandSwap(g, cur, j); cur = j; moved++;
+    /* A fast seed can pass a whole drop in one tick. Stop at first contact. */
+    if (v === MAT.POPSEED && sandWet(g, x, y + moved) >= 0) {
+      sandCharge(g, cur, x, y + moved, v);
+      return true;
+    }
     if (SAND_DENS[t] >= 1) { g.vy[cur] = 0; return true; }
   }
   if (!moved) { g.vy[i] = 0; return false; }
@@ -618,10 +635,15 @@ function partHand(g: Game, q: number, x: number, y: number) {
 function sandFragment(v: number, aux: number) {
   return v === MAT.FIZZ && aux ? MAT.WATER : plantFragment(v, aux);
 }
+/* A running fuse needs its aux byte. Loose debris can't carry one. */
+function sandFused(v: number, aux: number) {
+  return (v === MAT.BLASTGUM || v === MAT.POPSEED) && aux !== 0;
+}
 /* turn a cell into a flying grain of itself. it takes all its heat with it, and its shade; the air that
    rushes in behind it is room air, with no heat of its own to speak of */
 function sandFling(g: Game, j: number, vx: number, vy: number) {
   if (g.m[j] === MAT.INERT) return false;   /* (INERT: stays exactly where it was put) */
+  if (sandFused(g.m[j], g.aux[j])) return false;
   var v = sandFragment(g.m[j], g.aux[j]);
   var q = partAdd(g, PK_DEBRIS, (j % g.gw) + 0.5, ((j / g.gw) | 0) + 0.5, vx, vy, 240, SAND_PAL[v][g.sh[j]], v);
   if (q < 0) return false;
@@ -732,6 +754,7 @@ function sandBoom(g: Game, i: number, R?: number, P?: number) {
   R = R || 6; P = P || 1.5;
   var m = g.m, gw = g.gw, x0 = i % gw, y0 = (i / gw) | 0, big = R >= 12, R2 = R * R;
   var dx, dy, d2, x, y, j, t, r, inner, d, room = g.np < PMAX - 400;
+  var gum = m[i] === MAT.BLASTGUM;
   g.score += 5; g.fx.boom++;
   m[i] = MAT.FIRE;
   for (dy = -R; dy <= R; dy++) for (dx = -R; dx <= R; dx++) {
@@ -747,6 +770,14 @@ function sandBoom(g: Game, i: number, R?: number, P?: number) {
       if (r < (big ? (inner ? 0.02 : 0.12) : 0.3)) { sandSet(g, j, MAT.FIRE); if (big) g.sh[j] = SAND_CLEAN; }
       continue;
     }
+    /* A dab goes as one. Its rim passes on a shorter fuse, never a recursive blast. */
+    if (t === MAT.BLASTGUM) {
+      if (gum && inner) heatVanish(g, j);
+      else if (!g.aux[j] || g.aux[j] > GUM_CHAIN) g.aux[j] = GUM_CHAIN;
+      continue;
+    }
+    if (gum && t === MAT.STONE && d2 <= 9) { heatVanish(g, j); continue; }
+    if (t === MAT.POPSEED && g.aux[j]) continue;   /* keep a wet seed's countdown */
     if (t === MAT.COAL && !big) { if (r < 0.3) m[j] = MAT.EMBER; continue; }   /* a seam of coal catches; it does not shatter */
     if (t === MAT.STONE || t === MAT.FAUCET || t === MAT.DRAIN || t === MAT.CLONER || t === MAT.TORCH || t === MAT.RIMESTONE || t === MAT.LAVA ||
         t === MAT.METAL || ROCK[t] || t === MAT.BRICK || t === MAT.GIRDER || t === MAT.VALVE || t === MAT.CONCRETE || t === MAT.FIREBRICK || t === MAT.MOONROCK) {
@@ -1630,14 +1661,51 @@ function sandStatic(g: Game, i: number, x: number, y: number) {
       if (t === MAT.EMPTY || t === MAT.STONE || t === MAT.WOOD || t === MAT.ICE || t === MAT.TORCH ||
           t === MAT.FAUCET || t === MAT.DRAIN || t === MAT.GLASS || t === MAT.CLONER || t === MAT.METAL || t === MAT.INERT ||
           (STILL[t] && t !== MAT.FLOWER) || t === MAT.SAPLING) continue;
-      if (Math.random() < 0.5) heatVanish(g, j);
+      if (Math.random() < 0.5) { sandPrimeBeside(g, j, t); heatVanish(g, j); }
     }
   }
 }
 
+/* The timer lives on the cell. An idle seed gets the usual grain turn.
+   Once wet it swells in place, even if the drop runs off. */
+const GUM_FUSE = 90, GUM_CHAIN = 20, SEED_FUSE = 12;
+var SEED_SPRAY = [hex32("#78dfff"), hex32("#edffff"), hex32("#47bcff")];
+/* A mobile trigger can take its turn first and leave before the charge sees it.
+   Give each unlit neighbour its ignition turn now, once, in either scan direction. */
+function sandPrimeBeside(g: Game, i: number, trigger: number) {
+  if (!WET[trigger] && !HOT[trigger]) return;
+  var x = i % g.gw, y = (i / g.gw) | 0, charge = WET[trigger] ? MAT.POPSEED : MAT.BLASTGUM;
+  for (var k = 0; k < 4; k++) {
+    var j = sandNb(g, x, y, k);
+    if (j >= 0 && g.m[j] === charge && !g.aux[j]) sandCharge(g, j, j % g.gw, (j / g.gw) | 0, charge);
+  }
+}
+function sandCharge(g: Game, i: number, x: number, y: number, v: number) {
+  var gum = v === MAT.BLASTGUM;
+  if (!g.aux[i]) {
+    if (gum) {
+      if (g.T[i] < 180 && sandHotNb(g, x, y) < 0) return;
+    } else if (sandWet(g, x, y) < 0) {
+      sandPowder(g, i, x, y);
+      return;
+    }
+    g.aux[i] = gum ? GUM_FUSE : SEED_FUSE;
+    g.stamp[i] = g.tick;
+    g.vy[i] = 0;
+  } else if (--g.aux[i] === 0) {
+    if (gum) sandBoom(g, i, 8, 2.2);
+    else { heatVanish(g, i); lFountain(g, x, y, true); }
+    return;
+  }
+  if (g.aux[i] % (gum && g.aux[i] > 30 ? 10 : 4) === 0 && g.np < PMAX - 400)
+    sparks(g, x + 0.5, y, 1, 0.32, gum ? SPARK_HOT : SEED_SPRAY, 7, 0.4, PK_GLINT);
+}
+
 /* one cell's go, in the step's order of asking */
 function sandTurn(g: Game, i: number, x: number, y: number, v: number) {
+  if (v === MAT.FIRE || v === MAT.EMBER || v === MAT.LAVA) sandPrimeBeside(g, i, v);   /* can go out in place */
   if (v === MAT.FIRE) sandFire(g, i, x, y);
+  else if (v === MAT.BLASTGUM || v === MAT.POPSEED) sandCharge(g, i, x, y, v);
   else if (v === MAT.RUBBLE) sandFall(g, i, x, y, v);
   else if (v === MAT.SMOKE) sandSmoke(g, i, x, y);
   else if (v === MAT.STEAM) sandSteam(g, i, x, y);

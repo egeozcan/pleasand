@@ -245,6 +245,121 @@ module.exports = function (test, check) {
     check(!g.m.includes(M.LITTER), "floating litter lasted indefinitely");
   });
 
+  test("wasm: explosives catch a passing drop or flame in either scan direction", function () {
+    var p = pair(3, 272), triggers = ["WATER", "SALTWATER", "FIRE", "LAVA"];
+    both(p, h => {
+      h.key("c"); h.g.peasants = []; h.g.ducks = [];
+      h.fill(0, 43, 272, 1, "STONE");
+      triggers.forEach((v, k) => {
+        for (var dir of [-1, 1]) {
+          var x = 33 + 66 * k + 15 * dir;
+          h.place(x, 42, k < 2 ? "POPSEED" : "BLASTGUM");
+          h.place(x + dir, 42, v);
+        }
+      });
+    });
+    for (var tick of [0, 1]) {
+      run(p, 1, 1, tick ? "counting down" : "brief contact");
+      triggers.forEach((v, k) => {
+        for (var dir of [-1, 1]) {
+          var i = 42 * 272 + 33 + 66 * k + 15 * dir;
+          check(p.b.g.aux[i] === (k < 2 ? 12 : 90) - tick, "missed or renewed contact with " + v + " on side " + dir);
+        }
+      });
+    }
+  });
+
+  test("wasm: explosives catch contact before oil floats up and displaces the trigger", function () {
+    var p = pair(1, 272);
+    both(p, h => {
+      h.key("c"); h.g.peasants = []; h.g.ducks = [];
+      function aboveOil(x, left, right) {
+        h.fill(x - 4, 42, 8, 1, "INERT"); h.fill(x - 3, 41, 7, 1, "INERT");
+        h.place(x, 41, "OIL");
+        h.place(x, 40, left); h.place(x + 1, 40, right);
+      }
+      aboveOil(100, "WATER", "POPSEED");
+      aboveOil(130, "POPSEED", "SALTWATER");
+      aboveOil(160, "LAVA", "BLASTGUM");
+    });
+    run(p, 1, 1, "displaced trigger");
+    var g = p.b.g, row = 40 * g.gw;
+    check(g.m[row + 100] === p.b.mat.OIL && g.aux[row + 101] === 12, "missed the displaced water");
+    check(g.aux[row + 130] === 12, "oil displaced the wet seed");
+    check(g.aux[row + 161] === 90, "missed the lava");
+  });
+
+  test("wasm: explosives see a drop before it drains and lava between fall steps", function () {
+    var p = pair(1, 272);
+    both(p, h => {
+      h.key("c"); h.g.peasants = []; h.g.ducks = [];
+      h.fill(90, 41, 20, 1, "GRATE");
+      h.place(100, 40, "POPSEED"); h.place(101, 40, "WATER");
+      h.place(130, 41, "INERT"); h.place(131, 41, "DRAIN");
+      h.place(130, 40, "POPSEED"); h.place(131, 40, "WATER");
+      h.place(160, 40, "BLASTGUM"); h.place(161, 38, "LAVA");
+      h.g.vy[38 * h.g.gw + 161] = 12;
+    });
+    run(p, 1, 1, "brief contact before draining and in free fall");
+    var g = p.b.g, row = 40 * g.gw;
+    check(g.m[row + 101 + 2 * g.gw] === p.b.mat.WATER && g.aux[row + 100] === 12, "grate stole the drop");
+    check(g.m.filter(v => v === p.b.mat.WATER).length === 1 && g.aux[row + 130] === 12, "missed the draining drop");
+    check(g.m[row + 161 + 2 * g.gw] === p.b.mat.LAVA && g.aux[row + 160] === 90, "missed the falling lava");
+  });
+
+  test("wasm: explosives stop at the first wet cell along a fast Popseed fall", function () {
+    var p = pair(1, 272);
+    both(p, h => {
+      h.key("c"); h.g.peasants = []; h.g.ducks = [];
+      h.place(100, 14, "POPSEED");
+    });
+    run(p, 12, 12, "accelerating seed");
+    both(p, h => h.place(101, 39, "WATER"));
+    run(p, 1, 1, "overtaking the drop");
+    var g = p.b.g, j = 40 * g.gw + 100;
+    check(g.m[j] === p.b.mat.POPSEED && g.aux[j] === 12 && !g.vy[j], "fell past the drop");
+    run(p, 12, 6, "splash after the drop left");
+    check(!g.m.includes(p.b.mat.POPSEED) && g.rings.length, "lost the countdown");
+  });
+
+  test("wasm: explosives keep their timers, local chain and cold spray through a save in both engines", function () {
+    var p = pair(19, 272);
+    both(p, h => {
+      h.key("c");
+      h.g.peasants = []; h.g.ducks = [];
+      h.fill(20, 40, 35, 9, "STONE");
+      h.place(29, 40, "INERT");
+      h.select("BLASTGUM"); h.g.size = 0;
+      for (var x of [30, 37, 44, 80]) h.game.sandDab(h.g, x, 39, h.mat.BLASTGUM, true);
+      h.place(30, 38, "TORCH");
+      h.fill(120, 55, 24, 1, "INERT");
+      h.fill(120, 45, 1, 10, "INERT"); h.fill(143, 45, 1, 10, "INERT");
+      h.fill(121, 49, 22, 6, "SALTWATER");
+      h.place(130, 23, "POPSEED");
+    });
+    run(p, 14, 7, "dry fall, lighting the first dab");
+    both(p, h => {
+      var g = h.g, w = h.game, j = g.m.indexOf(h.mat.POPSEED), i = 39 * g.gw + 30;
+      check(j === 48 * g.gw + 130 && g.aux[j] && /swelling/.test(w.cellReadout(g, j)), "missed the brine");
+      check(!w.sandCan(g, h.mat.HONEY, j) && !w.sandFling(g, j, 1, 0), "the swelling seed lost its timer");
+      var fuse = g.aux[i], swell = g.aux[j];
+      w.sandDab(g, 30, 39, h.mat.BLASTGUM, true);
+      h.load(JSON.stringify(h.saveDoc()));
+      check(g.aux[i] === fuse && g.aux[j] === swell && /lit/.test(w.cellReadout(g, i)), "lost a fuse");
+      check(h.pick[g.sel].m === h.mat.BLASTGUM, "lost the brush");
+    });
+    run(p, 14, 7, "spray and lit gum");
+    var g = p.b.g, M = p.b.mat, i = 39 * g.gw + 30;
+    check(!g.m.includes(M.POPSEED) && g.np && !g.got.bombfish, "the seed failed to pop or fed the village");
+    check(g.m[i] === M.BLASTGUM && g.m[i + 50] === M.BLASTGUM && !g.aux[i + 50], "gum moved or armed at a distance");
+    run(p, 68, 34, "the first blast");
+    check(g.m[i] !== M.BLASTGUM && g.m[i + 7] === M.BLASTGUM && g.aux[i + 7] && !g.aux[i + 14],
+      "the chain skipped a fuse");
+    check(g.m[i + g.gw] !== M.STONE && g.m[i + g.gw - 1] === M.INERT, "wrong crater");
+    run(p, 60, 20, "a gap stops the chain");
+    check(g.m[i + 14] !== M.BLASTGUM && g.m[i + 50] === M.BLASTGUM && !g.aux[i + 50], "wrong chain reach");
+  });
+
   test("wasm: a large blast chips bedrock into rubble, which melts and cools back into stone", function () {
     var p = pair(3, 272);
     both(p, function (h) {
