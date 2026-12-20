@@ -574,6 +574,21 @@ module.exports = function (test, check, sim) {
     });
   });
 
+  test("hand: explosives keep a running fuse when a hard throw breaks up on stone", function () {
+    for (var mat of ["BLASTGUM", "POPSEED"]) {
+      var h = H.open({ seed: 3, gw: 272 }), g = h.g;
+      h.key("c"); g.peasants = []; g.ducks = [];
+      h.fill(75, 65, 50, 2, "STONE");
+      h.place(100, 40, mat); g.aux[40 * g.gw + 100] = 10;
+      lift(h, 100, 40, 1); h.flick(0, 4);
+      check(down(h, 20), mat + " did not land");
+      var j = 64 * g.gw + 100;
+      check(g.m[j] === h.mat[mat] && g.aux[j] === 10, mat + " lost its fuse at impact");
+      h.step(10);
+      check(g.m[j] !== h.mat[mat] && (mat === "BLASTGUM" ? g.booms.length : g.rings.length), mat + " did not go off");
+    }
+  });
+
   test("hand: a handful of gunpowder flicked at the rock goes off once", function () {
     var h = H.open({ seed: 6 }), w = h.game, g = h.g, M = w.MAT, gy = ground(w, g, FLAT), x, y;
     g.peasants.length = 0; g.ducks.length = 0;

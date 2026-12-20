@@ -45,6 +45,15 @@ module.exports = function (test, check, sim) {
       "a blast wrapped at the edge or missed part of the dab");
   });
 
+  test("explosives: villagers leave both supplies behind when they go over the hills", function () {
+    var w = sim.load(1), g = w.g, p = g.peasants[0], q = w.pOther(g, p, 9999);
+    p.blastgum = 1; p.popseed = 2;
+    w.sLeave(g, p);
+    check(!p.blastgum && !p.popseed && q.blastgum === 1 && q.popseed === 2, "lost supplies on departure");
+    w.sandPlace(g, 40 * g.gw + 85, w.MAT.POPSEED);
+    check(!w.lPickable(g, p, 85, 40), "picked up fresh supplies on the way out");
+  });
+
   function trip(mine) {
     var w = sim.load(mine ? 2 : 1), g = w.g, M = w.MAT, p = g.peasants[0], x = 183, tunnel;
     if (mine) {

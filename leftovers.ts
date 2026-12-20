@@ -265,7 +265,7 @@ function lPickable(g: Game, p: Peasant, x: number, y: number) {
   if (!r || bMarked(g, x, y) || (p[r] || 0) >= L_POCKET[r]) return false;
   if (!AIRY[pCell(g, x, y - 1)] || g.T[y * g.gw + x] > 60) return false;
   if ((c === MAT.BLASTGUM || c === MAT.POPSEED) &&
-      (g.aux[y * g.gw + x] || p.fire || p.swimming || sandWet(g, x, y) >= 0 || sandHotNb(g, x, y) >= 0)) return false;
+      (g.aux[y * g.gw + x] || p.leaving || p.fire || p.swimming || sandWet(g, x, y) >= 0 || sandHotNb(g, x, y) >= 0)) return false;
   if ((c === MAT.GLASS || c === MAT.METAL) && lLump(g, x, y) > L_LUMP) return false;   /* (a window, a girder: somebody's) */
   if (c === MAT.METAL && !g.know.smelt) return false;   /* (it is only scrap to somebody who knows what iron is for) */
   if (c === MAT.SALT && (sandHas(g, x, y, MAT.ICE) >= 0 || sandHas(g, x, y, MAT.SNOW) >= 0)) return false;   /* (at work on the ice) */

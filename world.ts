@@ -626,11 +626,15 @@ function partHand(g: Game, q: number, x: number, y: number) {
 function sandFragment(v: number, aux: number) {
   return v === MAT.FIZZ && aux ? MAT.WATER : plantFragment(v, aux);
 }
+/* A running fuse needs its aux byte. Loose debris can't carry one. */
+function sandFused(v: number, aux: number) {
+  return (v === MAT.BLASTGUM || v === MAT.POPSEED) && aux !== 0;
+}
 /* turn a cell into a flying grain of itself. it takes all its heat with it, and its shade; the air that
    rushes in behind it is room air, with no heat of its own to speak of */
 function sandFling(g: Game, j: number, vx: number, vy: number) {
   if (g.m[j] === MAT.INERT) return false;   /* (INERT: stays exactly where it was put) */
-  if ((g.m[j] === MAT.BLASTGUM || g.m[j] === MAT.POPSEED) && g.aux[j]) return false;   /* debris cannot carry a fuse */
+  if (sandFused(g.m[j], g.aux[j])) return false;
   var v = sandFragment(g.m[j], g.aux[j]);
   var q = partAdd(g, PK_DEBRIS, (j % g.gw) + 0.5, ((j / g.gw) | 0) + 0.5, vx, vy, 240, SAND_PAL[v][g.sh[j]], v);
   if (q < 0) return false;
