@@ -269,6 +269,26 @@ module.exports = function (test, check) {
     }
   });
 
+  test("wasm: explosives catch contact before oil floats up and displaces the trigger", function () {
+    var p = pair(1, 272);
+    both(p, h => {
+      h.key("c"); h.g.peasants = []; h.g.ducks = [];
+      function aboveOil(x, left, right) {
+        h.fill(x - 4, 42, 8, 1, "INERT"); h.fill(x - 3, 41, 7, 1, "INERT");
+        h.place(x, 41, "OIL");
+        h.place(x, 40, left); h.place(x + 1, 40, right);
+      }
+      aboveOil(100, "WATER", "POPSEED");
+      aboveOil(130, "POPSEED", "SALTWATER");
+      aboveOil(160, "LAVA", "BLASTGUM");
+    });
+    run(p, 1, 1, "displaced trigger");
+    var g = p.b.g, row = 40 * g.gw;
+    check(g.m[row + 100] === p.b.mat.OIL && g.aux[row + 101] === 12, "missed the displaced water");
+    check(g.aux[row + 130] === 12, "oil displaced the wet seed");
+    check(g.aux[row + 161] === 90, "missed the lava");
+  });
+
   test("wasm: explosives keep their timers, local chain and cold spray through a save in both engines", function () {
     var p = pair(19, 272);
     both(p, h => {

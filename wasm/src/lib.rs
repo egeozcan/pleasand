@@ -3651,7 +3651,10 @@ fn heat_step(g: &G) {
 #[inline(always)]
 fn held(g: &G, j: i32) -> bool {
     let v = g.m.g(j);
-    ((v == FIZZ || v == HONEY || v == POPSEED) && g.aux.g(j) != 0) || (v == MORTAR && (g.aux.g(j) & 128) != 0)
+    if v == POPSEED {
+        return g.aux.g(j) != 0 || wet_nb(g, j % g.gw, j / g.gw) >= 0;
+    }
+    ((v == FIZZ || v == HONEY) && g.aux.g(j) != 0) || (v == MORTAR && (g.aux.g(j) & 128) != 0)
 }
 #[inline(always)]
 fn can(g: &G, src: u8, j: i32) -> bool {
@@ -3695,6 +3698,10 @@ fn wet_nb(g: &G, x: i32, y: i32) -> i32 {
 fn swap(g: &G, i: i32, j: i32) {
     let m = g.m;
     let t = m.g(j);
+    if t != EMPTY && (tb(unsafe { &WET }, t) || tb(unsafe { &HOT }, t)) {
+        let charge = if tb(unsafe { &WET }, t) { POPSEED } else { BLASTGUM };
+        prime_beside(g, j % g.gw, j / g.gw, charge);
+    }
     m.s(j, m.g(i));
     m.s(i, t);
     let t = g.sh.g(j);

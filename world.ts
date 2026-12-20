@@ -484,7 +484,8 @@ function sandHeld(g: Game, j: number) { return g.m[j] === MAT.MORTAR && (g.aux[j
 /* A rising drop also gets its own turn, even under a heavier liquid. It doesn't obstruct the hand. */
 function sandBusy(g: Game, j: number) {
   var v = g.m[j];
-  return ((v === MAT.FIZZ || v === MAT.HONEY || v === MAT.POPSEED) && g.aux[j] !== 0) || sandHeld(g, j);
+  if (v === MAT.POPSEED) return g.aux[j] !== 0 || sandWet(g, j % g.gw, (j / g.gw) | 0) >= 0;
+  return ((v === MAT.FIZZ || v === MAT.HONEY) && g.aux[j] !== 0) || sandHeld(g, j);
 }
 /* index of a touching cell holding water of either kind, or -1 */
 function sandWet(g: Game, x: number, y: number) {
@@ -502,6 +503,9 @@ function sandEmpty(g: Game, j: number) { return g.m[j] === MAT.EMPTY; }
 function jsF32(v: number) { return v !== v ? v + 0 : v; }
 function sandSwap(g: Game, i: number, j: number) {
   var m = g.m, t = m[j];
+  /* A third cell (like rising oil) can displace the trigger before either neighbour's turn. */
+  if (t !== MAT.EMPTY && (WET[t] || HOT[t]))
+    sandPrimeBeside(g, j % g.gw, (j / g.gw) | 0, WET[t] ? MAT.POPSEED : MAT.BLASTGUM);
   m[j] = m[i]; m[i] = t;
   t = g.sh[j]; g.sh[j] = g.sh[i]; g.sh[i] = t;
   t = g.vy[j]; g.vy[j] = g.vy[i]; g.vy[i] = t;
