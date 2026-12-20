@@ -289,6 +289,24 @@ module.exports = function (test, check) {
     check(g.aux[row + 161] === 90, "missed the lava");
   });
 
+  test("wasm: explosives see a drop before it drains and lava between fall steps", function () {
+    var p = pair(1, 272);
+    both(p, h => {
+      h.key("c"); h.g.peasants = []; h.g.ducks = [];
+      h.fill(90, 41, 20, 1, "GRATE");
+      h.place(100, 40, "POPSEED"); h.place(101, 40, "WATER");
+      h.place(130, 41, "INERT"); h.place(131, 41, "DRAIN");
+      h.place(130, 40, "POPSEED"); h.place(131, 40, "WATER");
+      h.place(160, 40, "BLASTGUM"); h.place(161, 38, "LAVA");
+      h.g.vy[38 * h.g.gw + 161] = 12;
+    });
+    run(p, 1, 1, "brief contact before draining and in free fall");
+    var g = p.b.g, row = 40 * g.gw;
+    check(g.m[row + 101 + 2 * g.gw] === p.b.mat.WATER && g.aux[row + 100] === 12, "grate stole the drop");
+    check(g.m.filter(v => v === p.b.mat.WATER).length === 1 && g.aux[row + 130] === 12, "missed the draining drop");
+    check(g.m[row + 161 + 2 * g.gw] === p.b.mat.LAVA && g.aux[row + 160] === 90, "missed the falling lava");
+  });
+
   test("wasm: explosives keep their timers, local chain and cold spray through a save in both engines", function () {
     var p = pair(19, 272);
     both(p, h => {

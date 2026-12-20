@@ -3698,9 +3698,9 @@ fn wet_nb(g: &G, x: i32, y: i32) -> i32 {
 fn swap(g: &G, i: i32, j: i32) {
     let m = g.m;
     let t = m.g(j);
-    if t != EMPTY && (tb(unsafe { &WET }, t) || tb(unsafe { &HOT }, t)) {
-        let charge = if tb(unsafe { &WET }, t) { POPSEED } else { BLASTGUM };
-        prime_beside(g, j % g.gw, j / g.gw, charge);
+    prime_beside(g, i, m.g(i));
+    if t != EMPTY {
+        prime_beside(g, j, t);
     }
     m.s(j, m.g(i));
     m.s(i, t);
@@ -4581,9 +4581,6 @@ fn liquid(g: &G, i: i32, x: i32, y: i32) {
             return;
         }
     }
-    if tb(unsafe { &WET }, v) {
-        prime_beside(g, x, y, POPSEED);
-    }
     if v == SALTWATER {
         salt_fizz(g, x, y);
         if rnd() < 0.03 {
@@ -4917,6 +4914,7 @@ fn statics(g: &G, i: i32, x: i32, y: i32, v: u8) {
                 continue;
             }
             if rnd() < 0.5 {
+                prime_beside(g, j, t);
                 heat_vanish(g, j);
             }
         }
@@ -4924,7 +4922,11 @@ fn statics(g: &G, i: i32, x: i32, y: i32, v: u8) {
 }
 
 /* world.ts sandPrimeBeside */
-fn prime_beside(g: &G, x: i32, y: i32, charge: u8) {
+fn prime_beside(g: &G, i: i32, trigger: u8) {
+    let charge = if tb(unsafe { &WET }, trigger) { POPSEED }
+        else if tb(unsafe { &HOT }, trigger) { BLASTGUM }
+        else { return };
+    let (x, y) = (i % g.gw, i / g.gw);
     for k in 0..4 {
         let j = nb(g, x, y, k);
         if j >= 0 && g.m.g(j) == charge && g.aux.g(j) == 0 {
@@ -4937,7 +4939,7 @@ fn prime_beside(g: &G, x: i32, y: i32, charge: u8) {
 /* one cell's go (world.ts sandTurn) */
 fn turn(g: &G, i: i32, x: i32, y: i32, v: u8) {
     if matches!(v, FIRE | EMBER | LAVA) {
-        prime_beside(g, x, y, BLASTGUM);
+        prime_beside(g, i, v);
     }
     match v {
         FIRE => fire(g, i, x, y),

@@ -503,9 +503,9 @@ function sandEmpty(g: Game, j: number) { return g.m[j] === MAT.EMPTY; }
 function jsF32(v: number) { return v !== v ? v + 0 : v; }
 function sandSwap(g: Game, i: number, j: number) {
   var m = g.m, t = m[j];
-  /* A third cell (like rising oil) can displace the trigger before either neighbour's turn. */
-  if (t !== MAT.EMPTY && (WET[t] || HOT[t]))
-    sandPrimeBeside(g, j % g.gw, (j / g.gw) | 0, WET[t] ? MAT.POPSEED : MAT.BLASTGUM);
+  /* Both cells move, sometimes several times in one fall. Either may be a passing trigger. */
+  sandPrimeBeside(g, i, m[i]);
+  if (t !== MAT.EMPTY) sandPrimeBeside(g, j, t);
   m[j] = m[i]; m[i] = t;
   t = g.sh[j]; g.sh[j] = g.sh[i]; g.sh[i] = t;
   t = g.vy[j]; g.vy[j] = g.vy[i]; g.vy[i] = t;
@@ -1421,7 +1421,6 @@ function sandLiquid(g: Game, i: number, x: number, y: number) {
       return;
     }
   }
-  if (WET[v]) sandPrimeBeside(g, x, y, MAT.POPSEED);
   /* water freezing, boiling, and melting ice is all heat now: see heat.ts */
   if (v === MAT.SALTWATER) {
     sandSaltFizz(g, x, y);
@@ -1657,7 +1656,7 @@ function sandStatic(g: Game, i: number, x: number, y: number) {
       if (t === MAT.EMPTY || t === MAT.STONE || t === MAT.WOOD || t === MAT.ICE || t === MAT.TORCH ||
           t === MAT.FAUCET || t === MAT.DRAIN || t === MAT.GLASS || t === MAT.CLONER || t === MAT.METAL || t === MAT.INERT ||
           (STILL[t] && t !== MAT.FLOWER) || t === MAT.SAPLING) continue;
-      if (Math.random() < 0.5) heatVanish(g, j);
+      if (Math.random() < 0.5) { sandPrimeBeside(g, j, t); heatVanish(g, j); }
     }
   }
 }
@@ -1668,7 +1667,9 @@ const GUM_FUSE = 90, GUM_CHAIN = 20, SEED_FUSE = 12;
 var SEED_SPRAY = [hex32("#78dfff"), hex32("#edffff"), hex32("#47bcff")];
 /* A mobile trigger can take its turn first and leave before the charge sees it.
    Give each unlit neighbour its ignition turn now, once, in either scan direction. */
-function sandPrimeBeside(g: Game, x: number, y: number, charge: number) {
+function sandPrimeBeside(g: Game, i: number, trigger: number) {
+  if (!WET[trigger] && !HOT[trigger]) return;
+  var x = i % g.gw, y = (i / g.gw) | 0, charge = WET[trigger] ? MAT.POPSEED : MAT.BLASTGUM;
   for (var k = 0; k < 4; k++) {
     var j = sandNb(g, x, y, k);
     if (j >= 0 && g.m[j] === charge && !g.aux[j]) sandCharge(g, j, j % g.gw, (j / g.gw) | 0, charge);
@@ -1697,7 +1698,7 @@ function sandCharge(g: Game, i: number, x: number, y: number, v: number) {
 
 /* one cell's go, in the step's order of asking */
 function sandTurn(g: Game, i: number, x: number, y: number, v: number) {
-  if (v === MAT.FIRE || v === MAT.EMBER || v === MAT.LAVA) sandPrimeBeside(g, x, y, MAT.BLASTGUM);
+  if (v === MAT.FIRE || v === MAT.EMBER || v === MAT.LAVA) sandPrimeBeside(g, i, v);   /* can go out in place */
   if (v === MAT.FIRE) sandFire(g, i, x, y);
   else if (v === MAT.BLASTGUM || v === MAT.POPSEED) sandCharge(g, i, x, y, v);
   else if (v === MAT.RUBBLE) sandFall(g, i, x, y, v);
