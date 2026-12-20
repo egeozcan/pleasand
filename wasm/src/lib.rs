@@ -125,6 +125,8 @@ const QUICKSILVER: u8 = 76;
 const FUMES: u8 = 77;
 const GLOWCAP: u8 = 79;
 const SPORES: u8 = 81;
+const BLASTGUM: u8 = 82;
+const POPSEED: u8 = 83;
 const MAT_SHIFT: usize = 7;
 const FIZZ_RISE: u8 = 42;
 /* curios.ts CURIO_SOAP_T: ash sinking through oil this hot turns to soap */
@@ -139,7 +141,7 @@ fn plant_tip(a: u8) -> bool {
 }
 
 /* how many kinds of thing this port knows the rules of */
-const KNOWN_MATS: i32 = SPORES as i32 + 1;
+const KNOWN_MATS: i32 = POPSEED as i32 + 1;
 const ABI: i32 = 12;
 const FIRE_CAP: usize = 4096;
 static mut FIRE_BUF: [i32; FIRE_CAP] = [0; FIRE_CAP];
@@ -3649,7 +3651,7 @@ fn heat_step(g: &G) {
 #[inline(always)]
 fn held(g: &G, j: i32) -> bool {
     let v = g.m.g(j);
-    ((v == FIZZ || v == HONEY) && g.aux.g(j) != 0) || (v == MORTAR && (g.aux.g(j) & 128) != 0)
+    ((v == FIZZ || v == HONEY || v == POPSEED) && g.aux.g(j) != 0) || (v == MORTAR && (g.aux.g(j) & 128) != 0)
 }
 #[inline(always)]
 fn can(g: &G, src: u8, j: i32) -> bool {
@@ -4922,7 +4924,7 @@ fn turn(g: &G, i: i32, x: i32, y: i32, v: u8) {
             fall(g, i, x, y, v);
         }
         SAND | ASH | GUNPOWDER | SALT | SEED | PIP | SNOW | LITTER | SOAP | FOAM | MUD => powder(g, i, x, y),
-        FIREWORK | NUKE => unsafe { js_turn(i, x, y, v as i32) },
+        FIREWORK | NUKE | BLASTGUM | POPSEED => unsafe { js_turn(i, x, y, v as i32) },
         _ if tb(unsafe { &LIQ }, v) => liquid(g, i, x, y),
         PLANT | EMBER | TORCH | SOIL | FAUCET | DRAIN | GRATE => statics(g, i, x, y, v),
         ICE => {}
@@ -6021,6 +6023,13 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                 if ((x * 7 + y * 13 + flick) % 89) == 0 {
                     px.s(i, col(K_GLINT));
                 }
+            } else if (v == BLASTGUM || v == POPSEED) && aux.g(i) != 0 {
+                let a = aux.g(i);
+                let c = if (a & if a > 30 { 8 } else { 2 }) != 0 { 0xffffffff }
+                        else if v == BLASTGUM { 0xff228aff } else { 0xffffcd44 };
+                px.s(i, c);
+                gp.s(i, c);
+                hot += 1;
             } else if v == GLOWCAP {
                 /* a glowcap lights itself, and pulses slowly (curios.ts) */
                 px.s(i, pal(v, s));

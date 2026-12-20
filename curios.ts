@@ -47,7 +47,7 @@ function curiosStep(g: Game) {
   if (!MEADOWS) {
     CURIO_N = 0;
     var m = g.m;
-    for (var i = 0; i < m.length; i++) if (m[i] >= MAT.SOAP) curiosNote(i);
+    for (var i = 0; i < m.length; i++) if (curiosIs(m[i])) curiosNote(i);
   }
   var n = CURIO_N;
   CURIO_N = 0;

@@ -191,6 +191,10 @@ var BRUSH_ICONS = (function () {
   tile(MAT.SAND, "#fff0a3", "#f7c060", "#b3693e", "#d78b47", pile);
   tile(MAT.ASH, "#ccccce", "#92929a", "#525365", "#73727f", pile);
   tile(MAT.GUNPOWDER, "#ffb945", "#847577", "#494155", "#4d4556", pile);
+  tile(MAT.BLASTGUM, "#ffb298", "#fa5145", "#9a2341", "#ffe473",
+       [".....a.a", "......a.", "..bb.a.a", ".hhbbb..", "hhbbbbbs", "hbbbbbb.", ".bbbbbs.", "bbsssssb"]);
+  tile(MAT.POPSEED, "#f5ffbc", "#cbf547", "#739f2d", "#65d6ff",
+       ["...hb...", "a..bs..a", ".a....a.", "....hb..", ".hb.bb..", ".bs..s.a", "a..a..a.", ".aaaaa.."]);
   tile(MAT.SALT, "#ffffff", "#e0e0df", "#a49ba8", "#c2b9ba", pile);
   var drop = ["....b...", "...bb...", "..hbbb..", "..hbbbs.", ".hahbbbs", ".hhbbbbs", ".bbbbbss", "..sssss."];
   tile(MAT.WATER, "#91eaff", "#389bec", "#2752ae", "#ffffff", drop);
@@ -566,7 +570,7 @@ function sandDab(g: Game, cx: number, cy: number, v: number, solid: boolean) {
     j = y * g.gw + x;
     if (g.m[j] === MAT.INERT && v !== MAT.EMPTY) continue;   /* only erasing moves it */
     if (!pour) {
-      if (v === MAT.STAINED && g.m[j] === v) continue;   /* (stained glass keeps the panes it has: a held brush does not shuffle them) */
+      if ((v === MAT.STAINED || v === MAT.BLASTGUM) && g.m[j] === v) continue;   /* keep pane colours and burning fuses */
       sandPlace(g, j, v);
       if (v === MAT.STAINED) g.aux[j] = irnd(3);   /* (a pane of its own colour to a grain) */
     }
@@ -617,6 +621,8 @@ function cellReadout(g: Game, j: number) {
   if (meadowPlant(v)) s += "  " + meadowReadout(g, j);
   if (v === MAT.PIP) s += "  needs wet earth and room";
   if (curiosIs(v)) s += curiosReadout(g, j, v);
+  if (v === MAT.BLASTGUM) s += g.aux[j] ? "  lit · " + (Math.ceil(g.aux[j] / 6) / 10).toFixed(1) + "s" : "  sticks · light with fire";
+  if (v === MAT.POPSEED) s += g.aux[j] ? "  swelling!" : "  dry · add water";
   if (v === MAT.HONEY || v === MAT.FIZZ) {
     var lift = g.aux[j];
     if (lift) s += lift > FIZZ_RISE ? "  ripple" : lift > FIZZ_PAUSE ? "  rising" : "  hanging";
@@ -767,7 +773,7 @@ var BRUSH_MENU: BrushRow[] = (function () {
   group(4, "PLANTS", ["PLANT", "SEED", "BREADBERRY", "BALM", "BRIAR", "MATCHRUSH", "FRAMECANE", "HONEYBELL", "RAINCUP", "SPRINGMOSS", "GLOWCAP", "PUFFBALL"]);
   heading("ELEMENTS");
   brush("SAND"); brush("WATER");
-  group(5, "POWDERS", ["GUNPOWDER", "ASH", "SALT", "SOAP", "MUD"]);
+  group(5, "POWDERS", ["GUNPOWDER", "BLASTGUM", "POPSEED", "ASH", "SALT", "SOAP", "MUD"]);
   group(6, "FLUIDS", ["OIL", "SALT WATER", "HONEY", "FIZZ", "ACID", "GAS", "WET CONCRETE", "QUICKSILVER"]);
   group(3, "HEAT & COLD", ["HEAT", "COOL", "FIRE", "LAVA", "TORCH", "ICE", "SNOW"]);
   group(2, "DISASTERS", ["LIGHTNING", "FIREWORK", "NUKE"]);
@@ -1256,6 +1262,10 @@ function drawWorld(g: Game, all?) {
         /* faintly magic: a slow shimmer runs through it, and now and then a cell glints */
         px[i] = SAND_PAL[v][(sh[i] + ((Math.sin(x * 0.21 + y * 0.17 + t * 1.6) * 40) | 0)) & 255];
         if (((x * 7 + y * 13 + flick) % 89) === 0) px[i] = INERT_GLINT;
+      } else if ((v === MAT.BLASTGUM || v === MAT.POPSEED) && g.aux[i]) {
+        a = g.aux[i];
+        px[i] = gp[i] = (a & (a > 30 ? 8 : 2)) ? 0xffffffff : v === MAT.BLASTGUM ? 0xff228aff : 0xffffcd44;
+        hot++;
       } else if (v === MAT.GLOWCAP) {
         /* a glowcap lights itself, and pulses slowly (curios.ts) */
         px[i] = SAND_PAL[v][sh[i]];

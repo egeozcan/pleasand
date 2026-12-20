@@ -5,7 +5,7 @@ along it: swipe sideways, Shift-wheel, the arrow keys, or drag the strip of the 
 valley under the field.
 
 Dozens of kinds of pixel (sand, water, salt water, oil, honey, fizz, quicksilver, soap, mud, wood, plant, fire,
-lava, stone, metal, ice, snow, gunpowder, ash, salt, seed, glass, acid, gas,
+lava, stone, metal, ice, snow, gunpowder, blastgum, popseed, ash, salt, seed, glass, acid, gas,
 torch, faucet, drain, cloner, wet concrete, and inert: a magic block that stays where you put
 it, carries no heat and ignores everything but the eraser), plus fireworks, a
 nuke and lightning. And under the sand, in the rock: seams of coal, lumps of iron ore, beds of rock salt and,
@@ -63,6 +63,24 @@ and past 200°C it burns. A peckish villager who steps in cool honey will
 eat a drop. Even a well-fed one comes away with golden boots. They last
 eight seconds, or until a rinse in water or a step in fizz, whichever comes
 first. Pick the villager with CURSOR to see how long they have left.
+
+With a small brush, paint a few red dabs of **Blastgum** from **Powders**
+along a stone wall, six cells apart. They stick where you put them. Touch the first
+with **Fire** or a **Torch** and watch the fuse blink faster. After a second
+and a half it bites a hole in the stone and lights the next dab. Erase a
+lit dab to stop it. Heating the gum itself to 180°C lights it too.
+
+Try **Popseed** over a pond. The little green grains roll down a dry bank.
+One drop of water or brine and they flash blue and white, then throw a
+fountain into the air. No fire, and no hole in the pond.
+
+Leave a little of either on a dry, level path outside a building site.
+Passers-by pocket cool, unlit dabs and dry seeds. Once the village knows
+mining, a miner can stick Blastgum to the face of an unfinished gallery
+with room to run back to the shaft. If anybody stays too close, the fuse
+gets pinched out. A villager who knows fishing can throw a Popseed into
+a deep freshwater pond and share the catch. Neither job needs the black
+powder idea. Point at the villager to see what they're carrying.
 
 Open **Powders** and sprinkle **Soap** on a pond. Each white flake
 lathers six cells of fresh water into **foam**, then goes to foam itself.
@@ -1011,7 +1029,7 @@ see `harness/README.md`) say whether the two still agree.
   Pick a brush or press **Esc** to close. Shortcuts work with the groups closed.
   - **Tools** has Cursor, Hand and Erase.
   - **Life** has Peasant, Duck and **Plants** (Plant, Seed and the seven meadow brushes).
-  - **Elements** has Sand, Water, **Powders** (gunpowder, ash and salt),
+  - **Elements** has Sand, Water, **Powders** (gunpowder, blastgum, popseed, ash, salt, soap and mud),
     **Fluids** (oil, salt water, honey, fizz, acid, gas and wet concrete),
     **Heat & Cold** (temperature tools, fire, lava, torches, ice and snow)
     and **Disasters** (lightning, fireworks and nukes).
@@ -1160,7 +1178,7 @@ flowing and sand will start falling when time resumes.
 - Set fire to something once the bell is up. Everybody comes
 - Paint a field of SNOW by the houses. Then wait for somebody to get bored
 - Freeze a field with COOL. Then wait for somebody to think of glass
-- Leave a little pile of GUNPOWDER by the mine. Somebody will pick it up. Carefully
+- Leave a little pile of GUNPOWDER or a dab of BLASTGUM by the mine. Somebody will pick it up. Carefully
 - Burn something down, then watch them sweep up the ash and take it to the wheat
 - Kill the king (there is a pyramid in it)
 - Open the tomb. Then watch where the first one in puts their feet

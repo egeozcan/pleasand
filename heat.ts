@@ -88,6 +88,7 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
   def(MAT.SMOKE, 0.5, 0.03, 60);
   def(MAT.GAS, 0.5, 0.03);
   def(MAT.GUNPOWDER, 1.0, 0.06);
+  def(MAT.BLASTGUM, 1.2, 0.06); def(MAT.POPSEED, 1.0, 0.04);
   def(MAT.ASH, 0.8, 0.03);
   def(MAT.SALT, 1.0, 0.12);
   def(MAT.FIREWORK, 1.0, 0.06);

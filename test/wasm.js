@@ -245,6 +245,44 @@ module.exports = function (test, check) {
     check(!g.m.includes(M.LITTER), "floating litter lasted indefinitely");
   });
 
+  test("wasm: explosives keep their timers, local chain and cold spray through a save in both engines", function () {
+    var p = pair(19, 272);
+    both(p, h => {
+      h.key("c");
+      h.g.peasants = []; h.g.ducks = [];
+      h.fill(20, 40, 35, 9, "STONE");
+      h.place(29, 40, "INERT");
+      h.select("BLASTGUM"); h.g.size = 0;
+      for (var x of [30, 37, 44, 80]) h.game.sandDab(h.g, x, 39, h.mat.BLASTGUM, true);
+      h.place(30, 38, "TORCH");
+      h.fill(120, 55, 24, 1, "INERT");
+      h.fill(120, 45, 1, 10, "INERT"); h.fill(143, 45, 1, 10, "INERT");
+      h.fill(121, 49, 22, 6, "SALTWATER");
+      h.place(130, 23, "POPSEED");
+    });
+    run(p, 14, 7, "dry fall, lighting the first dab");
+    both(p, h => {
+      var g = h.g, w = h.game, j = g.m.indexOf(h.mat.POPSEED), i = 39 * g.gw + 30;
+      check(j === 48 * g.gw + 130 && g.aux[j] && /swelling/.test(w.cellReadout(g, j)), "missed the brine");
+      check(!w.sandCan(g, h.mat.HONEY, j) && !w.sandFling(g, j, 1, 0), "the swelling seed lost its timer");
+      var fuse = g.aux[i], swell = g.aux[j];
+      w.sandDab(g, 30, 39, h.mat.BLASTGUM, true);
+      h.load(JSON.stringify(h.saveDoc()));
+      check(g.aux[i] === fuse && g.aux[j] === swell && /lit/.test(w.cellReadout(g, i)), "lost a fuse");
+      check(h.pick[g.sel].m === h.mat.BLASTGUM, "lost the brush");
+    });
+    run(p, 14, 7, "spray and lit gum");
+    var g = p.b.g, M = p.b.mat, i = 39 * g.gw + 30;
+    check(!g.m.includes(M.POPSEED) && g.np && !g.got.bombfish, "the seed failed to pop or fed the village");
+    check(g.m[i] === M.BLASTGUM && g.m[i + 50] === M.BLASTGUM && !g.aux[i + 50], "gum moved or armed at a distance");
+    run(p, 68, 34, "the first blast");
+    check(g.m[i] !== M.BLASTGUM && g.m[i + 7] === M.BLASTGUM && g.aux[i + 7] && !g.aux[i + 14],
+      "the chain skipped a fuse");
+    check(g.m[i + g.gw] !== M.STONE && g.m[i + g.gw - 1] === M.INERT, "wrong crater");
+    run(p, 60, 20, "a gap stops the chain");
+    check(g.m[i + 14] !== M.BLASTGUM && g.m[i + 50] === M.BLASTGUM && !g.aux[i + 50], "wrong chain reach");
+  });
+
   test("wasm: a large blast chips bedrock into rubble, which melts and cools back into stone", function () {
     var p = pair(3, 272);
     both(p, function (h) {

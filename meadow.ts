@@ -381,7 +381,7 @@ function meadowStepCell(g: Game, i: number, echoes: number[], rushes: number[]) 
   var m = g.m, aux = g.aux, gw = g.gw, v = m[i];
   if (v < MAT.BREADBERRY) return;
   if (v === MAT.PIP) { meadowPip(g, i); return; }
-  if (v >= MAT.SOAP) { if (CURIOS) curiosNote(i); return; }   /* (their turn comes after: curios.ts) */
+  if (v >= MAT.SOAP) { if (CURIOS && curiosIs(v)) curiosNote(i); return; }   /* (their turn comes after: curios.ts) */
   if (!meadowPlant(v)) return;
   var x = i % gw, y = (i / gw) | 0, age = aux[i];
   var salty = (y > 0 && (m[i - gw] === MAT.SALT || m[i - gw] === MAT.SALTWATER)) ||

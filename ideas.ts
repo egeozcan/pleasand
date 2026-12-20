@@ -445,12 +445,15 @@ function iPick(g: Game, p: Peasant) {
     if (g.know.storey) { g.noFieldT = g.tick; sSparkRoof(g, p); }   /* (no room for a field: the roofs, then. storeys.ts) */
   }
   if (IRRIGATION && K.dig && K.bucket && !hungry && !g.blaze.length && tPlanFieldDrain(g, p)) return true;
+  /* A ready-made charge needs only the trade that uses it. */
+  if (!hungry && K.mine && p.blastgum > 0 && lGoBlast(g, p)) return true;
+  if (!hungry && K.fish && p.popseed > 0 && lGoBombFish(g, p)) return true;
   /* The fields have hands. Take a short break before the next long shift
      in the mine, without taking anybody off a delivery. */
   if (VILLAGE_PASTIMES && !hungry && pCanPause(g, p)) {
     if (K.powder && lMakePowder(g, p)) return true;
     if (p.bored > 600 && pGoCamp(g, p)) return true;
-    if (K.mine && p.bored > 300 && lGoGather(g, p, true)) return true;
+    if ((K.mine || K.fish) && p.bored > 300 && lGoGather(g, p, true)) return true;
   }
   /* a pond wants hands, not wood, either. then filling it, and keeping it full, and planning the next */
   if (K.dig && (s = iFieldWork(g, p, 160, "pond"))) { bJoin(g, p, s); return true; }
