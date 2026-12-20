@@ -117,6 +117,18 @@ module.exports = function (test, check, sim) {
     check(w.lAlive(g, id).hunger < hunger && g.feed.some(f => /popseed.*fish/.test(f.text)), "no meal or catch report");
   });
 
+  test("explosives: a stray drop intercepts a fishing throw with a splash but no meal", function () {
+    var w = sim.load(1), g = w.g, p = g.peasants[0];
+    for (var y = 50; y <= 55; y++) for (var x = 95; x <= 110; x++) w.sandPlace(g, y * g.gw + x, w.MAT.WATER);
+    Object.assign(p, { x: 91.5, y: 49, popseed: 1, hunger: 1400 });
+    p.task = { kind: "bombfish", popseed: true, x: 100, y: 50, act: 47, t: 0 };
+    w.lTaskBombFish(g, p, p.task);
+    check(!p.popseed && g.lballs.length, "no throw toward the pond");
+    w.sandPlace(g, 42 * g.gw + 93, w.MAT.SALTWATER);
+    w.lBallsStep(g);
+    check(!g.lballs.length && g.fx.splash && !g.got.bombfish && p.hunger === 1400, "caught fish from a drop");
+  });
+
   test("explosives: no water, no throw, and an intercepted popseed lands dry", function () {
     var { w, g, p } = trip(false), k = p.task;
     /* Just as the fisher lifts their arm, a wall goes up at the water's edge. */

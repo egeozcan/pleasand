@@ -245,6 +245,30 @@ module.exports = function (test, check) {
     check(!g.m.includes(M.LITTER), "floating litter lasted indefinitely");
   });
 
+  test("wasm: explosives catch a passing drop or flame in either scan direction", function () {
+    var p = pair(3, 272), triggers = ["WATER", "SALTWATER", "FIRE", "LAVA"];
+    both(p, h => {
+      h.key("c"); h.g.peasants = []; h.g.ducks = [];
+      h.fill(0, 43, 272, 1, "STONE");
+      triggers.forEach((v, k) => {
+        for (var dir of [-1, 1]) {
+          var x = 33 + 66 * k + 15 * dir;
+          h.place(x, 42, k < 2 ? "POPSEED" : "BLASTGUM");
+          h.place(x + dir, 42, v);
+        }
+      });
+    });
+    for (var tick of [0, 1]) {
+      run(p, 1, 1, tick ? "counting down" : "brief contact");
+      triggers.forEach((v, k) => {
+        for (var dir of [-1, 1]) {
+          var i = 42 * 272 + 33 + 66 * k + 15 * dir;
+          check(p.b.g.aux[i] === (k < 2 ? 12 : 90) - tick, "missed or renewed contact with " + v + " on side " + dir);
+        }
+      });
+    }
+  });
+
   test("wasm: explosives keep their timers, local chain and cold spray through a save in both engines", function () {
     var p = pair(19, 272);
     both(p, h => {

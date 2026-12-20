@@ -4574,6 +4574,9 @@ fn liquid(g: &G, i: i32, x: i32, y: i32) {
             return;
         }
     }
+    if tb(unsafe { &WET }, v) {
+        prime_beside(g, x, y, POPSEED);
+    }
     if v == SALTWATER {
         salt_fizz(g, x, y);
         if rnd() < 0.03 {
@@ -4913,8 +4916,22 @@ fn statics(g: &G, i: i32, x: i32, y: i32, v: u8) {
     }
 }
 
+/* world.ts sandPrimeBeside */
+fn prime_beside(g: &G, x: i32, y: i32, charge: u8) {
+    for k in 0..4 {
+        let j = nb(g, x, y, k);
+        if j >= 0 && g.m.g(j) == charge && g.aux.g(j) == 0 {
+            // sandCharge stamps the neighbour so the fuse starts counting next tick.
+            unsafe { js_turn(j, j % g.gw, j / g.gw, charge as i32) };
+        }
+    }
+}
+
 /* one cell's go (world.ts sandTurn) */
 fn turn(g: &G, i: i32, x: i32, y: i32, v: u8) {
+    if matches!(v, FIRE | EMBER | LAVA) {
+        prime_beside(g, x, y, BLASTGUM);
+    }
     match v {
         FIRE => fire(g, i, x, y),
         SMOKE => smoke(g, i, x, y),

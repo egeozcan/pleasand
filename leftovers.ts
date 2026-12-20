@@ -436,6 +436,10 @@ function lAim(p: Peasant, tx: number, ty: number, wobble: number) {
   var T = clamp(Math.abs(dx) / 1.4, 10, 42) + (wobble ? (Math.random() - 0.5) * 3 : 0);
   return { x: x, y: y, vx: dx / T + (wobble ? (Math.random() - 0.5) * 0.08 : 0), vy: (dy - 0.5 * L_BALL_G * T * T) / T };
 }
+/* Check both when aiming and at impact. A stray drop can cross the arc in flight. */
+function lSeedPond(g: Game, x: number, y: number) {
+  return g.m[y * g.gw + x] === MAT.WATER && iDeep(g, x, y, true);
+}
 /* would a throw on arc a come down in water (true), or hit something on the way (a roof, the bank, a bush: false) */
 function lArcWet(g: Game, a, popseed = false) {
   /* (step for step as lBallsStep flies it, so what the look says is what the throw does) */
@@ -448,7 +452,7 @@ function lArcWet(g: Game, a, popseed = false) {
       if (nx < 0 || nx >= g.gw || ny >= g.gh) return false;
       if (ny >= 0) {
         j = Math.floor(ny) * g.gw + Math.floor(nx);
-        if (WET[g.m[j]]) return !popseed || (g.m[j] === MAT.WATER && iDeep(g, Math.floor(nx), Math.floor(ny), true));
+        if (WET[g.m[j]]) return !popseed || lSeedPond(g, Math.floor(nx), Math.floor(ny));
         if (LIQUID[g.m[j]]) return false;
         if (!AIRY[g.m[j]]) return false;
       }
@@ -1149,7 +1153,9 @@ function lFountain(g: Game, cx: number, cy: number, seed: boolean) {
 }
 function lUnderwater(g: Game, b) {
   var cx = Math.floor(b.x), cy = Math.floor(b.y), k, who = lAlive(g, b.from);
+  var catchFish = !b.popseed || lSeedPond(g, cx, cy);
   lFountain(g, cx, cy, !!b.popseed);
+  if (!catchFish) return;
   var fish = 2 + irnd(5);
   for (k = 0; k < fish; k++) partAdd(g, PK_GLINT, cx + 0.5, cy - 1, (Math.random() - 0.5) * 1.4, -1.4 - Math.random(), 30 + irnd(20), pick([hex32("#c8d4e0"), hex32("#8aa0b8"), hex32("#f0a040")]));
   /* the ducks are off */

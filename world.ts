@@ -1413,6 +1413,7 @@ function sandLiquid(g: Game, i: number, x: number, y: number) {
       return;
     }
   }
+  if (WET[v]) sandPrimeBeside(g, x, y, MAT.POPSEED);
   /* water freezing, boiling, and melting ice is all heat now: see heat.ts */
   if (v === MAT.SALTWATER) {
     sandSaltFizz(g, x, y);
@@ -1657,6 +1658,14 @@ function sandStatic(g: Game, i: number, x: number, y: number) {
    Once wet it swells in place, even if the drop runs off. */
 const GUM_FUSE = 90, GUM_CHAIN = 20, SEED_FUSE = 12;
 var SEED_SPRAY = [hex32("#78dfff"), hex32("#edffff"), hex32("#47bcff")];
+/* A mobile trigger can take its turn first and leave before the charge sees it.
+   Give each unlit neighbour its ignition turn now, once, in either scan direction. */
+function sandPrimeBeside(g: Game, x: number, y: number, charge: number) {
+  for (var k = 0; k < 4; k++) {
+    var j = sandNb(g, x, y, k);
+    if (j >= 0 && g.m[j] === charge && !g.aux[j]) sandCharge(g, j, j % g.gw, (j / g.gw) | 0, charge);
+  }
+}
 function sandCharge(g: Game, i: number, x: number, y: number, v: number) {
   var gum = v === MAT.BLASTGUM;
   if (!g.aux[i]) {
@@ -1667,6 +1676,7 @@ function sandCharge(g: Game, i: number, x: number, y: number, v: number) {
       return;
     }
     g.aux[i] = gum ? GUM_FUSE : SEED_FUSE;
+    g.stamp[i] = g.tick;
     g.vy[i] = 0;
   } else if (--g.aux[i] === 0) {
     if (gum) sandBoom(g, i, 8, 2.2);
@@ -1679,6 +1689,7 @@ function sandCharge(g: Game, i: number, x: number, y: number, v: number) {
 
 /* one cell's go, in the step's order of asking */
 function sandTurn(g: Game, i: number, x: number, y: number, v: number) {
+  if (v === MAT.FIRE || v === MAT.EMBER || v === MAT.LAVA) sandPrimeBeside(g, x, y, MAT.BLASTGUM);
   if (v === MAT.FIRE) sandFire(g, i, x, y);
   else if (v === MAT.BLASTGUM || v === MAT.POPSEED) sandCharge(g, i, x, y, v);
   else if (v === MAT.RUBBLE) sandFall(g, i, x, y, v);
