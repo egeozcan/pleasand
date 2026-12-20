@@ -2373,17 +2373,23 @@ var P_TINDER = new Uint8Array(NMAT); P_TINDER[MAT.KINDLING] = P_TINDER[MAT.WOOD]
    head (or, given far, that much further up and down: somewhere to walk to, over hills). ok, if given, has the last
    word on whether a cell will do */
 function pFind(g: Game, p: Peasant, set, R: number, ok?, far?: number) {
-  var fx = Math.floor(p.x), fy = Math.floor(p.y), d, s, x, y, low, hi;
+  var fx = Math.floor(p.x), fy = Math.floor(p.y), gw = g.gw, gh = g.gh, m = g.m, dir = p.dir, isWood = set === P_WOOD;
+  var d, s, x, y, y0, y1, j, low, hi;
   far = far || 0;
   for (d = 0; d <= R; d++) for (s = 0; s < 2; s++) {
     if (d === 0 && s) continue;
-    x = fx + d * (s ? -p.dir : p.dir);   /* the way they are facing first */
-    if (x < 0 || x >= g.gw) continue;
+    x = fx + d * (s ? -dir : dir);   /* the way they are facing first */
+    if (x < 0 || x >= gw) continue;
     /* the ground at their feet, for a nibble; never wood they might be standing on. wood is chopped from the
        bottom up, the way you fell a tree */
-    low = (set === P_WOOD && d <= 2 ? fy : fy + 1) + (d > 6 ? far : 0); hi = fy - 10 - (d > 6 ? far : 0);
-    if (set === P_WOOD) { for (y = low; y >= hi; y--) if (y >= 0 && y < g.gh && set[g.m[y * g.gw + x]] && (!ok || ok(g, x, y))) return { x: x, y: y }; }
-    else for (y = hi; y <= low; y++) if (y >= 0 && y < g.gh && set[g.m[y * g.gw + x]] && (!ok || ok(g, x, y))) return { x: x, y: y };
+    low = (isWood && d <= 2 ? fy : fy + 1) + (d > 6 ? far : 0); hi = fy - 10 - (d > 6 ? far : 0);
+    y0 = hi < 0 ? 0 : hi;
+    y1 = low >= gh ? gh - 1 : low;
+    if (isWood) {
+      for (y = y1, j = y1 * gw + x; y >= y0; y--, j -= gw) if (set[m[j]] && (!ok || ok(g, x, y))) return { x: x, y: y };
+    } else {
+      for (y = y0, j = y0 * gw + x; y <= y1; y++, j += gw) if (set[m[j]] && (!ok || ok(g, x, y))) return { x: x, y: y };
+    }
   }
   return null;
 }

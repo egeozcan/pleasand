@@ -910,7 +910,13 @@ function gameUpdate1(g: Game, dt: number) {
   if (steps > 0) {
     heatSyncTables();
     SIM_TABLES_SYNCED = true;
-    try { for (var n = 0; n < steps; n++) gameTick(g); } finally { SIM_TABLES_SYNCED = false; }
+    if (SIM !== null) {
+      if (SIM.tabGen !== HEAT_TAB_GEN) simSyncHeatTables(SIM);
+      simSyncSandTables(SIM);
+      simPushConsts(SIM);
+      SIM_SAND_SYNCED = true;
+    }
+    try { for (var n = 0; n < steps; n++) gameTick(g); } finally { SIM_TABLES_SYNCED = false; SIM_SAND_SYNCED = false; }
   }
   if (!steps) {
     if (g.held) pHeld(g, g.held);

@@ -151,17 +151,33 @@ function seasonStep(g: Game) {
   seasonRooms(g);
 }
 
+var SEASON_AIRY_LEAF: Uint8Array = null, SEASON_ROOF_SOLID: Uint8Array = null, SEASON_ROOF_WOOD: Uint8Array = null, SEASON_ROOM_CELL: Uint8Array = null;
+function seasonInitTables() {
+  var al = new Uint8Array(NMAT), rs = new Uint8Array(NMAT), rw = new Uint8Array(NMAT), rc = new Uint8Array(NMAT);
+  for (var v = 0; v < NMAT; v++) {
+    if (AIRY[v] || P_LEAF[v]) al[v] = 1;
+    if (SOLID[v] && (!P_PASS[v] || v === MAT.LADDER)) {
+      rs[v] = 1;
+      if (v === MAT.WOOD || v === MAT.PLANK || v === MAT.BRICK || v === MAT.LADDER || v === MAT.THATCH) rw[v] = 1;
+    }
+    if (AIRY[v]) rc[v] = 2;
+    else if (P_PASS[v] || P_LEAF[v] || WET[v]) rc[v] = 1;
+  }
+  SEASON_AIRY_LEAF = al; SEASON_ROOF_SOLID = rs; SEASON_ROOF_WOOD = rw; SEASON_ROOM_CELL = rc;
+}
+
 /* Exchange heat once per 32 ticks. Stagger the open sky across columns. */
 var BREEZE_TICKS = 32;
 function seasonBreeze(g: Game, target: number) {
-  var offset = g.tick % BREEZE_TICKS, m = g.m, T = g.T, gw = g.gw, n = m.length;
+  if (!SEASON_AIRY_LEAF) seasonInitTables();
+  var offset = g.tick % BREEZE_TICKS, m = g.m, T = g.T, gw = g.gw, n = m.length, al = SEASON_AIRY_LEAF;
   for (var x = offset; x < gw; x += BREEZE_TICKS) {
     for (var j = x; j < n; j += gw) {
       var v = m[j];
       if (v === MAT.EMPTY) {
         var d = target - T[j];
-        T[j] += d < -2 ? -2 : d > 2 ? 2 : d;
-      } else if (!AIRY[v] && !P_LEAF[v]) break;
+        if (d !== 0) T[j] += d < -2 ? -2 : d > 2 ? 2 : d;
+      } else if (!al[v]) break;
     }
   }
   if (offset === 0) return seasonSideBreeze(g, target);
@@ -172,37 +188,41 @@ function seasonBreeze(g: Game, target: number) {
    air from those openings, so it can turn corners but cannot cross a wall. */
 var SEASON_SKY: Int32Array, SEASON_SEEN: Uint8Array, SEASON_QUEUE: Int32Array;
 function seasonSideBreeze(g: Game, target?: number) {
-  var gw = g.gw, gh = g.gh, m = g.m;
+  if (!SEASON_AIRY_LEAF) seasonInitTables();
+  var gw = g.gw, gh = g.gh, m = g.m, n = m.length, al = SEASON_AIRY_LEAF, T = g.T, hasTarget = target != null;
   if (!SEASON_SKY || SEASON_SKY.length !== gw) SEASON_SKY = new Int32Array(gw);
-  if (!SEASON_SEEN || SEASON_SEEN.length !== m.length) {
-    SEASON_SEEN = new Uint8Array(m.length);
-    SEASON_QUEUE = new Int32Array(m.length);
+  if (!SEASON_SEEN || SEASON_SEEN.length !== n) {
+    SEASON_SEEN = new Uint8Array(n);
+    SEASON_QUEUE = new Int32Array(n);
   } else SEASON_SEEN.fill(0);
   var sky = SEASON_SKY, seen = SEASON_SEEN, queue = SEASON_QUEUE, tail = 0;
   for (var x = 0; x < gw; x++) {
     var y = 0;
-    for (var j = x; j < m.length && (AIRY[m[j]] || P_LEAF[m[j]]); j += gw) {
+    for (var j = x; j < n && al[m[j]]; j += gw) {
       seen[j] = 1;   /* the sky already gets its share in seasonBreeze */
       y++;
     }
     sky[x] = y;
   }
-  function visit(i: number) {
-    if (seen[i] || (!AIRY[m[i]] && !P_LEAF[m[i]])) return;
-    seen[i] = 1;
-    queue[tail++] = i;
-  }
+  var gw1 = gw - 1, ngw = n - gw;
   for (x = 0; x < gw; x++) {
-    var depth = x === 0 || x === gw - 1 ? gh : Math.max(sky[x - 1], sky[x + 1]);
-    for (y = sky[x] + 1; y < depth; y++) visit(y * gw + x);
+    var depth = x === 0 || x === gw1 ? gh : (sky[x - 1] > sky[x + 1] ? sky[x - 1] : sky[x + 1]);
+    var sy = sky[x] + 1;
+    for (y = sy, j = sy * gw + x; y < depth; y++, j += gw) {
+      if (!seen[j] && al[m[j]]) { seen[j] = 1; queue[tail++] = j; }
+    }
   }
   for (var head = 0; head < tail; head++) {
     j = queue[head]; x = j % gw;
-    if (target != null && m[j] === MAT.EMPTY) g.T[j] += clamp(target - g.T[j], -2, 2);
-    if (x > 0) visit(j - 1);
-    if (x + 1 < gw) visit(j + 1);
-    if (j >= gw) visit(j - gw);
-    if (j + gw < m.length) visit(j + gw);
+    if (hasTarget && m[j] === MAT.EMPTY) {
+      var d = target - T[j];
+      if (d !== 0) T[j] += d < -2 ? -2 : d > 2 ? 2 : d;
+    }
+    var nb: number;
+    if (x > 0) { nb = j - 1; if (!seen[nb] && al[m[nb]]) { seen[nb] = 1; queue[tail++] = nb; } }
+    if (x < gw1) { nb = j + 1; if (!seen[nb] && al[m[nb]]) { seen[nb] = 1; queue[tail++] = nb; } }
+    if (j >= gw) { nb = j - gw; if (!seen[nb] && al[m[nb]]) { seen[nb] = 1; queue[tail++] = nb; } }
+    if (j < ngw) { nb = j + gw; if (!seen[nb] && al[m[nb]]) { seen[nb] = 1; queue[tail++] = nb; } }
   }
   return seen;
 }
@@ -309,10 +329,11 @@ function evaporationChance(t: number, material: number) {
 }
 function seasonEvaporate(g: Game, outside?: Uint8Array) {
   var offset = Math.floor(g.tick / BREEZE_TICKS) % EVAP_COLUMNS, mappedSlats = false;
-  for (var x = offset; x < g.gw; x += EVAP_COLUMNS) {
-    for (var j = x; j < g.m.length; j += g.gw) {
-      var m = g.m[j];
-      if (!WET[m] || g.T[j] >= HEAT_HI[m] || !evaporationSurface(g, j)) continue;
+  var gm = g.m, gw = g.gw, gn = gm.length, gT = g.T, wet = WET, hi = HEAT_HI;
+  for (var x = offset; x < gw; x += EVAP_COLUMNS) {
+    for (var j = x; j < gn; j += gw) {
+      var m = gm[j];
+      if (!wet[m] || gT[j] >= hi[m] || !evaporationSurface(g, j)) continue;
       var roll = turfDie(j, g.tick), chance = evaporationChance(g.T[j], m) * 256;
       if (roll >= chance) continue;
       if (!outside && j >= g.gw) {
@@ -353,26 +374,32 @@ function evaporationReadout(g: Game, j: number) {
   return rate < 0.09 ? "  evaporating slowly" : rate > 0.35 ? "  evaporating quickly" : "  evaporating";
 }
 
-var INDOOR_SET = new WeakMap<Uint8Array, number[]>();
+var INDOOR_SET = new WeakMap<Uint8Array, { buf: Int32Array; n: number }>();
 function seasonRooms(g: Game, heat = true) {
-  var prev: number[] | undefined;
-  if (!g.indoor || g.indoor.length !== g.m.length) {
-    g.indoor = new Uint8Array(g.m.length);
-    prev = [];
+  if (!SEASON_ROOM_CELL) seasonInitTables();
+  var prev: { buf: Int32Array; n: number } | undefined;
+  var nlen = g.m.length;
+  if (!g.indoor || g.indoor.length !== nlen) {
+    g.indoor = new Uint8Array(nlen);
+    prev = { buf: new Int32Array(1024), n: 0 };
     INDOOR_SET.set(g.indoor, prev);
   } else {
     prev = INDOOR_SET.get(g.indoor);
     if (!prev) {
       g.indoor.fill(0);
-      prev = [];
+      prev = { buf: new Int32Array(1024), n: 0 };
       INDOOR_SET.set(g.indoor, prev);
     } else {
-      for (var k = 0; k < prev.length; k++) g.indoor[prev[k]] = 0;
-      prev.length = 0;
+      var pbuf = prev.buf, pn = prev.n, ind0 = g.indoor;
+      for (var k = 0; k < pn; k++) ind0[pbuf[k]] = 0;
+      prev.n = 0;
     }
   }
   var gw = g.gw, gh = g.gh, m = g.m, temps = g.T, marks = g.bmark, indoor = g.indoor;
-  for (var s of g.sites) {
+  var roomCell = SEASON_ROOM_CELL, roofSolid = SEASON_ROOF_SOLID, roofWood = SEASON_ROOF_WOOD;
+  var pbuf2 = prev.buf, pn2 = 0, sites = g.sites;
+  for (var si = 0; si < sites.length; si++) {
+    var s = sites[si];
     if (!(s.done || s.hut || s.repair) || (s.handH && handAway(g, s))) continue;
     var left = s.x0 + 1, right = s.x1 - 1, top = s.y0, bottom = s.y1;
     var dwelling = sDwelling(s), lastRoof = bottom;
@@ -407,26 +434,47 @@ function seasonRooms(g: Game, heat = true) {
     var x0 = left < 0 ? 0 : left, x1 = right < gw ? right : gw - 1;
     var y0 = top < 0 ? 0 : top, y1 = bottom < gh ? bottom : gh - 1;
     var roofed = s.kind === "baths" && s.done, structure = !!(s.dug || s.whole || s.kind === "tunnel");
-    var isWoodCheck = dwelling && !s.dug, interior = dwelling ? s.iy0 : y0;
+    var roofTab = (dwelling && !s.dug) ? roofWood : roofSolid;
+    var interior = dwelling ? s.iy0 : y0;
+    var roofEnd = lastRoof < y1 ? lastRoof : y1;
+    var needMarks = !structure;
+    if (needMarks && !marks && !roofed) continue;
     for (var x = x0; x <= x1; x++) {
-      var covered = roofed;
-      for (var y = y0, j = y0 * gw + x; y <= y1; y++, j += gw) {
-        var v = m[j];
-        if (!covered) {
-          if (y > lastRoof) break;  /* furniture cannot replace a missing roof */
-          var structural = structure || !!(marks && marks[j]);
-          if (isWoodCheck) structural = structural && (v === MAT.WOOD || v === MAT.PLANK || v === MAT.BRICK || v === MAT.LADDER || v === MAT.THATCH);
-          covered = structural && !!SOLID[v] && (!P_PASS[v] || v === MAT.LADDER);
-          continue;
+      var y = y0, j = y0 * gw + x;
+      if (!roofed) {
+        var found = false;
+        if (needMarks) {
+          for (; y <= roofEnd; y++, j += gw) {
+            if (marks[j] && roofTab[m[j]]) { found = true; break; }
+          }
+        } else {
+          for (; y <= roofEnd; y++, j += gw) {
+            if (roofTab[m[j]]) { found = true; break; }
+          }
         }
-        if (y >= interior && (AIRY[v] || P_PASS[v] || P_LEAF[v] || WET[v])) {
-          if (indoor[j] === 0) { prev.push(j); indoor[j] = safety; }
-          else if (safety > indoor[j]) indoor[j] = safety;
-          if (heat && AIRY[v] && temps[j] < ROOM_TEMP) temps[j] = ROOM_TEMP;
+        if (!found) continue;
+        y++; j += gw;
+      }
+      if (y < interior) { j += (interior - y) * gw; y = interior; }
+      for (; y <= y1; y++, j += gw) {
+        var rc = roomCell[m[j]];
+        if (rc !== 0) {
+          var cur = indoor[j];
+          if (cur === 0) {
+            if (pn2 >= pbuf2.length) {
+              var nb2 = new Int32Array(pbuf2.length * 2);
+              nb2.set(pbuf2);
+              pbuf2 = prev.buf = nb2;
+            }
+            pbuf2[pn2++] = j;
+            indoor[j] = safety;
+          } else if (safety > cur) indoor[j] = safety;
+          if (heat && rc === 2 && temps[j] < ROOM_TEMP) temps[j] = ROOM_TEMP;
         }
       }
     }
   }
+  prev.n = pn2;
 }
 
 /* Feet and chest both in the room: somebody on the roof is still outside. */

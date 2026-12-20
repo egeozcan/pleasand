@@ -608,11 +608,14 @@ function simFor(g: Game, needPressList?: boolean) {
   return S;
 }
 var SIM_TABLES_SYNCED = false;
+var SIM_SAND_SYNCED = false;
 function simRun(S: Sim, g: Game, heat: boolean) {
   if (!SIM_TABLES_SYNCED) heatSyncTables();
   if (S.tabGen !== HEAT_TAB_GEN) simSyncHeatTables(S);
-  if (!heat) simSyncSandTables(S);
-  simPushConsts(S);
+  if (!SIM_SAND_SYNCED) {
+    if (!heat) simSyncSandTables(S);
+    simPushConsts(S);
+  }
   var re = simRngEntry(), R = re !== null ? re.obj : null, own = re !== null ? re.mode : (Math.random === SIM_NATIVE_RND ? 3 : 0);
   S.R = R;
   if (own === 1 || own === 2) S.u32[S.rngAt] = R.state >>> 0;

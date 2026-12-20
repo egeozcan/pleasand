@@ -205,36 +205,38 @@ static mut BAND_HI32: u32 = 0;
 static mut AIRW: bool = false;
 static mut AMB32: u32 = 0;
 static mut AMB64: u64 = 0;
-/* 64-bit register bitmasks derived from STILL/AQ2/IQ2/BQ2/CANT/NOFLOAT (larger IDs take the scalar path) */
-static mut STILL_MASK: u64 = 0;
+/* 128-bit register bitmasks derived from STILL/AQ2/IQ2/BQ2/CANT/NOFLOAT (covers all NMAT <= 128; >= 128 takes scalar) */
+static mut STILL_MASK: u128 = 0;
 static mut STILL_MASK_OK: bool = false;
-static mut AQ_MASK: u64 = 0;
-static mut IQ_MASK: u64 = 0;
-static mut BQ_MASK: u64 = 0;
+static mut AQ_MASK: u128 = 0;
+static mut IQ_MASK: u128 = 0;
+static mut BQ_MASK: u128 = 0;
+static mut BQ_NEG_MASK: u128 = 0;
+static mut EMPTY_NO_PHASE: bool = false;
 static mut AQ_IN_BQ: bool = false;
-static mut NO_CONV_MASK: u64 = 0;
-static mut SOLID_SIMPLE_MASK: u64 = 0;
-static mut LIQ_SIMPLE_MASK: u64 = 0;
-static mut NOT_WET_MASK: u64 = 0;
-static mut SAND_CANT_MASK: u64 = 0;
-static mut SAND_NOFLOAT_MASK: u64 = 0;
+static mut NO_CONV_MASK: u128 = 0;
+static mut SOLID_SIMPLE_MASK: u128 = 0;
+static mut LIQ_SIMPLE_MASK: u128 = 0;
+static mut NOT_WET_MASK: u128 = 0;
+static mut SAND_CANT_MASK: u128 = 0;
+static mut SAND_NOFLOAT_MASK: u128 = 0;
 static mut SAND_WORD_OK: bool = false;
-static mut WATER_CANT_NOFLOW_MASK: u64 = 0;
-static mut WATER_NOFLOAT_NONEMPTY_MASK: u64 = 0;
-static mut WATER_NOFLOW_MASK: u64 = 0;
+static mut WATER_CANT_NOFLOW_MASK: u128 = 0;
+static mut WATER_NOFLOAT_NONEMPTY_MASK: u128 = 0;
+static mut WATER_NOFLOW_MASK: u128 = 0;
 static mut WATER_WORD_OK: bool = false;
-static mut OIL_CANT_NOFLOW_MASK: u64 = 0;
-static mut OIL_NOFLOAT_NONEMPTY_MASK: u64 = 0;
-static mut OIL_NOFLOW_MASK: u64 = 0;
+static mut OIL_CANT_NOFLOW_MASK: u128 = 0;
+static mut OIL_NOFLOAT_NONEMPTY_MASK: u128 = 0;
+static mut OIL_NOFLOW_MASK: u128 = 0;
 static mut OIL_WORD_OK: bool = false;
 static mut PLANT_WORD_OK: bool = false;
 
 #[cfg(target_feature = "simd128")]
 #[inline(always)]
-fn mask_to_v128(mask: u64) -> v128 {
-    u64x2_replace_lane::<0>(u64x2_splat(0), mask)
+fn mask_to_v128(mask: u128) -> v128 {
+    u64x2_replace_lane::<1>(u64x2_splat(mask as u64), (mask >> 64) as u64)
 }
-/* for each of 16 bytes v in mv: lane is 0xFF if v is NOT in the 64-bit mask, 0x00 if v IS in the mask */
+/* for each of 16 bytes v in mv: lane is 0xFF if v is NOT in the 128-bit mask (including v >= 128), 0x00 if v IS in the mask */
 #[cfg(target_feature = "simd128")]
 #[inline(always)]
 fn v128_not_in_mask_16(mv: v128, mask_v: v128) -> v128 {
@@ -247,22 +249,37 @@ fn v128_not_in_mask_16(mv: v128, mask_v: v128) -> v128 {
 }
 
 #[inline(always)]
-fn word_in_mask(w: u32, mask: u64) -> bool {
+fn word_in_mask(w: u32, mask: u128) -> bool {
     if w == 0 {
         return (mask & 1) != 0;
     }
-    if (w & 0xc0c0_c0c0) != 0 {
+    let lo = mask as u64;
+    if (w & 0xc0c0_c0c0) == 0 {
+        let b0 = (lo >> (w & 63)) as u32;
+        let b1 = (lo >> ((w >> 8) & 63)) as u32;
+        let b2 = (lo >> ((w >> 16) & 63)) as u32;
+        let b3 = (lo >> ((w >> 24) & 63)) as u32;
+        return (b0 & b1 & b2 & b3 & 1) != 0;
+    }
+    if (w & 0x8080_8080) != 0 {
         return false;
     }
-    let b0 = (mask >> (w & 63)) as u32;
-    let b1 = (mask >> ((w >> 8) & 63)) as u32;
-    let b2 = (mask >> ((w >> 16) & 63)) as u32;
-    let b3 = (mask >> ((w >> 24) & 63)) as u32;
-    (b0 & b1 & b2 & b3 & 1) != 0
+    let hi = (mask >> 64) as u64;
+    let bit = |v: u32| -> u32 {
+        let m = if v < 64 { lo } else { hi };
+        (m >> (v & 63)) as u32
+    };
+    (bit(w & 127) & bit((w >> 8) & 127) & bit((w >> 16) & 127) & bit((w >> 24) & 127) & 1) != 0
 }
 #[inline(always)]
-fn mat_in_mask(v: u8, mask: u64) -> bool {
-    v < 64 && ((mask >> v) & 1) != 0
+fn mat_in_mask(v: u8, mask: u128) -> bool {
+    if v < 64 {
+        (((mask as u64) >> v) & 1) != 0
+    } else if v < 128 {
+        ((((mask >> 64) as u64) >> (v & 63)) & 1) != 0
+    } else {
+        false
+    }
 }
 
 /* match JS Float32Array read/write semantics: quiet any signaling NaN bit without altering quiet NaN payloads */
@@ -489,12 +506,15 @@ const LCG_4: (u32, u32) = lcg_pow(4);
 const LCG_12: (u32, u32) = lcg_pow(12);
 
 #[inline(always)]
-fn mulberry32_next(state: &mut u32) -> u32 {
-    *state = state.wrapping_add(0x6d2b79f5);
-    let mut t = *state;
+fn mulberry32_hash(mut t: u32) -> u32 {
     t = (t ^ (t >> 15)).wrapping_mul(t | 1);
     t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61));
     t ^ (t >> 14)
+}
+#[inline(always)]
+fn mulberry32_next(state: &mut u32) -> u32 {
+    *state = state.wrapping_add(0x6d2b79f5);
+    mulberry32_hash(*state)
 }
 #[inline(always)]
 fn rnd() -> f64 {
@@ -952,20 +972,6 @@ unsafe fn word_t_amb(t: &[f32], i: usize, amb32: u32) -> bool {
         *p == a64 && *p.add(1) == a64
     }
 }
-#[inline(always)]
-unsafe fn word_lat_zero(lat: &[f32], i: usize) -> bool {
-    #[cfg(target_feature = "simd128")]
-    {
-        let lv = v128_load_sl(lat, i);
-        !v128_any_true(i32x4_shl(lv, 1))
-    }
-    #[cfg(not(target_feature = "simd128"))]
-    {
-        chk_range(i, 4, lat.len());
-        let p = lat.as_ptr().add(i) as *const u64;
-        ((*p << 1) | (*p.add(1) << 1)) == 0
-    }
-}
 #[cfg(not(target_feature = "simd128"))]
 #[inline(always)]
 unsafe fn word_t_in_band(t: &[f32], i: usize, bh: u32) -> bool {
@@ -1002,6 +1008,21 @@ fn recount_cell_sl(
         sl_s(hs, i, s);
     }
 }
+#[inline(always)]
+fn check_oob(v: u8, bits: u32, bh: u32, bq_neg_mask: u128, empty_no_phase: bool) -> u32 {
+    if v == EMPTY && empty_no_phase {
+        ((bits & 0x7fff_ffff) > 0x4cbe_bc20) as u32
+    } else if mat_in_mask(v, bq_neg_mask) {
+        ((bits & 0x7fff_ffff) > bh) as u32
+    } else {
+        1
+    }
+}
+#[cold]
+#[inline(never)]
+fn is_oob_cold(v: u8, bits: u32, bh: u32, bq_neg_mask: u128, empty_no_phase: bool) -> u32 {
+    check_oob(v, bits, bh, bq_neg_mask, empty_no_phase)
+}
 /* exact power-of-2 check: (k * d) * ic === (k * ic) * d bit-for-bit in IEEE-754 f64 when ic is a normal power of 2 */
 #[inline(always)]
 fn is_pow2_f64(x: f64) -> bool {
@@ -1011,13 +1032,16 @@ fn is_pow2_f64(x: f64) -> bool {
    bit-identical IEEE-754 f64 arithmetic, zero branches per cell, aligned v128 stores, SIMD OOB check */
 #[cfg(target_feature = "simd128")]
 #[inline(always)]
-unsafe fn cond_vert_f64x2(
+unsafe fn cond_vert_f64x2<const ABS_OOB: bool>(
     t01: v128,
     t23: v128,
     b01: v128,
     b23: v128,
+    b_raw: v128,
     k: f64,
     ic: f64,
+    use_kic: bool,
+    kic: f64,
     t_ptr: *mut f32,
     t_len: usize,
     i0: usize,
@@ -1035,8 +1059,8 @@ unsafe fn cond_vert_f64x2(
     let m01 = f64x2_gt(f64x2_abs(d01), thr);
     let m23 = f64x2_gt(f64x2_abs(d23), thr);
     let (nt01, nt23) = if v128_any_true(v128_or(m01, m23)) {
-        let (df01, df23) = if is_pow2_f64(ic) && k.abs() > 1e-100 && k.abs() < 1e100 {
-            let kic_v = f64x2_splat(k * ic);
+        let (df01, df23) = if use_kic {
+            let kic_v = f64x2_splat(kic);
             (f64x2_mul(kic_v, d01), f64x2_mul(kic_v, d23))
         } else {
             let k_v = f64x2_splat(k);
@@ -1048,44 +1072,31 @@ unsafe fn cond_vert_f64x2(
         let nb01 = v128_bitselect(f64x2_sub(b01, df01), b01, m01);
         let nb23 = v128_bitselect(f64x2_sub(b23, df23), b23, m23);
         let m_f32 = i32x4_shuffle::<0, 2, 4, 6>(m01, m23);
-        let b_mask = if dn_swap_bits != 0 {
-            v128_or(
-                m_f32,
-                i32x4(
-                    if (dn_swap_bits & 1) != 0 { -1 } else { 0 },
-                    if (dn_swap_bits & 2) != 0 { -1 } else { 0 },
-                    if (dn_swap_bits & 4) != 0 { -1 } else { 0 },
-                    if (dn_swap_bits & 8) != 0 { -1 } else { 0 },
-                ),
-            )
-        } else {
-            m_f32
-        };
-        let b_raw = v128_load_raw(t_ptr, dn0, t_len);
+        let b_mask = v128_or(
+            m_f32,
+            i32x4_ne(v128_and(i32x4_splat(dn_swap_bits as i32), i32x4(1, 2, 4, 8)), i32x4_splat(0)),
+        );
         let b_new = i32x4_shuffle::<0, 1, 4, 5>(f32x4_demote_f64x2_zero(nb01), f32x4_demote_f64x2_zero(nb23));
         let b_f32 = v128_bitselect(b_new, b_raw, b_mask);
         v128_store(t_ptr.add(dn0) as *mut v128, b_f32);
-        *od |= v128_any_true(u32x4_gt(b_f32, bh_v)) as u32;
+        let b_chk = if ABS_OOB { f32x4_abs(b_f32) } else { b_f32 };
+        *od |= v128_any_true(u32x4_gt(b_chk, bh_v)) as u32;
         (nt01, nt23)
     } else {
         if dn_swap_bits != 0 {
-            let b_mask = i32x4(
-                if (dn_swap_bits & 1) != 0 { -1 } else { 0 },
-                if (dn_swap_bits & 2) != 0 { -1 } else { 0 },
-                if (dn_swap_bits & 4) != 0 { -1 } else { 0 },
-                if (dn_swap_bits & 8) != 0 { -1 } else { 0 },
-            );
-            let b_raw = v128_load_raw(t_ptr, dn0, t_len);
+            let b_mask = i32x4_ne(v128_and(i32x4_splat(dn_swap_bits as i32), i32x4(1, 2, 4, 8)), i32x4_splat(0));
             let b_new = i32x4_shuffle::<0, 1, 4, 5>(f32x4_demote_f64x2_zero(b01), f32x4_demote_f64x2_zero(b23));
             let b_f32 = v128_bitselect(b_new, b_raw, b_mask);
             v128_store(t_ptr.add(dn0) as *mut v128, b_f32);
-            *od |= v128_any_true(u32x4_gt(b_f32, bh_v)) as u32;
+            let b_chk = if ABS_OOB { f32x4_abs(b_f32) } else { b_f32 };
+            *od |= v128_any_true(u32x4_gt(b_chk, bh_v)) as u32;
         }
         (t01, t23)
     };
     let t_f32 = i32x4_shuffle::<0, 1, 4, 5>(f32x4_demote_f64x2_zero(nt01), f32x4_demote_f64x2_zero(nt23));
     v128_store(t_ptr.add(i0) as *mut v128, t_f32);
-    *oc |= v128_any_true(u32x4_gt(t_f32, bh_v)) as u32;
+    let t_chk = if ABS_OOB { f32x4_abs(t_f32) } else { t_f32 };
+    *oc |= v128_any_true(u32x4_gt(t_chk, bh_v)) as u32;
 }
 
 // Largest Float32 strictly below the Float64 cutoff. A rounded difference
@@ -1102,7 +1113,7 @@ fn idle_word_sl(
     i: usize,
     gw: usize,
     wq: u32,
-    no_conv_mask: u64,
+    no_conv_mask: u128,
     liq: &[u8; 256],
     #[cfg(target_feature = "simd128")] tv: v128,
 ) -> bool {
@@ -1189,6 +1200,51 @@ fn rng_lt_val<const MODE: u8>(rs: &mut u32, thresh: u32) -> bool {
         *rs < thresh
     }
 }
+#[inline(always)]
+unsafe fn conv_up_step<const MODE: u8, const ABS_OOB: bool>(
+    t: &mut f64,
+    ul: &mut f64,
+    uc: &mut f64,
+    ur: &mut f64,
+    rs: &mut u32,
+    t_ptr: *mut f32,
+    up_c: usize,
+    bh: u32,
+    ou: &mut u32,
+) {
+    if !rng_lt_val::<MODE>(rs, 1288490189) {
+        if *t > *uc + 0.5 && rng_lt_val::<MODE>(rs, 3006477108) {
+            let sw = *t as f32;
+            *t_ptr.add(up_c) = sw;
+            *ou |= if ABS_OOB {
+                ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32
+            } else {
+                (sw.to_bits() > bh) as u32
+            };
+            let old = *uc;
+            *uc = sw as f64;
+            *t = old;
+        }
+    } else {
+        let left = rng_lt_val::<MODE>(rs, 0x8000_0000);
+        let tup = if left { *ul } else { *ur };
+        if *t > tup + 0.5 && rng_lt_val::<MODE>(rs, 3006477108) {
+            let sw = *t as f32;
+            *t_ptr.add(if left { up_c - 1 } else { up_c + 1 }) = sw;
+            *ou |= if ABS_OOB {
+                ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32
+            } else {
+                (sw.to_bits() > bh) as u32
+            };
+            if left {
+                *ul = sw as f64;
+            } else {
+                *ur = sw as f64;
+            }
+            *t = tup;
+        }
+    }
+}
 #[inline(never)]
 fn air_word_conv<const MODE: u8>(
     m_ptr: *const u8,
@@ -1208,92 +1264,76 @@ fn air_word_conv<const MODE: u8>(
         let kp_t = &KP;
         let ic_t = &IC;
         let bh = BAND_HI32;
+        let up_abs = EMPTY_NO_PHASE;
+        let air_abs = r4_air && up_abs;
         let up0 = i0 - gw;
         let dn0 = i0 + gw;
         let mut ou: u32 = 0;
         let mut oc: u32 = 0;
         let mut od: u32 = 0;
         #[cfg(target_feature = "simd128")]
-        let (mut t0, mut t1, mut t2, mut t3, mut b0, mut b1, mut b2, mut b3, mut u0, mut u1, mut u2, mut u3) = (
+        let (mut t0, mut t1, mut t2, mut t3) = (
             f32x4_extract_lane::<0>(tv) as f64,
             f32x4_extract_lane::<1>(tv) as f64,
             f32x4_extract_lane::<2>(tv) as f64,
             f32x4_extract_lane::<3>(tv) as f64,
-            f32x4_extract_lane::<0>(bv) as f64,
-            f32x4_extract_lane::<1>(bv) as f64,
-            f32x4_extract_lane::<2>(bv) as f64,
-            f32x4_extract_lane::<3>(bv) as f64,
-            f32x4_extract_lane::<0>(uv0) as f64,
-            f32x4_extract_lane::<1>(uv0) as f64,
-            f32x4_extract_lane::<2>(uv0) as f64,
-            f32x4_extract_lane::<3>(uv0) as f64,
         );
         #[cfg(not(target_feature = "simd128"))]
-        let (mut t0, mut t1, mut t2, mut t3, mut b0, mut b1, mut b2, mut b3, mut u0, mut u1, mut u2, mut u3) = (
+        let (mut t0, mut t1, mut t2, mut t3) = (
             *t_ptr.add(i0) as f64,
             *t_ptr.add(i0 + 1) as f64,
             *t_ptr.add(i0 + 2) as f64,
             *t_ptr.add(i0 + 3) as f64,
-            *t_ptr.add(dn0) as f64,
-            *t_ptr.add(dn0 + 1) as f64,
-            *t_ptr.add(dn0 + 2) as f64,
-            *t_ptr.add(dn0 + 3) as f64,
-            *t_ptr.add(up0) as f64,
-            *t_ptr.add(up0 + 1) as f64,
-            *t_ptr.add(up0 + 2) as f64,
-            *t_ptr.add(up0 + 3) as f64,
         );
         let mut t4 = *t_ptr.add(i0 + 4) as f64;
-        let mut u_m1 = *t_ptr.add(up0 - 1) as f64;
-        let mut u4 = *t_ptr.add(up0 + 4) as f64;
-        let mut u_m1p = u_m1 + 0.5;
-        let mut u0p = u0 + 0.5;
-        let mut u1p = u1 + 0.5;
-        let mut u2p = u2 + 0.5;
-        let mut u3p = u3 + 0.5;
-        let mut u4p = u4 + 0.5;
         let use_kic = is_pow2_f64(ic0) && k00.abs() > 1e-100 && k00.abs() < 1e100;
         let k00ic = k00 * ic0;
         let mut dn_swap_mask: u32 = 0;
+        /* Lean 3-element sliding window for up row */
+        let mut ul = *t_ptr.add(up0 - 1) as f64;
+        #[cfg(target_feature = "simd128")]
+        let mut uc = f32x4_extract_lane::<0>(uv0) as f64;
+        #[cfg(not(target_feature = "simd128"))]
+        let mut uc = *t_ptr.add(up0) as f64;
+        let mut b_out = [0.0f64; 4];
         macro_rules! conv_cell {
-            ($c:expr, $cur:ident, $nxt:ident, $bot:ident, $ul:ident, $uc:ident, $ur:ident, $ulp:ident, $ucp:ident, $urp:ident, $rt_is_air:expr, $write_nxt:expr) => {{
+            ($c:expr, $cur:ident, $nxt:ident, $ur_expr:expr, $bot_expr:expr, $rt_is_air:expr, $write_nxt:expr) => {{
                 let mut t = $cur;
-                if t > $ucp || t > $ulp || t > $urp {
-                    let dir: i32 = if rng_lt_val::<MODE>(&mut rs, 1288490189) {
-                        if rng_lt_val::<MODE>(&mut rs, 0x8000_0000) { -1 } else { 1 }
+                let mut ur: f64 = $ur_expr;
+                if t > uc + 0.5 || t > ul + 0.5 || t > ur + 0.5 {
+                    if up_abs {
+                        conv_up_step::<MODE, true>(&mut t, &mut ul, &mut uc, &mut ur, &mut rs, t_ptr, up0 + $c, bh, &mut ou);
                     } else {
-                        0
-                    };
-                    let (tup, tupp) = if dir == 0 { ($uc, $ucp) } else if dir < 0 { ($ul, $ulp) } else { ($ur, $urp) };
-                    if t > tupp && rng_lt_val::<MODE>(&mut rs, 3006477108) {
-                        let sw = t as f32;
-                        *t_ptr.add((up0 as isize + $c + dir as isize) as usize) = sw;
-                        ou |= (sw.to_bits() > bh) as u32;
-                        let swp = t + 0.5;
-                        if dir == 0 { $uc = t; $ucp = swp; } else if dir < 0 { $ul = t; $ulp = swp; } else { $ur = t; $urp = swp; }
-                        t = tup;
+                        conv_up_step::<MODE, false>(&mut t, &mut ul, &mut uc, &mut ur, &mut rs, t_ptr, up0 + $c, bh, &mut ou);
                     }
                 }
-                if t < $bot - 0.5 && rng_lt_val::<MODE>(&mut rs, 3006477108) {
-                    let old_b = $bot;
-                    $bot = t;
-                    dn_swap_mask |= 1u32 << ($c as u32);
-                    t = old_b;
+                ul = uc;
+                uc = ur;
+                let mut bot: f64 = $bot_expr;
+                if t < bot - 0.5 {
+                    let do_swap = rng_lt_val::<MODE>(&mut rs, 3006477108);
+                    let old_b = bot;
+                    bot = if do_swap { t } else { old_b };
+                    dn_swap_mask |= (do_swap as u32) << ($c as u32);
+                    t = if do_swap { old_b } else { t };
                 }
+                b_out[$c] = bot;
                 let mut nxt_dirty = false;
-                if $rt_is_air && (t > $nxt + 0.5 || t < $nxt - 0.5) && rng_lt_val::<MODE>(&mut rs, 1288490189) {
+                if $rt_is_air && (t > $nxt + 0.5 || t < $nxt - 0.5) {
+                    let do_swap = rng_lt_val::<MODE>(&mut rs, 1288490189);
                     let old_n = $nxt;
-                    $nxt = t;
-                    nxt_dirty = true;
-                    t = old_n;
+                    $nxt = if do_swap { t } else { old_n };
+                    nxt_dirty = do_swap;
+                    t = if do_swap { old_n } else { t };
                 }
                 let d = $nxt - t;
                 if $rt_is_air {
-                    let cond = d.abs() > 0.05;
-                    let df = if use_kic { k00ic * d } else { (k00 * d) * ic0 };
-                    t = if cond { t + df } else { t };
-                    $nxt = if cond { ($nxt - df) as f32 as f64 } else { $nxt };
-                    nxt_dirty |= cond;
+                    if d.abs() > 0.05 {
+                        let df = if use_kic { k00ic * d } else { (k00 * d) * ic0 };
+                        t += df;
+                        $nxt = ($nxt - df) as f32 as f64;
+                        nxt_dirty = true;
+                    }
                 } else if d.abs() > 0.05 {
                     let w = *m_ptr.add(i0 + 4) as usize;
                     let f = *kp_t.get_unchecked(w) as f64 * d;
@@ -1304,35 +1344,52 @@ fn air_word_conv<const MODE: u8>(
                 if $write_nxt && nxt_dirty {
                     let nt = $nxt as f32;
                     *t_ptr.add(i0 + 4) = nt;
-                    oc |= (nt.to_bits() > bh) as u32;
+                    oc |= if air_abs { ((nt.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { (nt.to_bits() > bh) as u32 };
                 }
                 $cur = t;
             }};
         }
-        conv_cell!(0, t0, t1, b0, u_m1, u0, u1, u_m1p, u0p, u1p, true, false);
-        conv_cell!(1, t1, t2, b1, u0, u1, u2, u0p, u1p, u2p, true, false);
-        conv_cell!(2, t2, t3, b2, u1, u2, u3, u1p, u2p, u3p, true, false);
-        conv_cell!(3, t3, t4, b3, u2, u3, u4, u2p, u3p, u4p, r4_air, true);
-        let _ = (u_m1, u0, u1, u2, u3, u4, u_m1p, u0p, u1p, u2p, u3p, u4p);
+        #[cfg(target_feature = "simd128")]
+        {
+            conv_cell!(0, t0, t1, f32x4_extract_lane::<1>(uv0) as f64, f32x4_extract_lane::<0>(bv) as f64, true, false);
+            conv_cell!(1, t1, t2, f32x4_extract_lane::<2>(uv0) as f64, f32x4_extract_lane::<1>(bv) as f64, true, false);
+            conv_cell!(2, t2, t3, f32x4_extract_lane::<3>(uv0) as f64, f32x4_extract_lane::<2>(bv) as f64, true, false);
+            conv_cell!(3, t3, t4, *t_ptr.add(up0 + 4) as f64, f32x4_extract_lane::<3>(bv) as f64, r4_air, true);
+        }
+        #[cfg(not(target_feature = "simd128"))]
+        {
+            conv_cell!(0, t0, t1, *t_ptr.add(up0 + 1) as f64, *t_ptr.add(dn0) as f64, true, false);
+            conv_cell!(1, t1, t2, *t_ptr.add(up0 + 2) as f64, *t_ptr.add(dn0 + 1) as f64, true, false);
+            conv_cell!(2, t2, t3, *t_ptr.add(up0 + 3) as f64, *t_ptr.add(dn0 + 2) as f64, true, false);
+            conv_cell!(3, t3, t4, *t_ptr.add(up0 + 4) as f64, *t_ptr.add(dn0 + 3) as f64, r4_air, true);
+        }
+        let _ = (ul, uc);
         #[cfg(target_feature = "simd128")]
         {
             let t01 = f64x2_replace_lane::<1>(f64x2_splat(t0), t1);
             let t23 = f64x2_replace_lane::<1>(f64x2_splat(t2), t3);
-            let b01 = f64x2_replace_lane::<1>(f64x2_splat(b0), b1);
-            let b23 = f64x2_replace_lane::<1>(f64x2_splat(b2), b3);
-            cond_vert_f64x2(
-                t01, t23, b01, b23,
-                k00, ic0,
-                t_ptr, t_len, i0, dn0, u32x4_splat(bh), dn_swap_mask, &mut oc, &mut od,
-            );
+            let b01 = f64x2_replace_lane::<1>(f64x2_splat(b_out[0]), b_out[1]);
+            let b23 = f64x2_replace_lane::<1>(f64x2_splat(b_out[2]), b_out[3]);
+            if air_abs {
+                cond_vert_f64x2::<true>(
+                    t01, t23, b01, b23, bv,
+                    k00, ic0, use_kic, k00ic,
+                    t_ptr, t_len, i0, dn0, f32x4_splat(1.0e9), dn_swap_mask, &mut oc, &mut od,
+                );
+            } else {
+                cond_vert_f64x2::<false>(
+                    t01, t23, b01, b23, bv,
+                    k00, ic0, use_kic, k00ic,
+                    t_ptr, t_len, i0, dn0, u32x4_splat(bh), dn_swap_mask, &mut oc, &mut od,
+                );
+            }
         }
         #[cfg(not(target_feature = "simd128"))]
         {
             let ts = [t0, t1, t2, t3];
-            let bs = [b0, b1, b2, b3];
             for c in 0..4usize {
                 let mut t = ts[c];
-                let td = bs[c];
+                let td = b_out[c];
                 let d = td - t;
                 if d.abs() > 0.05 {
                     let df = (k00 * d) * ic0;
@@ -1435,20 +1492,23 @@ fn air_word_sl<const OPEN: bool>(
                         let use_kic = is_pow2_f64(ic0) && k00.abs() > 1e-100 && k00.abs() < 1e100;
                         let k00ic = k00 * ic0;
                         let d0 = t1 - t0;
-                        let c0 = d0.abs() > 0.05;
-                        let df0 = if use_kic { k00ic * d0 } else { (k00 * d0) * ic0 };
-                        t0 = if c0 { t0 + df0 } else { t0 };
-                        t1 = if c0 { (t1 - df0) as f32 as f64 } else { t1 };
+                        if d0.abs() > 0.05 {
+                            let df0 = if use_kic { k00ic * d0 } else { (k00 * d0) * ic0 };
+                            t0 += df0;
+                            t1 = (t1 - df0) as f32 as f64;
+                        }
                         let d1 = t2 - t1;
-                        let c1 = d1.abs() > 0.05;
-                        let df1 = if use_kic { k00ic * d1 } else { (k00 * d1) * ic0 };
-                        t1 = if c1 { t1 + df1 } else { t1 };
-                        t2 = if c1 { (t2 - df1) as f32 as f64 } else { t2 };
+                        if d1.abs() > 0.05 {
+                            let df1 = if use_kic { k00ic * d1 } else { (k00 * d1) * ic0 };
+                            t1 += df1;
+                            t2 = (t2 - df1) as f32 as f64;
+                        }
                         let d2 = t3 - t2;
-                        let c2 = d2.abs() > 0.05;
-                        let df2 = if use_kic { k00ic * d2 } else { (k00 * d2) * ic0 };
-                        t2 = if c2 { t2 + df2 } else { t2 };
-                        t3 = if c2 { (t3 - df2) as f32 as f64 } else { t3 };
+                        if d2.abs() > 0.05 {
+                            let df2 = if use_kic { k00ic * d2 } else { (k00 * d2) * ic0 };
+                            t2 += df2;
+                            t3 = (t3 - df2) as f32 as f64;
+                        }
                         let d3 = t4 - t3;
                         if d3.abs() > 0.05 {
                             let (k3, ic3) = if r4_air {
@@ -1468,11 +1528,21 @@ fn air_word_sl<const OPEN: bool>(
                             f64x2_replace_lane::<1>(f64x2_splat(t2), t3),
                         )
                     };
-                    cond_vert_f64x2(
-                        t01, t23, b01, b23,
-                        k00, ic0,
-                        t_ptr, t_len, i0, dn0, u32x4_splat(bh), 0, &mut oc, &mut od,
-                    );
+                    let use_kic = is_pow2_f64(ic0) && k00.abs() > 1e-100 && k00.abs() < 1e100;
+                    let k00ic = k00 * ic0;
+                    if OPEN && EMPTY_NO_PHASE {
+                        cond_vert_f64x2::<true>(
+                            t01, t23, b01, b23, bv,
+                            k00, ic0, use_kic, k00ic,
+                            t_ptr, t_len, i0, dn0, f32x4_splat(1.0e9), 0, &mut oc, &mut od,
+                        );
+                    } else {
+                        cond_vert_f64x2::<false>(
+                            t01, t23, b01, b23, bv,
+                            k00, ic0, use_kic, k00ic,
+                            t_ptr, t_len, i0, dn0, u32x4_splat(bh), 0, &mut oc, &mut od,
+                        );
+                    }
                     *oob_cur = oc;
                     *oob_dn = od;
                     return;
@@ -1505,6 +1575,8 @@ fn air_word_sl<const OPEN: bool>(
         }
 
         /* Boundary air_word (up or down not all air): c = 0..3 */
+        let bq_neg_mask = BQ_NEG_MASK;
+        let empty_no_phase = EMPTY_NO_PHASE;
         let mut ou = *oob_up;
         let mut oc = *oob_cur;
         let mut od = *oob_dn;
@@ -1524,7 +1596,9 @@ fn air_word_sl<const OPEN: bool>(
                     if t > tup + 0.5 && rng.lt_07() {
                         let sw = t as f32;
                         *t_ptr.add(up) = sw;
-                        ou |= (sw.to_bits() > bh) as u32;
+                        if ou == 0 && sw.to_bits() > bh {
+                            ou = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                        }
                         t = tup;
                     }
                 }
@@ -1539,7 +1613,9 @@ fn air_word_sl<const OPEN: bool>(
                     let d = *t_ptr.add(up) as f64;
                     let sw = t as f32;
                     *t_ptr.add(up) = sw;
-                    ou |= (sw.to_bits() > bh) as u32;
+                    if ou == 0 && sw.to_bits() > bh {
+                        ou = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                    }
                     t = d;
                 }
             }
@@ -1549,7 +1625,9 @@ fn air_word_sl<const OPEN: bool>(
                 let d = *t_ptr.add(dn) as f64;
                 let sw = t as f32;
                 *t_ptr.add(dn) = sw;
-                od |= (sw.to_bits() > bh) as u32;
+                if od == 0 && sw.to_bits() > bh {
+                    od = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                }
                 t = d;
             }
             let rt = i + 1;
@@ -1558,40 +1636,48 @@ fn air_word_sl<const OPEN: bool>(
                 let d = *t_ptr.add(rt) as f64;
                 let sw = t as f32;
                 *t_ptr.add(rt) = sw;
-                oc |= (sw.to_bits() > bh) as u32;
+                if oc == 0 && sw.to_bits() > bh {
+                    oc = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                }
                 t = d;
             }
             let mut d = *t_ptr.add(rt) as f64 - t;
             if d.abs() > 0.05 {
-                let (k, icw) = if (rng.mode != 0 && (c < 3 || r4_air)) || *m_ptr.add(rt) == 0 {
-                    (k00, ic0)
+                let (w, k, icw) = if (rng.mode != 0 && (c < 3 || r4_air)) || *m_ptr.add(rt) == 0 {
+                    (0u8, k00, ic0)
                 } else {
                     let w = *m_ptr.add(rt) as usize;
-                    (*kp_t.get_unchecked(w) as f64, *ic_t.get_unchecked(w) as f64)
+                    (w as u8, *kp_t.get_unchecked(w) as f64, *ic_t.get_unchecked(w) as f64)
                 };
                 let f = k * d;
                 t += f * ic0;
                 let nt = (*t_ptr.add(rt) as f64 - f * icw) as f32;
                 *t_ptr.add(rt) = nt;
-                oc |= (nt.to_bits() > bh) as u32;
+                if oc == 0 && nt.to_bits() > bh {
+                    oc = is_oob_cold(w, nt.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                }
             }
             d = *t_ptr.add(dn) as f64 - t;
             if d.abs() > 0.05 {
-                let (k, icw) = if (rng.mode != 0 && dn_all_air) || *m_ptr.add(dn) == 0 {
-                    (k00, ic0)
+                let (w, k, icw) = if (rng.mode != 0 && dn_all_air) || *m_ptr.add(dn) == 0 {
+                    (0u8, k00, ic0)
                 } else {
                     let w = *m_ptr.add(dn) as usize;
-                    (*kp_t.get_unchecked(w) as f64, *ic_t.get_unchecked(w) as f64)
+                    (w as u8, *kp_t.get_unchecked(w) as f64, *ic_t.get_unchecked(w) as f64)
                 };
                 let f = k * d;
                 t += f * ic0;
                 let nt = (*t_ptr.add(dn) as f64 - f * icw) as f32;
                 *t_ptr.add(dn) = nt;
-                od |= (nt.to_bits() > bh) as u32;
+                if od == 0 && nt.to_bits() > bh {
+                    od = is_oob_cold(w, nt.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                }
             }
             let st = t as f32;
             *t_ptr.add(i) = st;
-            oc |= (st.to_bits() > bh) as u32;
+            if oc == 0 && st.to_bits() > bh {
+                oc = if empty_no_phase { ((st.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+            }
         }
         *oob_up = ou;
         *oob_cur = oc;
@@ -1627,6 +1713,8 @@ fn solid_word_sl(
         chk_range(i0, 5, m.len());
         chk_range(i0 + gw, 4, m.len());
         let dn0 = i0 + gw;
+        let bq_neg_mask = BQ_NEG_MASK;
+        let empty_no_phase = EMPTY_NO_PHASE;
         let mut oc = *oob_cur;
         let mut od = *oob_dn;
         let v0 = (wq & 0xFF) as usize;
@@ -1634,6 +1722,7 @@ fn solid_word_sl(
             let icv = *ic_t.get_unchecked(v0) as f64;
             let k_row = v0 << MAT_SHIFT;
             let k_same = *kp_t.get_unchecked((k_row | v0) & 16383) as f64;
+            let v0_neg_ok = mat_in_mask(v0 as u8, bq_neg_mask);
             #[cfg(target_feature = "simd128")]
             if sl_g(m32, dn0 >> 2) == wq {
                 let b01 = f64x2_promote_low_f32x4(bv);
@@ -1650,20 +1739,23 @@ fn solid_word_sl(
                     let mut t3 = f32x4_extract_lane::<3>(tv) as f64;
                     let t4 = *t_ptr.add(i0 + 4) as f64;
                     let d0 = t1 - t0;
-                    let c0 = d0.abs() > 0.05;
-                    let df0 = (k_same * d0) * icv;
-                    t0 = if c0 { t0 + df0 } else { t0 };
-                    t1 = if c0 { (t1 - df0) as f32 as f64 } else { t1 };
+                    if d0.abs() > 0.05 {
+                        let df0 = (k_same * d0) * icv;
+                        t0 += df0;
+                        t1 = (t1 - df0) as f32 as f64;
+                    }
                     let d1 = t2 - t1;
-                    let c1 = d1.abs() > 0.05;
-                    let df1 = (k_same * d1) * icv;
-                    t1 = if c1 { t1 + df1 } else { t1 };
-                    t2 = if c1 { (t2 - df1) as f32 as f64 } else { t2 };
+                    if d1.abs() > 0.05 {
+                        let df1 = (k_same * d1) * icv;
+                        t1 += df1;
+                        t2 = (t2 - df1) as f32 as f64;
+                    }
                     let d2 = t3 - t2;
-                    let c2 = d2.abs() > 0.05;
-                    let df2 = (k_same * d2) * icv;
-                    t2 = if c2 { t2 + df2 } else { t2 };
-                    t3 = if c2 { (t3 - df2) as f32 as f64 } else { t3 };
+                    if d2.abs() > 0.05 {
+                        let df2 = (k_same * d2) * icv;
+                        t2 += df2;
+                        t3 = (t3 - df2) as f32 as f64;
+                    }
                     let d3 = t4 - t3;
                     if d3.abs() > 0.05 {
                         let w = *m_ptr.add(i0 + 4) as usize;
@@ -1671,18 +1763,27 @@ fn solid_word_sl(
                         t3 += f * icv;
                         let nt = (t4 - f * (*ic_t.get_unchecked(w) as f64)) as f32;
                         *t_ptr.add(i0 + 4) = nt;
-                        oc |= (nt.to_bits() > bh) as u32;
+                        oc |= (nt.to_bits() > bh && !(mat_in_mask(w as u8, bq_neg_mask) && (nt.to_bits() & 0x7fff_ffff) <= bh)) as u32;
                     }
                     (
                         f64x2_replace_lane::<1>(f64x2_splat(t0), t1),
                         f64x2_replace_lane::<1>(f64x2_splat(t2), t3),
                     )
                 };
-                cond_vert_f64x2(
-                    t01, t23, b01, b23,
-                    k_same, icv,
-                    t_ptr, tt.len(), i0, dn0, u32x4_splat(bh), 0, &mut oc, &mut od,
-                );
+                let use_kic = is_pow2_f64(icv) && k_same.abs() > 1e-100 && k_same.abs() < 1e100;
+                if v0_neg_ok {
+                    cond_vert_f64x2::<true>(
+                        t01, t23, b01, b23, bv,
+                        k_same, icv, use_kic, k_same * icv,
+                        t_ptr, tt.len(), i0, dn0, u32x4_splat(bh), 0, &mut oc, &mut od,
+                    );
+                } else {
+                    cond_vert_f64x2::<false>(
+                        t01, t23, b01, b23, bv,
+                        k_same, icv, use_kic, k_same * icv,
+                        t_ptr, tt.len(), i0, dn0, u32x4_splat(bh), 0, &mut oc, &mut od,
+                    );
+                }
                 *oob_cur = oc;
                 *oob_dn = od;
                 return;
@@ -1715,11 +1816,15 @@ fn solid_word_sl(
                         t += f * icv;
                         let nb = (td - f * icw) as f32;
                         *t_ptr.add(dn) = nb;
-                        od |= (nb.to_bits() > bh) as u32;
+                        if od == 0 && nb.to_bits() > bh {
+                            od = is_oob_cold(w as u8, nb.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                        }
                     }
                     let st = t as f32;
                     *t_ptr.add(i0 + $c) = st;
-                    oc |= (st.to_bits() > bh) as u32;
+                    if oc == 0 && st.to_bits() > bh {
+                        oc = is_oob_cold(v0 as u8, st.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                    }
                 }};
             }
             same_cell_inner!(0, t0, t1);
@@ -1734,7 +1839,9 @@ fn solid_word_sl(
                     t += f * icv;
                     let nt = (t4 - f * (*ic_t.get_unchecked(w) as f64)) as f32;
                     *t_ptr.add(i0 + 4) = nt;
-                    oc |= (nt.to_bits() > bh) as u32;
+                    if oc == 0 && nt.to_bits() > bh {
+                        oc = is_oob_cold(w as u8, nt.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                    }
                 }
                 let dn = dn0 + 3;
                 let td = *t_ptr.add(dn) as f64;
@@ -1750,11 +1857,15 @@ fn solid_word_sl(
                     t += f * icv;
                     let nb = (td - f * icw) as f32;
                     *t_ptr.add(dn) = nb;
-                    od |= (nb.to_bits() > bh) as u32;
+                    if od == 0 && nb.to_bits() > bh {
+                        od = is_oob_cold(w as u8, nb.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                    }
                 }
                 let st = t as f32;
                 *t_ptr.add(i0 + 3) = st;
-                oc |= (st.to_bits() > bh) as u32;
+                if oc == 0 && st.to_bits() > bh {
+                    oc = is_oob_cold(v0 as u8, st.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                }
             }
         } else {
             let t0 = *t_ptr.add(i0) as f64;
@@ -1786,11 +1897,15 @@ fn solid_word_sl(
                         t += f * icv;
                         let nb = (td - f * (*ic_t.get_unchecked(w) as f64)) as f32;
                         *t_ptr.add(dn) = nb;
-                        od |= (nb.to_bits() > bh) as u32;
+                        if od == 0 && nb.to_bits() > bh {
+                            od = is_oob_cold(w as u8, nb.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                        }
                     }
                     let st = t as f32;
                     *t_ptr.add(i0 + $c) = st;
-                    oc |= (st.to_bits() > bh) as u32;
+                    if oc == 0 && st.to_bits() > bh {
+                        oc = is_oob_cold($v as u8, st.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                    }
                 }};
             }
             mix_cell_inner!(0, v0, v1, t0, t1);
@@ -1806,7 +1921,9 @@ fn solid_word_sl(
                     t += f * icv;
                     let nt = (t4 - f * (*ic_t.get_unchecked(v4) as f64)) as f32;
                     *t_ptr.add(i0 + 4) = nt;
-                    oc |= (nt.to_bits() > bh) as u32;
+                    if oc == 0 && nt.to_bits() > bh {
+                        oc = is_oob_cold(v4 as u8, nt.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                    }
                 }
                 let dn = dn0 + 3;
                 let td = *t_ptr.add(dn) as f64;
@@ -1817,20 +1934,742 @@ fn solid_word_sl(
                     t += f * icv;
                     let nb = (td - f * (*ic_t.get_unchecked(w) as f64)) as f32;
                     *t_ptr.add(dn) = nb;
-                    od |= (nb.to_bits() > bh) as u32;
+                    if od == 0 && nb.to_bits() > bh {
+                        od = is_oob_cold(w as u8, nb.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                    }
                 }
                 let st = t as f32;
                 *t_ptr.add(i0 + 3) = st;
-                oc |= (st.to_bits() > bh) as u32;
+                if oc == 0 && st.to_bits() > bh {
+                    oc = is_oob_cold(v3 as u8, st.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                }
             }
         }
         *oob_cur = oc;
         *oob_dn = od;
     }
 }
-/* heat.ts heatSteadyScan: SIMD128 + u64 BQ_MASK */
+/* Out-of-line 16-cell open-sky handler (standard air: empty_no_phase && use_kic && kic_ok, MODE 1/2):
+   streams 1 word at a time (zero v128 stack spills), passes carry and up-edge values in registers
+   across the 4 words, lean 3-register up window, skips quiet/no-conv words inline. */
+#[cfg(target_feature = "simd128")]
+#[inline(never)]
+unsafe fn open_block16_conv<const MODE: u8>(
+    t_ptr: *mut f32,
+    t_len: usize,
+    i: usize,
+    gw: usize,
+    k00ic: f64,
+    mut rs: u32,
+) -> u64 {
+    chk_range(i - gw - 1, 18, t_len);
+    chk_range(i, 17, t_len);
+    chk_range(i + gw, 16, t_len);
+    let up = i - gw;
+    let dn = i + gw;
+    let mut u_m1_cur = *t_ptr.add(up - 1) as f64;
+    let eps = f32x4_splat(0.45);
+    let quiet = f32x4_splat(QUIET_DIFF);
+    let oob_v = f32x4_splat(1.0e9);
+    let mut ou: u32 = 0;
+    let mut oc: u32 = 0;
+    let mut od: u32 = 0;
+    let mut carry = 0.0f64;
+    let mut carry_dirty = false;
+    let mut u0_override = 0.0f64;
+    let mut u0_dirty = false;
+    let mut v_cur = v128_load_raw(t_ptr, i, t_len);
+    let mut u_cur = v128_load_raw(t_ptr, up, t_len);
+    for w in 0..4usize {
+        let off = w << 2;
+        let j = i + off;
+        let dnj = dn + off;
+        let upj = up + off;
+        let (v_next, t4_f32, u_next, u4_f32) = if w < 3 {
+            let vn = v128_load_raw(t_ptr, j + 4, t_len);
+            let un = v128_load_raw(t_ptr, upj + 4, t_len);
+            (vn, f32x4_extract_lane::<0>(vn), un, f32x4_extract_lane::<0>(un))
+        } else {
+            (v_cur, *t_ptr.add(i + 16), u_cur, *t_ptr.add(up + 16))
+        };
+        let vv = if carry_dirty { f32x4_replace_lane::<0>(v_cur, carry as f32) } else { v_cur };
+        let rv = i32x4_shuffle::<1, 2, 3, 4>(vv, f32x4_splat(t4_f32));
+        let drv = f32x4_abs(f32x4_sub(rv, vv));
+        let bv = v128_load_raw(t_ptr, dnj, t_len);
+        let uv = if u0_dirty { f32x4_replace_lane::<0>(u_cur, u0_override as f32) } else { u_cur };
+        v_cur = v_next;
+        u_cur = u_next;
+        if i32x4_all_true(v128_and(f32x4_le(f32x4_sub(bv, vv), eps), f32x4_le(drv, eps))) {
+            let ul_v = i32x4_shuffle::<0, 4, 5, 6>(f32x4_splat(u_m1_cur as f32), uv);
+            let ur_v = i32x4_shuffle::<1, 2, 3, 4>(uv, f32x4_splat(u4_f32));
+            let up_ok = v128_and(
+                f32x4_le(f32x4_sub(vv, uv), eps),
+                v128_and(f32x4_le(f32x4_sub(vv, ul_v), eps), f32x4_le(f32x4_sub(vv, ur_v), eps)),
+            );
+            if i32x4_all_true(up_ok) {
+                let h_quiet = i32x4_all_true(f32x4_le(drv, quiet));
+                if h_quiet {
+                    if i32x4_all_true(f32x4_le(f32x4_abs(f32x4_sub(vv, bv)), quiet)) {
+                        if carry_dirty {
+                            *t_ptr.add(j) = carry as f32;
+                        }
+                        oc |= v128_any_true(u32x4_gt(f32x4_abs(vv), oob_v)) as u32;
+                    } else {
+                        let t01 = f64x2_promote_low_f32x4(vv);
+                        let t23 = f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(vv, vv));
+                        let b01 = f64x2_promote_low_f32x4(bv);
+                        let b23 = f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(bv, bv));
+                        cond_vert_f64x2::<true>(t01, t23, b01, b23, bv, 0.0, 0.0, true, k00ic, t_ptr, t_len, j, dnj, oob_v, 0, &mut oc, &mut od);
+                    }
+                    carry_dirty = false;
+                } else {
+                    let mut t0 = if carry_dirty { carry } else { f32x4_extract_lane::<0>(vv) as f64 };
+                    let mut t1 = f32x4_extract_lane::<1>(vv) as f64;
+                    let mut t2 = f32x4_extract_lane::<2>(vv) as f64;
+                    let mut t3 = f32x4_extract_lane::<3>(vv) as f64;
+                    let mut t4 = t4_f32 as f64;
+                    let d0 = t1 - t0;
+                    if d0.abs() > 0.05 {
+                        let df0 = k00ic * d0;
+                        t0 += df0;
+                        t1 = (t1 - df0) as f32 as f64;
+                    }
+                    let d1 = t2 - t1;
+                    if d1.abs() > 0.05 {
+                        let df1 = k00ic * d1;
+                        t1 += df1;
+                        t2 = (t2 - df1) as f32 as f64;
+                    }
+                    let d2 = t3 - t2;
+                    if d2.abs() > 0.05 {
+                        let df2 = k00ic * d2;
+                        t2 += df2;
+                        t3 = (t3 - df2) as f32 as f64;
+                    }
+                    let d3 = t4 - t3;
+                    let c3 = d3.abs() > 0.05;
+                    if c3 {
+                        let df3 = k00ic * d3;
+                        t3 += df3;
+                        t4 = (t4 - df3) as f32 as f64;
+                    }
+                    if w == 3 {
+                        if c3 {
+                            let nt4 = t4 as f32;
+                            *t_ptr.add(i + 16) = nt4;
+                            oc |= ((nt4.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32;
+                        }
+                    } else {
+                        carry = t4;
+                        carry_dirty = c3;
+                    }
+                    let t01 = f64x2_replace_lane::<1>(f64x2_splat(t0), t1);
+                    let t23 = f64x2_replace_lane::<1>(f64x2_splat(t2), t3);
+                    let b01 = f64x2_promote_low_f32x4(bv);
+                    let b23 = f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(bv, bv));
+                    cond_vert_f64x2::<true>(t01, t23, b01, b23, bv, 0.0, 0.0, true, k00ic, t_ptr, t_len, j, dnj, oob_v, 0, &mut oc, &mut od);
+                }
+                u_m1_cur = f32x4_extract_lane::<3>(uv) as f64;
+                u0_dirty = false;
+                continue;
+            }
+        }
+        /* Convecting open-sky word: lean 3-register up window, carry in register */
+        let mut t0 = if carry_dirty { carry } else { f32x4_extract_lane::<0>(vv) as f64 };
+        let mut t1 = f32x4_extract_lane::<1>(vv) as f64;
+        let mut t2 = f32x4_extract_lane::<2>(vv) as f64;
+        let mut t3 = f32x4_extract_lane::<3>(vv) as f64;
+        let mut t4 = t4_f32 as f64;
+        let mut ul = u_m1_cur;
+        let mut uc = f32x4_extract_lane::<0>(uv) as f64;
+        let mut dn_swap_mask: u32 = 0;
+        let b0: f64;
+        let b1: f64;
+        let b2: f64;
+        let b3: f64;
+        let mut t4_dirty = false;
+        let mut u4_dirty = false;
+        macro_rules! open_conv_cell {
+            ($c:expr, $cur:ident, $nxt:ident, $b_dst:ident, $ur_expr:expr, $bot_expr:expr, $is_last:expr) => {{
+                let mut t = $cur;
+                let mut ur: f64 = $ur_expr;
+                if t > uc + 0.5 || t > ul + 0.5 || t > ur + 0.5 {
+                    let old_ur = ur;
+                    conv_up_step::<MODE, true>(&mut t, &mut ul, &mut uc, &mut ur, &mut rs, t_ptr, upj + $c, 0, &mut ou);
+                    if $is_last && ur.to_bits() != old_ur.to_bits() {
+                        u4_dirty = true;
+                    }
+                }
+                ul = uc;
+                uc = ur;
+                let mut bot: f64 = $bot_expr;
+                if t < bot - 0.5 {
+                    let do_swap = rng_lt_val::<MODE>(&mut rs, 3006477108);
+                    let old_b = bot;
+                    bot = if do_swap { t } else { old_b };
+                    dn_swap_mask |= (do_swap as u32) << ($c as u32);
+                    t = if do_swap { old_b } else { t };
+                }
+                $b_dst = bot;
+                let mut nxt_dirty = false;
+                if t > $nxt + 0.5 || t < $nxt - 0.5 {
+                    let do_swap = rng_lt_val::<MODE>(&mut rs, 1288490189);
+                    let old_n = $nxt;
+                    $nxt = if do_swap { t } else { old_n };
+                    nxt_dirty = do_swap;
+                    t = if do_swap { old_n } else { t };
+                }
+                let d = $nxt - t;
+                if d.abs() > 0.05 {
+                    let df = k00ic * d;
+                    t += df;
+                    $nxt = ($nxt - df) as f32 as f64;
+                    nxt_dirty = true;
+                }
+                if $is_last {
+                    t4_dirty = nxt_dirty;
+                }
+                $cur = t;
+            }};
+        }
+        open_conv_cell!(0, t0, t1, b0, f32x4_extract_lane::<1>(uv) as f64, f32x4_extract_lane::<0>(bv) as f64, false);
+        open_conv_cell!(1, t1, t2, b1, f32x4_extract_lane::<2>(uv) as f64, f32x4_extract_lane::<1>(bv) as f64, false);
+        open_conv_cell!(2, t2, t3, b2, f32x4_extract_lane::<3>(uv) as f64, f32x4_extract_lane::<2>(bv) as f64, false);
+        open_conv_cell!(3, t3, t4, b3, u4_f32 as f64, f32x4_extract_lane::<3>(bv) as f64, true);
+        u_m1_cur = ul;
+        u0_override = uc;
+        u0_dirty = u4_dirty;
+        if w == 3 {
+            if t4_dirty {
+                let nt4 = t4 as f32;
+                *t_ptr.add(i + 16) = nt4;
+                oc |= ((nt4.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32;
+            }
+        } else {
+            carry = t4;
+            carry_dirty = t4_dirty;
+        }
+        let t01 = f64x2_replace_lane::<1>(f64x2_splat(t0), t1);
+        let t23 = f64x2_replace_lane::<1>(f64x2_splat(t2), t3);
+        let b01 = f64x2_replace_lane::<1>(f64x2_splat(b0), b1);
+        let b23 = f64x2_replace_lane::<1>(f64x2_splat(b2), b3);
+        cond_vert_f64x2::<true>(t01, t23, b01, b23, bv, 0.0, 0.0, true, k00ic, t_ptr, t_len, j, dnj, oob_v, dn_swap_mask, &mut oc, &mut od);
+    }
+    let flags = (ou & 1) | ((oc & 1) << 1) | ((od & 1) << 2);
+    ((rs as u64) << 32) | (flags as u64)
+}
+/* Cold fallback for non-standard air config or MODE 0/2 */
+#[cfg(target_feature = "simd128")]
+#[cold]
+#[inline(never)]
+fn open_block16_sl(
+    m_sl: &[u8],
+    m32_sl: &[u32],
+    t_sl: &mut [f32],
+    i: usize,
+    gw: usize,
+    k00ic: f64,
+    use_kic: bool,
+    kic_ok: bool,
+    bh: u32,
+    empty_no_phase: bool,
+    rng: &mut LocalRng,
+    oob_up: &mut u32,
+    oob_cur: &mut u32,
+    oob_dn: &mut u32,
+) {
+    unsafe {
+        let t_ptr = t_sl.as_mut_ptr();
+        let t_len = t_sl.len();
+        chk_range(i - gw - 1, 18, t_len);
+        chk_range(i, 17, t_len);
+        chk_range(i + gw, 16, t_len);
+        if rng.mode == 2 && empty_no_phase && use_kic && kic_ok {
+            let res = open_block16_conv::<2>(t_ptr, t_len, i, gw, k00ic, rng.state);
+            rng.state = (res >> 32) as u32;
+            let flags = res as u32;
+            *oob_up |= flags & 1;
+            *oob_cur |= (flags >> 1) & 1;
+            *oob_dn |= (flags >> 2) & 1;
+            return;
+        }
+        let mut off = 0usize;
+        while off < 16 {
+            let j = i + off;
+            let tv = v128_load_raw(t_ptr, j, t_len);
+            let bv = v128_load_raw(t_ptr, j + gw, t_len);
+            let rv = v128_load_raw(t_ptr, j + 1, t_len);
+            let dr = f32x4_abs(f32x4_sub(rv, tv));
+            air_word_sl::<true>(
+                m_sl, m32_sl, t_sl, j, gw, &KP, &IC, bh, rng,
+                tv, bv, dr, oob_up, oob_cur, oob_dn,
+            );
+            off += 4;
+        }
+    }
+}
+
+/* Out-of-line 16-cell interior solid handler (all 16 cells in SOLID_SIMPLE_MASK: no EMPTY, SRC, LIQ, METAL):
+   streams 1 word at a time with register carry across words (zero partial 4B->16B store-to-load stalls),
+   skips quiet words inline (zero up-row checks), and runs SIMD f64x2 on same-material words. */
+#[cfg(target_feature = "simd128")]
+#[inline(never)]
+unsafe fn solid_block16_sl(
+    m_sl: &[u8],
+    m32_sl: &[u32],
+    t_sl: &mut [f32],
+    i: usize,
+    gw: usize,
+    bh: u32,
+    bq_neg_mask: u128,
+    oob_cur: &mut u32,
+    oob_dn: &mut u32,
+) {
+    let m_ptr = m_sl.as_ptr();
+    let t_ptr = t_sl.as_mut_ptr();
+    let t_len = t_sl.len();
+    chk_range(i, 17, t_len);
+    chk_range(i + gw, 16, t_len);
+    chk_range(i, 17, m_sl.len());
+    chk_range(i + gw, 16, m_sl.len());
+    let kp_t = &KP;
+    let ic_t = &IC;
+    let dn = i + gw;
+    let quiet = f32x4_splat(QUIET_DIFF);
+    let bh_v = u32x4_splat(bh);
+    let mut oc = *oob_cur;
+    let mut od = *oob_dn;
+    let mut carry = 0.0f64;
+    let mut carry_dirty = false;
+    let mut v_cur = v128_load_raw(t_ptr, i, t_len);
+    for w in 0..4usize {
+        let off = w << 2;
+        let j = i + off;
+        let dnj = dn + off;
+        let (v_next, t4_f32) = if w < 3 {
+            let vn = v128_load_raw(t_ptr, j + 4, t_len);
+            (vn, f32x4_extract_lane::<0>(vn))
+        } else {
+            (v_cur, *t_ptr.add(i + 16))
+        };
+        let vv = if carry_dirty { f32x4_replace_lane::<0>(v_cur, carry as f32) } else { v_cur };
+        let rv = i32x4_shuffle::<1, 2, 3, 4>(vv, f32x4_splat(t4_f32));
+        let drv = f32x4_abs(f32x4_sub(rv, vv));
+        let bv = v128_load_raw(t_ptr, dnj, t_len);
+        v_cur = v_next;
+        let h_quiet = i32x4_all_true(f32x4_le(drv, quiet));
+        let wq = sl_g(m32_sl, j >> 2);
+        if h_quiet && i32x4_all_true(f32x4_le(f32x4_abs(f32x4_sub(vv, bv)), quiet)) {
+            if carry_dirty {
+                *t_ptr.add(j) = carry as f32;
+            }
+            if oc == 0 {
+                let ok = i32x4_all_true(u32x4_le(vv, bh_v))
+                    || (word_in_mask(wq, bq_neg_mask) && i32x4_all_true(u32x4_le(f32x4_abs(vv), bh_v)));
+                if !ok {
+                    oc = 1;
+                }
+            }
+            carry_dirty = false;
+            continue;
+        }
+        let v0 = (wq & 0xFF) as usize;
+        if wq == (v0 as u32).wrapping_mul(0x0101_0101) {
+            let icv = *ic_t.get_unchecked(v0) as f64;
+            let k_row = v0 << MAT_SHIFT;
+            let k_same = *kp_t.get_unchecked((k_row | v0) & 16383) as f64;
+            let v0_neg_ok = mat_in_mask(v0 as u8, bq_neg_mask);
+            if sl_g(m32_sl, dnj >> 2) == wq {
+                let b01 = f64x2_promote_low_f32x4(bv);
+                let b23 = f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(bv, bv));
+                let (t01, t23) = if h_quiet {
+                    carry_dirty = false;
+                    (
+                        f64x2_promote_low_f32x4(vv),
+                        f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(vv, vv)),
+                    )
+                } else {
+                    let mut t0 = if carry_dirty { carry } else { f32x4_extract_lane::<0>(vv) as f64 };
+                    let mut t1 = f32x4_extract_lane::<1>(vv) as f64;
+                    let mut t2 = f32x4_extract_lane::<2>(vv) as f64;
+                    let mut t3 = f32x4_extract_lane::<3>(vv) as f64;
+                    let mut t4 = t4_f32 as f64;
+                    let d0 = t1 - t0;
+                    if d0.abs() > 0.05 {
+                        let df0 = (k_same * d0) * icv;
+                        t0 += df0;
+                        t1 = (t1 - df0) as f32 as f64;
+                    }
+                    let d1 = t2 - t1;
+                    if d1.abs() > 0.05 {
+                        let df1 = (k_same * d1) * icv;
+                        t1 += df1;
+                        t2 = (t2 - df1) as f32 as f64;
+                    }
+                    let d2 = t3 - t2;
+                    if d2.abs() > 0.05 {
+                        let df2 = (k_same * d2) * icv;
+                        t2 += df2;
+                        t3 = (t3 - df2) as f32 as f64;
+                    }
+                    let d3 = t4 - t3;
+                    let c3 = d3.abs() > 0.05;
+                    if c3 {
+                        let wn = *m_ptr.add(j + 4) as usize;
+                        let f = *kp_t.get_unchecked((k_row | wn) & 16383) as f64 * d3;
+                        t3 += f * icv;
+                        t4 = (t4 - f * (*ic_t.get_unchecked(wn) as f64)) as f32 as f64;
+                        if w == 3 {
+                            let nt = t4 as f32;
+                            *t_ptr.add(i + 16) = nt;
+                            if oc == 0 && nt.to_bits() > bh {
+                                if !(mat_in_mask(wn as u8, bq_neg_mask) && (nt.to_bits() & 0x7fff_ffff) <= bh) {
+                                    oc = 1;
+                                }
+                            }
+                        }
+                    }
+                    if w < 3 {
+                        carry = t4;
+                        carry_dirty = c3;
+                    }
+                    (
+                        f64x2_replace_lane::<1>(f64x2_splat(t0), t1),
+                        f64x2_replace_lane::<1>(f64x2_splat(t2), t3),
+                    )
+                };
+                let use_kic = is_pow2_f64(icv) && k_same.abs() > 1e-100 && k_same.abs() < 1e100;
+                if v0_neg_ok {
+                    cond_vert_f64x2::<true>(
+                        t01, t23, b01, b23, bv,
+                        k_same, icv, use_kic, k_same * icv,
+                        t_ptr, t_len, j, dnj, bh_v, 0, &mut oc, &mut od,
+                    );
+                } else {
+                    cond_vert_f64x2::<false>(
+                        t01, t23, b01, b23, bv,
+                        k_same, icv, use_kic, k_same * icv,
+                        t_ptr, t_len, j, dnj, bh_v, 0, &mut oc, &mut od,
+                    );
+                }
+                continue;
+            }
+            let t0 = if carry_dirty { carry } else { f32x4_extract_lane::<0>(vv) as f64 };
+            let mut t1 = f32x4_extract_lane::<1>(vv) as f64;
+            let mut t2 = f32x4_extract_lane::<2>(vv) as f64;
+            let mut t3 = f32x4_extract_lane::<3>(vv) as f64;
+            let mut t4 = t4_f32 as f64;
+            macro_rules! same_b16 {
+                ($c:expr, $cur:ident, $nxt:ident, $bot_expr:expr) => {{
+                    let mut t = $cur;
+                    let mut d = $nxt - t;
+                    if d.abs() > 0.05 {
+                        let f = k_same * d;
+                        t += f * icv;
+                        $nxt = ($nxt - f * icv) as f32 as f64;
+                    }
+                    let td: f64 = $bot_expr;
+                    d = td - t;
+                    if d.abs() > 0.05 {
+                        let dn_idx = dnj + $c;
+                        let wn = *m_ptr.add(dn_idx) as usize;
+                        let (k, icw) = if wn == v0 {
+                            (k_same, icv)
+                        } else {
+                            (*kp_t.get_unchecked((k_row | wn) & 16383) as f64, *ic_t.get_unchecked(wn) as f64)
+                        };
+                        let f = k * d;
+                        t += f * icv;
+                        let nb = (td - f * icw) as f32;
+                        *t_ptr.add(dn_idx) = nb;
+                        if od == 0 && nb.to_bits() > bh {
+                            if !(mat_in_mask(wn as u8, bq_neg_mask) && (nb.to_bits() & 0x7fff_ffff) <= bh) {
+                                od = 1;
+                            }
+                        }
+                    }
+                    let st = t as f32;
+                    *t_ptr.add(j + $c) = st;
+                    if oc == 0 && st.to_bits() > bh {
+                        if !(v0_neg_ok && (st.to_bits() & 0x7fff_ffff) <= bh) {
+                            oc = 1;
+                        }
+                    }
+                }};
+            }
+            same_b16!(0, t0, t1, f32x4_extract_lane::<0>(bv) as f64);
+            same_b16!(1, t1, t2, f32x4_extract_lane::<1>(bv) as f64);
+            same_b16!(2, t2, t3, f32x4_extract_lane::<2>(bv) as f64);
+            {
+                let mut t = t3;
+                let mut d = t4 - t;
+                let c3 = d.abs() > 0.05;
+                if c3 {
+                    let wn = *m_ptr.add(j + 4) as usize;
+                    let f = *kp_t.get_unchecked((k_row | wn) & 16383) as f64 * d;
+                    t += f * icv;
+                    t4 = (t4 - f * (*ic_t.get_unchecked(wn) as f64)) as f32 as f64;
+                    if w == 3 {
+                        let nt = t4 as f32;
+                        *t_ptr.add(i + 16) = nt;
+                        if oc == 0 && nt.to_bits() > bh {
+                            if !(mat_in_mask(wn as u8, bq_neg_mask) && (nt.to_bits() & 0x7fff_ffff) <= bh) {
+                                oc = 1;
+                            }
+                        }
+                    }
+                }
+                if w < 3 {
+                    carry = t4;
+                    carry_dirty = c3;
+                }
+                let td = f32x4_extract_lane::<3>(bv) as f64;
+                d = td - t;
+                if d.abs() > 0.05 {
+                    let dn_idx = dnj + 3;
+                    let wn = *m_ptr.add(dn_idx) as usize;
+                    let (k, icw) = if wn == v0 {
+                        (k_same, icv)
+                    } else {
+                        (*kp_t.get_unchecked((k_row | wn) & 16383) as f64, *ic_t.get_unchecked(wn) as f64)
+                    };
+                    let f = k * d;
+                    t += f * icv;
+                    let nb = (td - f * icw) as f32;
+                    *t_ptr.add(dn_idx) = nb;
+                    if od == 0 && nb.to_bits() > bh {
+                        if !(mat_in_mask(wn as u8, bq_neg_mask) && (nb.to_bits() & 0x7fff_ffff) <= bh) {
+                            od = 1;
+                        }
+                    }
+                }
+                let st = t as f32;
+                *t_ptr.add(j + 3) = st;
+                if oc == 0 && st.to_bits() > bh {
+                    if !(v0_neg_ok && (st.to_bits() & 0x7fff_ffff) <= bh) {
+                        oc = 1;
+                    }
+                }
+            }
+        } else {
+            let t0 = if carry_dirty { carry } else { f32x4_extract_lane::<0>(vv) as f64 };
+            let mut t1 = f32x4_extract_lane::<1>(vv) as f64;
+            let mut t2 = f32x4_extract_lane::<2>(vv) as f64;
+            let mut t3 = f32x4_extract_lane::<3>(vv) as f64;
+            let mut t4 = t4_f32 as f64;
+            let v1 = ((wq >> 8) & 0xFF) as usize;
+            let v2 = ((wq >> 16) & 0xFF) as usize;
+            let v3 = ((wq >> 24) & 0xFF) as usize;
+            let v4 = *m_ptr.add(j + 4) as usize;
+            macro_rules! mix_b16 {
+                ($c:expr, $v:expr, $vn:expr, $cur:ident, $nxt:ident, $bot_expr:expr) => {{
+                    let mut t = $cur;
+                    let icv = *ic_t.get_unchecked($v) as f64;
+                    let k_row = $v << MAT_SHIFT;
+                    let mut d = $nxt - t;
+                    if d.abs() > 0.05 {
+                        let f = *kp_t.get_unchecked((k_row | $vn) & 16383) as f64 * d;
+                        t += f * icv;
+                        $nxt = ($nxt - f * (*ic_t.get_unchecked($vn) as f64)) as f32 as f64;
+                    }
+                    let td: f64 = $bot_expr;
+                    d = td - t;
+                    if d.abs() > 0.05 {
+                        let dn_idx = dnj + $c;
+                        let wn = *m_ptr.add(dn_idx) as usize;
+                        let f = *kp_t.get_unchecked((k_row | wn) & 16383) as f64 * d;
+                        t += f * icv;
+                        let nb = (td - f * (*ic_t.get_unchecked(wn) as f64)) as f32;
+                        *t_ptr.add(dn_idx) = nb;
+                        if od == 0 && nb.to_bits() > bh {
+                            if !(mat_in_mask(wn as u8, bq_neg_mask) && (nb.to_bits() & 0x7fff_ffff) <= bh) {
+                                od = 1;
+                            }
+                        }
+                    }
+                    let st = t as f32;
+                    *t_ptr.add(j + $c) = st;
+                    if oc == 0 && st.to_bits() > bh {
+                        if !(mat_in_mask($v as u8, bq_neg_mask) && (st.to_bits() & 0x7fff_ffff) <= bh) {
+                            oc = 1;
+                        }
+                    }
+                }};
+            }
+            mix_b16!(0, v0, v1, t0, t1, f32x4_extract_lane::<0>(bv) as f64);
+            mix_b16!(1, v1, v2, t1, t2, f32x4_extract_lane::<1>(bv) as f64);
+            mix_b16!(2, v2, v3, t2, t3, f32x4_extract_lane::<2>(bv) as f64);
+            {
+                let mut t = t3;
+                let icv = *ic_t.get_unchecked(v3) as f64;
+                let k_row = v3 << MAT_SHIFT;
+                let mut d = t4 - t;
+                let c3 = d.abs() > 0.05;
+                if c3 {
+                    let f = *kp_t.get_unchecked((k_row | v4) & 16383) as f64 * d;
+                    t += f * icv;
+                    t4 = (t4 - f * (*ic_t.get_unchecked(v4) as f64)) as f32 as f64;
+                    if w == 3 {
+                        let nt = t4 as f32;
+                        *t_ptr.add(i + 16) = nt;
+                        if oc == 0 && nt.to_bits() > bh {
+                            if !(mat_in_mask(v4 as u8, bq_neg_mask) && (nt.to_bits() & 0x7fff_ffff) <= bh) {
+                                oc = 1;
+                            }
+                        }
+                    }
+                }
+                if w < 3 {
+                    carry = t4;
+                    carry_dirty = c3;
+                }
+                let td = f32x4_extract_lane::<3>(bv) as f64;
+                d = td - t;
+                if d.abs() > 0.05 {
+                    let dn_idx = dnj + 3;
+                    let wn = *m_ptr.add(dn_idx) as usize;
+                    let f = *kp_t.get_unchecked((k_row | wn) & 16383) as f64 * d;
+                    t += f * icv;
+                    let nb = (td - f * (*ic_t.get_unchecked(wn) as f64)) as f32;
+                    *t_ptr.add(dn_idx) = nb;
+                    if od == 0 && nb.to_bits() > bh {
+                        if !(mat_in_mask(wn as u8, bq_neg_mask) && (nb.to_bits() & 0x7fff_ffff) <= bh) {
+                            od = 1;
+                        }
+                    }
+                }
+                let st = t as f32;
+                *t_ptr.add(j + 3) = st;
+                if oc == 0 && st.to_bits() > bh {
+                    if !(mat_in_mask(v3 as u8, bq_neg_mask) && (st.to_bits() & 0x7fff_ffff) <= bh) {
+                        oc = 1;
+                    }
+                }
+            }
+        }
+    }
+    *oob_cur = oc;
+    *oob_dn = od;
+}
+
+/* Out-of-line 4-cell interior mixed air + solid-simple word handler (no SRC, LIQ, METAL, or grid edges):
+   handles ~71% of winter scalar words and ~92% of summer scalar words without dropping out of aligned x += 4. */
+#[inline(never)]
+unsafe fn mix_air_solid_word_sl(
+    m_ptr: *const u8,
+    m_len: usize,
+    t_ptr: *mut f32,
+    t_len: usize,
+    i0: usize,
+    gw: usize,
+    bh: u32,
+    bq_neg_mask: u128,
+    empty_no_phase: bool,
+    rng: &mut LocalRng,
+    oob_up: &mut u32,
+    oob_cur: &mut u32,
+    oob_dn: &mut u32,
+) {
+    chk_range(i0 - gw - 1, 6, m_len);
+    chk_range(i0 - gw - 1, 6, t_len);
+    chk_range(i0, 5, m_len);
+    chk_range(i0, 5, t_len);
+    chk_range(i0 + gw, 4, m_len);
+    chk_range(i0 + gw, 4, t_len);
+    let kp_t = &KP;
+    let ic_t = &IC;
+    let mut ou = *oob_up;
+    let mut oc = *oob_cur;
+    let mut od = *oob_dn;
+    let mut cur_t = *t_ptr.add(i0) as f64;
+    let mut cur_v = *m_ptr.add(i0) as usize;
+    for c in 0..4usize {
+        let i = i0 + c;
+        let mut t = cur_t;
+        let v = cur_v;
+        let vn = *m_ptr.add(i + 1) as usize;
+        let mut nxt = *t_ptr.add(i + 1) as f64;
+        let dn = i + gw;
+        let mut nxt_dirty = false;
+        if v == 0 {
+            let mut up = i - gw;
+            if (*m_ptr.add(up) == 0 && t > *t_ptr.add(up) as f64 + 0.5)
+                || (*m_ptr.add(up - 1) == 0 && t > *t_ptr.add(up - 1) as f64 + 0.5)
+                || (*m_ptr.add(up + 1) == 0 && t > *t_ptr.add(up + 1) as f64 + 0.5)
+            {
+                if rng.lt_03() {
+                    up = if rng.lt_05() { up - 1 } else { up + 1 };
+                }
+                if *m_ptr.add(up) == 0 && t > *t_ptr.add(up) as f64 + 0.5 && rng.lt_07() {
+                    let d = *t_ptr.add(up) as f64;
+                    let sw = t as f32;
+                    *t_ptr.add(up) = sw;
+                    if ou == 0 && sw.to_bits() > bh {
+                        ou = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                    }
+                    t = d;
+                }
+            }
+            if *m_ptr.add(dn) == 0 && t < *t_ptr.add(dn) as f64 - 0.5 && rng.lt_07() {
+                let d = *t_ptr.add(dn) as f64;
+                let sw = t as f32;
+                *t_ptr.add(dn) = sw;
+                if od == 0 && sw.to_bits() > bh {
+                    od = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                }
+                t = d;
+            }
+            if vn == 0 && (t > nxt + 0.5 || t < nxt - 0.5) && rng.lt_03() {
+                let d = nxt;
+                nxt = (t as f32) as f64;
+                nxt_dirty = true;
+                t = d;
+            }
+        }
+        let icv = *ic_t.get_unchecked(v) as f64;
+        let k_row = v << MAT_SHIFT;
+        let mut d = nxt - t;
+        if d.abs() > 0.05 {
+            let f = *kp_t.get_unchecked((k_row | vn) & 16383) as f64 * d;
+            t += f * icv;
+            nxt = (nxt - f * (*ic_t.get_unchecked(vn) as f64)) as f32 as f64;
+            nxt_dirty = true;
+        }
+        if c == 3 && nxt_dirty {
+            let nt = nxt as f32;
+            *t_ptr.add(i + 1) = nt;
+            if oc == 0 && nt.to_bits() > bh {
+                oc = check_oob(vn as u8, nt.to_bits(), bh, bq_neg_mask, empty_no_phase);
+            }
+        }
+        let td = *t_ptr.add(dn) as f64;
+        d = td - t;
+        if d.abs() > 0.05 {
+            let wn = *m_ptr.add(dn) as usize;
+            let f = *kp_t.get_unchecked((k_row | wn) & 16383) as f64 * d;
+            t += f * icv;
+            let nb = (td - f * (*ic_t.get_unchecked(wn) as f64)) as f32;
+            *t_ptr.add(dn) = nb;
+            if od == 0 && nb.to_bits() > bh {
+                od = check_oob(wn as u8, nb.to_bits(), bh, bq_neg_mask, empty_no_phase);
+            }
+        }
+        let st = t as f32;
+        *t_ptr.add(i) = st;
+        if oc == 0 && st.to_bits() > bh {
+            oc = check_oob(v as u8, st.to_bits(), bh, bq_neg_mask, empty_no_phase);
+        }
+        cur_t = nxt;
+        cur_v = vn;
+    }
+    *oob_up = ou;
+    *oob_cur = oc;
+    *oob_dn = od;
+}
+
+/* heat.ts heatSteadyScan: SIMD128 + u128 BQ_MASK / BQ_NEG_MASK, 16-cell fast skip */
 #[inline(always)]
-fn steady_word(g: &G, i: i32, bh: u32, bq_mask: u64) -> bool {
+fn steady_word(g: &G, i: i32, bh: u32, bq_mask: u128, bq_neg_mask: u128, empty_no_phase: bool) -> bool {
     let w = g.m32.g(i >> 2);
     if !word_in_mask(w, bq_mask) {
         return false;
@@ -1839,19 +2678,21 @@ fn steady_word(g: &G, i: i32, bh: u32, bq_mask: u64) -> bool {
     unsafe {
         let iu = i as usize;
         let lv = v128_load_p(g.lat, iu);
-        if v128_any_true(lv) {
+        if v128_any_true(i32x4_shl(lv, 1)) {
             return false;
         }
         let tv = v128_load_p(g.t, iu);
-        // A winter sky is below the general band but still well inside
-        // air's phase limits. Compare absolute bits so NaNs also fall through.
-        if w == 0 && LO[0] <= -1.0e9 && HI[0] >= 1.0e9 {
+        if w == 0 && empty_no_phase {
             return i32x4_all_true(u32x4_le(f32x4_abs(tv), f32x4_splat(1.0e9)));
         }
-        i32x4_all_true(u32x4_le(tv, u32x4_splat(bh)))
+        if i32x4_all_true(u32x4_le(tv, u32x4_splat(bh))) {
+            return true;
+        }
+        word_in_mask(w, bq_neg_mask) && i32x4_all_true(u32x4_le(f32x4_abs(tv), u32x4_splat(bh)))
     }
     #[cfg(not(target_feature = "simd128"))]
     {
+        let _ = (bq_neg_mask, empty_no_phase);
         !((g.l32.g(i) | g.l32.g(i + 1) | g.l32.g(i + 2) | g.l32.g(i + 3)) != 0
             || g.t32.g(i) > bh
             || g.t32.g(i + 1) > bh
@@ -1859,51 +2700,124 @@ fn steady_word(g: &G, i: i32, bh: u32, bq_mask: u64) -> bool {
             || g.t32.g(i + 3) > bh)
     }
 }
-fn steady_scan(g: &G, mut i: i32, end: i32, bh: u32, bq_mask: u64) -> i32 {
+#[inline(never)]
+fn steady_scan(g: &G, mut i: i32, end: i32, bh: u32, bq_mask: u128, bq_neg_mask: u128, empty_no_phase: bool) -> i32 {
+    #[cfg(target_feature = "simd128")]
+    unsafe {
+        let bq_v = mask_to_v128(bq_mask);
+        let bq_neg_v = mask_to_v128(bq_neg_mask);
+        let bh_v = u32x4_splat(bh);
+        let e9_v = f32x4_splat(1.0e9);
+        while i + 16 <= end {
+            let iu = i as usize;
+            let la = v128_or(v128_load_p(g.lat, iu), v128_load_p(g.lat, iu + 4));
+            let lb = v128_or(v128_load_p(g.lat, iu + 8), v128_load_p(g.lat, iu + 12));
+            if v128_any_true(i32x4_shl(v128_or(la, lb), 1)) {
+                break;
+            }
+            let mv = v128_load_p(g.m, iu);
+            let t0 = v128_load_p(g.t, iu);
+            let t1 = v128_load_p(g.t, iu + 4);
+            let t2 = v128_load_p(g.t, iu + 8);
+            let t3 = v128_load_p(g.t, iu + 12);
+            let ok = if empty_no_phase && !v128_any_true(mv) {
+                i32x4_all_true(v128_and(
+                    v128_and(u32x4_le(f32x4_abs(t0), e9_v), u32x4_le(f32x4_abs(t1), e9_v)),
+                    v128_and(u32x4_le(f32x4_abs(t2), e9_v), u32x4_le(f32x4_abs(t3), e9_v)),
+                ))
+            } else if i32x4_all_true(v128_and(
+                v128_and(u32x4_le(t0, bh_v), u32x4_le(t1, bh_v)),
+                v128_and(u32x4_le(t2, bh_v), u32x4_le(t3, bh_v)),
+            )) {
+                !v128_any_true(v128_not_in_mask_16(mv, bq_v))
+            } else {
+                i32x4_all_true(v128_and(
+                    v128_and(u32x4_le(f32x4_abs(t0), bh_v), u32x4_le(f32x4_abs(t1), bh_v)),
+                    v128_and(u32x4_le(f32x4_abs(t2), bh_v), u32x4_le(f32x4_abs(t3), bh_v)),
+                )) && !v128_any_true(v128_not_in_mask_16(mv, bq_neg_v))
+            };
+            if !ok {
+                break;
+            }
+            i += 16;
+        }
+    }
     while i < end {
-        if !steady_word(g, i, bh, bq_mask) {
+        if !steady_word(g, i, bh, bq_mask, bq_neg_mask, empty_no_phase) {
             return i;
         }
         i += 4;
     }
     end
 }
+#[cfg(target_feature = "simd128")]
+#[inline(always)]
+fn quiet16_no_bh(t: &[f32], i: usize, gw: usize, no_conv: bool) -> (bool, v128, v128, v128, v128) {
+    unsafe {
+        let thr = f32x4_splat(QUIET_DIFF);
+        let v0 = v128_load_sl(t, i);
+        let v1 = v128_load_sl(t, i + 4);
+        let v2 = v128_load_sl(t, i + 8);
+        let v3 = v128_load_sl(t, i + 12);
+        let r0 = i32x4_shuffle::<1, 2, 3, 4>(v0, v1);
+        let r1 = i32x4_shuffle::<1, 2, 3, 4>(v1, v2);
+        let r2 = i32x4_shuffle::<1, 2, 3, 4>(v2, v3);
+        let r3 = i32x4_shuffle::<1, 2, 3, 4>(v3, f32x4_splat(sl_g(t, i + 16)));
+        let a0 = f32x4_le(f32x4_abs(f32x4_sub(v0, r0)), thr);
+        let a1 = f32x4_le(f32x4_abs(f32x4_sub(v1, r1)), thr);
+        let a2 = f32x4_le(f32x4_abs(f32x4_sub(v2, r2)), thr);
+        let a3 = f32x4_le(f32x4_abs(f32x4_sub(v3, r3)), thr);
+        if !i32x4_all_true(v128_and(v128_and(a0, a1), v128_and(a2, a3))) {
+            return (false, v0, v1, v2, v3);
+        }
+        let d0 = f32x4_le(f32x4_abs(f32x4_sub(v0, v128_load_sl(t, i + gw))), thr);
+        let d1 = f32x4_le(f32x4_abs(f32x4_sub(v1, v128_load_sl(t, i + gw + 4))), thr);
+        let d2 = f32x4_le(f32x4_abs(f32x4_sub(v2, v128_load_sl(t, i + gw + 8))), thr);
+        let d3 = f32x4_le(f32x4_abs(f32x4_sub(v3, v128_load_sl(t, i + gw + 12))), thr);
+        if !i32x4_all_true(v128_and(v128_and(d0, d1), v128_and(d2, d3))) {
+            return (false, v0, v1, v2, v3);
+        }
+        if no_conv {
+            return (true, v0, v1, v2, v3);
+        }
+        let up_thr = f32x4_splat(0.44);
+        let u0 = f32x4_le(f32x4_sub(v0, v128_load_sl(t, i - gw)), up_thr);
+        let u1 = f32x4_le(f32x4_sub(v1, v128_load_sl(t, i - gw + 4)), up_thr);
+        let u2 = f32x4_le(f32x4_sub(v2, v128_load_sl(t, i - gw + 8)), up_thr);
+        let u3 = f32x4_le(f32x4_sub(v3, v128_load_sl(t, i - gw + 12)), up_thr);
+        let ok = i32x4_all_true(v128_and(v128_and(u0, u1), v128_and(u2, u3)))
+            && sl_g(t, i) - sl_g(t, i - gw - 1) <= 0.49
+            && sl_g(t, i + 15) - sl_g(t, i - gw + 16) <= 0.49;
+        (ok, v0, v1, v2, v3)
+    }
+}
+
 // Conduction reads right and down. Convection also reads the three cells
 // above. Test them live, after the previous block has finished writing.
 #[cfg(target_feature = "simd128")]
 #[inline(always)]
 fn uniform16(temps: &[f32], i: usize, gw: usize, t: f32) -> bool {
     let tv = f32x4_splat(t);
-    let same = |j| unsafe {
-        let delta = |k| v128_xor(v128_load_sl(temps, k), tv);
-        let a = v128_or(delta(j), delta(j + 4));
-        let b = v128_or(delta(j + 8), delta(j + 12));
-        !v128_any_true(v128_or(a, b))
-    };
-    same(i) && same(i + gw) && same(i - gw)
-        && unsafe { sl_g(temps, i + 16) == t && sl_g(temps, i - gw - 1) == t && sl_g(temps, i - gw + 16) == t }
-}
-
-#[cfg(target_feature = "simd128")]
-#[inline(always)]
-fn quiet16(t: &[f32], i: usize, gw: usize, bh: u32) -> bool {
     unsafe {
-        // If adjacent cells differ by at most .05, the vertical bound
-        // also excludes both diagonals inside the block (.44 + .05 < .5).
-        let quiet = |j| {
-            let v = v128_load_sl(t, j);
-            let d = |k| f32x4_abs(f32x4_sub(v, v128_load_sl(t, k)));
-            let thr = f32x4_splat(QUIET_DIFF);
-            let across = f32x4_le(d(j + 1), thr);
-            let down = f32x4_le(d(j + gw), thr);
-            let up = f32x4_le(f32x4_sub(v, v128_load_sl(t, j - gw)), f32x4_splat(0.44));
-            v128_and(v128_and(across, down), v128_and(up, u32x4_le(v, u32x4_splat(bh))))
-        };
-        let a = v128_and(quiet(i), quiet(i + 4));
-        let b = v128_and(quiet(i + 8), quiet(i + 12));
-        i32x4_all_true(v128_and(a, b))
-            && sl_g(t, i) - sl_g(t, i - gw - 1) <= 0.49
-            && sl_g(t, i + 15) - sl_g(t, i - gw + 16) <= 0.49
+        let mut acc = v128_xor(v128_load_sl(temps, i), tv);
+        acc = v128_or(acc, v128_xor(v128_load_sl(temps, i + 4), tv));
+        acc = v128_or(acc, v128_xor(v128_load_sl(temps, i + 8), tv));
+        acc = v128_or(acc, v128_xor(v128_load_sl(temps, i + 12), tv));
+        if v128_any_true(acc) {
+            return false;
+        }
+        acc = v128_xor(v128_load_sl(temps, i + gw), tv);
+        acc = v128_or(acc, v128_xor(v128_load_sl(temps, i + gw + 4), tv));
+        acc = v128_or(acc, v128_xor(v128_load_sl(temps, i + gw + 8), tv));
+        acc = v128_or(acc, v128_xor(v128_load_sl(temps, i + gw + 12), tv));
+        acc = v128_or(acc, v128_xor(v128_load_sl(temps, i - gw), tv));
+        acc = v128_or(acc, v128_xor(v128_load_sl(temps, i - gw + 4), tv));
+        acc = v128_or(acc, v128_xor(v128_load_sl(temps, i - gw + 8), tv));
+        acc = v128_or(acc, v128_xor(v128_load_sl(temps, i - gw + 12), tv));
+        !v128_any_true(acc)
+            && sl_g(temps, i + 16) == t
+            && sl_g(temps, i - gw - 1) == t
+            && sl_g(temps, i - gw + 16) == t
     }
 }
 
@@ -1918,11 +2832,31 @@ fn heat_step(g: &G) {
     let aq_mask = unsafe { AQ_MASK };
     let iq_mask = unsafe { IQ_MASK };
     let bq_mask = unsafe { BQ_MASK };
+    let bq_neg_mask = unsafe { BQ_NEG_MASK };
+    let empty_no_phase = unsafe { EMPTY_NO_PHASE };
     let no_conv_mask = unsafe { NO_CONV_MASK };
     let solid_simple_mask = unsafe { SOLID_SIMPLE_MASK };
     let liq_simple_mask = unsafe { LIQ_SIMPLE_MASK };
     let bh = unsafe { BAND_HI32 };
     let airw = unsafe { AIRW };
+    #[cfg(target_feature = "simd128")]
+    let (use_kic0, k00ic, kic0_ok, iq_v, bq_v, bq_neg_v, no_conv_v, solid_simple_v, bh_v, e9_v) = unsafe {
+        let k = *KP.get_unchecked(0) as f64;
+        let ic = *IC.get_unchecked(0) as f64;
+        let kic = k * ic;
+        (
+            is_pow2_f64(ic) && k.abs() > 1e-100 && k.abs() < 1e100,
+            kic,
+            k.is_finite() && ic.is_finite() && kic >= 0.0 && kic <= 0.05,
+            mask_to_v128(iq_mask),
+            mask_to_v128(bq_mask),
+            mask_to_v128(bq_neg_mask),
+            mask_to_v128(no_conv_mask),
+            mask_to_v128(solid_simple_mask),
+            u32x4_splat(bh),
+            f32x4_splat(1.0e9),
+        )
+    };
 
     // The heat pass reads its neighbours live, so it only needs one flag per row for phase changes.
     let mut nf: usize = 0;
@@ -1940,7 +2874,6 @@ fn heat_step(g: &G) {
         let fast_sl = unsafe { core::slice::from_raw_parts_mut(g.fast.p, n) };
         let fast_hi_sl = unsafe { core::slice::from_raw_parts_mut(g.fast_hi.p, n) };
         let may_sl = unsafe { core::slice::from_raw_parts_mut(g.may_phase.p, gh) };
-        may_sl.fill(0);
         let kp_p = &raw const KP as *const f32;
         let ic_p = &raw const IC as *const f32;
         let hc_p = &raw const HC as *const f32;
@@ -1953,18 +2886,41 @@ fn heat_step(g: &G) {
         let draught = unsafe { W_DRAUGHT };
         let mut rng = LocalRng::load();
         let pure_s1 = rng.mode != 0;
-        // Recount material changes before any neighbour can exchange heat.
+        // 1) Recount material changes (32-byte XOR skip) before any neighbour exchanges heat.
         let mut j = 0;
+        #[cfg(target_feature = "simd128")]
+        while j + 32 <= n {
+            unsafe {
+                let d0 = v128_xor(v128_load_sl(m_sl, j), v128_load_sl(hm_sl, j));
+                let d1 = v128_xor(v128_load_sl(m_sl, j + 16), v128_load_sl(hm_sl, j + 16));
+                if v128_any_true(v128_or(d0, d1)) {
+                    let mut diff0 = i8x16_bitmask(i8x16_ne(d0, u8x16_splat(0)));
+                    while diff0 != 0 {
+                        let k = diff0.trailing_zeros() as usize;
+                        diff0 &= diff0 - 1;
+                        recount_cell_sl(m_sl, aux_sl, sh_sl, hm_sl, ha_sl, hs_sl, t_sl, lat_sl, j + k);
+                    }
+                    let mut diff1 = i8x16_bitmask(i8x16_ne(d1, u8x16_splat(0)));
+                    while diff1 != 0 {
+                        let k = diff1.trailing_zeros() as usize;
+                        diff1 &= diff1 - 1;
+                        recount_cell_sl(m_sl, aux_sl, sh_sl, hm_sl, ha_sl, hs_sl, t_sl, lat_sl, j + 16 + k);
+                    }
+                }
+            }
+            j += 32;
+        }
         #[cfg(target_feature = "simd128")]
         while j + 16 <= n {
             unsafe {
-                let v = v128_load_sl(m_sl, j);
-                let old = v128_load_sl(hm_sl, j);
-                let mut diff = i8x16_bitmask(i8x16_ne(v, old));
-                while diff != 0 {
-                    let k = diff.trailing_zeros() as usize;
-                    diff &= diff - 1;
-                    recount_cell_sl(m_sl, aux_sl, sh_sl, hm_sl, ha_sl, hs_sl, t_sl, lat_sl, j + k);
+                let d0 = v128_xor(v128_load_sl(m_sl, j), v128_load_sl(hm_sl, j));
+                if v128_any_true(d0) {
+                    let mut diff = i8x16_bitmask(i8x16_ne(d0, u8x16_splat(0)));
+                    while diff != 0 {
+                        let k = diff.trailing_zeros() as usize;
+                        diff &= diff - 1;
+                        recount_cell_sl(m_sl, aux_sl, sh_sl, hm_sl, ha_sl, hs_sl, t_sl, lat_sl, j + k);
+                    }
                 }
             }
             j += 16;
@@ -1975,10 +2931,49 @@ fn heat_step(g: &G) {
             }
             j += 1;
         }
+        // 2) Zero-branch per-row lat scan into may_sl[y]
+        for y in 0..gh {
+            let row = y * gw;
+            #[cfg(target_feature = "simd128")]
+            let has_lat = unsafe {
+                let mut acc = u32x4_splat(0);
+                let mut x = 0usize;
+                while x + 16 <= gw {
+                    let a = v128_or(v128_load_sl(lat_sl, row + x), v128_load_sl(lat_sl, row + x + 4));
+                    let b = v128_or(v128_load_sl(lat_sl, row + x + 8), v128_load_sl(lat_sl, row + x + 12));
+                    acc = v128_or(acc, v128_or(a, b));
+                    x += 16;
+                }
+                while x + 4 <= gw {
+                    acc = v128_or(acc, v128_load_sl(lat_sl, row + x));
+                    x += 4;
+                }
+                let mut nz = v128_any_true(i32x4_shl(acc, 1));
+                while x < gw {
+                    if (sl_g(lat_sl, row + x).to_bits() << 1) != 0 {
+                        nz = true;
+                    }
+                    x += 1;
+                }
+                nz
+            };
+            #[cfg(not(target_feature = "simd128"))]
+            let has_lat = {
+                let mut nz = false;
+                for x in 0..gw {
+                    if (unsafe { sl_g(lat_sl, row + x) }.to_bits() << 1) != 0 {
+                        nz = true;
+                        break;
+                    }
+                }
+                nz
+            };
+            unsafe { sl_s(may_sl, y, has_lat as u8) };
+        }
         for y in 0..gh {
             let row = y * gw;
             let mut oob_up: u32 = 0;
-            let mut oob_cur: u32 = 0;
+            let mut oob_cur: u32 = unsafe { sl_g(may_sl, y) } as u32;
             let mut oob_dn: u32 = 0;
             let mut x: usize = 0;
             while x < gw {
@@ -1986,56 +2981,166 @@ fn heat_step(g: &G) {
                 if pure_s1 && (x & 3) == 0 {
                     #[cfg(target_feature = "simd128")]
                     if (x & 15) == 4 && y > 0 && y < gh1 && x + 16 < gw {
-                        let end = x + 16;
                         let mv = unsafe { v128_load_sl(m_sl, i) };
                         let sky = airw && !v128_any_true(mv);
-                        if sky || !v128_any_true(v128_not_in_mask_16(mv, mask_to_v128(iq_mask))) {
-                            // Even a stationary block can contain latent heat or
-                            // a material outside the common phase-change band.
-                            if oob_cur == 0 {
-                                let latent = unsafe {
-                                    let a = v128_or(v128_load_sl(lat_sl, i), v128_load_sl(lat_sl, i + 4));
-                                    let b = v128_or(v128_load_sl(lat_sl, i + 8), v128_load_sl(lat_sl, i + 12));
-                                    v128_any_true(v128_or(a, b))
-                                };
-                                let in_band = if sky {
-                                    mat_in_mask(EMPTY, bq_mask)
-                                } else {
-                                    !v128_any_true(v128_not_in_mask_16(mv, mask_to_v128(bq_mask)))
-                                };
-                                oob_cur = (latent || !in_band) as u32;
-                            }
+                        if sky {
                             let t = unsafe { sl_g(t_sl, i) };
-                            if uniform16(t_sl, i, gw, t) {
-                                oob_cur |= (t.to_bits() > bh) as u32;
-                                x = end;
-                                continue;
-                            }
-                            if quiet16(t_sl, i, gw, bh) {
-                                x = end;
-                                continue;
-                            }
-                        }
-                        let open = sky && unsafe {
-                            let up = v128_load_sl(m_sl, i - gw);
-                            let dn = v128_load_sl(m_sl, i + gw);
-                            !v128_any_true(v128_or(up, dn)) &&
-                                (sl_g(m_sl, i - gw - 1) | sl_g(m_sl, i - gw + 16) | sl_g(m_sl, i + 16)) == 0
-                        };
-                        if open {
-                            while x < end {
-                                let j = row + x;
-                                unsafe {
-                                    let tv = v128_load_sl(t_sl, j);
-                                    let bv = v128_load_sl(t_sl, j + gw);
-                                    let rv = v128_load_sl(t_sl, j + 1);
-                                    let dr = f32x4_abs(f32x4_sub(rv, tv));
-                                    air_word_sl::<true>(m_sl, m32_sl, t_sl, j, gw, &KP, &IC, bh, &mut rng,
-                                        tv, bv, dr, &mut oob_up, &mut oob_cur, &mut oob_dn);
+                            let t1 = unsafe { sl_g(t_sl, i + 1) };
+                            if t1 == t && unsafe { sl_g(t_sl, i - gw - 1) == t } {
+                                let tv = f32x4_splat(t);
+                                let mut cur_x = x;
+                                while cur_x + 16 < gw {
+                                    let ci = row + cur_x;
+                                    let diff = unsafe {
+                                        let m_v = v128_load_sl(m_sl, ci);
+                                        let mut acc = v128_or(m_v, v128_xor(v128_load_sl(t_sl, ci), tv));
+                                        acc = v128_or(acc, v128_xor(v128_load_sl(t_sl, ci + 4), tv));
+                                        acc = v128_or(acc, v128_xor(v128_load_sl(t_sl, ci + 8), tv));
+                                        acc = v128_or(acc, v128_xor(v128_load_sl(t_sl, ci + 12), tv));
+                                        acc = v128_or(acc, v128_xor(v128_load_sl(t_sl, ci + gw), tv));
+                                        acc = v128_or(acc, v128_xor(v128_load_sl(t_sl, ci + gw + 4), tv));
+                                        acc = v128_or(acc, v128_xor(v128_load_sl(t_sl, ci + gw + 8), tv));
+                                        acc = v128_or(acc, v128_xor(v128_load_sl(t_sl, ci + gw + 12), tv));
+                                        acc = v128_or(acc, v128_xor(v128_load_sl(t_sl, ci - gw), tv));
+                                        acc = v128_or(acc, v128_xor(v128_load_sl(t_sl, ci - gw + 4), tv));
+                                        acc = v128_or(acc, v128_xor(v128_load_sl(t_sl, ci - gw + 8), tv));
+                                        acc = v128_or(acc, v128_xor(v128_load_sl(t_sl, ci - gw + 12), tv));
+                                        v128_any_true(acc)
+                                    };
+                                    if diff {
+                                        break;
+                                    }
+                                    cur_x += 16;
                                 }
-                                x += 4;
+                                if cur_x > x {
+                                    if unsafe { sl_g(t_sl, row + cur_x) != t || sl_g(t_sl, row + cur_x - gw) != t } {
+                                        cur_x -= 16;
+                                    }
+                                    if cur_x > x {
+                                        if oob_cur == 0 {
+                                            let tb = t.to_bits();
+                                            let ok = if empty_no_phase {
+                                                (tb & 0x7fff_ffff) <= 0x4cbe_bc20
+                                            } else {
+                                                mat_in_mask(EMPTY, bq_mask) && tb <= bh
+                                            };
+                                            oob_cur = (!ok) as u32;
+                                        }
+                                        x = cur_x;
+                                        continue;
+                                    }
+                                }
                             }
-                            continue;
+                            if (t1 - t).abs() <= QUIET_DIFF && (unsafe { sl_g(t_sl, i + gw) } - t).abs() <= QUIET_DIFF {
+                                let (is_q, v0, v1, v2, v3) = quiet16_no_bh(t_sl, i, gw, false);
+                                if is_q {
+                                    if oob_cur == 0 {
+                                        let steady = if empty_no_phase {
+                                            i32x4_all_true(v128_and(
+                                                v128_and(u32x4_le(f32x4_abs(v0), e9_v), u32x4_le(f32x4_abs(v1), e9_v)),
+                                                v128_and(u32x4_le(f32x4_abs(v2), e9_v), u32x4_le(f32x4_abs(v3), e9_v)),
+                                            ))
+                                        } else {
+                                            mat_in_mask(EMPTY, bq_mask)
+                                                && i32x4_all_true(v128_and(
+                                                    v128_and(u32x4_le(v0, bh_v), u32x4_le(v1, bh_v)),
+                                                    v128_and(u32x4_le(v2, bh_v), u32x4_le(v3, bh_v)),
+                                                ))
+                                        };
+                                        oob_cur = (!steady) as u32;
+                                    }
+                                    x += 16;
+                                    continue;
+                                }
+                            }
+                            let open = unsafe {
+                                let up = v128_load_sl(m_sl, i - gw);
+                                let dn = v128_load_sl(m_sl, i + gw);
+                                !v128_any_true(v128_or(up, dn)) &&
+                                    (sl_g(m_sl, i - gw - 1) | sl_g(m_sl, i - gw + 16) | sl_g(m_sl, i + 16)) == 0
+                            };
+                            if open {
+                                if oob_cur == 0 && !empty_no_phase && !mat_in_mask(EMPTY, bq_mask) {
+                                    oob_cur = 1;
+                                }
+                                if rng.mode == 1 && empty_no_phase && use_kic0 && kic0_ok {
+                                    let res = unsafe {
+                                        open_block16_conv::<1>(
+                                            t_sl.as_mut_ptr(), t_sl.len(), i, gw,
+                                            k00ic, rng.state,
+                                        )
+                                    };
+                                    rng.state = (res >> 32) as u32;
+                                    let flags = res as u32;
+                                    oob_up |= flags & 1;
+                                    oob_cur |= (flags >> 1) & 1;
+                                    oob_dn |= (flags >> 2) & 1;
+                                } else {
+                                    open_block16_sl(
+                                        m_sl, m32_sl, t_sl, i, gw,
+                                        k00ic, use_kic0, kic0_ok, bh, empty_no_phase, &mut rng,
+                                        &mut oob_up, &mut oob_cur, &mut oob_dn,
+                                    );
+                                }
+                                x += 16;
+                                continue;
+                            }
+                        } else if !v128_any_true(v128_not_in_mask_16(mv, iq_v)) {
+                            let t = unsafe { sl_g(t_sl, i) };
+                            let t1 = unsafe { sl_g(t_sl, i + 1) };
+                            let tg = unsafe { sl_g(t_sl, i + gw) };
+                            if t1 == t && tg == t && uniform16(t_sl, i, gw, t) {
+                                if oob_cur == 0 {
+                                    let tb = t.to_bits();
+                                    let ok = if tb <= bh {
+                                        !v128_any_true(v128_not_in_mask_16(mv, bq_v))
+                                    } else if (tb & 0x7fff_ffff) <= bh {
+                                        !v128_any_true(v128_not_in_mask_16(mv, bq_neg_v))
+                                    } else {
+                                        false
+                                    };
+                                    oob_cur = (!ok) as u32;
+                                }
+                                x += 16;
+                                continue;
+                            }
+                            let no_conv = !v128_any_true(v128_not_in_mask_16(mv, no_conv_v));
+                            if (t1 - t).abs() <= QUIET_DIFF && (tg - t).abs() <= QUIET_DIFF {
+                                let (is_q, v0, v1, v2, v3) = quiet16_no_bh(t_sl, i, gw, no_conv);
+                                if is_q {
+                                    if oob_cur == 0 {
+                                        let pos_ok = i32x4_all_true(v128_and(
+                                            v128_and(u32x4_le(v0, bh_v), u32x4_le(v1, bh_v)),
+                                            v128_and(u32x4_le(v2, bh_v), u32x4_le(v3, bh_v)),
+                                        ));
+                                        let steady = if pos_ok {
+                                            !v128_any_true(v128_not_in_mask_16(mv, bq_v))
+                                        } else {
+                                            let neg_ok = i32x4_all_true(v128_and(
+                                                v128_and(u32x4_le(f32x4_abs(v0), bh_v), u32x4_le(f32x4_abs(v1), bh_v)),
+                                                v128_and(u32x4_le(f32x4_abs(v2), bh_v), u32x4_le(f32x4_abs(v3), bh_v)),
+                                            ));
+                                            neg_ok && !v128_any_true(v128_not_in_mask_16(mv, bq_neg_v))
+                                        };
+                                        oob_cur = (!steady) as u32;
+                                    }
+                                    x += 16;
+                                    continue;
+                                }
+                            }
+                            if no_conv && !v128_any_true(v128_not_in_mask_16(mv, solid_simple_v)) {
+                                if oob_cur == 0 && v128_any_true(v128_not_in_mask_16(mv, bq_v)) {
+                                    oob_cur = 1;
+                                }
+                                unsafe {
+                                    solid_block16_sl(
+                                        m_sl, m32_sl, t_sl, i, gw, bh, bq_neg_mask,
+                                        &mut oob_cur, &mut oob_dn,
+                                    );
+                                }
+                                x += 16;
+                                continue;
+                            }
                         }
                     }
                     /* check T == AMBIENT first (single v128_load reused across cold/idle/air/solid) */
@@ -2055,10 +3160,6 @@ fn heat_step(g: &G) {
                                 && (x == 0 || unsafe { sl_g(t_sl, i - gw - 1) }.to_bits() == ab)
                                 && (x + 4 == gw || unsafe { sl_g(t_sl, i - gw + 4) }.to_bits() == ab)));
                     if cold {
-                        /* note: cold in Step 1 didn't check lat of word i; if lat != 0, mark may_phase */
-                        if oob_cur == 0 && unsafe { !word_lat_zero(lat_sl, i) } {
-                            oob_cur = 1;
-                        }
                         x += 4;
                         continue;
                     }
@@ -2084,10 +3185,16 @@ fn heat_step(g: &G) {
                         {
                             if oob_cur == 0 {
                                 #[cfg(target_feature = "simd128")]
-                                let in_band = i32x4_all_true(u32x4_le(tv, u32x4_splat(bh)));
+                                let ok = if i32x4_all_true(u32x4_le(tv, bh_v)) {
+                                    word_in_mask(wq, bq_mask)
+                                } else if wq == 0 && empty_no_phase {
+                                    i32x4_all_true(u32x4_le(f32x4_abs(tv), e9_v))
+                                } else {
+                                    word_in_mask(wq, bq_neg_mask) && i32x4_all_true(u32x4_le(f32x4_abs(tv), bh_v))
+                                };
                                 #[cfg(not(target_feature = "simd128"))]
-                                let in_band = unsafe { word_t_in_band(t_sl, i, bh) };
-                                if !word_in_mask(wq, bq_mask) || !in_band || unsafe { !word_lat_zero(lat_sl, i) } {
+                                let ok = word_in_mask(wq, bq_mask) && unsafe { word_t_in_band(t_sl, i, bh) };
+                                if !ok {
                                     oob_cur = 1;
                                 }
                             }
@@ -2095,7 +3202,7 @@ fn heat_step(g: &G) {
                             continue;
                         }
                         if rng.mode != 0 && wq == 0 && airw {
-                            if oob_cur == 0 && (!mat_in_mask(EMPTY, bq_mask) || unsafe { !word_lat_zero(lat_sl, i) }) {
+                            if oob_cur == 0 && !empty_no_phase && !mat_in_mask(EMPTY, bq_mask) {
                                 oob_cur = 1;
                             }
                             air_word_sl::<false>(
@@ -2109,7 +3216,7 @@ fn heat_step(g: &G) {
                             continue;
                         }
                         if rng.mode != 0 && word_in_mask(wq, solid_simple_mask) {
-                            if oob_cur == 0 && (!word_in_mask(wq, bq_mask) || unsafe { !word_lat_zero(lat_sl, i) }) {
+                            if oob_cur == 0 && !word_in_mask(wq, bq_mask) {
                                 oob_cur = 1;
                             }
                             solid_word_sl(
@@ -2119,6 +3226,20 @@ fn heat_step(g: &G) {
                                 #[cfg(target_feature = "simd128")] dr,
                                 &mut oob_cur, &mut oob_dn,
                             );
+                            x += 4;
+                            continue;
+                        }
+                        if rng.mode != 0 && airw && word_in_mask(wq, solid_simple_mask | 1) {
+                            if oob_cur == 0 && !word_in_mask(wq, bq_mask) {
+                                oob_cur = 1;
+                            }
+                            unsafe {
+                                mix_air_solid_word_sl(
+                                    m_sl.as_ptr(), m_sl.len(), t_sl.as_mut_ptr(), t_sl.len(),
+                                    i, gw, bh, bq_neg_mask, empty_no_phase, &mut rng,
+                                    &mut oob_up, &mut oob_cur, &mut oob_dn,
+                                );
+                            }
                             x += 4;
                             continue;
                         }
@@ -2148,7 +3269,7 @@ fn heat_step(g: &G) {
                                     false
                                 };
                                 if no_conv {
-                                    if oob_cur == 0 && (!mat_in_mask(lv, bq_mask) || unsafe { !word_lat_zero(lat_sl, i) }) {
+                                    if oob_cur == 0 && !mat_in_mask(lv, bq_mask) {
                                         oob_cur = 1;
                                     }
                                     solid_word_sl(
@@ -2166,7 +3287,7 @@ fn heat_step(g: &G) {
                 let v = unsafe { sl_g(m_sl, i) };
                 let mut t = unsafe { sl_g(t_sl, i) } as f64;
                 let bh_cur = if rng.mode == 0 { unsafe { BAND_HI32 } } else { bh };
-                if oob_cur == 0 && (!mat_in_mask(v, bq_mask) || (unsafe { sl_g(lat_sl, i) }.to_bits() << 1) != 0) {
+                if oob_cur == 0 && !mat_in_mask(v, bq_mask) {
                     oob_cur = 1;
                 }
                 let src = unsafe { *src_p.add(v as usize) } as f64;
@@ -2202,7 +3323,9 @@ fn heat_step(g: &G) {
                                     let d = unsafe { sl_g(t_sl, up) } as f64;
                                     let sw = t as f32;
                                     unsafe { sl_s(t_sl, up, sw) };
-                                    oob_up |= (sw.to_bits() > bh_cur) as u32;
+                                    if oob_up == 0 && sw.to_bits() > bh_cur {
+                                        oob_up = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                                    }
                                     t = d;
                                 }
                             }
@@ -2210,7 +3333,9 @@ fn heat_step(g: &G) {
                             let d = unsafe { sl_g(t_sl, up) } as f64;
                             let sw = t as f32;
                             unsafe { sl_s(t_sl, up, sw) };
-                            oob_up |= (sw.to_bits() > bh_cur) as u32;
+                            if oob_up == 0 && sw.to_bits() > bh_cur {
+                                oob_up = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                            }
                             t = d;
                         }
                     }
@@ -2220,7 +3345,9 @@ fn heat_step(g: &G) {
                             let d = unsafe { sl_g(t_sl, up) } as f64;
                             let sw = t as f32;
                             unsafe { sl_s(t_sl, up, sw) };
-                            oob_dn |= (sw.to_bits() > bh_cur) as u32;
+                            if oob_dn == 0 && sw.to_bits() > bh_cur {
+                                oob_dn = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                            }
                             t = d;
                         }
                     }
@@ -2233,7 +3360,9 @@ fn heat_step(g: &G) {
                             let d = unsafe { sl_g(t_sl, up) } as f64;
                             let sw = t as f32;
                             unsafe { sl_s(t_sl, up, sw) };
-                            oob_cur |= (sw.to_bits() > bh_cur) as u32;
+                            if oob_cur == 0 && sw.to_bits() > bh_cur {
+                                oob_cur = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                            }
                             t = d;
                         }
                     }
@@ -2273,7 +3402,9 @@ fn heat_step(g: &G) {
                         t += f * icv;
                         let nt = (tj - f * (unsafe { *ic_p.add(w) } as f64)) as f32;
                         unsafe { sl_s(t_sl, j, nt) };
-                        oob_cur |= (nt.to_bits() > bh_cur) as u32;
+                        if oob_cur == 0 && nt.to_bits() > bh_cur {
+                            oob_cur = is_oob_cold(w as u8, nt.to_bits(), bh_cur, bq_neg_mask, empty_no_phase);
+                        }
                     }
                     if v == METAL && unsafe { sl_g(m_sl, j) } == METAL {
                         unsafe {
@@ -2296,7 +3427,9 @@ fn heat_step(g: &G) {
                         t += f * icv;
                         let nt = (tj - f * (unsafe { *ic_p.add(w) } as f64)) as f32;
                         unsafe { sl_s(t_sl, j, nt) };
-                        oob_dn |= (nt.to_bits() > bh_cur) as u32;
+                        if oob_dn == 0 && nt.to_bits() > bh_cur {
+                            oob_dn = is_oob_cold(w as u8, nt.to_bits(), bh_cur, bq_neg_mask, empty_no_phase);
+                        }
                     }
                     if v == METAL && unsafe { sl_g(m_sl, j) } == METAL {
                         unsafe {
@@ -2316,7 +3449,9 @@ fn heat_step(g: &G) {
                 }
                 let st = t as f32;
                 unsafe { sl_s(t_sl, i, st) };
-                oob_cur |= (st.to_bits() > bh_cur) as u32;
+                if oob_cur == 0 && st.to_bits() > bh_cur {
+                    oob_cur = is_oob_cold(v, st.to_bits(), bh_cur, bq_neg_mask, empty_no_phase);
+                }
                 x += 1;
             }
             if oob_cur != 0 {
@@ -2390,7 +3525,7 @@ fn heat_step(g: &G) {
         }
         while i < end {
             if pure_rng && (i & 3) == 0 && has_bq2 {
-                i = steady_scan(g, i, end, bh, bq_mask);
+                i = steady_scan(g, i, end, bh, bq_mask, bq_neg_mask, empty_no_phase);
                 if i >= end {
                     break;
                 }
@@ -3062,6 +4197,9 @@ fn pressure(g: &G, i: i32, y: i32) -> bool {
         let mut seen: usize = 0;
         let yu_i = y;
         let gw_i = g.gw;
+        /* Exact floor reciprocal for j / gw: jy <= j / gw always (0-1 corrections for all normal grids) */
+        let gw64 = gw as u64;
+        let inv_gw: u64 = (1u64 << 32) / gw64;
         unsafe {
             sl_s(mark_sl, iu, gen);
             sl_s(stack_sl, 0, i);
@@ -3070,8 +4208,14 @@ fn pressure(g: &G, i: i32, y: i32) -> bool {
             sp -= 1;
             let j = unsafe { sl_g(stack_sl, sp) } as usize;
             seen += 1;
-            let jy = (j / gw) as i32;
-            let jx = (j - (jy as usize) * gw) as i32;
+            let mut jy = (((j as u64) * inv_gw) >> 32) as usize;
+            let mut rem = j - jy * gw;
+            while rem >= gw {
+                jy += 1;
+                rem -= gw;
+            }
+            let jx = rem as i32;
+            let jy = jy as i32;
 
             if jy > 0 {
                 let nbi = j - gw;
@@ -3820,7 +4964,7 @@ fn turn(g: &G, i: i32, x: i32, y: i32, v: u8) {
 }
 
 #[inline(always)]
-fn still_word(w: u32, still_mask: u64, still_mask_ok: bool) -> bool {
+fn still_word(w: u32, still_mask: u128, still_mask_ok: bool) -> bool {
     if still_mask_ok {
         word_in_mask(w, still_mask)
     } else {
@@ -3902,7 +5046,7 @@ fn word_unstamped(g: &G, i0: i32, tk: u32) -> bool {
     }
 }
 #[inline(always)]
-fn rest_sand_word(g: &G, i0: i32, q: i32, tk: u32, sc_mask: u64, sn_mask: u64) -> bool {
+fn rest_sand_word(g: &G, i0: i32, q: i32, tk: u32, sc_mask: u128, sn_mask: u128) -> bool {
     let gw = g.gw;
     unsafe {
         if RNG_MODE == 0 {
@@ -3934,9 +5078,9 @@ fn rest_liquid_word(
     i0: i32,
     q: i32,
     tk: u32,
-    cant_noflow: u64,
-    nofloat_nonempty: u64,
-    noflow: u64,
+    cant_noflow: u128,
+    nofloat_nonempty: u128,
+    noflow: u128,
 ) -> bool {
     let gw = g.gw;
     unsafe {
@@ -3966,7 +5110,7 @@ fn rest_liquid_word(
     }
 }
 #[inline(always)]
-fn rest_plant_word(g: &G, i0: i32, q: i32, tk: u32, not_wet_mask: u64) -> bool {
+fn rest_plant_word(g: &G, i0: i32, q: i32, tk: u32, not_wet_mask: u128) -> bool {
     let gw = g.gw;
     unsafe {
         if !word_unstamped(g, i0, tk) {
@@ -3992,20 +5136,22 @@ fn rest_plant_word(g: &G, i0: i32, q: i32, tk: u32, not_wet_mask: u64) -> bool {
 // A mixed strip of sand and fixed material can rest as a unit. Check
 // only the neighbours of the sand lanes, and consume one draw per grain.
 #[cfg(target_feature = "simd128")]
-#[inline(always)]
-fn sand_strip(g: &G, i: i32, still: u64, sc: u64, sn: u64) -> bool {
+#[inline(never)]
+fn sand_strip(g: &G, i: i32, allowed_v: v128, sc: u128, sc_v: v128, sn_v: v128) -> bool {
     unsafe {
         let mv = v128_load_p(g.m, i as usize);
         let sand = i8x16_eq(mv, u8x16_splat(SAND));
-        let allowed = mask_to_v128(still | (1 << SAND));
-        if !v128_any_true(sand) || v128_any_true(v128_not_in_mask_16(mv, allowed)) {
+        if !v128_any_true(sand) || v128_any_true(v128_not_in_mask_16(mv, allowed_v)) {
             return false;
         }
         let j = (i + g.gw) as usize;
-        let can_fall = |k| v128_not_in_mask_16(v128_load_p(g.m, k), mask_to_v128(sc));
-        let float = v128_not_in_mask_16(v128_load_p(g.m, (i - g.gw) as usize), mask_to_v128(sn));
-        let sides = v128_or(can_fall(j - 1), can_fall(j + 1));
-        if v128_any_true(v128_and(sand, v128_or(sides, v128_or(can_fall(j), float)))) {
+        let cf = v128_not_in_mask_16(v128_load_p(g.m, j), sc_v);
+        let c_left: u8 = if mat_in_mask(g.m.g(j as i32 - 1), sc) { 0 } else { 0xff };
+        let c_right: u8 = if mat_in_mask(g.m.g(j as i32 + 16), sc) { 0 } else { 0xff };
+        let cf_l = i8x16_shuffle::<0, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30>(u8x16_splat(c_left), cf);
+        let cf_r = i8x16_shuffle::<1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16>(cf, u8x16_splat(c_right));
+        let float = v128_not_in_mask_16(v128_load_p(g.m, (i - g.gw) as usize), sn_v);
+        if v128_any_true(v128_and(sand, v128_or(v128_or(cf_l, cf_r), v128_or(cf, float)))) {
             return false;
         }
         let stamped = |k| i32x4_eq(v128_load_p(g.stamp, (i + k) as usize), u32x4_splat(g.tick));
@@ -4020,6 +5166,82 @@ fn sand_strip(g: &G, i: i32, still: u64, sc: u64, sn: u64) -> bool {
         true
     }
 }
+// A mixed strip of buried liquid (WATER or OIL) and fixed material can rest as a unit (3 draws per liquid cell).
+#[cfg(target_feature = "simd128")]
+#[inline(never)]
+fn liquid_strip<const MAT: u8>(
+    g: &G,
+    i: i32,
+    allowed_v: v128,
+    cnf_v: v128,
+    nfn_v: v128,
+    nf: u128,
+    nf_v: v128,
+) -> bool {
+    unsafe {
+        let mv = v128_load_p(g.m, i as usize);
+        let liq = i8x16_eq(mv, u8x16_splat(MAT));
+        if !v128_any_true(liq) || v128_any_true(v128_not_in_mask_16(mv, allowed_v)) {
+            return false;
+        }
+        let float_or_air = v128_not_in_mask_16(v128_load_p(g.m, (i - g.gw) as usize), nfn_v);
+        if v128_any_true(v128_and(liq, float_or_air)) {
+            return false;
+        }
+        let j = (i + g.gw) as usize;
+        let dn_m = v128_load_p(g.m, j);
+        let dn_fail = v128_not_in_mask_16(dn_m, cnf_v);
+        let dn_nf = v128_not_in_mask_16(dn_m, nf_v);
+        let dn_l_edge: u8 = if mat_in_mask(g.m.g(j as i32 - 1), nf) { 0 } else { 0xff };
+        let dn_r_edge: u8 = if mat_in_mask(g.m.g(j as i32 + 16), nf) { 0 } else { 0xff };
+        let dn_l = i8x16_shuffle::<0, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30>(u8x16_splat(dn_l_edge), dn_nf);
+        let dn_r = i8x16_shuffle::<1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16>(dn_nf, u8x16_splat(dn_r_edge));
+        let cur_nf = v128_not_in_mask_16(mv, nf_v);
+        let cur_l_edge: u8 = if mat_in_mask(g.m.g(i - 1), nf) { 0 } else { 0xff };
+        let cur_r_edge: u8 = if mat_in_mask(g.m.g(i + 16), nf) { 0 } else { 0xff };
+        let cur_l = i8x16_shuffle::<0, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30>(u8x16_splat(cur_l_edge), cur_nf);
+        let cur_r = i8x16_shuffle::<1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16>(cur_nf, u8x16_splat(cur_r_edge));
+        let fail = v128_or(v128_or(dn_fail, v128_or(dn_l, dn_r)), v128_or(cur_l, cur_r));
+        if v128_any_true(v128_and(liq, fail)) {
+            return false;
+        }
+        let stamped = |k| i32x4_eq(v128_load_p(g.stamp, (i + k) as usize), u32x4_splat(g.tick));
+        if v128_any_true(v128_or(v128_or(stamped(0), stamped(4)), v128_or(stamped(8), stamped(12)))) {
+            return false;
+        }
+        let vy = v128_load_p(g.vy, i as usize);
+        if v128_any_true(v128_and(vy, liq)) {
+            v128_store(g.vy.p.add(i as usize).cast(), v128_andnot(vy, liq));
+        }
+        skip_rnd(3 * i8x16_bitmask(liq).count_ones());
+        true
+    }
+}
+// A mixed strip of resting PLANT (non-tip, no wet neighbours) and fixed material: zero RNG, zero stamp loads!
+#[cfg(target_feature = "simd128")]
+#[inline(never)]
+fn plant_strip(g: &G, i: i32, allowed_v: v128, not_wet: u128, not_wet_v: v128) -> bool {
+    unsafe {
+        let mv = v128_load_p(g.m, i as usize);
+        let pl = i8x16_eq(mv, u8x16_splat(PLANT));
+        if !v128_any_true(pl) || v128_any_true(v128_not_in_mask_16(mv, allowed_v)) {
+            return false;
+        }
+        let aux = v128_load_p(g.aux, i as usize);
+        let tip = v128_and(u8x16_gt(aux, u8x16_splat(0)), u8x16_lt(aux, u8x16_splat(PLANT_MATURE)));
+        if v128_any_true(v128_and(pl, tip)) {
+            return false;
+        }
+        let wet_up = v128_not_in_mask_16(v128_load_p(g.m, (i - g.gw) as usize), not_wet_v);
+        let wet_dn = v128_not_in_mask_16(v128_load_p(g.m, (i + g.gw) as usize), not_wet_v);
+        let wet_cur = v128_not_in_mask_16(mv, not_wet_v);
+        let wl_edge: u8 = if mat_in_mask(g.m.g(i - 1), not_wet) { 0 } else { 0xff };
+        let wr_edge: u8 = if mat_in_mask(g.m.g(i + 16), not_wet) { 0 } else { 0xff };
+        let wet_l = i8x16_shuffle::<0, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30>(u8x16_splat(wl_edge), wet_cur);
+        let wet_r = i8x16_shuffle::<1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16>(wet_cur, u8x16_splat(wr_edge));
+        !v128_any_true(v128_and(pl, v128_or(v128_or(wet_up, wet_dn), v128_or(wet_l, wet_r))))
+    }
+}
 
 fn sand_step(g: &G, parity: i32) {
     let gw = g.gw;
@@ -4030,8 +5252,7 @@ fn sand_step(g: &G, parity: i32) {
     let still = unsafe { &STILL };
     let still_mask = unsafe { STILL_MASK };
     let still_mask_ok = unsafe { STILL_MASK_OK };
-    #[cfg(target_feature = "simd128")]
-    let still_v = mask_to_v128(still_mask);
+    let pure_rng = unsafe { RNG_MODE != 0 };
     let s_ok = unsafe { SAND_WORD_OK };
     let sc_mask = unsafe { SAND_CANT_MASK };
     let sn_mask = unsafe { SAND_NOFLOAT_MASK };
@@ -4045,6 +5266,27 @@ fn sand_step(g: &G, parity: i32) {
     let o_nf = unsafe { OIL_NOFLOW_MASK };
     let p_ok = unsafe { PLANT_WORD_OK };
     let not_wet_mask = unsafe { NOT_WET_MASK };
+    let still_or_sand = still_mask | (1u128 << SAND);
+    let still_or_water = still_mask | (1u128 << WATER);
+    let still_or_oil = still_mask | (1u128 << OIL);
+    let still_or_plant = still_mask | (1u128 << PLANT);
+    #[cfg(target_feature = "simd128")]
+    let (still_v, still_or_sand_v, sc_v, sn_v, still_or_water_v, w_cnf_v, w_nfn_v, w_nf_v, still_or_oil_v, o_cnf_v, o_nfn_v, o_nf_v, still_or_plant_v, not_wet_v) = (
+        mask_to_v128(still_mask),
+        mask_to_v128(still_or_sand),
+        mask_to_v128(sc_mask),
+        mask_to_v128(sn_mask),
+        mask_to_v128(still_or_water),
+        mask_to_v128(w_cnf),
+        mask_to_v128(w_nfn),
+        mask_to_v128(w_nf),
+        mask_to_v128(still_or_oil),
+        mask_to_v128(o_cnf),
+        mask_to_v128(o_nfn),
+        mask_to_v128(o_nf),
+        mask_to_v128(still_or_plant),
+        mask_to_v128(not_wet_mask),
+    );
     let mut y = gh - 1;
     while y >= 0 {
         let row = y * gw;
@@ -4056,55 +5298,59 @@ fn sand_step(g: &G, parity: i32) {
             let mut x = gw - 1;
             while x >= 0 {
                 let mut i = row + x;
-                if (x & 3) == 3 {
-                    let mut q = i >> 2;
-                    let mut w = g.m32.g(q);
-                    if still_word(w, still_mask, still_mask_ok) {
-                        loop {
-                            #[cfg(target_feature = "simd128")]
-                            if (q & 3) == 3 && q - 3 >= q0 {
-                                if w == 0 {
-                                    while q - 7 >= q0 {
-                                        let v0 = unsafe { v128_load_p(g.m, ((q - 7) as usize) << 2) };
-                                        let v1 = unsafe { v128_load_p(g.m, ((q - 3) as usize) << 2) };
-                                        if v128_any_true(v128_or(v0, v1)) {
-                                            break;
-                                        }
-                                        q -= 8;
+                let mut q = i >> 2;
+                let mut w = g.m32.g(q);
+                if still_word(w, still_mask, still_mask_ok) {
+                    loop {
+                        #[cfg(target_feature = "simd128")]
+                        if (q & 3) == 3 && q - 3 >= q0 {
+                            if w == 0 {
+                                while q - 15 >= q0 {
+                                    let v0 = unsafe { v128_load_p(g.m, ((q - 15) as usize) << 2) };
+                                    let v1 = unsafe { v128_load_p(g.m, ((q - 11) as usize) << 2) };
+                                    let v2 = unsafe { v128_load_p(g.m, ((q - 7) as usize) << 2) };
+                                    let v3 = unsafe { v128_load_p(g.m, ((q - 3) as usize) << 2) };
+                                    if v128_any_true(v128_or(v128_or(v0, v1), v128_or(v2, v3))) {
+                                        break;
                                     }
-                                    while q - 3 >= q0 {
-                                        let v = unsafe { v128_load_p(g.m, ((q - 3) as usize) << 2) };
-                                        if v128_any_true(v) {
-                                            break;
-                                        }
-                                        q -= 4;
-                                    }
-                                } else if still_mask_ok {
-                                    while q - 7 >= q0 {
-                                        let v0 = unsafe { v128_load_p(g.m, ((q - 7) as usize) << 2) };
-                                        let v1 = unsafe { v128_load_p(g.m, ((q - 3) as usize) << 2) };
-                                        if v128_any_true(v128_or(v128_not_in_mask_16(v0, still_v), v128_not_in_mask_16(v1, still_v))) {
-                                            break;
-                                        }
-                                        q -= 8;
-                                    }
-                                    while q - 3 >= q0 {
-                                        let v = unsafe { v128_load_p(g.m, ((q - 3) as usize) << 2) };
-                                        if v128_any_true(v128_not_in_mask_16(v, still_v)) {
-                                            break;
-                                        }
-                                        q -= 4;
-                                    }
+                                    q -= 16;
                                 }
-                                if q < q0 {
-                                    break;
+                                while q - 7 >= q0 {
+                                    let v0 = unsafe { v128_load_p(g.m, ((q - 7) as usize) << 2) };
+                                    let v1 = unsafe { v128_load_p(g.m, ((q - 3) as usize) << 2) };
+                                    if v128_any_true(v128_or(v0, v1)) {
+                                        break;
+                                    }
+                                    q -= 8;
                                 }
-                                w = g.m32.g(q);
-                                if !still_word(w, still_mask, still_mask_ok) {
-                                    break;
+                                while q - 3 >= q0 {
+                                    let v = unsafe { v128_load_p(g.m, ((q - 3) as usize) << 2) };
+                                    if v128_any_true(v) {
+                                        break;
+                                    }
+                                    q -= 4;
+                                }
+                            } else if still_mask_ok {
+                                while q - 15 >= q0 {
+                                    let v0 = unsafe { v128_load_p(g.m, ((q - 15) as usize) << 2) };
+                                    let v1 = unsafe { v128_load_p(g.m, ((q - 11) as usize) << 2) };
+                                    let v2 = unsafe { v128_load_p(g.m, ((q - 7) as usize) << 2) };
+                                    let v3 = unsafe { v128_load_p(g.m, ((q - 3) as usize) << 2) };
+                                    let a = v128_or(v128_not_in_mask_16(v0, still_v), v128_not_in_mask_16(v1, still_v));
+                                    let b = v128_or(v128_not_in_mask_16(v2, still_v), v128_not_in_mask_16(v3, still_v));
+                                    if v128_any_true(v128_or(a, b)) {
+                                        break;
+                                    }
+                                    q -= 16;
+                                }
+                                while q - 3 >= q0 {
+                                    let v = unsafe { v128_load_p(g.m, ((q - 3) as usize) << 2) };
+                                    if v128_any_true(v128_not_in_mask_16(v, still_v)) {
+                                        break;
+                                    }
+                                    q -= 4;
                                 }
                             }
-                            q -= 1;
                             if q < q0 {
                                 break;
                             }
@@ -4113,99 +5359,132 @@ fn sand_step(g: &G, parity: i32) {
                                 break;
                             }
                         }
+                        q -= 1;
                         if q < q0 {
                             break;
                         }
-                        i = (q << 2) + 3;
-                        x = i - row;
+                        w = g.m32.g(q);
+                        if !still_word(w, still_mask, still_mask_ok) {
+                            break;
+                        }
                     }
-                    if inner_y && x >= 4 && x < gw - 1 {
-                        #[cfg(target_feature = "simd128")]
-                        if s_ok && still_mask_ok && x >= 16 && unsafe { RNG_MODE != 0 }
-                            && sand_strip(g, i - 15, still_mask, sc_mask, sn_mask)
+                    if q < q0 {
+                        break;
+                    }
+                    i = (q << 2) + 3;
+                    x = i - row;
+                }
+                if inner_y && x >= 4 && x < gw - 1 {
+                    #[cfg(target_feature = "simd128")]
+                    if still_mask_ok && x >= 16 {
+                        if pure_rng && s_ok && word_in_mask(w, still_or_sand)
+                            && sand_strip(g, i - 15, still_or_sand_v, sc_mask, sc_v, sn_v)
                         {
                             x -= 16;
                             continue;
                         }
-                        if w == SAND4 && s_ok && rest_sand_word(g, q << 2, q, tk, sc_mask, sn_mask) {
-                            x -= 4;
+                        if pure_rng && o_ok && word_in_mask(w, still_or_oil)
+                            && liquid_strip::<OIL>(g, i - 15, still_or_oil_v, o_cnf_v, o_nfn_v, o_nf, o_nf_v)
+                        {
+                            x -= 16;
                             continue;
                         }
-                        if w == WATER4 && w_ok && rest_liquid_word(g, q << 2, q, tk, w_cnf, w_nfn, w_nf) {
-                            x -= 4;
+                        if pure_rng && w_ok && word_in_mask(w, still_or_water)
+                            && liquid_strip::<WATER>(g, i - 15, still_or_water_v, w_cnf_v, w_nfn_v, w_nf, w_nf_v)
+                        {
+                            x -= 16;
                             continue;
                         }
-                        if w == OIL4 && o_ok && rest_liquid_word(g, q << 2, q, tk, o_cnf, o_nfn, o_nf) {
-                            x -= 4;
-                            continue;
-                        }
-                        if w == PLANT4 && p_ok && rest_plant_word(g, q << 2, q, tk, not_wet_mask) {
-                            x -= 4;
+                        if p_ok && word_in_mask(w, still_or_plant)
+                            && plant_strip(g, i - 15, still_or_plant_v, not_wet_mask, not_wet_v)
+                        {
+                            x -= 16;
                             continue;
                         }
                     }
+                    if w == SAND4 && s_ok && rest_sand_word(g, q << 2, q, tk, sc_mask, sn_mask) {
+                        x -= 4;
+                        continue;
+                    }
+                    if w == WATER4 && w_ok && rest_liquid_word(g, q << 2, q, tk, w_cnf, w_nfn, w_nf) {
+                        x -= 4;
+                        continue;
+                    }
+                    if w == OIL4 && o_ok && rest_liquid_word(g, q << 2, q, tk, o_cnf, o_nfn, o_nf) {
+                        x -= 4;
+                        continue;
+                    }
+                    if w == PLANT4 && p_ok && rest_plant_word(g, q << 2, q, tk, not_wet_mask) {
+                        x -= 4;
+                        continue;
+                    }
                 }
-                let v = m.g(i);
-                if tb(still, v) || st.g(i) == tk || rests(g, i, x, y, v) {
+                for _c in 0..4 {
+                    let v = m.g(i);
+                    if !tb(still, v) && st.g(i) != tk && !rests(g, i, x, y, v) {
+                        turn(g, i, x, y, v);
+                    }
+                    i -= 1;
                     x -= 1;
-                    continue;
                 }
-                turn(g, i, x, y, v);
-                x -= 1;
             }
         } else {
             let mut x = 0;
             while x < gw {
                 let mut i = row + x;
-                if (x & 3) == 0 {
-                    let mut q = i >> 2;
-                    let mut w = g.m32.g(q);
-                    if still_word(w, still_mask, still_mask_ok) {
-                        loop {
-                            #[cfg(target_feature = "simd128")]
-                            if (q & 3) == 0 && q + 4 <= q1 {
-                                if w == 0 {
-                                    while q + 8 <= q1 {
-                                        let v0 = unsafe { v128_load_p(g.m, (q as usize) << 2) };
-                                        let v1 = unsafe { v128_load_p(g.m, ((q + 4) as usize) << 2) };
-                                        if v128_any_true(v128_or(v0, v1)) {
-                                            break;
-                                        }
-                                        q += 8;
+                let mut q = i >> 2;
+                let mut w = g.m32.g(q);
+                if still_word(w, still_mask, still_mask_ok) {
+                    loop {
+                        #[cfg(target_feature = "simd128")]
+                        if (q & 3) == 0 && q + 4 <= q1 {
+                            if w == 0 {
+                                while q + 16 <= q1 {
+                                    let v0 = unsafe { v128_load_p(g.m, (q as usize) << 2) };
+                                    let v1 = unsafe { v128_load_p(g.m, ((q + 4) as usize) << 2) };
+                                    let v2 = unsafe { v128_load_p(g.m, ((q + 8) as usize) << 2) };
+                                    let v3 = unsafe { v128_load_p(g.m, ((q + 12) as usize) << 2) };
+                                    if v128_any_true(v128_or(v128_or(v0, v1), v128_or(v2, v3))) {
+                                        break;
                                     }
-                                    while q + 4 <= q1 {
-                                        let v = unsafe { v128_load_p(g.m, (q as usize) << 2) };
-                                        if v128_any_true(v) {
-                                            break;
-                                        }
-                                        q += 4;
-                                    }
-                                } else if still_mask_ok {
-                                    while q + 8 <= q1 {
-                                        let v0 = unsafe { v128_load_p(g.m, (q as usize) << 2) };
-                                        let v1 = unsafe { v128_load_p(g.m, ((q + 4) as usize) << 2) };
-                                        if v128_any_true(v128_or(v128_not_in_mask_16(v0, still_v), v128_not_in_mask_16(v1, still_v))) {
-                                            break;
-                                        }
-                                        q += 8;
-                                    }
-                                    while q + 4 <= q1 {
-                                        let v = unsafe { v128_load_p(g.m, (q as usize) << 2) };
-                                        if v128_any_true(v128_not_in_mask_16(v, still_v)) {
-                                            break;
-                                        }
-                                        q += 4;
-                                    }
+                                    q += 16;
                                 }
-                                if q >= q1 {
-                                    break;
+                                while q + 8 <= q1 {
+                                    let v0 = unsafe { v128_load_p(g.m, (q as usize) << 2) };
+                                    let v1 = unsafe { v128_load_p(g.m, ((q + 4) as usize) << 2) };
+                                    if v128_any_true(v128_or(v0, v1)) {
+                                        break;
+                                    }
+                                    q += 8;
                                 }
-                                w = g.m32.g(q);
-                                if !still_word(w, still_mask, still_mask_ok) {
-                                    break;
+                                while q + 4 <= q1 {
+                                    let v = unsafe { v128_load_p(g.m, (q as usize) << 2) };
+                                    if v128_any_true(v) {
+                                        break;
+                                    }
+                                    q += 4;
+                                }
+                            } else if still_mask_ok {
+                                while q + 16 <= q1 {
+                                    let v0 = unsafe { v128_load_p(g.m, (q as usize) << 2) };
+                                    let v1 = unsafe { v128_load_p(g.m, ((q + 4) as usize) << 2) };
+                                    let v2 = unsafe { v128_load_p(g.m, ((q + 8) as usize) << 2) };
+                                    let v3 = unsafe { v128_load_p(g.m, ((q + 12) as usize) << 2) };
+                                    let a = v128_or(v128_not_in_mask_16(v0, still_v), v128_not_in_mask_16(v1, still_v));
+                                    let b = v128_or(v128_not_in_mask_16(v2, still_v), v128_not_in_mask_16(v3, still_v));
+                                    if v128_any_true(v128_or(a, b)) {
+                                        break;
+                                    }
+                                    q += 16;
+                                }
+                                while q + 4 <= q1 {
+                                    let v = unsafe { v128_load_p(g.m, (q as usize) << 2) };
+                                    if v128_any_true(v128_not_in_mask_16(v, still_v)) {
+                                        break;
+                                    }
+                                    q += 4;
                                 }
                             }
-                            q += 1;
                             if q >= q1 {
                                 break;
                             }
@@ -4214,45 +5493,74 @@ fn sand_step(g: &G, parity: i32) {
                                 break;
                             }
                         }
+                        q += 1;
                         if q >= q1 {
                             break;
                         }
-                        i = q << 2;
-                        x = i - row;
+                        w = g.m32.g(q);
+                        if !still_word(w, still_mask, still_mask_ok) {
+                            break;
+                        }
                     }
-                    if inner_y && x > 0 && x + 4 < gw {
-                        #[cfg(target_feature = "simd128")]
-                        if s_ok && still_mask_ok && x + 16 < gw && unsafe { RNG_MODE != 0 }
-                            && sand_strip(g, i, still_mask, sc_mask, sn_mask)
+                    if q >= q1 {
+                        break;
+                    }
+                    i = q << 2;
+                    x = i - row;
+                }
+                if inner_y && x > 0 && x + 4 < gw {
+                    #[cfg(target_feature = "simd128")]
+                    if still_mask_ok && x + 16 < gw {
+                        if pure_rng && s_ok && word_in_mask(w, still_or_sand)
+                            && sand_strip(g, i, still_or_sand_v, sc_mask, sc_v, sn_v)
                         {
                             x += 16;
                             continue;
                         }
-                        if w == SAND4 && s_ok && rest_sand_word(g, i, q, tk, sc_mask, sn_mask) {
-                            x += 4;
+                        if pure_rng && o_ok && word_in_mask(w, still_or_oil)
+                            && liquid_strip::<OIL>(g, i, still_or_oil_v, o_cnf_v, o_nfn_v, o_nf, o_nf_v)
+                        {
+                            x += 16;
                             continue;
                         }
-                        if w == WATER4 && w_ok && rest_liquid_word(g, i, q, tk, w_cnf, w_nfn, w_nf) {
-                            x += 4;
+                        if pure_rng && w_ok && word_in_mask(w, still_or_water)
+                            && liquid_strip::<WATER>(g, i, still_or_water_v, w_cnf_v, w_nfn_v, w_nf, w_nf_v)
+                        {
+                            x += 16;
                             continue;
                         }
-                        if w == OIL4 && o_ok && rest_liquid_word(g, i, q, tk, o_cnf, o_nfn, o_nf) {
-                            x += 4;
-                            continue;
-                        }
-                        if w == PLANT4 && p_ok && rest_plant_word(g, i, q, tk, not_wet_mask) {
-                            x += 4;
+                        if p_ok && word_in_mask(w, still_or_plant)
+                            && plant_strip(g, i, still_or_plant_v, not_wet_mask, not_wet_v)
+                        {
+                            x += 16;
                             continue;
                         }
                     }
+                    if w == SAND4 && s_ok && rest_sand_word(g, i, q, tk, sc_mask, sn_mask) {
+                        x += 4;
+                        continue;
+                    }
+                    if w == WATER4 && w_ok && rest_liquid_word(g, i, q, tk, w_cnf, w_nfn, w_nf) {
+                        x += 4;
+                        continue;
+                    }
+                    if w == OIL4 && o_ok && rest_liquid_word(g, i, q, tk, o_cnf, o_nfn, o_nf) {
+                        x += 4;
+                        continue;
+                    }
+                    if w == PLANT4 && p_ok && rest_plant_word(g, i, q, tk, not_wet_mask) {
+                        x += 4;
+                        continue;
+                    }
                 }
-                let v = m.g(i);
-                if tb(still, v) || st.g(i) == tk || rests(g, i, x, y, v) {
+                for _c in 0..4 {
+                    let v = m.g(i);
+                    if !tb(still, v) && st.g(i) != tk && !rests(g, i, x, y, v) {
+                        turn(g, i, x, y, v);
+                    }
+                    i += 1;
                     x += 1;
-                    continue;
                 }
-                turn(g, i, x, y, v);
-                x += 1;
             }
         }
         y -= 1;
@@ -4850,76 +6158,83 @@ pub extern "C" fn sim_heat_consts(has_bq2: i32, band_hi32: i32, airw: i32, amb32
         AIRW = airw != 0;
         AMB32 = amb32 as u32;
         AMB64 = (AMB32 as u64) | ((AMB32 as u64) << 32);
-        let mut sm: u64 = 0;
-        let mut am: u64 = 0;
-        let mut im: u64 = 0;
-        let mut bm: u64 = 0;
-        let mut ncm: u64 = 0;
-        let mut ssm: u64 = 0;
-        let mut lsm: u64 = 0;
-        let mut nwm: u64 = 0;
-        let mut sc: u64 = 0;
-        let mut sn: u64 = 0;
-        let mut w_cnf: u64 = 0;
-        let mut w_nfn: u64 = 0;
-        let mut w_nf: u64 = 0;
-        let mut o_cnf: u64 = 0;
-        let mut o_nfn: u64 = 0;
-        let mut o_nf: u64 = 0;
-        for v in 0..64usize {
+        let mut sm: u128 = 0;
+        let mut am: u128 = 0;
+        let mut im: u128 = 0;
+        let mut bm: u128 = 0;
+        let mut bnm: u128 = 0;
+        let band_hi_f = f32::from_bits(BAND_HI32);
+        let neg_band_ok = HAS_BQ2 && band_hi_f.is_finite() && band_hi_f >= 0.0;
+        let mut ncm: u128 = 0;
+        let mut ssm: u128 = 0;
+        let mut lsm: u128 = 0;
+        let mut nwm: u128 = 0;
+        let mut sc: u128 = 0;
+        let mut sn: u128 = 0;
+        let mut w_cnf: u128 = 0;
+        let mut w_nfn: u128 = 0;
+        let mut w_nf: u128 = 0;
+        let mut o_cnf: u128 = 0;
+        let mut o_nfn: u128 = 0;
+        let mut o_nf: u128 = 0;
+        for v in 0..128usize {
+            let bit = 1u128 << v;
             let pair = v | (v << 8);
             if STILL[v] != 0 {
-                sm |= 1u64 << v;
+                sm |= bit;
             }
             if AQ2[pair] != 0 {
-                am |= 1u64 << v;
+                am |= bit;
             }
             if IQ2[pair] != 0 {
-                im |= 1u64 << v;
+                im |= bit;
             }
             if HAS_BQ2 && BQ2[pair] != 0 {
-                bm |= 1u64 << v;
+                bm |= bit;
+                if neg_band_ok && LO[v] <= -band_hi_f {
+                    bnm |= bit;
+                }
             }
             let sv = SRC[v] as f64;
             if v != EMPTY as usize && LIQ[v] == 0 {
-                ncm |= 1u64 << v;
+                ncm |= bit;
                 if (sv == 0.0 || sv != sv) && v != METAL as usize {
-                    ssm |= 1u64 << v;
+                    ssm |= bit;
                 }
             } else if v != EMPTY as usize && LIQ[v] != 0 && (sv == 0.0 || sv != sv) && v != METAL as usize {
                 let alpha = (KP[(v << MAT_SHIFT) | v] as f64) * (IC[v] as f64);
                 if alpha >= 0.0 && alpha <= 0.5 {
-                    lsm |= 1u64 << v;
+                    lsm |= bit;
                 }
             }
             if WET[v] == 0 {
-                nwm |= 1u64 << v;
+                nwm |= bit;
             }
             if CANT[((SAND as usize) << MAT_SHIFT) | v] != 0 {
-                sc |= 1u64 << v;
+                sc |= bit;
             }
             if NOFLOAT[((SAND as usize) << MAT_SHIFT) | v] != 0 {
-                sn |= 1u64 << v;
+                sn |= bit;
             }
             let wi = ((WATER as usize) << MAT_SHIFT) | v;
             if CANT[wi] != 0 && NOFLOW[wi] != 0 {
-                w_cnf |= 1u64 << v;
+                w_cnf |= bit;
             }
             if v != EMPTY as usize && NOFLOAT[wi] != 0 {
-                w_nfn |= 1u64 << v;
+                w_nfn |= bit;
             }
             if NOFLOW[wi] != 0 {
-                w_nf |= 1u64 << v;
+                w_nf |= bit;
             }
             let oi = ((OIL as usize) << MAT_SHIFT) | v;
             if CANT[oi] != 0 && NOFLOW[oi] != 0 {
-                o_cnf |= 1u64 << v;
+                o_cnf |= bit;
             }
             if v != EMPTY as usize && NOFLOAT[oi] != 0 {
-                o_nfn |= 1u64 << v;
+                o_nfn |= bit;
             }
             if NOFLOW[oi] != 0 {
-                o_nf |= 1u64 << v;
+                o_nf |= bit;
             }
         }
         STILL_MASK = sm;
@@ -4939,6 +6254,8 @@ pub extern "C" fn sim_heat_consts(has_bq2: i32, band_hi32: i32, airw: i32, amb32
         AQ_MASK = am;
         IQ_MASK = im;
         BQ_MASK = bm;
+        BQ_NEG_MASK = bnm;
+        EMPTY_NO_PHASE = LO[0] <= -1.0e9 && HI[0] >= 1.0e9;
         AQ_IN_BQ = HAS_BQ2 && (am & !bm) == 0;
         NO_CONV_MASK = ncm;
         SOLID_SIMPLE_MASK = ssm;
@@ -5080,17 +6397,64 @@ pub extern "C" fn sim_find(start: u32, kind: u32) -> i32 {
         let n = g.n as usize;
         if i >= n { return -1; }
         #[cfg(target_feature = "simd128")]
-        while i + 16 <= n {
-            let v = v128_load_p(g.m, i);
-            let hit = match kind {
-                0 => i8x16_eq(v, u8x16_splat(STEAM)),
-                1 => u8x16_ge(v, u8x16_splat(BREADBERRY)),
-                _ => v128_or(i8x16_eq(v, u8x16_splat(LITTER)),
-                    v128_or(i8x16_eq(v, u8x16_splat(PLANT)), i8x16_eq(v, u8x16_splat(FLOWER)))),
-            };
-            let mask = i8x16_bitmask(hit);
-            if mask != 0 { return i as i32 + mask.trailing_zeros() as i32; }
-            i += 16;
+        {
+            if kind == 0 {
+                let target = u8x16_splat(STEAM);
+                while i + 64 <= n {
+                    let h0 = i8x16_eq(v128_load_p(g.m, i), target);
+                    let h1 = i8x16_eq(v128_load_p(g.m, i + 16), target);
+                    let h2 = i8x16_eq(v128_load_p(g.m, i + 32), target);
+                    let h3 = i8x16_eq(v128_load_p(g.m, i + 48), target);
+                    if v128_any_true(v128_or(v128_or(h0, h1), v128_or(h2, h3))) {
+                        break;
+                    }
+                    i += 64;
+                }
+            } else if kind == 1 {
+                let target = u8x16_splat(BREADBERRY);
+                while i + 64 <= n {
+                    let h0 = u8x16_ge(v128_load_p(g.m, i), target);
+                    let h1 = u8x16_ge(v128_load_p(g.m, i + 16), target);
+                    let h2 = u8x16_ge(v128_load_p(g.m, i + 32), target);
+                    let h3 = u8x16_ge(v128_load_p(g.m, i + 48), target);
+                    if v128_any_true(v128_or(v128_or(h0, h1), v128_or(h2, h3))) {
+                        break;
+                    }
+                    i += 64;
+                }
+            } else {
+                let vl = u8x16_splat(LITTER);
+                let vp = u8x16_splat(PLANT);
+                let vf = u8x16_splat(FLOWER);
+                while i + 64 <= n {
+                    let m0 = v128_load_p(g.m, i);
+                    let m1 = v128_load_p(g.m, i + 16);
+                    let m2 = v128_load_p(g.m, i + 32);
+                    let m3 = v128_load_p(g.m, i + 48);
+                    let h0 = v128_or(i8x16_eq(m0, vl), v128_or(i8x16_eq(m0, vp), i8x16_eq(m0, vf)));
+                    let h1 = v128_or(i8x16_eq(m1, vl), v128_or(i8x16_eq(m1, vp), i8x16_eq(m1, vf)));
+                    let h2 = v128_or(i8x16_eq(m2, vl), v128_or(i8x16_eq(m2, vp), i8x16_eq(m2, vf)));
+                    let h3 = v128_or(i8x16_eq(m3, vl), v128_or(i8x16_eq(m3, vp), i8x16_eq(m3, vf)));
+                    if v128_any_true(v128_or(v128_or(h0, h1), v128_or(h2, h3))) {
+                        break;
+                    }
+                    i += 64;
+                }
+            }
+            while i + 16 <= n {
+                let v = v128_load_p(g.m, i);
+                let hit = match kind {
+                    0 => i8x16_eq(v, u8x16_splat(STEAM)),
+                    1 => u8x16_ge(v, u8x16_splat(BREADBERRY)),
+                    _ => v128_or(i8x16_eq(v, u8x16_splat(LITTER)),
+                        v128_or(i8x16_eq(v, u8x16_splat(PLANT)), i8x16_eq(v, u8x16_splat(FLOWER)))),
+                };
+                if v128_any_true(hit) {
+                    let mask = i8x16_bitmask(hit);
+                    return i as i32 + mask.trailing_zeros() as i32;
+                }
+                i += 16;
+            }
         }
         while i < n {
             let v = g.m.g(i as i32);
@@ -5194,8 +6558,9 @@ pub extern "C" fn sim_test_cond_vert(i0: i32, dn0: i32, k: f64, ic: f64) {
         let b23 = f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(bv, bv));
         let mut oc = 0u32;
         let mut od = 0u32;
-        cond_vert_f64x2(
-            t01, t23, b01, b23, k, ic, t_sl.as_mut_ptr(), t_sl.len(),
+        let use_kic = is_pow2_f64(ic) && k.abs() > 1e-100 && k.abs() < 1e100;
+        cond_vert_f64x2::<false>(
+            t01, t23, b01, b23, bv, k, ic, use_kic, k * ic, t_sl.as_mut_ptr(), t_sl.len(),
             i0 as usize, dn0 as usize, u32x4_splat(BAND_HI32), 0, &mut oc, &mut od,
         );
     }

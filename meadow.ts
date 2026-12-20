@@ -113,20 +113,20 @@ function meadowPart(row: number, dx: number) {
   return row + (dx < 0 ? MEADOW_LEFT : dx > 0 ? MEADOW_RIGHT : MEADOW_STEM);
 }
 function meadowRoot(g: Game, j: number) {
-  var a = g.aux[j], v = g.m[j];
+  var m = g.m, aux = g.aux, a = aux[j], v = m[j];
   if (!meadowPlant(v) || a >= PLANT_WILT) return -1;
   if (a < MEADOW_STEM) return j;
-  var h = a & 15, dx = a >= MEADOW_RIGHT ? 1 : a >= MEADOW_LEFT ? -1 : 0;
-  if (!h || h >= MEADOW_SHAPE[v].length || (j % g.gw) - dx < 0 || (j % g.gw) - dx >= g.gw) return -1;
-  var i = j + h * g.gw - dx;
-  if (g.m[i] !== v || g.aux[i] >= MEADOW_STEM) return -1;
+  var gw = g.gw, h = a & 15, dx = a >= MEADOW_RIGHT ? 1 : a >= MEADOW_LEFT ? -1 : 0, x = j % gw;
+  if (!h || h >= MEADOW_SHAPE[v].length || x - dx < 0 || x - dx >= gw) return -1;
+  var i = j + h * gw - dx;
+  if (m[i] !== v || aux[i] >= MEADOW_STEM) return -1;
   if (v === MAT.RAINCUP && h === CUP_HIGH) {
-    if (g.m[j + g.gw] !== v || g.aux[j + g.gw] !== a - 1) return -1;
+    if (m[j + gw] !== v || aux[j + gw] !== a - 1) return -1;
     h--;
   }
   for (; h > 0; h--) {
-    var n = i - h * g.gw;
-    if (g.m[n] !== v || g.aux[n] !== MEADOW_STEM + h) return -1;
+    var n = i - h * gw;
+    if (m[n] !== v || aux[n] !== MEADOW_STEM + h) return -1;
   }
   return i;
 }
@@ -383,9 +383,13 @@ function meadowStepCell(g: Game, i: number, echoes: number[], rushes: number[]) 
   if (v === MAT.PIP) { meadowPip(g, i); return; }
   if (v >= MAT.SOAP) { if (CURIOS) curiosNote(i); return; }   /* (their turn comes after: curios.ts) */
   if (!meadowPlant(v)) return;
-  var x = i % gw, y = Math.floor(i / gw), age = aux[i];
+  var x = i % gw, y = (i / gw) | 0, age = aux[i];
+  var salty = (y > 0 && (m[i - gw] === MAT.SALT || m[i - gw] === MAT.SALTWATER)) ||
+              (y + 1 < g.gh && (m[i + gw] === MAT.SALT || m[i + gw] === MAT.SALTWATER)) ||
+              (x > 0 && (m[i - 1] === MAT.SALT || m[i - 1] === MAT.SALTWATER)) ||
+              (x + 1 < gw && (m[i + 1] === MAT.SALT || m[i + 1] === MAT.SALTWATER));
   if (age >= PLANT_WILT || meadowRoot(g, i) < 0 || (age < MEADOW_STEM && !meadowGround(g, i)) ||
-      plantLoaded(g, i, x) || sandHas(g, x, y, MAT.SALT) >= 0 || sandHas(g, x, y, MAT.SALTWATER) >= 0) {
+      plantLoaded(g, i, x) || salty) {
     meadowWilt(g, i);
     return;
   }
