@@ -552,6 +552,11 @@ function sandFall(g: Game, i: number, x: number, y: number, v: number) {
     if (!sandCan(g, v, j)) break;
     t = m[j];
     sandSwap(g, cur, j); cur = j; moved++;
+    /* A fast seed can pass a whole drop in one tick. Stop at first contact. */
+    if (v === MAT.POPSEED && sandWet(g, x, y + moved) >= 0) {
+      sandCharge(g, cur, x, y + moved, v);
+      return true;
+    }
     if (SAND_DENS[t] >= 1) { g.vy[cur] = 0; return true; }
   }
   if (!moved) { g.vy[i] = 0; return false; }

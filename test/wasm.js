@@ -307,6 +307,21 @@ module.exports = function (test, check) {
     check(g.m[row + 161 + 2 * g.gw] === p.b.mat.LAVA && g.aux[row + 160] === 90, "missed the falling lava");
   });
 
+  test("wasm: explosives stop at the first wet cell along a fast Popseed fall", function () {
+    var p = pair(1, 272);
+    both(p, h => {
+      h.key("c"); h.g.peasants = []; h.g.ducks = [];
+      h.place(100, 14, "POPSEED");
+    });
+    run(p, 12, 12, "accelerating seed");
+    both(p, h => h.place(101, 39, "WATER"));
+    run(p, 1, 1, "overtaking the drop");
+    var g = p.b.g, j = 40 * g.gw + 100;
+    check(g.m[j] === p.b.mat.POPSEED && g.aux[j] === 12 && !g.vy[j], "fell past the drop");
+    run(p, 12, 6, "splash after the drop left");
+    check(!g.m.includes(p.b.mat.POPSEED) && g.rings.length, "lost the countdown");
+  });
+
   test("wasm: explosives keep their timers, local chain and cold spray through a save in both engines", function () {
     var p = pair(19, 272);
     both(p, h => {

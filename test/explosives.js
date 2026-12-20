@@ -45,6 +45,24 @@ module.exports = function (test, check, sim) {
       "a blast wrapped at the edge or missed part of the dab");
   });
 
+  test("explosives: passers-by skip hot supplies, unsafe neighbours and full pockets", function () {
+    var w = sim.load(2), g = w.g, p = g.peasants[0], j = 40 * g.gw + 85;
+    for (var name of ["blastgum", "popseed"]) {
+      w.sandPlace(g, j, w.MAT[name.toUpperCase()]);
+      p[name] = w.L_POCKET[name];
+      check(!w.lPickable(g, p, 85, 40), "no room for " + name);
+      p[name] = 0;
+      check(w.lPickable(g, p, 85, 40), "skipped a cool, dry " + name);
+      for (var v of [w.MAT.WATER, w.MAT.FIRE]) {
+        w.sandPlace(g, j + 1, v);
+        check(!w.lPickable(g, p, 85, 40), "unsafe pickup beside " + v);
+      }
+      w.sandPlace(g, j + 1, w.MAT.EMPTY);
+      g.T[j] = 110;
+      check(!w.lPickable(g, p, 85, 40), "picked up a hot " + name);
+    }
+  });
+
   test("explosives: villagers leave both supplies behind when they go over the hills", function () {
     var w = sim.load(1), g = w.g, p = g.peasants[0], q = w.pOther(g, p, 9999);
     p.blastgum = 1; p.popseed = 2;
@@ -110,6 +128,15 @@ module.exports = function (test, check, sim) {
     check(c.fuse > 30, "no last-minute delay");
     for (var t = 0; t < 300; t++) w.lChargesStep(g);
     check(g.lfizzle[c.id] && !g.lcharges.length && !g.got.blast, "detonated with somebody in the way");
+  });
+
+  test("explosives: a wet gallery fuse fizzles before it can take any rock", function () {
+    var { w, g } = trip(true);
+    wait(w, 600, () => g.lcharges.length);
+    var c = g.lcharges[0];
+    w.sandPlace(g, c.y * g.gw + c.x - c.dir, w.MAT.WATER);
+    w.lChargesStep(g);
+    check(g.lfizzle[c.id] && !g.lcharges.length && !g.got.blast, "wet fuse still burning");
   });
 
   test("explosives: a fisher carries a popseed, throws it and eats after a save in flight", function () {
