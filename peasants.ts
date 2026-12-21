@@ -494,7 +494,12 @@ function pKing(g: Game) {
   return null;
 }
 /* what a factory remembers about the peasant that touched it: enough to make more */
-function pRecipe(p: Peasant) { return { short: p.short, hat: p.hat, pal: p.pal.slice(), voice: p.voice }; }
+function pRecipe(p: Peasant) {
+  /* (their own shirt, not the ink's: sundries.ts) */
+  var pal = p.pal.slice();
+  if (p.dyeCol && p.shirt0 != null) pal[P_KEY.c] = p.shirt0;
+  return { short: p.short, hat: p.hat, pal: pal, voice: p.voice };
+}
 /* a copy of somebody, from a peasant factory */
 function peasantClone(g: Game, src, x: number, y: number) {
   var p = peasantSpawn(g, x, y, true);
@@ -750,6 +755,7 @@ function peasantsStep(g: Game) {
     iThink(g, L[k]);   /* and a full stomach, whatever it is up to, has time to think (ideas.ts) */
   }
   if (RESCUES) rescueStep(g);
+  if (SUNDRIES) sundriesPeasants(g);   /* (thermite to watch: sundries.ts) */
   if ((g.tick % 60) === 0) pLife(g);
   /* fire is contagious; neighbours say hello */
   if ((g.tick & 3) === 0) {
@@ -869,6 +875,7 @@ function pStep(g: Game, p: Peasant) {
     if (Math.random() < 0.06) { j = (fy - irnd(5)) * gw + fx; if (j >= 0 && j < m.length && m[j] === MAT.ACID && !heatTaken(g, j)) m[j] = MAT.EMPTY; }
   } else if (p.acid > 0) p.acid = Math.max(0, p.acid - 0.3);
   if (CURIOS && p.state === "walk" && curiosBody(g, p, fx, fy, cf, cm, ch, cb)) return;   /* (curios.ts) */
+  if (SUNDRIES && p.state === "walk" && sundriesBody(g, p, fx, fy, cf, cm, ch, cb)) return;   /* (sundries.ts) */
   var liquid = LIQUID[cm] || LIQUID[cf], sub = LIQUID[ch] && ch !== MAT.LAVA;
   /* (weed in the water, a stalk standing up through it: as wet as the water round it. no air in there, and nothing to
      fall down through, out of the water and breathing all the way, to come up at the top again none the worse. where
@@ -2110,6 +2117,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
   tCarry(g, p);  /* (and an armful of sweepings, the same: tidy.ts) */
   if (p.stun > 0) { p.stun--; return; }
   if (CURIOS && curiosHold(g, p)) return;   /* (a fit of the giggles, a woozy moment: curios.ts) */
+  if (SUNDRIES && sundriesHold(g, p)) return;   /* (a sneeze coming, boots in the tar, a tummy ache: sundries.ts) */
   if (p.sleep > 0 && bSleeping(g, p)) return;
   /* down on the ice: sliding along on their back until they stop, then up again */
   if (p.slip > 0) { pSlide(g, p); return; }
@@ -2246,7 +2254,11 @@ function pWalk(g: Game, p: Peasant, wading: number) {
     var homeward = HARDY && p.task && (p.task.kind === "shelter" || p.task.winterFire);
     var pace = (p.fire ? 0.5 : (p.panic || rush ? 0.4 : (wading ? 0.12 : 0.18))) * (p.cold > 200 && !homeward ? 0.5 : 1);
     if (p.stingUntil > g.tick && !scared && !rush) pace *= 0.6;
-    if (CURIOS) pace *= curiosPace(g, p);   /* (mud on their boots, fumes in their head: curios.ts) */
+    if (CURIOS || SUNDRIES) {
+      /* (mud on their boots, fumes in their head: curios.ts. the road, sugar: sundries.ts. never past these bounds together) */
+      var cp = CURIOS ? curiosPace(g, p) : 1, sp = SUNDRIES ? sundriesPace(g, p) : 1;
+      pace *= sp === 1 ? cp : clamp(cp * sp, 0.35, 1.7);
+    }
     if (p.hold) { if (p.ivx) pGlide(g, p); }
     else if (!wading && pOnIce(g, fx, fy)) pIceStep(g, p, pace);
     /* (never a step into what a great work has made hot, for anybody: the other way, or, hot both ways, stay put till it
@@ -2320,7 +2332,7 @@ function pSlip(g: Game, p: Peasant, v: number, cause?: string) {
   p.slip = 45 + irnd(45); p.ivx = clamp((v || 0) * 1.3, -0.9, 0.9); p.idle = 0; p.jumping = false; p.pose = null;
   if (p.pail) iSpill(g, p);   /* (a full bucket goes everywhere) */
   /* (on soap: not the ice's tale, nor its idea, nor its news. curios.ts) */
-  if (cause === "soap") { pSay(g, p, "soapslip", true); g.fx.thud++; curiosNews(g, p, CN_SOAP); return; }
+  if (cause === "soap") { pSay(g, p, "soapslip", true); g.fx.thud++; curiosNews(g, p, CN_SOAP); if (SUNDRIES) sundriesWash(g, p); return; }
   pSay(g, p, "slip", true); g.fx.thud++;
   g.slips = (g.slips || 0) + 1;
   wTale(g, "ice", p);
@@ -2372,11 +2384,14 @@ function pSlide(g: Game, p: Peasant) {
    above it to catch.
    ------------------------------------------------------------------- */
 var P_FOOD = new Uint8Array(NMAT); P_FOOD[MAT.BREADBERRY] = P_FOOD[MAT.PLANT] = P_FOOD[MAT.FLOWER] = P_FOOD[MAT.SEED] = P_FOOD[MAT.WHEAT] = 1;
+P_FOOD[MAT.BREAD] = 1;   /* (a loaf: sundries.ts) */
 var P_WOOD = new Uint8Array(NMAT); P_WOOD[MAT.WOOD] = 1;
 var P_FLAM = new Uint8Array(NMAT);
 [...MEADOW, MAT.PIP, MAT.KINDLING, MAT.WOOD, MAT.PLANT, MAT.FLOWER, MAT.SEED, MAT.OIL, MAT.HONEY, MAT.GAS, MAT.GUNPOWDER, MAT.BLASTGUM, MAT.FIREWORK, MAT.NUKE, MAT.EMBER,
- MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.SAPLING, MAT.CROP, MAT.WHEAT, MAT.LAMP, MAT.COAL, MAT.TRESTLE].forEach(function (v) { P_FLAM[v] = 1; });
+ MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.SAPLING, MAT.CROP, MAT.WHEAT, MAT.LAMP, MAT.COAL, MAT.TRESTLE,
+ MAT.FLOUR, MAT.BREAD, MAT.PEPPER, MAT.TAR, MAT.SULFUR, MAT.THERMITE].forEach(function (v) { P_FLAM[v] = 1; });   /* (and the sundries that catch: sundries.ts) */
 var P_BANG = new Uint8Array(NMAT); P_BANG[MAT.GAS] = P_BANG[MAT.GUNPOWDER] = P_BANG[MAT.BLASTGUM] = P_BANG[MAT.FIREWORK] = P_BANG[MAT.NUKE] = 1;
+P_BANG[MAT.FLOUR] = P_BANG[MAT.THERMITE] = 1;   /* (flour flashes; thermite melts iron: sundries.ts) */
 var P_TINDER = new Uint8Array(NMAT); P_TINDER[MAT.KINDLING] = P_TINDER[MAT.WOOD] = P_TINDER[MAT.PLANT] = P_TINDER[MAT.FLOWER] = P_TINDER[MAT.SEED] = P_TINDER[MAT.OIL] = 1;
 
 /* the nearest cell of a kind they could reach from about where they stand: from their feet to just over their
@@ -2511,6 +2526,7 @@ function pReachFind(g: Game, p: Peasant, set, R: number, ok, rx: number, dn: num
    and a tree's crown (it ends in air) are not food. and leave a few of every patch, so it can grow back. (not wheat:
    wheat is grown to be eaten, all of it, and the field is sown again) */
 function pEdible(g: Game, x: number, y: number) {
+  if (pCell(g, x, y) === MAT.BREAD) return sundriesEdibleLoaf(g, x, y);   /* (a loaf, as it is: sundries.ts) */
   if (pCell(g, x, y) === MAT.BREADBERRY) return meadowHarvestRoot(g, y * g.gw + x, MAT.BREADBERRY) >= 0;
   var d, c, n = 0, dx, dy;
   for (d = 1; d <= 40; d++) {
@@ -3000,8 +3016,9 @@ function pTask(g: Game, p: Peasant) {
     if (k.act % 30 === 0) {
       if (!pEdible(g, k.x, k.y)) { p.task = null; return true; }
       c = g.m[j]; heatVacate(g, j);
-      pChips(g, k.x + 0.5, k.y + 0.5, 3, [SAND_PAL[MAT.PLANT][0], SAND_PAL[MAT.PLANT][100]]);
-      p.hunger = Math.max(0, p.hunger - (c === MAT.FLOWER ? 1000 : (c === MAT.WHEAT ? 900 : 700)) - lSeason(g, p)); p.bored = Math.max(0, p.bored - 100); k.n++;
+      pChips(g, k.x + 0.5, k.y + 0.5, 3, c === MAT.BREAD ? [SAND_PAL[MAT.BREAD][0], SAND_PAL[MAT.DOUGH][0]] : [SAND_PAL[MAT.PLANT][0], SAND_PAL[MAT.PLANT][100]]);
+      p.hunger = Math.max(0, p.hunger - (c === MAT.FLOWER ? 1000 : (c === MAT.WHEAT ? 900 : (c === MAT.BREAD ? 1200 : 700))) - lSeason(g, p)); p.bored = Math.max(0, p.bored - 100); k.n++;
+      if (c === MAT.BREAD) { if (p.sayT <= 0) pSay(g, p, "bread", true); sundriesNews(g, p, SN_LOAF); }   /* (sundries.ts) */
       if (c === MAT.WHEAT) achieve(g, "harvest");
       if (c === MAT.WHEAT && g.wDuckPalace) p.seed = Math.min(3, (p.seed || 0) + 1);   /* (a handful kept, for the duck palace: pleasures.ts) */
       if (p.sayT <= 0 && Math.random() < 0.5) pSay(g, p, c === MAT.FLOWER && Math.random() < 0.5 ? "flower" : (c === MAT.WHEAT && Math.random() < 0.6 ? "wheat" : "eat"));
@@ -3642,6 +3659,7 @@ function peasantsDraw(g: Game) {
     if (p.charred && p.zap <= 0) { pal[0] = p.pal[0] === p.pal[2] ? P_CHAR[2] : mix32(p.pal[0], P_CHAR[0]); }
     if (p.stingUntil > g.tick) pal[P_KEY.p] = (p.anim & 16) ? 0xff6441ec : 0xff47339e;
     if (CURIOS) curiosTint(g, p, pal);   /* (a glow, a green tinge: curios.ts) */
+    if (SUNDRIES && !g.thermal) sundriesTint(g, p, pal);   /* (floury: sundries.ts) */
     if (p.acid > 0) pal[2] = mix32(pal[2], SAND_PAL[MAT.ACID][irnd(256)]);
     /* the cold creeps in: blue first, then frosted white */
     if (p.cold > 60) { var fz = Math.min(0.75, p.cold / P_FREEZE); for (c = 0; c < 10; c++) if (c !== 3) pal[c] = blend32(pal[c], P_FROST, fz); }
@@ -3674,8 +3692,10 @@ function peasantsDraw(g: Game) {
     pBlit(g, p.hat.spr, ox + bend * p.dir, oy + bend, flip, rot, pal, p.fire > 0, light);
     var honey = p.honeyUntil - g.tick, boots = !g.thermal && honey > 0 && (honey > 60 || !!(honey & 8)) ? P_HONEY_GOLD : 0;
     if (!boots && CURIOS && !g.thermal) boots = curiosBoots(g, p);
+    if (!boots && SUNDRIES && !g.thermal) boots = sundriesBoots(g, p);   /* (tar: sundries.ts) */
     var glows = p.fire > 0 || (CURIOS && !g.thermal && curiosGlows(g, p));
     pBlit(g, body, ox, oy, flip, rot, pal, glows, light, boots);
+    if (SUNDRIES && rot === 0 && !g.thermal) sundriesFace(g, p, ox, oy);   /* (a held nose, a tongue: sundries.ts) */
     if (rot === 0 && !g.thermal) iDrawGear(g, p, ox, oy);   /* a bucket, a fishing rod, a bright idea (ideas.ts) */
     if (p.task && p.task.kind === "leave" && rot === 0 && !g.thermal) sDrawBundle(g, p, ox, oy);   /* (over the hills: storeys.ts) */
     if (p.pack && rot === 0 && !g.thermal) pDrawPack(g, p, ox, oy);   /* (oil.ts) */

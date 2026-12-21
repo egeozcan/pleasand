@@ -121,6 +121,17 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
   def(MAT.SOAP, 1.5, 0.05); def(MAT.FOAM, 4.0, 0.12); def(MAT.MUD, 2.5, 0.2);
   def(MAT.QUICKSILVER, 1.4, 0.3); def(MAT.FUMES, 1.4, 0.03); def(MAT.SPORES, 0.2, 0.02);
   def(MAT.SPRINGMOSS, 2.5, 0.06); def(MAT.GLOWCAP, 2.5, 0.06); def(MAT.PUFFBALL, 2.5, 0.06);
+  /* (sundries.ts) each family shares one capacity and has no phase worth, so its changes (dough to bread, sugar to
+     caramel to candy, tar and sand to road) move nothing on the books. ink is water with dye in it. stink holds heat as
+     air does, so it is born at the air's temperature. thermite holds heat as iron does. the two burning ones are made
+     from what was there, so their t0 only matters to a brush, which never paints them */
+  def(MAT.FLOUR, 1.2, 0.05); def(MAT.PEPPER, 1.2, 0.05); def(MAT.SULFUR, 1.2, 0.05); def(MAT.BURNSULFUR, 1.2, 0.05, 450);
+  def(MAT.DOUGH, 1.8, 0.04); def(MAT.BREAD, 1.8, 0.04);
+  def(MAT.SUGAR, 1.6, 0.08); def(MAT.CARAMEL, 1.6, 0.08, 180); def(MAT.CANDY, 1.6, 0.08);
+  def(MAT.INK, 4.0, 0.25);
+  def(MAT.TAR, 1.0, 0.05); def(MAT.ROAD, 1.0, 0.1);
+  def(MAT.STINK, 0.5, 0.03);
+  def(MAT.THERMITE, 1.5, 0.2); def(MAT.BURNTHERMITE, 1.5, 0.2, 2500);
 
   function hi(v: number, t: number, l: number) { HEAT_HI[v] = t; HEAT_HI_L[v] = l; }
   function lo(v: number, t: number, l: number) { HEAT_LO[v] = t; HEAT_LO_L[v] = l; }
@@ -170,10 +181,23 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
   hi(MAT.SOAP, 300, 0);
   hi(MAT.SPRINGMOSS, 250, 0); hi(MAT.GLOWCAP, 250, 0); hi(MAT.PUFFBALL, 400, 0);
   hi(MAT.SPORES, 150, 0);
+  /* (sundries.ts) flour scorches (its flash is its own turn's). dough bakes; bread soaks up 600 before it chars, which is
+     the baker's window, and the charring gives it back: overbaked, it is coal past its own catching point. sugar melts;
+     caramel sets into candy and candy melts again; caramel burns. ink freezes and boils as water. road softens into tar,
+     which catches late. sulfur and thermite light */
+  hi(MAT.FLOUR, 250, 0); hi(MAT.DOUGH, 150, 0); hi(MAT.BREAD, 400, 600);
+  hi(MAT.SUGAR, 160, 0); lo(MAT.CARAMEL, 90, 0); hi(MAT.CARAMEL, 230, 0); hi(MAT.CANDY, 120, 0);
+  hi(MAT.PEPPER, 200, 0);
+  lo(MAT.INK, 0, 640); hi(MAT.INK, 100, 1200);
+  hi(MAT.TAR, 480, 0); hi(MAT.ROAD, 450, 0);
+  hi(MAT.SULFUR, 230, 0); hi(MAT.THERMITE, 500, 0);
 
   HEAT_SRC[MAT.FIRE] = 750; HEAT_SRC[MAT.EMBER] = 700; HEAT_SRC[MAT.TORCH] = 1000;
   HEAT_POW[MAT.FIRE] = 200; HEAT_POW[MAT.EMBER] = 40; HEAT_POW[MAT.TORCH] = 400;
   HEAT_SRC[MAT.RIMESTONE] = HEAT_T0[MAT.RIMESTONE]; HEAT_POW[MAT.RIMESTONE] = -120;
+  /* (sundries.ts) burning sulfur: a low blue flame. burning thermite: as hot as anything in the valley, and a torch's power */
+  HEAT_SRC[MAT.BURNSULFUR] = 450; HEAT_POW[MAT.BURNSULFUR] = 30;
+  HEAT_SRC[MAT.BURNTHERMITE] = 2500; HEAT_POW[MAT.BURNTHERMITE] = 400;
 })();
 
 /* how much heat flows between two touching things, per degree of difference. two things
@@ -193,7 +217,7 @@ function heatTables() {
   }
   /* water on anything very hot does not just conduct: it boils against it, violently, and
      the bubbles carry the heat off far faster. so water quenches lava, and a hot plate hisses */
-  [MAT.WATER, MAT.SALTWATER, MAT.FIZZ, MAT.FOAM, MAT.MUD].forEach(function (w) {
+  [MAT.WATER, MAT.SALTWATER, MAT.FIZZ, MAT.FOAM, MAT.MUD, MAT.INK].forEach(function (w) {
     [MAT.LAVA, MAT.METAL, MAT.STONE, MAT.RUBBLE, MAT.TORCH, MAT.EMBER].forEach(function (h) {
       HEAT_KP[(w << MAT_SHIFT) | h] = HEAT_KP[(h << MAT_SHIFT) | w] = Math.max(HEAT_KP[(w << MAT_SHIFT) | h], LAVA_QUENCH);
     });
@@ -249,6 +273,8 @@ var HEAT_HS = new Float32Array(NMAT), HEAT_HLAT = new Float32Array(NMAT);
   HEAT_HS[MAT.FOAM] = HEAT_HS[MAT.WATER]; HEAT_HLAT[MAT.FOAM] = HEAT_HLAT[MAT.WATER];
   HEAT_HS[MAT.MUD] = C[MAT.STEAM] * (HEAT_HI[MAT.MUD] - A) + HEAT_HS[MAT.STEAM] + C[MAT.SAND] * (HEAT_HI[MAT.MUD] - A) - C[MAT.MUD] * (HEAT_HI[MAT.MUD] - A);
   HEAT_HLAT[MAT.MUD] = HEAT_HLAT[MAT.STEAM] - HEAT_HI_L[MAT.MUD];
+  /* (sundries.ts) ink is the same water, dyed: blooming and fading change nothing on the books */
+  HEAT_HS[MAT.INK] = HEAT_HS[MAT.WATER]; HEAT_HLAT[MAT.INK] = HEAT_HLAT[MAT.WATER];
 })();
 function heatF(sh) { return 0.7 + (sh & 63) / 105; }
 function heatLat(g: Game, i: number, L) { return L * heatF(g.sh[i]); }
@@ -371,6 +397,19 @@ function heatUp(g: Game, i: number, v: number) {
       if (Math.random() < 0.05) g.fx.hiss++;
       return paid;
     case MAT.QUICKSILVER: m[i] = g.aux[i] ? MAT.GOLD : MAT.FUMES; g.aux[i] = 0; g.vy[i] = 0; return 0;
+    /* (sundries.ts) dough bakes, bread chars, sugar and candy run, ink boils (the dye is lost), road softens into tar,
+       sulfur and thermite light and start burning down. pepper mostly catches; a grain in four puffs into smoke instead,
+       chosen by its shade, never a die (nor the tick, which the WebAssembly heat step may not have), so both steps agree */
+    case MAT.DOUGH: m[i] = MAT.BREAD; g.aux[i] = 0; g.vy[i] = 0; return 0;
+    case MAT.BREAD: m[i] = MAT.COAL; g.aux[i] = 0; g.vy[i] = 0; return 0;
+    case MAT.SUGAR: case MAT.CANDY: m[i] = MAT.CARAMEL; g.aux[i] = 0; g.vy[i] = 0; return 0;
+    case MAT.INK: m[i] = MAT.STEAM; g.aux[i] = 0; return 0;
+    case MAT.ROAD: m[i] = MAT.TAR; g.aux[i] = 0; g.vy[i] = 0; return 0;
+    case MAT.SULFUR: m[i] = MAT.BURNSULFUR; g.aux[i] = SUN_SULFUR_BURN; return 0;
+    case MAT.THERMITE: m[i] = MAT.BURNTHERMITE; g.aux[i] = SUN_THERMITE_BURN; return 0;
+    case MAT.PEPPER:
+      if ((g.sh[i] & 3) === 0) { m[i] = MAT.SMOKE; g.aux[i] = 0; g.vy[i] = 0; return 0; }
+      m[i] = MAT.FIRE; g.aux[i] = 0; g.sh[i] &= 127; return 0;
     case MAT.GUNPOWDER: sandBoom(g, i); return 0;
     case MAT.FIREWORK: sandLaunch(g, i); return 0;
     case MAT.NUKE: sandNuke(g, i); return 0;
@@ -385,6 +424,8 @@ function heatDown(g: Game, i: number, v: number) {
   /* water freezes. falling water, with nothing under it, freezes as it falls: snow */
   if (v === MAT.WATER || v === MAT.FIZZ) { m[i] = i + gw < m.length && m[i + gw] === MAT.EMPTY ? MAT.SNOW : MAT.ICE; g.aux[i] = 0; g.vy[i] = 0; }
   else if (v === MAT.FOAM) { m[i] = MAT.SNOW; g.aux[i] = 0; g.vy[i] = 0; }   /* (frozen froth: curios.ts) */
+  else if (v === MAT.INK) { m[i] = MAT.ICE; g.aux[i] = 0; g.vy[i] = 0; }   /* (the dye frozen out of it: sundries.ts) */
+  else if (v === MAT.CARAMEL) { m[i] = MAT.CANDY; g.aux[i] = 0; g.vy[i] = 0; }
   else if (v === MAT.STEAM) { m[i] = MAT.WATER; g.aux[i] = 0; g.vy[i] = 0; }
   else if (v === MAT.MORTAR) { m[i] = MAT.SAND; g.aux[i] = 0; g.vy[i] = 0; }   /* (frost in wet concrete: it never sets) */
   else if (v === MAT.LAVA) { j = g.aux[i]; m[i] = j === MAT.GLASS || j === MAT.METAL ? j : MAT.STONE; g.aux[i] = 0; g.vy[i] = 0; }

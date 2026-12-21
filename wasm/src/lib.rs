@@ -129,6 +129,26 @@ const BLASTGUM: u8 = 82;
 const POPSEED: u8 = 83;
 const LEAPOD: u8 = 84;
 const SPLITCAP: u8 = 87;
+/* sundries.ts: the powders move by the shared powder step, the three runny ones by the liquid step; flour, pepper, stink
+   and the two burning ones take their turns in JS. flour, dough, ink and tar also change on the meadow's beat, in JS */
+const FLOUR: u8 = 88;
+const DOUGH: u8 = 89;
+const BREAD: u8 = 90;
+const SUGAR: u8 = 91;
+const CARAMEL: u8 = 92;
+const CANDY: u8 = 93;
+const PEPPER: u8 = 94;
+const INK: u8 = 95;
+const TAR: u8 = 96;
+const ROAD: u8 = 97;
+const SULFUR: u8 = 98;
+const STINK: u8 = 99;
+const THERMITE: u8 = 100;
+const BURNSULFUR: u8 = 101;
+const BURNTHERMITE: u8 = 102;
+/* sundries.ts SUN_SULFUR_BURN, SUN_THERMITE_BURN: how long each burns, in its own turns */
+const SULFUR_BURN: u8 = 180;
+const THERMITE_BURN: u8 = 90;
 const MAT_SHIFT: usize = 7;
 const FIZZ_RISE: u8 = 42;
 /* curios.ts CURIO_SOAP_T: ash sinking through oil this hot turns to soap */
@@ -143,8 +163,8 @@ fn plant_tip(a: u8) -> bool {
 }
 
 /* how many kinds of thing this port knows the rules of */
-const KNOWN_MATS: i32 = SPLITCAP as i32 + 1;
-const ABI: i32 = 14;
+const KNOWN_MATS: i32 = BURNTHERMITE as i32 + 1;
+const ABI: i32 = 15;
 const FIRE_CAP: usize = 4096;
 static mut FIRE_BUF: [i32; FIRE_CAP] = [0; FIRE_CAP];
 
@@ -885,6 +905,40 @@ fn heat_up(g: &G, i: i32, v: u8) -> f64 {
             g.vy.s(i, 0);
             0.0
         }
+        /* (sundries.ts: heat.ts heatUp, case for case) */
+        DOUGH | BREAD | SUGAR | CANDY | ROAD => {
+            m.s(i, match v { DOUGH => BREAD, BREAD => COAL, ROAD => TAR, _ => CARAMEL });
+            g.aux.s(i, 0);
+            g.vy.s(i, 0);
+            0.0
+        }
+        INK => {
+            m.s(i, STEAM);
+            g.aux.s(i, 0);
+            0.0
+        }
+        SULFUR => {
+            m.s(i, BURNSULFUR);
+            g.aux.s(i, SULFUR_BURN);
+            0.0
+        }
+        THERMITE => {
+            m.s(i, BURNTHERMITE);
+            g.aux.s(i, THERMITE_BURN);
+            0.0
+        }
+        PEPPER => {
+            if (g.sh.g(i) & 3) == 0 {
+                m.s(i, SMOKE);
+                g.aux.s(i, 0);
+                g.vy.s(i, 0);
+            } else {
+                m.s(i, FIRE);
+                g.aux.s(i, 0);
+                g.sh.s(i, g.sh.g(i) & 127);
+            }
+            0.0
+        }
         GUNPOWDER => {
             unsafe { js_boom(i) };
             0.0
@@ -918,6 +972,10 @@ fn heat_down(g: &G, i: i32, v: u8) -> f64 {
         g.vy.s(i, 0);
     } else if v == FOAM {
         m.s(i, SNOW);
+        g.aux.s(i, 0);
+        g.vy.s(i, 0);
+    } else if v == INK || v == CARAMEL {
+        m.s(i, if v == INK { ICE } else { CANDY });
         g.aux.s(i, 0);
         g.vy.s(i, 0);
     } else if v == STEAM {
@@ -4436,7 +4494,7 @@ fn powder(g: &G, i: i32, x: i32, y: i32) {
         if !(nx < 0 || nx >= g.gw || ny >= g.gh) {
             let j = ny * g.gw + nx;
             if can(g, v, j) {
-                if v == MUD && rnd() >= 1.0 / 6.0 {
+                if (v == MUD || v == DOUGH || v == BREAD) && rnd() >= 1.0 / 6.0 {
                     return;
                 }
                 swap(g, i, j);
@@ -4568,7 +4626,7 @@ fn liquid(g: &G, i: i32, x: i32, y: i32) {
     if (v == FIZZ || v == HONEY) && fizz_turn(g, i, x, y, v) {
         return;
     }
-    if (v == WATER || v == OIL) && y + 1 < g.gh {
+    if (v == WATER || v == OIL || v == INK) && y + 1 < g.gh {
         let j = i + gw;
         if pair_flag(unsafe { &CANT }, v, m.g(j))
             && (y == 0 || pair_flag(unsafe { &NOFLOAT }, v, m.g(i - gw)))
@@ -4660,7 +4718,7 @@ fn liquid(g: &G, i: i32, x: i32, y: i32) {
             }
             let t = m.g(j);
             let mut p = 0.0;
-            if t == STONE || t == RUBBLE || t == BRICK || t == ORE || t == COAL || t == CONCRETE || t == FIREBRICK || t == MOONROCK {
+            if t == STONE || t == RUBBLE || t == BRICK || t == ORE || t == COAL || t == CONCRETE || t == FIREBRICK || t == MOONROCK || t == ROAD {
                 p = 0.006;
             } else if t == METAL || t == GIRDER || t == VALVE {
                 p = 0.003;
@@ -4677,6 +4735,7 @@ fn liquid(g: &G, i: i32, x: i32, y: i32) {
                 || t == FOAM
                 || t == PACKSNOW
                 || t == MORTAR
+                || matches!(t, FLOUR | DOUGH | BREAD | SUGAR | CANDY | PEPPER | SULFUR | THERMITE)
             {
                 p = 0.04;
             }
@@ -4712,16 +4771,19 @@ fn liquid(g: &G, i: i32, x: i32, y: i32) {
             return;
         }
     }
-    if v == HONEY && rnd() > ((g.t.g(i) as f64 + 4.0) / 100.0).clamp(0.02, 0.85) {
+    if (v == HONEY || v == CARAMEL) && rnd() > ((g.t.g(i) as f64 + 4.0) / 100.0).clamp(0.02, 0.85) {
+        return;
+    }
+    if v == TAR && rnd() > ((g.t.g(i) as f64 - 40.0) / 100.0).clamp(0.03, 0.85) {
         return;
     }
     if slide(g, i, x, y) {
         return;
     }
-    if spread(g, i, x, y, if v == LAVA || (v == HONEY && g.t.g(i) < 60.0) { 1 } else if tb(unsafe { &WET }, v) { 7 } else { 4 }) {
+    if spread(g, i, x, y, if v == LAVA || ((v == HONEY || v == CARAMEL || v == TAR) && g.t.g(i) < 60.0) { 1 } else if tb(unsafe { &WET }, v) || v == INK { 7 } else { 4 }) {
         return;
     }
-    if v != LAVA && v != MORTAR && v != HONEY && y > 0 && g.m.g(i - g.gw) == EMPTY {
+    if v != LAVA && v != MORTAR && v != HONEY && v != CARAMEL && v != TAR && y > 0 && g.m.g(i - g.gw) == EMPTY {
         press_candidate(g, i);
     }
 }
@@ -4954,7 +5016,9 @@ fn turn(g: &G, i: i32, x: i32, y: i32, v: u8) {
             fall(g, i, x, y, v);
         }
         SAND | ASH | GUNPOWDER | SALT | SEED | PIP | SNOW | LITTER | SOAP | FOAM | MUD => powder(g, i, x, y),
+        SUGAR | SULFUR | THERMITE | DOUGH | BREAD => powder(g, i, x, y),
         FIREWORK | NUKE | BLASTGUM | POPSEED => unsafe { js_turn(i, x, y, v as i32) },
+        FLOUR | PEPPER | STINK | BURNSULFUR | BURNTHERMITE => unsafe { js_turn(i, x, y, v as i32) },
         _ if tb(unsafe { &LIQ }, v) => liquid(g, i, x, y),
         PLANT | EMBER | TORCH | SOIL | FAUCET | DRAIN | GRATE => statics(g, i, x, y, v),
         ICE => {}
@@ -5609,7 +5673,7 @@ fn sand_step(g: &G, parity: i32) {
         if kf == (ki as f64) && ki < g.n {
             let i = g.plist.g(ki);
             let v = m.g(i);
-            if tb(unsafe { &LIQ }, v) && v != LAVA && v != HONEY && !(v == FIZZ && g.aux.g(i) != 0) && i >= gw && m.g(i - gw) == EMPTY {
+            if tb(unsafe { &LIQ }, v) && v != LAVA && v != HONEY && v != CARAMEL && v != TAR && !(v == FIZZ && g.aux.g(i) != 0) && i >= gw && m.g(i - gw) == EMPTY {
                 pressure(g, i, i / gw);
             }
         }
@@ -5630,6 +5694,8 @@ static mut LIT: [u32; 32768] = [0; 32768];
 static mut WETS: [u32; 256] = [0; 256];
 static mut DEEP: [u32; 7 * 17 * 256] = [0; 7 * 17 * 256];
 static mut DEEP_SLOT: [u8; 256] = [0; 256];
+/* sundries.ts INK_PAL: ink by its colour (1 to 6), strength (0 to 7) and shade */
+static mut INKP: [u32; 6 * 8 * 256] = [0; 6 * 8 * 256];
 static mut MUSH: [u32; 256] = [0; 256];
 static mut GLOWP: [u32; 1024] = [0; 1024];
 static mut LEAF: [u8; 256] = [0; 256];
@@ -5639,6 +5705,8 @@ static mut COLS: [u32; 16] = [0; 16];
 static mut GLOW_N: i32 = 1;
 static mut GLOW_T0: f64 = 400.0;
 static mut GLOW_STEP: f64 = 10.0;
+/* sundries.ts ROAD_DASH: the road's yellow dash, #f0c840 */
+const ROAD_DASH: u32 = 0xff40c8f0;
 const K_HAZE: usize = 0;
 const K_CHILL: usize = 1;
 const K_COLD: usize = 2;
@@ -6065,6 +6133,20 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                 px.s(i, pal(v, s));
                 gp.s(i, pal(v, if ((x + y + (flick >> 2)) & 7) < 4 { 0 } else { 3 }));
                 hot += 1;
+            } else if v == INK {
+                /* (sundries.ts inkColour) */
+                let a = aux.g(i);
+                let c = if (a & 7) < 1 || (a & 7) > 6 { 3 } else { (a & 7) as usize };
+                px.s(i, unsafe { *INKP.get_unchecked(((c - 1) * 8 + ((a >> 3) & 7) as usize) * 256 + s as usize) });
+            } else if v == BURNSULFUR || v == BURNTHERMITE {
+                /* (sundries.ts) a flicker, by the shade and the clock */
+                let c = pal(v, (s + flick) & 3);
+                px.s(i, c);
+                gp.s(i, c);
+                hot += 1;
+            } else if v == ROAD && y > 0 && tb(airy, m.g(i - gw)) && ((x >> 2) & 3) == 0 {
+                /* the dash, along the top (sundries.ts) */
+                px.s(i, ROAD_DASH);
             } else {
                 px.s(i, if y > 0 && m.g(i - gw) == EMPTY { lit(v, s) } else { pal(v, s) });
                 if v == TORCH && y > 0 {
@@ -6148,6 +6230,7 @@ pub extern "C" fn sim_tab(k: i32) -> i32 {
             56 => GLOWP.as_mut_ptr() as usize,
             57 => LEAF.as_mut_ptr() as usize,
             58 => COLS.as_mut_ptr() as usize,
+            59 => INKP.as_mut_ptr() as usize,
             40 => (&raw mut RNG_STATE) as usize,
             41 => CNT.as_mut_ptr() as usize,
             42 => FIRE_BUF.as_mut_ptr() as usize,
@@ -6451,12 +6534,11 @@ pub extern "C" fn sim_find(start: u32, kind: u32) -> i32 {
                     i += 64;
                 }
             } else if kind == 1 {
-                let target = u8x16_splat(BREADBERRY);
                 while i + 64 <= n {
-                    let h0 = u8x16_ge(v128_load_p(g.m, i), target);
-                    let h1 = u8x16_ge(v128_load_p(g.m, i + 16), target);
-                    let h2 = u8x16_ge(v128_load_p(g.m, i + 32), target);
-                    let h3 = u8x16_ge(v128_load_p(g.m, i + 48), target);
+                    let h0 = meadow_hit(v128_load_p(g.m, i));
+                    let h1 = meadow_hit(v128_load_p(g.m, i + 16));
+                    let h2 = meadow_hit(v128_load_p(g.m, i + 32));
+                    let h3 = meadow_hit(v128_load_p(g.m, i + 48));
                     if v128_any_true(v128_or(v128_or(h0, h1), v128_or(h2, h3))) {
                         break;
                     }
@@ -6485,7 +6567,7 @@ pub extern "C" fn sim_find(start: u32, kind: u32) -> i32 {
                 let v = v128_load_p(g.m, i);
                 let hit = match kind {
                     0 => i8x16_eq(v, u8x16_splat(STEAM)),
-                    1 => u8x16_ge(v, u8x16_splat(BREADBERRY)),
+                    1 => meadow_hit(v),
                     _ => v128_or(i8x16_eq(v, u8x16_splat(LITTER)),
                         v128_or(i8x16_eq(v, u8x16_splat(PLANT)), i8x16_eq(v, u8x16_splat(FLOWER)))),
                 };
@@ -6500,13 +6582,26 @@ pub extern "C" fn sim_find(start: u32, kind: u32) -> i32 {
             let v = g.m.g(i as i32);
             if match kind {
                 0 => v == STEAM,
-                1 => v >= BREADBERRY,
+                1 => v >= BREADBERRY && !meadow_skip(v),
                 _ => matches!(v, PLANT | FLOWER | LITTER),
             } { return i as i32; }
             i += 1;
         }
         -1
     }
+}
+/* the meadow's beat looks at the meadow, the curios and four of the sundries (meadow.ts MEADOW_SKIP: sundries.ts) */
+#[inline(always)]
+fn meadow_skip(v: u8) -> bool {
+    v >= FLOUR && !matches!(v, FLOUR | DOUGH | INK | TAR)
+}
+#[cfg(target_feature = "simd128")]
+#[inline(always)]
+fn meadow_hit(v: v128) -> v128 {
+    let lo = v128_and(u8x16_ge(v, u8x16_splat(BREADBERRY)), u8x16_lt(v, u8x16_splat(FLOUR)));
+    let some = v128_or(v128_or(i8x16_eq(v, u8x16_splat(FLOUR)), i8x16_eq(v, u8x16_splat(DOUGH))),
+                       v128_or(i8x16_eq(v, u8x16_splat(INK)), i8x16_eq(v, u8x16_splat(TAR))));
+    v128_or(lo, some)
 }
 /* scan live g.m for FIRE or EMBER cells into FIRE_BUF in row-major order; returns count (0..=FIRE_CAP) or -1 on overflow */
 #[no_mangle]

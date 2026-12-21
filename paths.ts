@@ -107,7 +107,7 @@ function navStand1(g: Game, x: number, y: number) {
   return 0;
 }
 /* somewhere they would rather not be: fire, lava, acid or a drain in or under them, or ground too hot to stand on */
-function navBad(c: number) { return HOT[c] || c === MAT.ACID || c === MAT.DRAIN; }
+function navBad(c: number) { return HOT[c] || c === MAT.ACID || c === MAT.DRAIN || c === MAT.CARAMEL; }   /* (caramel runs hot: sundries.ts) */
 /* a drain where they stand, under them, or under either side: it has them (peasants.ts pStep) */
 function navDrainAt(g: Game, x: number, y: number) {
   return pCell(g, x, y) === MAT.DRAIN || pCell(g, x, y + 1) === MAT.DRAIN || pCell(g, x - 1, y + 1) === MAT.DRAIN || pCell(g, x + 1, y + 1) === MAT.DRAIN;

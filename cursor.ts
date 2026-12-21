@@ -308,7 +308,7 @@ function curWhole(g: Game, s: Site) { for (var k = 0; k < s.plan.length; k++) if
 function curOk(g: Game, e) { return bOk(g, e) || (e.v === MAT.CROP && g.m[e.i] === MAT.WHEAT); }
 /* nothing a FEED would mend */
 function curFine(g: Game, p: Peasant) {
-  return !(p.stingUntil > g.tick) && !(p.mudUntil > g.tick) && !(p.giggleUntil > g.tick) && !(p.woozyUntil > g.tick) && !(p.hunger > I_FED) && !p.fire && !(p.cold > 0) && !(p.warm > 0) && !(p.acid > 0) && !(p.stun > 0) && !(p.panic > 0) && !(p.breath < P_BREATH) && !(p.lava > 0);
+  return !(p.stingUntil > g.tick) && !(p.mudUntil > g.tick) && !(p.giggleUntil > g.tick) && !(p.woozyUntil > g.tick) && !(p.hunger > I_FED) && !p.fire && !(p.cold > 0) && !(p.warm > 0) && !(p.acid > 0) && !(p.stun > 0) && !(p.panic > 0) && !(p.breath < P_BREATH) && !(p.lava > 0) && !(SUNDRIES && sundriesTroubled(g, p));
 }
 function curWitnesses(g: Game, x: number, y: number, but?) {
   var out = [];
@@ -832,6 +832,7 @@ function curLines(g: Game, c, t, n: number) {
     else if (p.thornSafe > g.tick) lab("BRIARS", "protected for " + Math.ceil((p.thornSafe - g.tick) / 60) + "s");
     if (p.honeyUntil > g.tick) lab("BOOTS", "sticky with honey. " + Math.ceil((p.honeyUntil - g.tick) / 60) + "s left");
     if (CURIOS) curiosLines(g, p, lab);   /* (mud, a glow, the giggles, fumes: curios.ts) */
+    if (SUNDRIES) sundriesLines(g, p, lab);   /* (flour, sugar, pepper, ink, tar, stink: sundries.ts) */
     var all = g.curAll, bars = curBars(g, p);
     for (k = 0; k < bars.length; k++) if (all || bars[k].bad) L.push(bars[k]);
     lab("WANTS", curWants(g, p));

@@ -334,7 +334,9 @@ function curiosFits(g: Game, x: number, y: number) {
 function curiosBody(g: Game, p: Peasant, fx: number, fy: number, cf: number, cm: number, ch: number, cb: number) {
   var t = g.tick, side = pCell(g, fx + p.dir, fy);
   /* nothing curious about them, and no curio at hand: the usual (and no dice drawn) */
-  if (cf < MAT.SOAP && cm < MAT.SOAP && ch < MAT.SOAP && cb < MAT.SOAP && side !== MAT.GLOWCAP && !(p.mudUntil > t)) return false;
+  /* (the sundries, past FLOUR, are not curious either: sundries.ts) */
+  if ((cf < MAT.SOAP || cf >= MAT.FLOUR) && (cm < MAT.SOAP || cm >= MAT.FLOUR) && (ch < MAT.SOAP || ch >= MAT.FLOUR) &&
+      (cb < MAT.SOAP || cb >= MAT.FLOUR) && side !== MAT.GLOWCAP && !(p.mudUntil > t)) return false;
   /* quicksilver holds them up: in it, they come up out of it, a cell a tick, before they could swim or run short of air */
   var fj = fy * g.gw + fx;
   /* only where there is room to stand on top of the pool, here and a step ahead (unless ahead is a wall): under a roof

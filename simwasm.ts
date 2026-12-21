@@ -87,7 +87,7 @@ var SIM_WASM = !(typeof location !== "undefined" && location && /[?&]js(&|=|$)/.
 /* (the module, compiled once; the instance and its views, made at the first step that wants them) */
 var SIM_MOD: WebAssembly.Module = null, SIM: Sim = null, SIM_DEAD = false, SIM_BUSY = false;
 /* how many kinds of thing the Rust knows the rules of: a MAT it does not know, and the JS plays the world */
-var SIM_ABI = 14;
+var SIM_ABI = 15;
 var SIM_FIRE_BUF: Int32Array = null;
 
 function simBytes(s: string) {
@@ -347,6 +347,9 @@ function simPushDrawPalettes(S: Sim): boolean {
   var srcCols = [HAZE_TINT, CHILL_TINT, COLD_TINT, WIN_DARK, DOOR_KNOB, P_SKIN32, INERT_GLINT, LAVA_COOL, LAVA_WARM,
                  LAVA_HOT, LAVA_GLASS, LAVA_METAL];
   for (k = 0; k < 12; k++) cols[k] = srcCols[k] >>> 0;
+  /* ink, by colour and strength (sundries.ts) */
+  if (typeof INK_PAL === "undefined" || INK_PAL.length !== 6 * 8 * 256) return false;
+  new Uint32Array(buf, ex.sim_tab(59), INK_PAL.length).set(INK_PAL);
   ex.sim_draw_consts(gn, GLOW_T0, GLOW_STEP);
   return true;
 }

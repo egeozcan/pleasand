@@ -1277,8 +1277,9 @@ function handDraw(g: Game, X0, X1, thermal?: boolean) {
     else if (v === MAT.STAINED) col = SAND_PAL[v][c[k + 3] % 3];
     else if (v === MAT.DOOR && c[k + 3] === 5) col = DOOR_KNOB;
     else if (v === MAT.QUICKSILVER && c[k + 3]) col = blend32(SAND_PAL[v][c[k + 4]], SAND_PAL[MAT.GOLD][c[k + 4]], 0.45);   /* (with gold in it: curios.ts) */
+    else if (v === MAT.INK) col = inkColour(c[k + 3], c[k + 4]);   /* (its colour: sundries.ts) */
     else col = SAND_PAL[v][c[k + 4]];
-    if (v === MAT.EMBER || v === MAT.LAMP || v === MAT.TORCH || v === MAT.GLOWCAP) { gp[i] = col; hot++; }
+    if (v === MAT.EMBER || v === MAT.LAMP || v === MAT.TORCH || v === MAT.GLOWCAP || v === MAT.BURNSULFUR || v === MAT.BURNTHERMITE) { gp[i] = col; hot++; }
     else if (t > 450) { f = glowMix(t); col = blend32(col, glowCol(t), f); if (t > 560) { gp[i] = blend32(0xff000000, col, f); hot++; } }
     px[i] = col;
   }

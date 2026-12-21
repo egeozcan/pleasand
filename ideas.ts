@@ -2093,6 +2093,8 @@ function iChipIn(g: Game, r: string, n: number, x?: number, R?: number, but?: Pe
   return got;
 }
 function iTaskWatch(g: Game, p: Peasant, k: Task) {
+  /* (thermite burning through iron: over when it burns out, or when the iron runs their way, and it is nobody's idea. sundries.ts) */
+  if (k.of === "thermite" && (g.tick > k.until || ++k.t > 2400 || sundriesWatchOver(g, p, k))) { p.bored = 0; return iDone(p, true); }
   if (g.tick > k.until || ++k.t > 2400) { p.bored = 0; wSpark(g, p, k.of === "geyser" ? "baths" : "theatre"); return iDone(p, true); }   /* (or, hot water out of the ground: what if the pond. but warm) */   /* (what if we did it again. on purpose. with chairs: wonders.ts) */
   var gx = k.x + k.side * (I_FEST_CLEAR + 2 + (p.id % 6)), fy = Math.floor(p.y);   /* (out from under the sparks) */
   if (Math.abs(p.x - gx - 0.5) > 2 || Math.abs(fy - k.y) > 6) {
@@ -2240,7 +2242,7 @@ function iMood(g: Game, p: Peasant) {
   if (k.kind === "fish") return !k.bob ? "is off fishing" : (k.tug ? "has a bite!" : "is fishing. " + (k.n ? "caught " + k.n + " so far" : "nothing yet"));
   if (k.kind === "festival" && k.gold) return k.on ? "is putting on a fireworks show, with a golden finale" : "is setting up for a fireworks show";
   if (k.kind === "festival") return k.on ? "is putting on a fireworks show" : "is setting up for a fireworks show";
-  if (k.kind === "watch") return k.of === "geyser" ? "is watching the fountain" : "is watching the fireworks";
+  if (k.kind === "watch") return k.of === "geyser" ? "is watching the fountain" : k.of === "thermite" ? "is watching the thermite burn" : "is watching the fireworks";
   if (k.kind === "visit") return (s = bSite(g, k.site)) ? "is visiting " + bLabel(s) : "is visiting a grave";
   if (k.kind === "admire") return (s = bSite(g, k.site)) ? "is standing in front of " + bLabel(s) + ", thinking" : "is off to see the statue";
   if (k.kind === "build" && (s = bSite(g, k.site)) && s.kind === "statue") return (s.repair ? "is mending " : "is carving ") + bLabel(s);

@@ -411,6 +411,7 @@ function meadowStepCell(g: Game, i: number, echoes: number[], rushes: number[]) 
   if (v < MAT.BREADBERRY) return;
   if (v === MAT.PIP) { if (!plantWinter(g)) meadowPip(g, i); return; }
   if (curiosIs(v)) { if (CURIOS) curiosNote(i); return; }   /* (their turn comes after: curios.ts) */
+  if (v >= MAT.FLOUR) { if (SUNDRIES && !MEADOW_SKIP[v]) sundriesNote(i); return; }   /* (and so do these: sundries.ts) */
   if (!meadowPlant(v)) return;
   var age = aux[i], root = meadowRoot(g, i);
   if (root < 0 || (age < MEADOW_STEM && !meadowGround(g, i)) || meadowStressed(g, i, root)) {
@@ -468,7 +469,7 @@ function meadowStep(g: Game) {
   var scan = simScanner(m);
   if (scan) {
     for (var i = 0; i < n; i++) {
-      if (m[i] < MAT.BREADBERRY) {
+      if (m[i] < MAT.BREADBERRY || MEADOW_SKIP[m[i]]) {
         i = scan.sim_find(i + 1, SIM_FIND_MEADOW);
         if (i < 0) break;
       }
@@ -485,12 +486,12 @@ function meadowStep(g: Game) {
       for (var w = 0; w < 4; w++) {
         if ((m32[q + w] & 0xC0C0C0C0) === 0) continue;
         var base = (q + w) << 2;
-        for (var c = 0; c < 4; c++) if (m[base + c] >= MAT.BREADBERRY) meadowStepCell(g, base + c, echoes, rushes);
+        for (var c = 0; c < 4; c++) if (m[base + c] >= MAT.BREADBERRY && !MEADOW_SKIP[m[base + c]]) meadowStepCell(g, base + c, echoes, rushes);
       }
     }
-    for (var i = q << 2; i < n; i++) if (m[i] >= MAT.BREADBERRY) meadowStepCell(g, i, echoes, rushes);
+    for (var i = q << 2; i < n; i++) if (m[i] >= MAT.BREADBERRY && !MEADOW_SKIP[m[i]]) meadowStepCell(g, i, echoes, rushes);
   } else {
-    for (var i = 0; i < n; i++) if (m[i] >= MAT.BREADBERRY) meadowStepCell(g, i, echoes, rushes);
+    for (var i = 0; i < n; i++) if (m[i] >= MAT.BREADBERRY && !MEADOW_SKIP[m[i]]) meadowStepCell(g, i, echoes, rushes);
   }
   if (rushes.length) meadowBurn(g, rushes);
   for (var k = 0; k < echoes.length; k += 2) meadowEcho(g, echoes[k], echoes[k + 1]);
