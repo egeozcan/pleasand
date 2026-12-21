@@ -135,19 +135,22 @@ module.exports = function (test, check) {
   test("sundries: each stroke of ink is the next colour, red, yellow, blue, and the eyedropper takes one up", function () {
     var h = H.open({ seed: 3, gw: 272 }), g = h.g, w = h.game;
     h.select("INK"); g.size = 1;
-    var seen = [];
+    var seen = [], told = [];
     for (var k = 0; k < 4; k++) {
       var x = 100 + k * 10;
       h.fill(x - 2, 21, 5, 1, "STONE"); h.fill(x - 2, 14, 1, 8, "STONE"); h.fill(x + 2, 14, 1, 8, "STONE");
+      told.push(w.inkComing(g));   /* (what the bar says the next stroke will be) */
       h.tap(x, 17); h.step(1);
       var c = 0; for (var y = 15; y < 21; y++) for (var dx = -1; dx <= 1; dx++) { var i = y * g.gw + x + dx; if (g.m[i] === h.mat.INK) c = g.aux[i] & 7; }
       seen.push(c);
     }
     check(seen.join() === "1,2,3,1", "the strokes were not red, yellow, blue, red: " + seen.join());
+    check(told.join() === seen.join(), "the bar named " + told.join() + " for strokes that came out " + seen.join());
     /* the eyedropper on a purple drop: the next stroke is purple */
     var j = 30 * g.gw + 150; g.m[j] = h.mat.INK; g.aux[j] = 6 | (7 << 3);
     g.cx = 150; g.cy = 30; w.sandEyedrop(g);
     check(h.pick[g.sel].name === "INK" && g.inkNext === 6, "the eyedropper did not take up the purple");
+    check(w.inkComing(g) === 6, "after the eyedropper the bar does not name the purple");
     w.inkPress(g);
     check(g.inkNext === 6, "the stroke after the eyedropper was not the colour it took up");
   });

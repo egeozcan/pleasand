@@ -1221,6 +1221,10 @@ flowing and sand will start falling when time resumes.
   one end and look for the footprints.
 - **Cut the iron.** Lay a plate of Metal over a gap, heap Thermite on it and touch it with a Torch.
   Watch the villagers gather to see it burn through.
+- **Sweets and a crash.** Heap Sugar beside a path and hold a Torch to it. It runs as caramel and sets
+  into candy. A peckish villager who licks it rushes about hopping, and then slows to a crawl.
+- **Bless you.** Sprinkle a pinch of Pepper over a villager's head. Wait for "ah... ah..." and the
+  ACHOO that blows the light stuff in front of them along and puts the ducks to flight.
 
 - **Return the favour.** Pause by an open pool about four peasants deep
   and level with the bank. With PEASANT, click just above the bank about

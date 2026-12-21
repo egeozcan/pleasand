@@ -1880,7 +1880,7 @@ function drawPanel(g: Game, c) {
   else if (g.camNote > g.t) line = "G  nobody lives here. this is the middle of the valley";
   else if (hov < 0 && mh < 0 && !tui && !(g.mx >= PANEL && g.my >= MAP_Y) && (cl = sundriesBanner(g.t))) line = cl;   /* (a new brush to try: sundries.ts) */
   else if (g.mx >= PANEL && ((g.my >= MAP_Y && g.my < BAR_Y) || g.stripDrag)) line = tui ? "THE VALLEY  drag it to look along. or two fingers on the field. VILLAGE goes home" : "THE VALLEY  drag to look along it. swipe sideways, Shift-wheel or \u2190/\u2192. G goes home";
-  else line = info.name + "  " + (SUNDRIES && info.m === MAT.INK && !info.tool ? "next stroke: " + INK_NAMES[inkNext(g)] + ". " : "") + info.desc;   /* (sundries.ts) */
+  else line = info.name + "  " + (SUNDRIES && info.m === MAT.INK && !info.tool ? "next stroke: " + INK_NAMES[inkComing(g)] + ". " : "") + info.desc;   /* (sundries.ts) */
   /* what is under the cursor, and how hot it is, on the right (over the strip: what is along there) */
   var rd = TUI.open && tui ? "" : inPlay(g) && !hp && !hd && !cart ? cellReadout(g, cellAt(g)) : (g.mx >= PANEL && g.my >= MAP_Y && g.my < BAR_Y ? stripReadout(g, stripCol(g, g.mx)) : "");
   var season = seasonStatus(g);

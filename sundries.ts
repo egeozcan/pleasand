@@ -259,6 +259,8 @@ function inkPress(g: Game) {
   if (g.inkNext == null || g.inkFresh) { g.inkNext = inkNext(g); g.inkFresh = false; }
   else inkStep(g);
 }
+/* the colour the next press will paint, as inkPress will choose it (the bar's "next stroke") */
+function inkComing(g: Game) { var c = inkNext(g); return g.inkNext == null || g.inkFresh ? c : c >= 3 ? 1 : c + 1; }
 /* (colour, strength, shade): water's own colour, a little down, dyed by how strong it is */
 var INK_PAL = new Uint32Array(6 * 8 * 256);
 /* the road's yellow dash, #f0c840 (wasm/src/lib.rs ROAD_DASH) */
