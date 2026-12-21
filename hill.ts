@@ -1378,7 +1378,7 @@ function hlScrapeSide(g: Game, mid: number, sg: number, want: number) {
     if (!bad && (G < 2 || G >= g.gh - 2)) bad = true;
     for (k = 0; k < g.sites.length && !bad; k++) {
       var t = g.sites[k], off = t.hill ? HL_SCRAPEOFF : 2;
-      if (x >= t.x0 - off && x <= t.x1 + off && G >= t.y0 - 4 && G <= t.y1 + 4) bad = true;
+      if (bOverlaps(t, x - off, G - 4, x + off, G + 4)) bad = true;
     }
     var n = 0;
     for (y = G; !bad && y < G + 2 && sand < want; y++) {

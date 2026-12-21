@@ -490,7 +490,7 @@ function mSpoilAt(g: Game, s: Site, x: number) {
   if (G < 2 || !AIRY[g.m[(G - 1) * g.gw + x]]) return -1;
   for (k = 0; k < g.sites.length; k++) {
     t = g.sites[k];
-    if (t !== s && x >= t.x0 - 2 && x <= t.x1 + 2 && G >= t.y0 - 3 && G <= t.y1 + 3) return -1;
+    if (t !== s && bOverlaps(t, x - 2, G - 3, x + 2, G + 3)) return -1;
     /* (nor anywhere it could slide down into the place to stand at a furnace's mouth, or a pump) */
     for (var q = 0; t.spots && q < t.spots.length; q++) if (Math.abs(x - t.spots[q].x) <= (t.spots[q].r || 10) && Math.abs(G - t.spots[q].y) <= 12) return -1;
   }
@@ -711,7 +711,7 @@ function mSpotOther(g: Game, s: Site, x: number, y: number) {
   if (!bMarked(g, x, y)) return false;
   for (var k = 0; k < g.sites.length; k++) {
     var t = g.sites[k];
-    if (t === s || x < t.x0 || x > t.x1 || y < t.y0 || y > t.y1) continue;
+    if (t === s || !bOverlaps(t, x, y, x, y)) continue;
     for (var n = 0, i = y * g.gw + x; n < t.plan.length; n++) if (t.plan[n].i === i) return true;
   }
   return false;
@@ -802,7 +802,7 @@ function mBore(g: Game, x: number, B) {
   for (y = B - M_ROOF - 1; y <= B + 2; y++) for (k = -1; k <= 1; k++) if (mLoose(pCell(g, x + k, y))) return false;
   for (k = 0; k < g.sites.length; k++) {
     var t = g.sites[k];
-    if (!t.mine && x >= t.x0 - 1 && x <= t.x1 + 1 && B + 2 >= t.y0 && B - M_ROOF - 3 <= t.y1) return false;
+    if (!t.mine && bOverlaps(t, x - 1, B - M_ROOF - 3, x + 1, B + 2)) return false;
   }
   return true;
 }

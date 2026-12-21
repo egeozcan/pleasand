@@ -461,7 +461,7 @@ type RaisedKind = "tower" | "statue" | "furnace" | "observatory" | "theatre";
 
 function plFirm(g: Game, i: number) {
   var c = g.m[i];
-  return SOLID[c] && !P_PASS[c] && (!WOODY[c] || c === MAT.PLANK) && !skyFootBad(c) && !navBad(c) && !P_BANG[c];
+  return SOLID[c] && !P_PASS[c] && (!WOODY[c] || c === MAT.PLANK) && !skyFootBad(c) && !navBad(c) && !P_BANG[c] && c !== MAT.POPSEED;
 }
 /* The ladder needs three level feet. Each half of a post may land at
    a different height, including on the ridge of a finished roof. */
@@ -510,7 +510,9 @@ function plBuilding(g: Game, p: Peasant, kind: RaisedKind) {
         if (wonder && (wSandNo(g, xa, xb) || (g.tip && xa <= g.tip.x + 8 && xb >= g.tip.x - 8))) continue;
         var r = plPlan(g, xa, width, d, true, tops);
         if (!r || r.P - head < 4) continue;
-        if (g.sites.some(s => bOverlaps(s, xa, r.P - head, xb, r.P))) continue;
+        /* A drain also needs its banks free for future work (tDrainClaimed). */
+        if (g.sites.some(s => bOverlaps(s, xa, r.P - head, xb, r.P) ||
+            (s.kind === "rain drain" && bOverlaps(s, xa - 1, r.P - 1, xb + 1, r.box[3] + 2)))) continue;
         var clear = true;
         for (var x = xa; x <= xb && clear; x++) {
           if (hlOn(g, x)) clear = false;

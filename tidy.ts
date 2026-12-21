@@ -853,7 +853,7 @@ function tDrainClaimed(g: Game, x: number, top: number, own?: Site) {
   for (var s of g.sites) {
     if (s === own) continue;
     if (s.kind === "rain drain" && Math.abs(s.cx - x) < 24 && Math.abs(s.y0 - top) < 12) return true;
-    if (x + 2 >= s.x0 - 1 && x - 2 <= s.x1 + 1 && top + 4 >= s.y0 - 1 && top <= s.y1 + 2) return true;
+    if (bOverlaps(s, x - 3, top - 2, x + 3, top + 5)) return true;
   }
   return false;
 }
@@ -1149,7 +1149,7 @@ function tGroundBusy(g: Game, x: number, G, up?: number) {
   var ash = up >= TD_LUMP && tAshAt(g, x, G);
   for (var k = 0; k < g.sites.length; k++) {
     var s = g.sites[k];
-    if (x >= s.x0 - 3 && x <= s.x1 + 3 && G >= s.y0 - 8 && G <= s.y1 + 4 && !(ash && !tAshKeeps(s))) return true;
+    if (bOverlaps(s, x - 3, G - 4, x + 3, G + 8) && !(ash && !tAshKeeps(s))) return true;
   }
   if (g.tSpoil && g.tSpoil[x >> 2]) return true;
   return !!g.tip && Math.abs(x - g.tip.x) <= 10;

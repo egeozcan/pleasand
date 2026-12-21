@@ -56,8 +56,10 @@ module.exports = function (test, check, sim) {
     p = valley(w, true, 48);
     check(!w.mPlanTower(g, p), "no headroom over the lookout");
     p = valley(w);
-    for (let x = 0; x < g.gw; x++) if (x % 5) w.sandPlace(g, 140 * g.gw + x, w.MAT.ICE);
-    check(!w.mPlanFurnace(g, p), "stood on ice");
+    for (const mat of [w.MAT.ICE, w.MAT.POPSEED]) {
+      for (let x = 0; x < g.gw; x++) if (x % 5) w.sandPlace(g, 140 * g.gw + x, mat);
+      check(!w.mPlanFurnace(g, p), "stood on ice or a popseed");
+    }
     p = valley(w);
     for (let y = 0; y < 140; y++) for (const x of [133, 137]) w.sandPlace(g, y * g.gw + x, w.MAT.STONE);
     check(!w.mPlanTower(g, p), "unreachable ladder");
@@ -152,6 +154,31 @@ module.exports = function (test, check, sim) {
       if (!quarryFirst) pit = quarry();
       check(!pit.plan.some(e => f.feet.includes(e.i)), "quarry will dig up a support");
     }
+  });
+
+  test("raised buildings: drains, sand scrapes and mine galleries spare the ladder footing", () => {
+    const w = sim.load(1), g = w.g;
+    let p = valley(w);
+    g.know.bucket = g.know.dig = "BEN";
+    w.sandPlace(g, 140 * g.gw + 134, w.MAT.PLANK);
+    w.sandPlace(g, 140 * g.gw + 135, w.MAT.TURF);
+    sim.build(w, w.bHousePlan(g, g.peasants[5], 141, 140, [], []));
+    check(w.tDrainPlot(g, 137, 140) && w.mPlanTower(g, p), "expected a potential drain and a tower");
+    const wet = 139 * g.gw + 137;
+    w.sandPlace(g, wet, w.MAT.WATER);
+    check(!w.tPlanDrain(g, g.peasants[2], [wet]), "drain under the ladder");
+
+    p = valley(w);
+    for (let x = 0; x < g.gw; x++) if (x % 5) w.sandPlace(g, 140 * g.gw + x, w.MAT.SAND);
+    check(w.mPlanTower(g, p), "no tower on sand");
+    const f = g.sites[0].platform, pit = w.hlScrapeSide(g, f.lad, 1, 6);
+    check(pit && !pit.plan.some(e => f.feet.includes(e.i)), "scraped up the ladder base");
+
+    p = valley(w);
+    for (let x = 0; x < g.gw; x++) for (let y = x % 5 ? 140 : 141; y < 146; y++)
+      w.sandPlace(g, y * g.gw + x, w.MAT.ORE);
+    check(w.mBore(g, 137, 152) && w.mPlanTower(g, p), "expected a potential gallery and a tower");
+    check(!w.mBore(g, g.sites[0].platform.lad, 152), "mine would take the seam under the ladder");
   });
 
   test("raised buildings: stage marks stay on the planks with either ladder orientation", () => {
