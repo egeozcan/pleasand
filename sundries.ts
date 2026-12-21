@@ -60,7 +60,7 @@ function sundriesAtRest(g: Game, i: number, x: number, y: number, v: number) {
 }
 /* flour: a falling grain touching a flame, an ember, a torch, lava or a burning grain goes up in a flash, and the flash
    touches the next grain down. a heap only scorches (heat.ts, at 250) */
-function sundriesFlour(g: Game, i: number, x: number, y: number) {
+function sundriesFlour(g: Game, i: number, x: number, y: number) {   /* (and lib.rs flour, die for die) */
   if (sundriesAtRest(g, i, x, y, MAT.FLOUR)) return;
   if (y + 1 < g.gh && AIRY[g.m[i + g.gw]] && sandHotNb(g, x, y) >= 0) {
     heatBecome(g, i, MAT.FIRE); g.sh[i] = SAND_CLEAN; g.fx.whoosh++;
@@ -69,7 +69,7 @@ function sundriesFlour(g: Game, i: number, x: number, y: number) {
   sandPowder(g, i, x, y);
 }
 /* pepper: so light it drifts. with air under it, it falls one tick in three and steps aside one in three */
-function sundriesPepper(g: Game, i: number, x: number, y: number) {
+function sundriesPepper(g: Game, i: number, x: number, y: number) {   /* (and lib.rs pepper, die for die) */
   if (sundriesAtRest(g, i, x, y, MAT.PEPPER)) return;
   if (y + 1 < g.gh && g.m[i + g.gw] === MAT.EMPTY) {
     var r = Math.random();
@@ -738,7 +738,7 @@ function sundriesDuckPal(g: Game, d: Duck, pal: Uint32Array) {
    ===================================================================== */
 var SUN_PICKS = ["SULFUR", "THERMITE", "FLOUR", "SUGAR", "PEPPER", "INK", "TAR", "ROAD"];
 var SUN_TRY: Record<string, string> = {
-  SULFUR: "SULFUR (in POWDERS): lay a line, light one end with FIRE. it burns blue, and stinks",
+  SULFUR: "SULFUR (in POWDERS): lay a line, hold a TORCH to one end. it burns blue, and stinks",
   THERMITE: "THERMITE (in POWDERS): heap it on METAL and hold a TORCH to it",
   FLOUR: "FLOUR (POWDERS, PANTRY): pour it from high past a flame. or add WATER, then bake",
   SUGAR: "SUGAR (POWDERS, PANTRY): hold a TORCH by it. caramel, then candy",

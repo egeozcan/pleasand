@@ -1208,7 +1208,7 @@ flowing and sand will start falling when time resumes.
 ## Things to try
 
 - **Light the fuse.** Lay a line of Sulfur along the ground, from open space up to a heap of
-  gunpowder by a woodpile. Light the far end with Fire. Watch the blue flame crawl along the line and
+  gunpowder by a woodpile. Hold a Torch (or a stroke of Fire) to the far end. Watch the blue flame crawl along the line and
   the yellow stink roll downhill, and see who holds their nose.
 - **Bake for the village.** Fill a small stone tray with Flour and pour water over it. When it has
   turned to dough, set a Torch at each end. Bread appears in a few seconds, and the first hungry

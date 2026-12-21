@@ -5002,6 +5002,58 @@ fn prime_beside(g: &G, i: i32, trigger: u8) {
     }
 }
 
+/* a flour or pepper grain at rest (sundries.ts sundriesAtRest): one die, and still */
+fn sundry_rest(g: &G, i: i32, x: i32, y: i32, v: u8) -> bool {
+    if y + 1 >= g.gh {
+        return false;
+    }
+    let (m, gw) = (g.m, g.gw);
+    let j = i + gw;
+    if pair_flag(unsafe { &CANT }, v, m.g(j))
+        && (y == 0 || pair_flag(unsafe { &NOFLOAT }, v, m.g(i - gw)))
+        && (x == 0 || pair_flag(unsafe { &CANT }, v, m.g(j - 1)))
+        && (x == gw - 1 || pair_flag(unsafe { &CANT }, v, m.g(j + 1)))
+    {
+        g.vy.s(i, 0);
+        rnd();
+        return true;
+    }
+    false
+}
+/* flour (sundries.ts sundriesFlour): a falling grain by a flame goes up in a flash */
+fn flour(g: &G, i: i32, x: i32, y: i32) {
+    if sundry_rest(g, i, x, y, FLOUR) {
+        return;
+    }
+    if y + 1 < g.gh && tb(unsafe { &AIRY }, g.m.g(i + g.gw)) && hot_nb(g, x, y) >= 0 {
+        heat_become(g, i, FIRE);
+        g.sh.s(i, 200); /* SAND_CLEAN */
+        score(C_WHOOSH);
+        return;
+    }
+    powder(g, i, x, y);
+}
+/* pepper (sundries.ts sundriesPepper): with air under it, it falls one tick in three and steps aside one in three */
+fn pepper(g: &G, i: i32, x: i32, y: i32) {
+    if sundry_rest(g, i, x, y, PEPPER) {
+        return;
+    }
+    let (m, gw) = (g.m, g.gw);
+    if y + 1 < g.gh && m.g(i + gw) == EMPTY {
+        let r = rnd();
+        if r >= 1.0 / 3.0 {
+            if r < 2.0 / 3.0 {
+                let nx = x + if rnd() < 0.5 { -1 } else { 1 };
+                let j = i - x + nx;
+                if nx >= 0 && nx < gw && m.g(j) == EMPTY && g.stamp.g(j) != g.tick {
+                    swap(g, i, j);
+                }
+            }
+            return;
+        }
+    }
+    powder(g, i, x, y);
+}
 /* sulfur stink (sundries.ts sandStink): soaked up by water, foam or mud, thins out now and then; warm, it rises; cold, it
    sinks through the lighter gases and creeps along the ground. die for die as in JS */
 fn stink(g: &G, i: i32, x: i32, y: i32) {
@@ -5078,7 +5130,9 @@ fn turn(g: &G, i: i32, x: i32, y: i32, v: u8) {
         SUGAR | SULFUR | THERMITE | DOUGH | BREAD => powder(g, i, x, y),
         FIREWORK | NUKE | BLASTGUM | POPSEED => unsafe { js_turn(i, x, y, v as i32) },
         STINK => stink(g, i, x, y),
-        FLOUR | PEPPER | BURNSULFUR | BURNTHERMITE => unsafe { js_turn(i, x, y, v as i32) },
+        FLOUR => flour(g, i, x, y),
+        PEPPER => pepper(g, i, x, y),
+        BURNSULFUR | BURNTHERMITE => unsafe { js_turn(i, x, y, v as i32) },
         _ if tb(unsafe { &LIQ }, v) => liquid(g, i, x, y),
         PLANT | EMBER | TORCH | SOIL | FAUCET | DRAIN | GRATE => statics(g, i, x, y, v),
         ICE => {}

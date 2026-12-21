@@ -140,7 +140,7 @@ Thirteen player-facing materials plus two internal burning states: ids 88–102,
 
 ## As built (where the code differs from the plan above)
 
-- **Stink** is native in both engines as planned (Rust `stink` in lib.rs, die for die with sundries.ts `sandStink`), but has no rest skip: every cell rolls its dice each tick. A big cloud costs about what fumes do: 0.26 ms a tick for 2,400 cells at 1088 wide in WebAssembly, against 0.28 for fumes.
+- **Stink** is native in both engines as planned (Rust `stink` in lib.rs, die for die with sundries.ts `sandStink`), but has no rest skip: every cell rolls its dice each tick. A big cloud costs about what fumes do: 0.26 ms a tick for 2,400 cells at 1088 wide in WebAssembly, against 0.28 for fumes. Flour and pepper also have native Rust arms (`flour`, `pepper`), so a poured stream costs about what sand does. Only the burning sulfur and thermite still go through `js_turn`, and each lives only briefly.
 - **Pepper** chooses smoke or fire in the heat step by its own shade (`sh & 3`), not by the cell and the tick. The WebAssembly heat step can run on a tick whose sand step was played in JS, and then has no tick to agree on.
 - **Swimming** clears flour only from somebody who has it. Writing the field on everyone who swims changed the state of a valley with none of these in it, and so old replays.
 - **Ink strokes**: the first stroke, and the first after the eyedropper, keeps the colour in hand. Every later stroke (a press with INK, or a harness `place`, `fill`, `paintLine` or `paintDisc` with INK) steps to the next colour.
