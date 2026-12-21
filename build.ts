@@ -1369,7 +1369,7 @@ function buildStep(g: Game) {
       bGiveBack(s, bNearestLiving(g, s)); bRemove(g, k); g.resow = 1;   /* (and another, wherever there is room: ideas.ts) */
       iFarmNo(g, s.x0, s.x1, 30000);   /* (not there again, for a good while) */
     }
-    else if (g.tick - s.last > 20000 && !bBusy(g, s) && (!s.wonder || (s.platform && plObstructed(g, s))) && !(s.hill && (s.stage || s.whole || s.store)) && !(g.know.deck && plCarries(g, s))) {   /* (a great work waits: wonders.ts. and a platform with a house on it: platforms.ts) */
+    else if (g.tick - s.last > 20000 && !bBusy(g, s) && (!s.wonder || (s.platform && !s.repair && plObstructed(g, s))) && !(s.hill && (s.stage || s.whole || s.store)) && !(g.know.deck && plCarries(g, s))) {   /* (a great work waits: wonders.ts. and a platform with a house on it: platforms.ts) */
       /* nobody has touched it in ages. a house that is mostly up is lived in as it is; anything else is forgotten */
       if ((sDwelling(s) || s.free) && (s.repair || s.hut || bShare(g, s) > 0.6)) {
         s.done = true; s.repair = s.sow = s.quiet = false; s.last = g.tick;

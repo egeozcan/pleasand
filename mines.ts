@@ -1104,16 +1104,23 @@ function mFurnacePlot(g: Game, x0: number, mouth, ref) {
     if (!mClear(g, x, y, c) || bMarked(g, x, y)) return null;
     dig.push([x, y]);
   }
-  for (y = G - 10; y <= G + 1; y++) for (x = x0 - 4; x <= x1 + 4; x++) {
-    c = pCell(g, x, y);
-    if (LIQUID[c] || HOT[c] || P_BANG[c] || (WOODY[c] && Math.abs(x - x0 - 2) <= 4 && !(x >= x0 - 1 && x <= x1 + 1 && y < G && mFellable(g, x, y, c)))) return null;
-  }
+  if (!mFurnaceSafe(g, x0 + 2, G, true)) return null;
   for (k = 0; k < g.sites.length; k++) {
     var t = g.sites[k];
     if (bOverlaps(t, x0 - 2, G - 10, x1 + 2, G + 2)) return null;
   }
   dig.sort(function (a, b) { return a[1] - b[1]; });
   return { x0: x0, G: G, fill: fill, dig: dig, mouth: mouth, sy: sg - 1 };
+}
+/* The same firebreak on the ground and on stone decks. Only a ground
+   plot can have a tree in its dig list. */
+function mFurnaceSafe(g: Game, mid: number, G: number, fell: boolean) {
+  for (var y = G - 10; y <= G + 1; y++) for (var x = mid - 6; x <= mid + 6; x++) {
+    var c = pCell(g, x, y);
+    if (LIQUID[c] || HOT[c] || P_BANG[c]) return false;
+    if (WOODY[c] && Math.abs(x - mid) <= 4 && !(fell && Math.abs(x - mid) <= 3 && y < G && mFellable(g, x, y, c))) return false;
+  }
+  return true;
 }
 function mWorkingFurnace(f: Site) {
   return f?.kind === "furnace" && f.done && !f.repair && (!MINERAL_SUPPLY || (!f.handH && !f.handD && !f.handX));

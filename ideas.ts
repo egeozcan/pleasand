@@ -624,8 +624,7 @@ function ideasStep(g: Game) {
     if (fc >= 0) {
       if (flN === 0) f = I_EMPTY;
       else {
-        var pad = s.kind === "lamp" ? 0 : 2;
-        var ya = s.y0 - (pad ? 3 : 0), yb = s.y1 + (pad ? 1 : 0), xa = s.x0 - pad, xb = s.x1 + pad;
+        var { xa, xb, ya, yb } = iFireBox(s);
         f = [];
         for (j = 0; j < flN; j++) {
           var fy2 = I_FLY[j];
@@ -742,10 +741,14 @@ function iDouse(g: Game, p: Peasant, v: Peasant) {
 function iCap(s: string) { return s.charAt(0).toUpperCase() + s.slice(1); }
 /* flames and embers in and about a site: all of them, top to bottom. (a lantern is only on fire if it is. and the flame
    on a torch is not a fire, it is a torch: no bucket puts that out) */
+function iFireBox(s: Site) {
+  var pad = s.kind === "lamp" ? 0 : 2, f = s.platform;
+  return { xa: (f ? f.xa : s.x0) - pad, xb: (f ? f.xb : s.x1) + pad,
+           ya: s.y0 - (pad ? 3 : 0), yb: (f ? f.bottom : s.y1) + (pad ? 1 : 0) };
+}
 function iFlames(g: Game, s: Site) {
-  var out = [], pad = s.kind === "lamp" ? 0 : 2, x, y, c, m = g.m, gw = g.gw;
-  var ya = s.y0 - (pad ? 3 : 0), yb = s.y1 + (pad ? 1 : 0), xa = s.x0 - pad, xb = s.x1 + pad;
-  if (s.platform) { xa = s.platform.xa - pad; xb = s.platform.xb + pad; yb = s.platform.bottom + 1; }
+  var out = [], x, y, c, m = g.m, gw = g.gw;
+  var { xa, xb, ya, yb } = iFireBox(s);
   var inside = xa >= 0 && xb < gw && ya >= 0 && yb < g.gh;   /* (all of it in the world: the cells as they are, pCell's) */
   for (y = ya; y <= yb; y++) for (x = xa; x <= xb; x++) {
     c = inside ? m[y * gw + x] : pCell(g, x, y);

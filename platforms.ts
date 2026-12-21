@@ -483,7 +483,14 @@ function plFeet(g: Game, r, furnace: boolean) {
   for (var s of g.sites) if (s.spots) for (var spot of s.spots) {
     if (spot.y >= r.P && feet.some(i => Math.abs(i % g.gw - spot.x) <= 1 && (i / g.gw | 0) > spot.y - 8)) return null;
   }
-  return feet.every(i => plFirm(g, i)) ? feet : null;
+  /* Digs have no bMark. The quarry supplying the work may already
+     have claimed the stone we would stand on. */
+  for (var site of g.sites) if (!site.done && site.plan.some(e => e.v === MAT.EMPTY && feet.includes(e.i))) return null;
+  for (var foot of feet) {
+    if (!plFirm(g, foot)) return null;
+    for (var i = foot - g.gw; i >= (r.P + 1) * g.gw; i -= g.gw) if (P_BANG[g.m[i]]) return null;
+  }
+  return feet;
 }
 /* Only called at the end of an unsuccessful ordinary plot search.
    The ladder is inside the near end. A theatre also needs steps up
@@ -507,11 +514,14 @@ function plBuilding(g: Game, p: Peasant, kind: RaisedKind) {
         var clear = true;
         for (var x = xa; x <= xb && clear; x++) {
           if (hlOn(g, x)) clear = false;
-          for (var y = kind === "observatory" ? 0 : r.P - head; y < r.P - PL_ROOM; y++)
-            if (!AIRY[pCell(g, x, y)] || bMarked(g, x, y)) { clear = false; break; }
+          for (var y = kind === "observatory" ? 0 : r.P - head; y <= r.P; y++) {
+            var c = pCell(g, x, y);
+            if (!AIRY[c] || HOT[c] || P_BANG[c] || bMarked(g, x, y)) { clear = false; break; }
+          }
         }
         if (!clear) continue;
         var mid = xa + (width >> 1) - (kind === "statue" ? 0 : d);
+        if (kind === "furnace" && !mFurnaceSafe(g, mid, r.P, false)) continue;
         var plot = { ...r, mid };
         var feet = plFeet(g, plot, kind === "furnace");
         if (!feet) continue;

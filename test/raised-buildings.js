@@ -67,6 +67,16 @@ module.exports = function (test, check, sim) {
     check(!g.sites.length, "failed search left a reservation");
   });
 
+  test("raised buildings: fire and gas rule out an otherwise clear plot", () => {
+    for (const [kind, hazard, dy] of [["tower", "FIRE", -25], ["statue", "GAS", -3], ["furnace", "GAS", 1]]) {
+      const w = sim.load(1), g = w.g, p = valley(w);
+      const r = w.plBuilding(g, p, kind);
+      check(r, "expected a safe plot");
+      for (let x = 0; x < g.gw; x++) w.sandPlace(g, (r.P + dy) * g.gw + x, w.MAT[hazard]);
+      check(!w[plans[kind]](g, p) && !g.sites.length, kind + " planned through " + hazard);
+    }
+  });
+
   for (const kind of Object.keys(plans)) test.clearSkies("raised buildings: crew builds and uses the " + kind, () => {
     const w = sim.load(1), g = w.g, s = project(w, kind), f = s.platform;
     const frame = s.plan.slice(0, f.count), upper = s.plan.slice(f.count);
@@ -130,6 +140,20 @@ module.exports = function (test, check, sim) {
     check(tower.done && home.plan.every(e => w.bOk(g, e)), "damaged the house");
   });
 
+  test("raised buildings: a quarry and a ladder never share the same footing in either planning order", () => {
+    for (const quarryFirst of [true, false]) {
+      const w = sim.load(1), g = w.g, p = valley(w);
+      for (let x = 0; x < g.gw; x++) for (let y = x % 5 ? 140 : 141; y < 146; y++)
+        w.sandPlace(g, y * g.gw + x, w.MAT.STONE);
+      const quarry = () => w.wPlanQuarry(g, g.peasants[2], w.wQuarryPlot(g, 137, p));
+      let pit = quarryFirst && quarry();
+      check(w.mPlanTower(g, p), "no alternative ladder");
+      const f = g.sites.at(-1).platform;
+      if (!quarryFirst) pit = quarry();
+      check(!pit.plan.some(e => f.feet.includes(e.i)), "quarry will dig up a support");
+    }
+  });
+
   test("raised buildings: stage marks stay on the planks with either ladder orientation", () => {
     for (const d of [-1, 1]) {
       const w = sim.load(1), g = w.g, p = valley(w);
@@ -158,6 +182,8 @@ module.exports = function (test, check, sim) {
     const f = built.platform, foot = f.feet.at(-1), rung = f.fy * g.gw + f.lad;
     w.sandPlace(g, rung, w.MAT.FIRE);
     check(w.sLadderHot(g, f.lad), "climbers ignored the fire");
+    w.ideasStep(g);
+    check(g.blaze.some(b => b.site === built.id && b.cells.includes(rung)), "no fire alarm for the ladder");
     w.sandPlace(g, rung, w.MAT.EMPTY);
     w.bInspect(g, built, g.sites.indexOf(built));
     check(built.repair, "no repair");
@@ -169,6 +195,42 @@ module.exports = function (test, check, sim) {
     w.sandPlace(g, foot, w.MAT.STONE);
     copy.step(30);
     check(built.done, "still blocked after regaining footing");
+  });
+
+  test("raised buildings: a finished wonder can wait through a long interruption to repairs", () => {
+    for (const kind of ["observatory", "theatre"]) {
+      const w = sim.load(1), g = w.g, s = project(w, kind);
+      for (let t = 0; t < 6000 && !s.done; t++) sim.step(w, 1);
+      check(s.done && g.wDone[kind], "wonder never opened");
+      const foot = s.platform.feet.at(-1);
+      w.sandPlace(g, foot, w.MAT.EMPTY);
+      w.bInspect(g, s, g.sites.indexOf(s));
+      g.peasants.forEach(p => { p.task = null; });
+      g.tick = Math.ceil((g.tick + 20001) / 30) * 30;
+      w.buildStep(g);
+      check(s.repair && g.sites.includes(s), "lost " + kind + " while awaiting repairs");
+      w.sandPlace(g, foot, w.MAT.STONE);
+      g.tick += 30;
+      w.buildStep(g);
+      check(s.done && !s.repair, "failed to reopen " + kind);
+    }
+  });
+
+  test("raised buildings: running out of gold cannot reopen an unsupported dome", () => {
+    const w = sim.load(1), g = w.g, p = valley(w);
+    g.peasants.forEach(q => { q.gold = 0; });
+    g.wAny = true;
+    check(w.hPlanObs(g, p), "no dome");
+    const s = g.sites[0];
+    for (let t = 0; t < 6000 && !s.done; t++) sim.step(w, 1);
+    p.gold = 3;
+    w.wRegild(g, s);
+    check(s.gilding && s.repair, "gilding never began");
+    p.gold = 0;
+    w.sandPlace(g, s.platform.feet.at(-1), w.MAT.EMPTY);
+    g.tick += 3100;
+    w.wRegild(g, s);
+    check(!s.done && s.repair, "gilding bypassed the missing support");
   });
 
   test("raised buildings: an obstruction stops both builders and FINISH, then releases a stalled wonder", () => {
