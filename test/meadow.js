@@ -265,7 +265,7 @@ module.exports = function (test, check) {
 
   test("meadow: wild plants appear in a new valley, old scenarios and old brush names survive", function () {
     var h = H.open({ seed: 3, gw: 1088 }), w = h.game, g = h.g;
-    check(w.MEADOW.every(v => g.m.includes(v)), "the wide valley lacks some wild plants");
+    check(w.SEED_MEADOW.every(v => g.m.includes(v)), "the wide valley lacks some wild plants");
     check(g.m.every((v, j) => !w.meadowPlant(v) || (!g.bmark[j] && w.meadowRoot(g, j) >= 0)), "wild plants started on a house or detached");
     h.step(60);
     check(h.scenario().version >= 14 && H.open().replay(h.scenario()).matches, "the new valley did not replay");

@@ -3,12 +3,13 @@
    A cut can therefore be seen immediately, even halfway between beats. */
 "use strict";
 
-interface Peasant { stingUntil?: number; thornSafe?: number; kindling?: number; }
+interface Peasant { stingUntil?: number; thornSafe?: number; kindling?: number; driedBerries?: number; }
 
 var MEADOWS = true;   /* the harness can play valleys recorded before wild patches */
 const MEADOW_BEAT = 15, MEADOW_STEM = 128, MEADOW_LEFT = 144, MEADOW_RIGHT = 160;
 const MEADOW_SEEDLING = 1;   /* dark root until a sprouting seed reaches full height */
 const BRIAR_TALL = 12, BRIAR_GENERATION = 96;  /* bits 5 and 6 in the root shade */
+const BERRY_MEAL = 1800;
 const BERRY_HIGH = 3, BERRY_RIPE = 48, BERRY_DROP = BERRY_RIPE + 60, BALM_OPEN = 20;
 const RUSH_DRY = 24, RUSH_REACH = 6, CANE_TALL = 32, BELL_READY = 16, BELL_SPENT = BELL_READY + 48, BELL_RING = 96;
 const CUP_HIGH = 5, CUP_OPEN = 4 * CUP_HIGH;
@@ -22,7 +23,11 @@ var MEADOW_SHAPE: Record<number, string[]> = {
   [MAT.MATCHRUSH]: [".1.", "21.", ".13", ".*.", "***", ".*."],
   [MAT.FRAMECANE]: [".1.", ".2.", "32.", ".4.", ".2.", ".23", ".4.", "62.", ".*."],
   [MAT.HONEYBELL]: [".1.", ".23", "32.", "***", ".**"],
-  [MAT.RAINCUP]:   [".1.", "32.", ".2.", ".23", "*2*", "*.*"]
+  [MAT.RAINCUP]:   [".1.", "32.", ".2.", ".23", "*2*", "*.*"],
+  [MAT.LEAPOD]:    [".1.", "32.", ".23", ".2.", "434", "5*5", ".*."],
+  [MAT.SKIFF]:     [".1.", ".2.", "626", ".23", ".26", ".*."],
+  [MAT.DUET]:      [".1.", ".23", "32.", ".2.", ".5.", "5*5", "6*6"],
+  [MAT.SPLITCAP]:  [".1.", ".2.", ".3.", ".2.", "454", "6*6", ".*."]
 };
 
 function meadowGround(g: Game, i: number) {
@@ -44,6 +49,7 @@ function meadowStart(g: Game, i: number, v: number, seedling = false) {
   heatBecome(g, i, v);
   g.vy[i] = 0; g.sh[i] = (g.sh[i] & 248) | (seedling ? MEADOW_SEEDLING : 2);
   if (v === MAT.BRIAR) g.sh[i] &= ~BRIAR_GENERATION;
+  if (meadowSpecial(v)) g.sh[i] = 2;
   heatAccept(g, i);
 }
 
@@ -51,7 +57,8 @@ function meadowStart(g: Game, i: number, v: number, seedling = false) {
    buildings alone. Two strokes along the same bank can interleave. */
 function meadowOffset(d: number) { return d & 1 ? -(d + 1) / 2 : d / 2; }
 function meadowDab(g: Game, x: number, y: number, r: number, v: number) {
-  var bank = false, gap = v === MAT.HONEYBELL || v === MAT.BREADBERRY ? 6 : 3;
+  var bank = false, gap = v === MAT.DUET ? 8 : meadowSpecial(v) ? 14 :
+    v === MAT.HONEYBELL || v === MAT.BREADBERRY ? 6 : 3;
   for (var d = 0; d <= 2 * r; d++) {
     var dx = meadowOffset(d);
     if (x + dx < 0 || x + dx >= g.gw) continue;
@@ -197,7 +204,7 @@ function meadowGrow(g: Game, i: number, age: number) {
          keeps its full recharge time, even if its stem is cut. */
       if (!dx && !spent && g.aux[i] >= h * 4 && (g.m[n] !== v || g.aux[n] !== a)) return (h - 1) * 4;
       /* Like a flowering stalk, a seedling can drink through the water above it. */
-      if (seedling && !dx && g.m[n] === MAT.WATER && !g.bmark?.[n]) heatVanish(g, n);
+      if (seedling && !dx && !g.bmark?.[n] && plantMakeRoom(g, n) && g.m[n] === MAT.WATER) heatVanish(g, n);
       if (meadowOpen(g, n)) {
         heatBecome(g, n, v); g.aux[n] = a; g.vy[n] = 0;
       } else if (g.m[n] !== v || g.aux[n] !== a) {
@@ -205,6 +212,7 @@ function meadowGrow(g: Game, i: number, age: number) {
         continue;
       }
       var colour = mark === "*" ? meadowBud(v, age, dx, h) : +mark;
+      if (mark === "*" && meadowSpecial(v)) colour = budSpent(g, i) ? 4 : age >= budReady(v) ? 7 : 5;
       g.sh[n] = (g.sh[n] & 248) | colour;
       heatAccept(g, n);
     }
@@ -360,7 +368,7 @@ function meadowCup(g: Game, i: number, water: number) {
   if (g.m[drop] !== MAT.WATER) return;
   g.aux[i] = CUP_OPEN + 1;
   var hot = meadowHeat(g, drop, 5, 85);
-  if (hot < 0) { meadowGrow(g, i, g.aux[i]); return; }
+  if (hot < 0) { if (!plantWinter(g)) meadowGrow(g, i, g.aux[i]); return; }
   var side = hot % gw < x ? -1 : 1;
   /* The splash greens nearby dry sheaves before the next spark can jump.
      Only the one drop in the cup falls to the ground. */
@@ -384,26 +392,52 @@ function meadowWilt(g: Game, j: number) {
   if (g.aux[j] < PLANT_WILT) g.aux[j] = PLANT_WILT;
   else if (++g.aux[j] >= PLANT_WILT + 4) heatBecome(g, j, MAT.LITTER);
 }
-var MEADOW_M32: Uint32Array = null, MEADOW_M32Of: Uint8Array = null;
-function meadowStepCell(g: Game, i: number, echoes: number[], rushes: number[]) {
-  var m = g.m, aux = g.aux, gw = g.gw, v = m[i];
-  if (v < MAT.BREADBERRY) return;
-  if (v === MAT.PIP) { meadowPip(g, i); return; }
-  if (v >= MAT.SOAP) { if (CURIOS && curiosIs(v)) curiosNote(i); return; }   /* (their turn comes after: curios.ts) */
-  if (!meadowPlant(v)) return;
-  var x = i % gw, y = (i / gw) | 0, age = aux[i];
+/* Duet must also check the partner that has yet to take its turn. */
+function meadowStressed(g: Game, i: number, root: number) {
+  var m = g.m, gw = g.gw, x = i % gw, y = (i / gw) | 0;
   var salty = (y > 0 && (m[i - gw] === MAT.SALT || m[i - gw] === MAT.SALTWATER)) ||
               (y + 1 < g.gh && (m[i + gw] === MAT.SALT || m[i + gw] === MAT.SALTWATER)) ||
               (x > 0 && (m[i - 1] === MAT.SALT || m[i - 1] === MAT.SALTWATER)) ||
               (x + 1 < gw && (m[i + 1] === MAT.SALT || m[i + 1] === MAT.SALTWATER));
-  if (age >= PLANT_WILT || meadowRoot(g, i) < 0 || (age < MEADOW_STEM && !meadowGround(g, i)) ||
-      plantLoaded(g, i, x) || salty) {
+  /* A seedling pushes a pour up out of its way as it climbs. Once
+     established it carries the same load as a planted cutting. */
+  var rising = SEASONAL_PLANTS && (g.sh[root] & 7) === MEADOW_SEEDLING && m[i - gw] === MAT.WATER;
+  return salty || (!rising && plantLoaded(g, i, x));
+}
+
+var MEADOW_M32: Uint32Array = null, MEADOW_M32Of: Uint8Array = null;
+function meadowStepCell(g: Game, i: number, echoes: number[], rushes: number[]) {
+  var aux = g.aux, v = g.m[i];
+  if (v < MAT.BREADBERRY) return;
+  if (v === MAT.PIP) { if (!plantWinter(g)) meadowPip(g, i); return; }
+  if (curiosIs(v)) { if (CURIOS) curiosNote(i); return; }   /* (their turn comes after: curios.ts) */
+  if (!meadowPlant(v)) return;
+  var age = aux[i], root = meadowRoot(g, i);
+  if (root < 0 || (age < MEADOW_STEM && !meadowGround(g, i)) || meadowStressed(g, i, root)) {
     meadowWilt(g, i);
+    return;
+  }
+  if (plantWinter(g)) {
+    /* Supplies stand through winter. A ripe bush holds its last meal
+       until picked. A cut stump cannot grow a second crop until thaw. */
+    if (v === MAT.MATCHRUSH) {
+      if (age === RUSH_DRY) rushes.push(i);
+    } else if (v === MAT.RAINCUP) {
+      if (age >= CUP_OPEN && age < MEADOW_STEM) meadowCup(g, i, -1);
+    } else if (v !== MAT.FRAMECANE) {
+      if (v === MAT.BREADBERRY) {
+        if (aux[root] >= BERRY_RIPE && meadowStands(g, root, v)) return;
+      }
+      if (age >= MEADOW_STEM) meadowWilt(g, i);
+      else aux[i] = 0;
+    }
     return;
   }
   if (age >= MEADOW_STEM || g.T[i] <= 0) return;
   var water = meadowWater(g, i);
-  if (v === MAT.HONEYBELL) {
+  if (meadowSpecial(v)) {
+    budStep(g, i, water);
+  } else if (v === MAT.HONEYBELL) {
     if (age >= BELL_RING) {
       if (meadowStands(g, i, v)) echoes.push(i, age - BELL_RING);
       age = BELL_SPENT;
@@ -421,10 +455,13 @@ function meadowStepCell(g: Game, i: number, echoes: number[], rushes: number[]) 
   else if (v === MAT.MATCHRUSH) age = Math.min(water >= 0 ? 20 : RUSH_DRY, age + 1);
   else if (v === MAT.RAINCUP) age = Math.min(CUP_OPEN, age + 1);
   else if (v === MAT.BRIAR) age = Math.min(BRIAR_TALL, age + 1);
-  aux[i] = meadowGrow(g, i, age);
+  if (!meadowSpecial(v)) aux[i] = meadowGrow(g, i, age);
   if (v === MAT.MATCHRUSH && aux[i] === RUSH_DRY) rushes.push(i);
   if (v === MAT.RAINCUP && aux[i] === CUP_OPEN) meadowCup(g, i, water);
   if (v === MAT.BRIAR && aux[i] === BRIAR_TALL && water >= 0) meadowRunner(g, i);
+  /* Give bells their full dry cooldown and cups their stored drop. */
+  if (SEASONAL_PLANTS && water >= 0 && g.tick % (8 * MEADOW_BEAT) === 0 &&
+      v !== MAT.RAINCUP && v !== MAT.SKIFF && v !== MAT.HONEYBELL) plantSip(g, i);
 }
 function meadowStep(g: Game) {
   var m = g.m, n = m.length, echoes: number[] = [], rushes: number[] = [];
@@ -462,7 +499,19 @@ function meadowStep(g: Game) {
 function meadowReadout(g: Game, j: number) {
   var i = meadowRoot(g, j), v = g.m[j], age = g.aux[i];
   if (i < 0 || !meadowGround(g, i)) return "withering";
+  if (plantWinter(g)) {
+    if (v === MAT.MATCHRUSH && meadowDryRush(g, i)) return "dry · winter kindling";
+    if (v === MAT.FRAMECANE && age === CANE_TALL && meadowStands(g, i, v)) return "ready · four boards";
+    if (v === MAT.BREADBERRY && age >= BERRY_RIPE && meadowStands(g, i, v)) return "ripe · last winter meal";
+    if (v === MAT.RAINCUP && meadowCradled(g, i - CUP_HIGH * g.gw)) {
+      var drop = g.m[i - CUP_HIGH * g.gw];
+      if (drop === MAT.ICE) return "holding ice";
+      if (drop === MAT.WATER) return "full · spills near fire";
+    }
+    return "dormant until summer";
+  }
   if (g.T[i] <= 0) return "frozen";
+  if (meadowSpecial(v)) return budHint(g, i);
   if (age >= 4 * meadowHeight(v) && !meadowStands(g, i, v)) return "regrowing";
   if (v === MAT.HONEYBELL) return age >= BELL_RING ? "ringing!" : age > BELL_READY ?
     "spent · needs " + Math.ceil((age - BELL_READY) / 4) + "s dry" : age === BELL_READY ? "ready · water to ring" : "budding";
@@ -545,7 +594,8 @@ function meadowTaskOne(g: Game, p: Peasant, k: Task) {
   p.bored = Math.max(0, p.bored - 100);
   iDone(p, true);
   if (v === MAT.BREADBERRY) {
-    p.hunger = Math.max(0, p.hunger - 1800);
+    if (SEASONAL_PLANTS && !isWinter(g)) p.driedBerries = Math.min(3, (p.driedBerries || 0) + 1);
+    p.hunger = Math.max(0, p.hunger - BERRY_MEAL);
     pSay(g, p, "berry", true);
   } else if (v === MAT.BALM) {
     p.stingUntil = p.acid = 0; p.thornSafe = g.tick + 900;

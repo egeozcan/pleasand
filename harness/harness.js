@@ -129,7 +129,7 @@ Harness.prototype.compile = function (expr) {
 Harness.prototype.get = function (path) { return this._eval(String(path)); };
 Harness.prototype.set = function (path, value) {
   var args = { path: String(path), value: value };
-  if (args.path === "VARIED_SEASONS" || args.path === "MIXED_SEEDS") args.before = this._eval(args.path);
+  if (args.path === "VARIED_SEASONS" || args.path === "MIXED_SEEDS" || args.path === "SEASONAL_PLANTS") args.before = this._eval(args.path);
   this._op("set", args);
   return this._doSet(path, value);
 };
@@ -166,6 +166,7 @@ Harness.prototype.hash = function () {
     if (p.coreCoal != null) { mix(p.coreCoal); mix(p.coal); mix(p.ore); }
     if (p.task?.kind === "auger") mixStr(JSON.stringify(p.task));
     if (p.task && p.task.loft) mixStr(JSON.stringify(p.task));
+    if (p.driedBerries) mix(p.driedBerries);
     if (p.sheaves || p.loftRest) { mix(p.sheaves); mix(p.loftRest); }
     if (p.stingUntil || p.thornSafe || p.kindling) { mix(p.stingUntil); mix(p.thornSafe); mix(p.kindling); }
     if (p.honeyUntil || p.honeyBiteT || p.fizzHopT) { mix(p.honeyUntil); mix(p.honeyBiteT); mix(p.fizzHopT); }
@@ -504,7 +505,7 @@ Harness.prototype.diff = function (before, after) {
     fields.forEach(function (f) { r[f] = read(o, f); });
     return r;
   }
-  cmp(sa.peasants, sb.peasants, ["x", "y", "state", "dead", "fire", "sleep", "home", "task.kind", "hunger", "bored", "logs", "boards", "stone", "iron", "pack"], out.peasants);
+  cmp(sa.peasants, sb.peasants, ["x", "y", "state", "dead", "fire", "sleep", "home", "task.kind", "hunger", "driedBerries", "bored", "logs", "boards", "stone", "iron", "pack"], out.peasants);
   cmp(sa.ducks, sb.ducks, ["x", "y", "state", "dead", "baby", "fire"], out.ducks);
   cmp(sa.sites, sb.sites, ["done", "repair"], out.sites);
 
@@ -1231,7 +1232,11 @@ Harness.prototype.scenario = function () {
   var switchSeeds = this.ops.find(o => o.op === "set" && o.args.path === "MIXED_SEEDS");
   var mixed = switchSeeds ? switchSeeds.args.before : this._eval("typeof MIXED_SEEDS !== 'undefined' && MIXED_SEEDS");
   if (version === 22 && mixed) version = 23;
+  var switchPlants = this.ops.find(o => o.op === "set" && o.args.path === "SEASONAL_PLANTS");
+  var seasonal = switchPlants ? switchPlants.args.before : this._eval("typeof SEASONAL_PLANTS !== 'undefined' && SEASONAL_PLANTS");
+  if (version === 23 && seasonal) version = 24;
   var sc = { version: version, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
+  if (version < 24 && seasonal) sc.seasonalPlants = true;
   if (version >= 14 && version < 23 && mixed) sc.mixedSeeds = true;
   /* The historical grid hash cannot see a changed forecast until it affects
      the village. Compare the weather clock separately to keep old pins valid. */
@@ -1385,6 +1390,8 @@ Harness.prototype.replay = function (sc, opts) {
   if (varied != null) this._eval("VARIED_SEASONS = " + (this._scVersion >= 22 || sc.variedSeasons === true));
   var mixed = this._eval("typeof MIXED_SEEDS !== 'undefined' ? MIXED_SEEDS : null");
   if (mixed != null) this._eval("MIXED_SEEDS = " + (this._scVersion >= 23 || sc.mixedSeeds === true));
+  var seasonal = this._eval("typeof SEASONAL_PLANTS !== 'undefined' ? SEASONAL_PLANTS : null");
+  if (seasonal != null) this._eval("SEASONAL_PLANTS = " + (this._scVersion >= 24 || sc.seasonalPlants === true));
   var oldRoad = this._scVersion < 10 && this._eval("typeof TRADER_VISITS !== 'undefined' && TRADER_VISITS");
   if (oldRoad) this._eval("TRADER_VISITS = false");
   try {
@@ -1412,6 +1419,7 @@ Harness.prototype.replay = function (sc, opts) {
     if (curios != null) this._eval("CURIOS = " + curios);
     if (varied != null) this._eval("VARIED_SEASONS = " + varied);
     if (mixed != null) this._eval("MIXED_SEEDS = " + mixed);
+    if (seasonal != null) this._eval("SEASONAL_PLANTS = " + seasonal);
     if (oldRoad) this._eval("TRADER_VISITS = true");
     if (oldSeeds) this._eval("PLANT_SCATTER = true");
     if (oldPlants) this._eval("PLANT_LIFE = true");

@@ -235,6 +235,14 @@ var BRUSH_ICONS = (function () {
        ["..aaaa..", ".aa.bba.", ".a.hbbs.", ".a.hbbs.", ".ahhbbbs", "aa.ssss.", ".a...h..", ".a......"]);
   tile(MAT.RAINCUP, "#befbff", "#30cfff", "#296faf", "#57c7ae",
        ["...h....", "...bb...", "a..s..a.", "ahbbhba.", ".abbsa..", "..aaa...", ".a.a.aa.", "..aaa..."]);
+  tile(MAT.LEAPOD, "#fff692", "#ff8b21", "#d7472b", "#9bcc43",
+       ["...hh...", "..hbbb..", "s.bbbs.s", "bs.ss.sb", ".bs..sb.", "..bbbb..", "aa.bs...", "..aaa..."]);
+  tile(MAT.SKIFF, "#d4fff8", "#2aeee2", "#2e82c4", "#86d878",
+       ["...h....", "...hb...", "...hbb..", ".a.hbbb.", "..ah....", "sbbbbbbs", ".ssssss.", "...aa..."]);
+  tile(MAT.DUET, "#ffd2dd", "#ff4285", "#9d3e84", "#f0a2dd",
+       [".hh..hh.", "hbbhhbbb", "hbbbbbbb", ".bbbbbs.", "..bbbs..", "...ss.aa", "aa.saa..", "..as...."]);
+  tile(MAT.SPLITCAP, "#fff2aa", "#c26aff", "#7736bb", "#ffcca8",
+       ["...hh...", ".hbbbbh.", "bbbssbbb", "sssaasss", "...aa...", "...aa...", "..a..a..", ".aa..aa."]);
   tile(MAT.FIRE, "#fff2ac", "#ffa024", "#f24b1a", "#ff6d13",
        ["....s...", "...ss...", ".s.sas..", ".sasba.s", ".abbbaa.", "abbhhbbs", "sbhhhba.", ".ahhha.."]);
   tile(MAT.LAVA, "#ffcf4d", "#ff6226", "#a82e21", "#6a3142",
@@ -619,7 +627,8 @@ function cellReadout(g: Game, j: number) {
   if (site) name = name + " · " + site;
   s = name + "  " + heatLabel(g.T[j]);
   if (meadowPlant(v)) s += "  " + meadowReadout(g, j);
-  if (v === MAT.PIP) s += "  needs wet earth and room";
+  if (plantWinter(g) && (v === MAT.SEED || v === MAT.PIP)) s += "  dormant until summer";
+  else if (v === MAT.PIP) s += "  needs wet earth and room";
   if (curiosIs(v)) s += curiosReadout(g, j, v);
   if (v === MAT.BLASTGUM) s += g.aux[j] ? "  lit · " + (Math.ceil(g.aux[j] / 6) / 10).toFixed(1) + "s" : "  sticks · light with fire";
   if (v === MAT.POPSEED) s += g.aux[j] ? "  swelling!" : "  dry · add water";
@@ -770,7 +779,7 @@ var BRUSH_MENU: BrushRow[] = (function () {
   brush("CURSOR"); brush("HAND"); brush("ERASE");
   heading("LIFE");
   brush("PEASANT"); brush("DUCK");
-  group(4, "PLANTS", ["PLANT", "SEED", "BREADBERRY", "BALM", "BRIAR", "MATCHRUSH", "FRAMECANE", "HONEYBELL", "RAINCUP", "SPRINGMOSS", "GLOWCAP", "PUFFBALL"]);
+  group(4, "PLANTS", ["PLANT", "SEED", "BREADBERRY", "BALM", "BRIAR", "MATCHRUSH", "FRAMECANE", "HONEYBELL", "RAINCUP", "SPRINGMOSS", "GLOWCAP", "PUFFBALL", "LEAPOD", "SKIFF", "DUET", "SPLITCAP"]);
   heading("ELEMENTS");
   brush("SAND"); brush("WATER");
   group(5, "POWDERS", ["GUNPOWDER", "BLASTGUM", "POPSEED", "ASH", "SALT", "SOAP", "MUD"]);

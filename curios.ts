@@ -128,7 +128,7 @@ function curiosFumes(g: Game, i: number, x: number, y: number) {
 /* spores fade, or settle on damp ground and grow a new puffball, if there is not one close by already */
 function curiosSpores(g: Game, i: number, x: number, y: number) {
   if (Math.random() < 1 / 16) { heatVanish(g, i); return; }
-  if (y + 1 >= g.gh || Math.random() >= 1 / 40) return;
+  if (plantWinter(g) || y + 1 >= g.gh || Math.random() >= 1 / 40) return;
   var under = g.m[i + g.gw];
   if (under !== MAT.MUD && under !== MAT.WOOD && under !== MAT.ASH && under !== MAT.TURF) return;
   if (!curiosDamp(g, x, y + 1, 2) || curiosNear(g, x, y, 6, MAT.PUFFBALL) || bSiteAround(g, x, y, null, 2)) return;
@@ -196,6 +196,7 @@ function curiosClear(g: Game, x: number, y: number) {
    roof over them */
 function curiosGrow(g: Game, i: number, x: number, y: number, v: number) {
   if (curiosBlighted(g, x, y)) { heatBecome(g, i, MAT.ASH); return; }
+  if (plantWinter(g)) return;
   var moss = v === MAT.SPRINGMOSS;
   if (Math.random() >= (moss ? 1 / 8 : 1 / 4)) return;
   var d = Math.random() < 0.5 ? -1 : 1, gw = g.gw, m = g.m;

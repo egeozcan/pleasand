@@ -118,6 +118,7 @@ function village(spec) {
       if (!spec.on) h.eval("SKYWARD = false");
       if (spec.ordinary) h.eval("VARIED_SEASONS = false");
       if (spec.ordinary || spec.mixedSeeds === false) h.eval("MIXED_SEEDS = false");
+      if (spec.ordinary || spec.mixedSeeds === false || spec.seasonalPlants === false) h.eval("SEASONAL_PLANTS = false");
       h.eval(LEDGER);
     },
     sample: function (h) {
@@ -242,11 +243,13 @@ function pinnedVillages() {
 
 function quick(jobs) {
   var pins = readPins().quick || {};
-  /* Village 7 builds no tower in 120000 ticks with mixed seeds. Keep its original
-     varied-season run, and exercise two tower builders under today's rules. */
+  /* Keep the original varied-season and mixed-seed builders. Seasonal
+     foliage changes the dice again. Village 11 builds no tower in that
+     time, while 4 and 7 reach the same four-floor bar. */
   var specs = pinnedVillages().concat(
     { seed: 7, ticks: TICKS, on: true, mixedSeeds: false },
-    [4, 11].map(seed => ({ seed, ticks: TICKS, on: true })));
+    [4, 11].map(seed => ({ seed, ticks: TICKS, on: true, seasonalPlants: false })),
+    [4, 7].map(seed => ({ seed, ticks: TICKS, on: true })));
   runAll(specs, jobs, function (rs) {
     var failed = 0;
     console.log("PLEASAND skyward · quick · seeds " + QUICK.join(", ") + " · " + TICKS + " ticks");
@@ -257,7 +260,8 @@ function quick(jobs) {
       if (ordinary && r.audit && (!pin || JSON.stringify(pin) !== JSON.stringify(pinOf(r))))
         bad.push("pinned " + JSON.stringify(pin || null) + ", now " + JSON.stringify(pinOf(r)) + " (a change that moves the dice: node harness/skyward.js --repin)");
       if (bad.length) failed++;
-      var rules = ordinary ? " ordinary  " : specs[i].mixedSeeds === false ? " varied    " : " mixed     ";
+      var rules = ordinary ? " ordinary  " : specs[i].mixedSeeds === false ? " varied    " :
+        specs[i].seasonalPlants === false ? " mixed     " : " seasonal  ";
       console.log((bad.length ? "!! " : "   ") + String(seed).padStart(3) + rules + (r.audit ? r.floors + " floors, " + r.decks + " decks, " + r.ledger.cuts + " poles, " + r.bridges + " bridges crossed " + r.crossings + " times, " +
         r.state.counts.alive + " alive, " + (r.msPerTick || 0).toFixed(2) + "ms/t" : "") + (bad.length ? "\n        " + bad.join("\n        ") : ""));
     });

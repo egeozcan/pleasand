@@ -87,7 +87,7 @@ var SIM_WASM = !(typeof location !== "undefined" && location && /[?&]js(&|=|$)/.
 /* (the module, compiled once; the instance and its views, made at the first step that wants them) */
 var SIM_MOD: WebAssembly.Module = null, SIM: Sim = null, SIM_DEAD = false, SIM_BUSY = false;
 /* how many kinds of thing the Rust knows the rules of: a MAT it does not know, and the JS plays the world */
-var SIM_ABI = 13;
+var SIM_ABI = 14;
 var SIM_FIRE_BUF: Int32Array = null;
 
 function simBytes(s: string) {
@@ -130,6 +130,9 @@ function simGet() {
       js_boom: function (j) { simOut(S); sandBoom(S.g, j); simIn(S); },
       js_launch: function (j) { simOut(S); sandLaunch(S.g, j); simIn(S); },
       js_nuke: function (j) { simOut(S); sandNuke(S.g, j); simIn(S); },
+      /* Moving a drop can prime a neighbouring popseed and draw sparks. */
+      js_plant_room: function (i) { simOut(S); var room = plantMakeRoom(S.g, i); simIn(S); return room ? 1 : 0; },
+      js_drink: function (i) { return plantDrink(S.g, i) ? 1 : 0; },
       js_shoot_age: function (i, x) { return plantShootAge(S.g, i, x); },
       js_sprout: function (i) { simOut(S); plantSprout(S.g, i); simIn(S); },
       js_bloom: function (x, y) { simOut(S); sandBloom(S.g, x, y); simIn(S); },
@@ -623,7 +626,7 @@ function simRun(S: Sim, g: Game, heat: boolean) {
   SIM_BUSY = true;
   try {
     if (heat) S.ex.sim_heat(g.dmask ? 1 : 0, own);
-    else S.ex.sim_sand(g.tick, g.parity, g.pgen >>> 0, g.dmask ? 1 : 0, own, (PLANT_LIFE ? 1 : 0) | (CURIOS ? 2 : 0));
+    else S.ex.sim_sand(g.tick, g.parity, g.pgen >>> 0, g.dmask ? 1 : 0, own, (PLANT_LIFE ? 1 : 0) | (CURIOS ? 2 : 0) | (plantWinter(g) ? 4 : 0));
   } finally {
     SIM_BUSY = false;
     if (own === 1 || own === 2) R.state = S.u32[S.rngAt];

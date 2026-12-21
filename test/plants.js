@@ -198,7 +198,7 @@ module.exports = function (test, check) {
     }
     h.step(480);
     check(g.got.bloom && roots.some(i => g.m[i] === M.PLANT), "no flowering stalks");
-    for (var v of w.MEADOW) {
+    for (var v of w.SEED_MEADOW) {
       check(roots.some(i => w.meadowStands(g, i, v)), "no full-grown " + w.MAT_NAME[v]);
     }
     var sc = h.scenario(), old = { ...sc, version: 22, hash: "e089b053" };  /* recorded at a74754b */
@@ -238,6 +238,7 @@ module.exports = function (test, check) {
       var h = lab(), g = h.g, M = h.mat, gw = g.gw, i = 70 * gw + 130;
       h.fill(0, 81, gw, 1, "STONE"); h.fill(0, 80, gw, 1, bed);
       h.fill(130, 71, 1, 6, "WOOD"); h.place(130, 70, "PLANT");
+      g.seasonStart = g.tick - h.game.SEASON_TICKS / 2;
       g.sh[i] = shade; g.aux[i] = h.game.PLANT_WILT - 1;
       h.step(128);
       check(g.m[i] === M.PLANT && g.np === 1 && g.pm[0] === M.SEED, "no seed in flight from the live parent");
@@ -251,6 +252,9 @@ module.exports = function (test, check) {
         "expected one dormant seed on dry " + bed);
       // Keep one drop over the seed. Loose ash beside an uncontained drop floats out of the way.
       h.fill(x - 1, y - 1, 1, 2, "STONE"); h.fill(x + 1, y - 1, 1, 2, "STONE"); h.place(x, y - 1, "WATER");
+      g.seasonStart = g.tick - 2 * h.game.SEASON_TICKS + 100;
+      h.step(99);
+      check(g.m[at] === M.SEED, "a scattered seed woke before thaw on " + bed);
       h.step(800);
       if (shade === 159) check(g.m[at] === M.PLANT && g.m.includes(M.FLOWER), "the seed on watered " + bed + " failed to flower");
       else check(h.game.meadowPlant(g.m[at]) && h.game.meadowStands(g, at, g.m[at]), "the meadow stem on " + bed + " failed to grow through its drop");
@@ -330,7 +334,7 @@ module.exports = function (test, check) {
     [[200, 1], [32, 6]].forEach(function (size) {
       var h = lab(), g = h.g, M = h.mat, width = size[0], height = size[1];
       h.fill(0, 91, g.gw, 1, "STONE"); h.fill(30, 91 - height, width, height, "PLANT");
-      ageLeaves(h, 180);
+      ageLeaves(h, 300);
       var seeds = g.m.filter(v => v === M.SEED).length + g.pm.slice(0, g.np).filter(v => v === M.SEED).length;
       check(!g.m.includes(M.PLANT) && seeds > 0 && seeds < width * height / 8, size + " stand produced " + seeds + " seeds");
     });
@@ -342,7 +346,7 @@ module.exports = function (test, check) {
     var g = h.g, w = h.game, M = h.mat;
     var oldLeaves = g.m.filter(v => v === M.PLANT).length;
     check(oldLeaves > 100, "expected the old valley's foliage");
-    ageLeaves(h, 180);
+    ageLeaves(h, 300);
     check(!g.m.includes(M.PLANT) && g.m.includes(M.SEED), "old foliage failed to shed and leave seeds");
     var wood = g.m.filter(v => v === M.WOOD).length;
     h.step(300);

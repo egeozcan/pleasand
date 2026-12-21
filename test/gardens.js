@@ -186,6 +186,74 @@ module.exports = function (test, check, sim) {
       w.pTask(g, worker);
     }
     check(p.hunger === 4200 && q.hunger === 6000 && !w.gardenReady(g, berry), "double harvest");
+    check(p.driedBerries === 1 && !q.driedBerries, "dried one harvest twice");
+  });
+
+  test("gardens: a ripe raised plot feeds one winter visitor and bears again after thaw", () => {
+    var { w, g, p, base, add } = town(), bed = add(base), berry = w.gardenPlots(bed)[0];
+    until(w, 2400, () => w.gardenReady(g, berry));
+    g.seasonStart = g.tick - w.SEASON_TICKS + 1;
+    p.hunger = 0;
+    sim.step(w, 360);
+    check(w.gardenReady(g, berry), "lost a ripe berry in the cold");
+    function pick() {
+      Object.assign(p, { x: berry.x + 1.5, y: berry.y + 1, hunger: 6000,
+        task: { kind: "eat", x: berry.x, y: berry.y - w.BERRY_HIGH, act: 23, t: 1 } });
+      w.pTask(g, p);
+      check(p.hunger === 4200 && !w.gardenReady(g, berry), "harvest failed");
+    }
+    pick();
+    check(!p.driedBerries, "a winter harvest also filled a pocket");
+    p.hunger = 0;
+    sim.step(w, 1000);
+    check(w.gardenRoot(g, berry) && !w.gardenReady(g, berry), "lost the plot or grew a second winter meal");
+    g.seasonStart = g.tick - 2 * w.SEASON_TICKS + 1;
+    until(w, 1800, () => w.gardenReady(g, berry));
+    pick();
+    check(p.driedBerries === 1, "summer picker went away empty-handed");
+  });
+
+  test("gardens: a hungry villager eats a dried berry without leaving a warm room", () => {
+    var w = sim.load(3, { gw: 272 }), g = w.g, p = g.peasants[0];
+    g.seasonStart = g.tick - w.SEASON_TICKS;
+    sim.step(w, 1);
+    var j = g.indoor.findIndex((v, i) => v && w.seasonRestSpot(g, i % g.gw, Math.floor(i / g.gw)));
+    check(j >= 0, "missing shelter");
+    var x = j % g.gw, y = Math.floor(j / g.gw);
+    Object.assign(p, { x: x + 0.5, y: y + 0.5, idle: 0, hunger: 4000, cold: 100, anim: 19, driedBerries: 2,
+      task: { kind: "shelter", x, y }, panic: 0, fire: 0 });
+    sim.step(w, 20);
+    check(p.task?.resting && p.cold < 100 && p.hunger === 2200 && p.driedBerries === 1,
+      "lost shelter or missed the meal " + [p.task?.resting, p.cold, p.hunger, p.driedBerries]);
+  });
+
+  test("gardens: one summer's pickings last a winter without other food, including across a save", () => {
+    var { w, g, p, base, add } = town(), bed = add(base), berry = w.gardenPlots(bed)[0];
+    for (var n = 0; n < 4; n++) {
+      p.hunger = 0;
+      until(w, 2400, () => w.gardenReady(g, berry));
+      Object.assign(p, { x: berry.x + 1.5, y: berry.y + 1, hunger: 6000,
+        task: { kind: "eat", x: berry.x, y: berry.y - w.BERRY_HIGH, act: 23, t: 1 } });
+      w.pTask(g, p);
+      check(p.driedBerries === Math.min(3, n + 1), "wrong reserve at picking " + n);
+    }
+    check(w.curCarry(p).includes("3 dried berries"), "missing pocket count");
+    // Run just the walker's hunger clock. No outside food, work or exposure.
+    g.seasonStart = g.tick - w.SEASON_TICKS + 1;
+    Object.assign(p, { hunger: 13000, idle: w.SEASON_TICKS + 1, task: null, sleep: 0, anim: 19 });
+    function winter(v, ticks) {
+      var world = v.g, worker = world.peasants[0];
+      for (var k = 0; k < ticks && !worker.dead; k++) { world.tick++; v.pWalk(world, worker, 0); }
+      return worker;
+    }
+    winter(w, 1);
+    check(p.driedBerries === 2, "did not eat on the first cold day");
+    var copy = sim.load(1);
+    copy.saveLoad(copy.g, w.saveDocument(g));
+    for (var v of [w, copy]) {
+      var worker = winter(v, w.SEASON_TICKS - 1);
+      check(!worker.dead && !worker.driedBerries && worker.hunger === 13600, "wrong winter balance " + worker.hunger);
+    }
   });
 
   test("gardens: an empty patch on a cane deck is reserved for the next pole", () => {

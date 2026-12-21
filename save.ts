@@ -30,7 +30,7 @@ interface Game {
   ax?: any; down?: number; keys?: any; btn?: number; samp?: any; ptr?: any[];
 }
 
-var SAVE_FORMAT = "pleasand-save", SAVE_VERSION = 6;   /* (6: blastgum and popseed, ids 82 and 83) */
+var SAVE_FORMAT = "pleasand-save", SAVE_VERSION = 7;   /* (7: meadow brushes, ids 84–87) */
 /* the grids a village cannot go on without: a save without any of them, or with one the wrong size, is not loaded */
 var SAVE_GRID = ["m", "aux", "sh", "T", "lat", "stamp", "vy"];
 var SAVE_GRID_TYPES: Record<string, any> = {

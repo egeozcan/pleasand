@@ -65,7 +65,7 @@ function gardenCard(g: Game, s: Site, out: string[][]) {
     if (gardenReady(g, a)) ripe++;
   }
   out.push(["BERRIES", ripe + " ripe · " + planted + "/2 planted"]);
-  out.push(["BALM", gardenReady(g, balm) ? "open" : gardenRoot(g, balm) ? "growing" : "unplanted"]);
+  out.push(["BALM", gardenReady(g, balm) ? "open" : gardenRoot(g, balm) ? (plantWinter(g) ? "dormant" : "growing") : "unplanted"]);
 }
 
 function gardenDefer(g: Game, p: Peasant, i: number) {

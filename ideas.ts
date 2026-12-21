@@ -815,7 +815,7 @@ function cropGrow(g: Game, i: number, x: number, y: number, preR?: number) {
   if (y + h >= g.gh || m[b] !== MAT.SOIL) return;   /* uprooted: it stays as it is */
   var wet = up === W || lWetUnderGlass(g, x) || sandHas(g, x, y + h, W) >= 0 || sandHas(g, x, y + h - 1, W) >= 0 || sandHas(g, x, y, W) >= 0;
   if (!wet && r > 0.002 * fast) return;
-  if (h < I_CROP_H + (x * 5) % 3 && (up === MAT.EMPTY || up === W)) { sandSet(g, i - gw, MAT.CROP); return; }
+  if (h < I_CROP_H + (x * 5) % 3 && (up === MAT.EMPTY || (up === W && plantDrink(g, i - gw)))) { sandSet(g, i - gw, MAT.CROP); return; }
   heatBecome(g, i, MAT.WHEAT);   /* as tall as it gets: the ear ripens */
 }
 /* the nearest field (or pond: kind) with something to do on it */

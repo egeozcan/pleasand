@@ -2097,6 +2097,14 @@ function pStepX(g: Game, p: Peasant, sp: number, swim?: boolean) {
   p.x = nx;
   return true;
 }
+/* Resting in a warm room pauses the walker's hunger clock. A villager
+   who arrived hungry can still eat without leaving the room. */
+function pWinterSnack(g: Game, p: Peasant) {
+  if (p.driedBerries && p.hunger > P_HUNGRY && plantWinter(g)) {
+    p.driedBerries--;
+    p.hunger -= BERRY_MEAL;
+  }
+}
 function pWalk(g: Game, p: Peasant, wading: number) {
   iPail(g, p);   /* (a full bucket and nothing to throw it at: it gets put down. ideas.ts) */
   tCarry(g, p);  /* (and an armful of sweepings, the same: tidy.ts) */
@@ -2251,7 +2259,9 @@ function pWalk(g: Game, p: Peasant, wading: number) {
     }
   }
   /* time passes. stomachs rumble, and nothing happens, and nothing goes on happening */
-  p.hunger = (p.hunger || 0) + (p.stingUntil > g.tick ? 2 : 1);
+  /* Winter rations last three times as long. Stings cost just as much. */
+  p.hunger = (p.hunger || 0) + (plantWinter(g) && g.tick % 3 ? 0 : 1) + (p.stingUntil > g.tick ? 1 : 0);
+  pWinterSnack(g, p);
   /* (a very long time without anything: weak with it, and in the end, gone. it takes the best part of five minutes) */
   if (p.hunger > P_STARVE) { pDie(g, p, "starve"); return; }
   if (p.hunger > P_STARVE * 0.6 && p.sayT <= 0 && Math.random() < 0.003) pSay(g, p, "starving", true);

@@ -39,6 +39,12 @@ leaves the root behind for the next crop. A freshly stung neighbour who finds
 no Balm can plant some and wait beside it for the flower to open. Nobody
 starts a garden in winter.
 
+A summer picker also dries a berry for later. Pick a villager with **Cursor**
+to see how many they have tucked away (up to three). In winter hunger builds
+at a third of its usual pace. Hungry villagers eat their reserves even while
+sheltering. A ripe bush holds one last meal through the cold. Once picked,
+it has to wait for summer to fruit again.
+
 A dry **Matchrush** makes three sticks for a winter fire. A builder short of boards
 can cut four from one **Framecane**. Water gets the cane growing quickly again.
 A blue **Raincup** catches one real drop. It can freeze there. When fire approaches,
@@ -52,6 +58,42 @@ leaves in a grove. Follow a seed to where it lands. On sand, ash, soil or turf,
 a drop of fresh water can wake it up. Give a handful of seeds room to grow
 and you can get tall flowers mixed with any of the seven meadow plants.
 The red pips from a Breadberry always grow another Breadberry.
+
+**Watch the seasons.** Healthy leaves stay green through high summer.
+Towards the end of summer they start turning ochre. The first cold snap
+catches the youngest ones too. Seeds and pips wait out the winter. Soft
+meadow plants drop their tops and grow back from the same roots at thaw.
+Leave the roots on solid ground. Cane, rushes and cups stand through the
+cold, and moss, glowcaps and puffballs stop spreading.
+
+**Try a family of flowers.** Pick one of these four brushes in **Plants**.
+Start on a level summer bank with a size 1 brush. Point at the stem for
+a hint and watch for the bright tip.
+
+- **Leapod** flings a golden pip nine cells sideways. Keep it dry and leave
+  the sky clear. Put a low fence halfway across and watch it sail over.
+  A splash delays the launch until the plant drinks it up or it drains away.
+- **Skiff** sends a little sail across two to twelve cells of fresh water.
+  Fill a gap right to the brim, then plant on the very edge. A dam stops it.
+- **Duet** needs a partner at the same height, eight to sixteen cells away.
+  Follow the two pink notes to the new flower halfway between.
+- **Splitcap** waits for you. When the crown turns gold, use **Erase** at
+  size 1 on the crown and leave the stump. The two halves roll five cells
+  apart from the stump, one each way. Try blocking just one side.
+
+Each parent gets one successful turn. Its children can do the trick once
+more, then the family settles down. Cutting a spent stem or waiting out a
+winter won't give it another turn. These four come from their own brushes.
+
+**Try a puddle.** Trap a few drops between two Balm roots. In summer,
+ground cover and most meadow roots take a sip about every two seconds.
+The moisture goes back into the air. Honeybells, Raincups and Skiffs leave
+the water for their own tricks. Plants can drink from up to twelve connected
+fresh drops. Even a diagonal link to a larger pool protects the water.
+A growing stalk can push lake water up out of its way. Water can still flow,
+freeze or evaporate as usual. Wheat follows its own frost and greenhouse
+rules. Its growing tip can drink a small puddle overhead in summer, and
+ripens below a lake instead of draining it.
 
 Open **Fluids** and pour some pink **Fizz**. It floats on water, under oil.
 Drop a pinch of **Salt** in at one end. Follow the white ripple round the
@@ -1030,7 +1072,7 @@ see `harness/README.md`) say whether the two still agree.
   An arrow opens a group. Hover over it on desktop to see the contents in the bottom bar.
   Pick a brush or press **Esc** to close. Shortcuts work with the groups closed.
   - **Tools** has Cursor, Hand and Erase.
-  - **Life** has Peasant, Duck and **Plants** (Plant, Seed and the seven meadow brushes).
+  - **Life** has Peasant, Duck and **Plants** (Plant, Seed, eleven meadow brushes, Springmoss, Glowcap and Puffball).
   - **Elements** has Sand, Water, **Powders** (gunpowder, blastgum, popseed, ash, salt, soap and mud),
     **Fluids** (oil, salt water, honey, fizz, acid, gas and wet concrete),
     **Heat & Cold** (temperature tools, fire, lava, torches, ice and snow)
@@ -1233,7 +1275,8 @@ flowing and sand will start falling when time resumes.
 - `world.ts`: the grid, the materials and their rules, particles, explosions, lightning, turf, the starting village
 - `plants.ts` handles spreading leaves, seed flight, withering and litter
 - `gardens.ts` handles planting at ground level and on kitchen garden floors
-- `meadow.ts` grows the seven wild plants, carries the ring between bells and handles picking and cutting
+- `meadow.ts` grows meadow plants, carries the ring between bells and handles picking, cutting and winter dormancy
+- `blossoms.ts` guides leaping pips, little sails, singing pairs and rolling caps to their new roots
 - `heat.ts`: temperature: conduction, convection, melting, boiling, freezing and burning points, and how hot things look
 - `pressure.ts`: steam shut in, and what it does about it: pots that rattle, strain and burst, safety valves that sing, and water pushed up a pipe
 - `peasants.ts`: the villagers, what they say, how they die, and how they are drawn

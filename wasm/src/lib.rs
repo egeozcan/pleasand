@@ -127,6 +127,8 @@ const GLOWCAP: u8 = 79;
 const SPORES: u8 = 81;
 const BLASTGUM: u8 = 82;
 const POPSEED: u8 = 83;
+const LEAPOD: u8 = 84;
+const SPLITCAP: u8 = 87;
 const MAT_SHIFT: usize = 7;
 const FIZZ_RISE: u8 = 42;
 /* curios.ts CURIO_SOAP_T: ash sinking through oil this hot turns to soap */
@@ -141,8 +143,8 @@ fn plant_tip(a: u8) -> bool {
 }
 
 /* how many kinds of thing this port knows the rules of */
-const KNOWN_MATS: i32 = POPSEED as i32 + 1;
-const ABI: i32 = 13;
+const KNOWN_MATS: i32 = SPLITCAP as i32 + 1;
+const ABI: i32 = 14;
 const FIRE_CAP: usize = 4096;
 static mut FIRE_BUF: [i32; FIRE_CAP] = [0; FIRE_CAP];
 
@@ -158,6 +160,8 @@ extern "C" {
     fn js_boom(j: i32);
     fn js_launch(j: i32);
     fn js_nuke(j: i32);
+    fn js_plant_room(i: i32) -> i32;
+    fn js_drink(i: i32) -> i32;
     fn js_shoot_age(i: i32, x: i32) -> i32;
     fn js_sprout(i: i32);
     fn js_bloom(x: i32, y: i32);
@@ -484,6 +488,7 @@ struct G {
     tick: u32,
     has_dmask: bool,
     plant_life: bool,
+    plant_winter: bool,
     curios: bool,
 }
 static mut GRID: Option<G> = None;
@@ -4411,7 +4416,7 @@ fn powder(g: &G, i: i32, x: i32, y: i32) {
                 return;
             }
         }
-    } else if v == SEED && y + 1 < g.gh {
+    } else if v == SEED && y + 1 < g.gh && !g.plant_winter {
         let t = m.g(i + gw);
         if (t == SAND || t == ASH || (!g.plant_life && t == PLANT) || t == SOIL || t == TURF) && has(g, x, y, WATER) >= 0 && rnd() < 0.04 {
             unsafe { js_sprout(i) };
@@ -4732,7 +4737,7 @@ fn grow(g: &G, i: i32, x: i32, y: i32, b: i32) {
         return;
     }
     let j = ny * gw + nx;
-    if m.g(j) != EMPTY && m.g(j) != WATER {
+    if m.g(j) != EMPTY && (m.g(j) != WATER || unsafe { js_plant_room(j) } == 0) {
         if rnd() < 0.05 {
             g.aux.s(i, 0);
         }
@@ -4765,7 +4770,7 @@ fn statics(g: &G, i: i32, x: i32, y: i32, v: u8) {
     if v == PLANT {
         let a = g.aux.g(i);
         if plant_tip(a) {
-            if rnd() < 0.15 {
+            if !g.plant_winter && rnd() < 0.15 {
                 grow(g, i, x, y, a as i32);
             }
             return;
@@ -4793,7 +4798,7 @@ fn statics(g: &G, i: i32, x: i32, y: i32, v: u8) {
                         return;
                     }
                     score(C_SCORE);
-                    if rnd() < 0.5 {
+                    if rnd() < 0.5 && unsafe { js_drink(j) } != 0 {
                         let tw = js_f32(g.t.g(j));
                         let ta = js_f32(g.t.g(q));
                         m.s(q, PLANT);
@@ -5972,7 +5977,7 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                         blend32(bg.g(i), BLACK, 0.3)
                     },
                 );
-            } else if (v == FLOWER || (BREADBERRY..=RAINCUP).contains(&v)) && aux.g(i) >= PLANT_WILT {
+            } else if (v == FLOWER || (BREADBERRY..=RAINCUP).contains(&v) || (LEAPOD..=SPLITCAP).contains(&v)) && aux.g(i) >= PLANT_WILT {
                 px.s(i, pal(LITTER, s));
             } else if v == HONEYBELL && (s & 7) == 7 && aux.g(i) >= 128 {
                 px.s(i, pal(v, s));
@@ -6370,6 +6375,7 @@ pub extern "C" fn sim_bind(
             tick: 0,
             has_dmask: false,
             plant_life: true,
+            plant_winter: false,
             curios: true,
         });
     }
@@ -6562,6 +6568,7 @@ pub extern "C" fn sim_sand(tick: i32, parity: i32, pgen: i32, has_dmask: i32, ow
         g.tick = tick as u32;
         g.plant_life = (flags & 1) != 0;
         g.curios = (flags & 2) != 0;
+        g.plant_winter = (flags & 4) != 0;
         g.has_dmask = has_dmask != 0;
         PRESS_N = 0;
         CNT[3] = 0;
