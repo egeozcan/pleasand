@@ -484,7 +484,7 @@ function sundriesGhost(g: Game, p: Peasant) {
     p.ghostT = t + 1200;
     var fx = Math.floor(p.x), fy = Math.floor(p.y), room = true;
     for (var h = 9; h <= 12 && room; h++) if (pBody(g, fx, fy - h)) room = false;
-    if (room && p.state === "walk" && !p.jumping && !p.falling) pLeap(p, 1.0, -p.dir * 0.35);
+    if (room && p.state === "walk" && !p.jumping && !p.falling) pLeap(p, 1.0, 0);   /* (straight up: they land where they stood, never in what is behind them) */
     else p.idle = 20;
     pSay(g, p, "ghostScare", true); pSay(g, q, "onlyFlour", true);
     if (!((g.sunNews || 0) & (1 << SN_GHOST))) { g.sunNews = (g.sunNews || 0) | (1 << SN_GHOST); feed(g, p.name + " screamed at a floury " + q.short, SUN_NEWS[SN_GHOST][1], "sundry" + SN_GHOST, p); }
@@ -647,6 +647,16 @@ function sundriesLines(g: Game, p: Peasant, lab: (k: string, s: string) => void)
   if (p.noseUntil > t) lab("PHEW", "holding their nose. " + secs(p.noseUntil));
 }
 /* (cursor.ts curFine) any of ours that is not just a passing thing, or the dye */
+/* (CURSOR FEED) all of that, mended. only what is set: a field written on everyone would change a valley with none of these in it */
+function sundriesMend(g: Game, p: Peasant) {
+  if (p.flourUntil) p.flourUntil = 0;
+  if (p.tummyUntil) p.tummyUntil = 0;
+  if (p.tummySlow) p.tummySlow = 0;
+  if (p.crashUntil) p.crashUntil = 0;
+  if (p.crashSlow) p.crashSlow = 0;
+  if (p.tarHold) p.tarHold = 0;
+  if (p.noseUntil) p.noseUntil = 0;
+}
 function sundriesTroubled(g: Game, p: Peasant) {
   var t = g.tick;
   return p.flourUntil > t || p.tummyUntil > t || p.tummySlow > t || p.crashSlow > t && !(p.rushUntil > t) || p.tarHold > t || p.noseUntil > t;

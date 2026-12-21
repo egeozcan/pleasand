@@ -2094,7 +2094,7 @@ function iChipIn(g: Game, r: string, n: number, x?: number, R?: number, but?: Pe
 }
 function iTaskWatch(g: Game, p: Peasant, k: Task) {
   /* (thermite burning through iron: over when it burns out, or when the iron runs their way, and it is nobody's idea. sundries.ts) */
-  if (k.of === "thermite" && (g.tick > k.until || ++k.t > 2400 || sundriesWatchOver(g, p, k))) { p.bored = 0; return iDone(p, true); }
+  if (k.of === "thermite" && (g.tick > k.until || k.t >= 2400 || sundriesWatchOver(g, p, k))) { p.bored = 0; return iDone(p, true); }
   if (g.tick > k.until || ++k.t > 2400) { p.bored = 0; wSpark(g, p, k.of === "geyser" ? "baths" : "theatre"); return iDone(p, true); }   /* (or, hot water out of the ground: what if the pond. but warm) */   /* (what if we did it again. on purpose. with chairs: wonders.ts) */
   var gx = k.x + k.side * (I_FEST_CLEAR + 2 + (p.id % 6)), fy = Math.floor(p.y);   /* (out from under the sparks) */
   if (Math.abs(p.x - gx - 0.5) > 2 || Math.abs(fy - k.y) > 6) {

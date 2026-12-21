@@ -372,6 +372,7 @@ function curFeed(g: Game, p: Peasant) {
   if (p.stingUntil > g.tick) p.stingUntil = 0;
   p.mudUntil = 0; p.giggleUntil = 0; p.woozyUntil = 0; p.woozyStop = 0;
   p.cold = 0; p.warm = 0; p.acid = 0; p.stun = 0; p.panic = 0; p.lava = 0; p.breath = P_BREATH;
+  if (SUNDRIES) sundriesMend(g, p);   /* (flour, a sore tummy, a crash, tar, a tickled nose: sundries.ts) */
   sparks(g, p.x, p.y - 4, 10, 0.5, [hex32("#ffd94a"), hex32("#fff0a0"), hex32("#ffffff")], 25, 0.3, PK_GLINT);
   pSay(g, p, "curBless", true);
   /* (and, in a while, something left out for the sky, as for the hand that put a fire out: hand.ts handThank) */

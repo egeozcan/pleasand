@@ -296,12 +296,18 @@ module.exports = function (test, check) {
     q.x = p.x - 2; q.y = p.y; q.dir = 1; q.task = null; q.sleep = 0;
     for (t = 0; t < 30 && !(q.ghostT > g.tick); t++) { q.x = p.x - 2; q.dir = 1; h.step(1); }
     check(q.ghostT > g.tick, "the neighbour did not see a ghost");
+    check(!q.jumping || q.jx === 0, "the scare sent them flying backward, into whatever is behind them: jx " + q.jx);
     check(feedHas(g, "floury"), "no news of the ghost");
     /* into the water */
     x = Math.floor(p.x); y = Math.floor(p.y);
     for (var dx = -2; dx <= 2; dx++) { w.sandPlace(g, y * g.gw + x + dx, h.mat.WATER); w.sandPlace(g, (y - 4) * g.gw + x + dx, h.mat.WATER); }
     for (t = 0; t < 20 && p.flourUntil > g.tick; t++) h.step(1);
     check(!(p.flourUntil > g.tick), "the water did not wash the flour off");
+    /* and what FEED would mend, it mends */
+    p.flourUntil = g.tick + 500; p.tummyUntil = g.tick + 500; p.tummySlow = g.tick + 900; p.crashUntil = g.tick + 300; p.crashSlow = g.tick + 600; p.noseUntil = g.tick + 100;
+    check(!w.curFine(g, p), "CURSOR calls a floury, aching peasant fine");
+    w.curFeed(g, p);
+    check(w.curFine(g, p), "FEED left them floury or aching: " + h.lines(p));
   });
 
   test("sundries villagers: a hungry one eats the first loaf, and says so; raw dough gives a tummy ache; sugar a rush, then a crash", function () {

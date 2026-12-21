@@ -180,7 +180,7 @@ something to try with it until you have picked it once.
 - **Flour** heaps like sand. Pour it from high up past a flame and each falling grain goes up in a flash
   that runs down the stream. A heap only scorches. Flour and fresh water make **dough**. Warm dough
   (above 30) rises a few cells, and a torch bakes it into **bread** at 150. Left there, the bread chars
-  to coal past 400. A hungry villager eats bread before anything that grows, and a full one pockets a
+  to coal past 400. A hungry villager walks to a loaf as to any food, and a full one pockets a
   loaf for later. Ducks take three pecks to finish one. Raw dough gives an eater a tummy ache: they
   stand still for four seconds and walk slowly for ten more. Flour on a villager's head turns them
   white for twelve seconds, and a neighbour who sees them first jumps back and shouts "GHOST!".

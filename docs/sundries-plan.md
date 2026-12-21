@@ -146,3 +146,8 @@ Thirteen player-facing materials plus two internal burning states: ids 88–102,
 - **Ink strokes**: the first stroke, and the first after the eyedropper, keeps the colour in hand. Every later stroke (a press with INK, or a harness `place`, `fill`, `paintLine` or `paintDisc` with INK) steps to the next colour.
 - **Group flyouts** take sub-headers: a name starting with `#` in `group()` (game.ts). The harness rebuilds an older recording's flyout without the rows (and the sub-header) of brushes it did not have.
 
+- **The scared villager** who meets a floury neighbour jumps straight up and comes down where they stood. A hop backward can't see what is behind them.
+- **CURSOR FEED** mends flour, a sore tummy, the sugar crash, tar and a tickled nose (`sundriesMend`).
+- **The next ink colour** is shown in the bar, "next stroke: red", while INK is picked or hovered. It isn't a block on the swatch.
+- **The "NEW try:" line** stays in the bar until every new brush has been picked once, not only for the first 20 s. Touch has no new-brush dot. Its palette is drawn apart from the desktop flyouts and is left as it was.
+- **A loaf** is worth 1200 hunger, so one loaf is a meal. The cloner also learns dough, bread, caramel and candy. A factory clone gets its first shirt, never the dye.
