@@ -391,6 +391,14 @@ test("the ore cart replays alongside version 14 and 15 visits without ore", func
   check(h.replay(sc).matches && h.g.trader.stock.ore === 2, "the new cargo didn't replay");
 });
 
+test("winter reserves change the village hash and replay with the picker", function () {
+  var h = open({ seed: 7, gw: 272 }), before = h.hash();
+  h.set("g.peasants[0].driedBerries", 2);
+  check(h.hash() !== before, "missing dried berries");
+  var sc = h.scenario();
+  check(h.replay(sc).matches && h.g.peasants[0].driedBerries === 2, "lost reserves");
+});
+
 test("the village hash includes campfire timers, the paid stack and the guest", function () {
   var h = open({ seed: 7, gw: 272 }), p = h.g.peasants[0];
   var before = h.hash();

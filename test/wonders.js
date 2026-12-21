@@ -1121,7 +1121,7 @@ module.exports = function (test, check, sim) {
     check(g.np === np + 1 && g.pvx[np] < 0, "it was thrown into the water (" + (g.pvx[np] > 0 ? "right" : "nowhere") + ")");
   });
 
-  test("wonders: a pane of coloured glass is the colour of what went into it: coal makes amber, whatever the window was drawn as", function () {
+  test.clearSkies("wonders: a pane of coloured glass is the colour of what went into it: coal makes amber, whatever the window was drawn as", function () {
     var w = sim.load(1), g = w.g, M = w.MAT;
     know(g, ["farm", "dig", "mine", "smelt", "masonry", "glass", "stained"]);
     var p = g.peasants[0];

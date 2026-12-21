@@ -98,12 +98,15 @@ var MAT = { EMPTY: 0, SAND: 1, WATER: 2, OIL: 3, WOOD: 4, FIRE: 5, LAVA: 6, STON
             /* curios (curios.ts): soap flakes and the foam they lather, mud, quicksilver and its fumes, and three odd
                growing things: a bouncy moss, a mushroom that glows and a puffball full of giggle spores */
             SOAP: 73, FOAM: 74, MUD: 75, QUICKSILVER: 76, FUMES: 77, SPRINGMOSS: 78, GLOWCAP: 79, PUFFBALL: 80, SPORES: 81,
-            BLASTGUM: 82, POPSEED: 83 };
+            BLASTGUM: 82, POPSEED: 83,
+            LEAPOD: 84, SKIFF: 85, DUET: 86, SPLITCAP: 87 };
 /* Material pairs have a power-of-two stride, also used in wasm/src/lib.rs. */
-var NMAT = MAT.POPSEED + 1;
+var NMAT = MAT.SPLITCAP + 1;
 const MAT_SHIFT = 7, MAT_PAIRS = NMAT << MAT_SHIFT;
-var MEADOW = [MAT.BREADBERRY, MAT.BALM, MAT.BRIAR, MAT.MATCHRUSH, MAT.FRAMECANE, MAT.HONEYBELL, MAT.RAINCUP];
-function meadowPlant(v: number) { return v >= MAT.BREADBERRY && v <= MAT.RAINCUP; }
+var SEED_MEADOW = [MAT.BREADBERRY, MAT.BALM, MAT.BRIAR, MAT.MATCHRUSH, MAT.FRAMECANE, MAT.HONEYBELL, MAT.RAINCUP];
+var MEADOW = [...SEED_MEADOW, MAT.LEAPOD, MAT.SKIFF, MAT.DUET, MAT.SPLITCAP];
+function meadowSpecial(v: number) { return v >= MAT.LEAPOD && v <= MAT.SPLITCAP; }
+function meadowPlant(v: number) { return (v >= MAT.BREADBERRY && v <= MAT.RAINCUP) || meadowSpecial(v); }
 
 /* the picker's keyboard order. the fun ones first, then the classics with their digit
    keys. STEAM, SMOKE, EMBER and FLOWER are not in it: you do not pour those, you earn them. */
@@ -120,7 +123,7 @@ var PICK = [
   { m: MAT.WATER,      name: "WATER",     key: "2", desc: "falls and spreads. puts out fire. freezes at 0, boils at 100. cools lava into stone. peasants can swim in it." },
   { m: MAT.OIL,        name: "OIL",       key: "3", desc: "floats on water. burns very happily. nobody has ever been sorry about oil." },
   { m: MAT.WOOD,       name: "WOOD",      key: "4", desc: "does not move. keeps heat out well. at 300 it catches, and burns down to embers." },
-  { m: MAT.PLANT,      name: "PLANT",     key: "5", desc: "spreads by fresh water. a lone old plant scatters a seed before its leaves fall. cut stems wither." },
+  { m: MAT.PLANT,      name: "PLANT",     key: "5", desc: "drinks puddles, spreads by fresh water. wilts and scatters seed as summer ends." },
   { m: MAT.FIRE,       name: "FIRE",      key: "6", desc: "rises and flickers. eats oil, wood, plants, gunpowder and peasants. dies in water." },
   { m: MAT.LAVA,       name: "LAVA",      key: "7", desc: "1300 degrees of runny stone. thickens as it cools, crusts over below 950. do not bathe in it." },
   { m: MAT.STONE,      name: "STONE",     key: "8", desc: "does not move. does not burn. soaks up heat slowly, glows red, and runs as lava past 1150." },
@@ -130,7 +133,7 @@ var PICK = [
   { m: MAT.SALT,       name: "SALT",      key: "",  desc: "a powder. melts ice, kills plants, dissolves in water. boil the water off and get it back." },
   { m: MAT.SALTWATER,  name: "SALT WATER",key: "",  desc: "heavier than water, so it sinks under it. freezes at -21. boil it: steam goes up, salt stays." },
   { m: MAT.SNOW,       name: "SNOW",      key: "",  desc: "falls softly and piles up. melts above zero. very cold steam comes down as this." },
-  { m: MAT.SEED,       name: "SEED",      key: "",  desc: "give it sand, ash or earth and a drop of fresh water. a tall flower or one of seven meadow plants may sprout." },
+  { m: MAT.SEED,       name: "SEED",      key: "",  desc: "summer, wet sand, ash or earth. grows a tall flower or one of seven meadow plants." },
   { m: MAT.GLASS,      name: "GLASS",     key: "",  desc: "does not move. acid cannot touch it. hot sand and lightning make it. melts at 1400." },
   { m: MAT.MORTAR,     name: "WET CONCRETE", key: "", desc: "pours like porridge, sets like stone. hurry. it goes off in fifteen seconds, faster warm, and frost ruins it." },
   { m: MAT.METAL,      name: "METAL",     key: "",  desc: "does not move. carries heat end to end, and lightning too. glows when hot, melts at 1500." },
@@ -158,6 +161,10 @@ var PICK = [
   { m: MAT.PUFFBALL,   name: "PUFFBALL",  key: "", desc: "step on it, or drop sand on it: a puff of giggle spores. spores near a flame go up in a flash." },
   { m: MAT.BLASTGUM,   name: "BLASTGUM",  key: "", desc: "sticks. FIRE lights the fuse. miners use it to open galleries." },
   { m: MAT.POPSEED,    name: "POPSEED",   key: "", desc: "pops in water or brine. fishers throw it into ponds for lunch." },
+  { m: MAT.LEAPOD,    name: "LEAPOD",    key: "", desc: "keep it dry. a golden pip leaps a low fence to land nine cells away." },
+  { m: MAT.SKIFF,     name: "SKIFF",     key: "", desc: "plant at the waterline. a little sail crosses 2 to 12 drops to the far bank." },
+  { m: MAT.DUET,      name: "DUET",      key: "", desc: "plant two at the same height, 8 to 16 cells apart. watch their notes meet halfway." },
+  { m: MAT.SPLITCAP,  name: "SPLITCAP",  key: "", desc: "size 1 ERASE the ripe crown. leave the stem and watch twins roll five cells either way." },
   { m: MAT.EMPTY,      name: "ERASE",     key: "E", desc: "removes whatever it touches. right-drag erases from anywhere, too." },
   /* Keep the original MORE tags and order for old recordings. The menus in game.ts
      now give these brushes their own places in Tools and Build & Mine. */
@@ -323,7 +330,11 @@ var SAND_SHADES = [
   ["#efe2c0", "#e2d2a8", "#f7efd8", "#d6c290"],  /* puffballs */
   ["#ffb6d9", "#ffd2e8", "#f79ac8", "#ffe7a8"],  /* giggle spores */
   ["#f74b40", "#d62c47", "#ff8668", "#fa5c46"],  /* blastgum */
-  ["#caf345", "#e7ff83", "#9dce24", "#f4ffae"]   /* popseed */
+  ["#caf345", "#e7ff83", "#9dce24", "#f4ffae"],  /* popseed */
+  ["#ff8125", "#33603b", "#60a537", "#bae153", "#b54a30", "#ff5927", "#ffab27", "#fff598"],
+  ["#43eedc", "#1a5265", "#168690", "#54ca99", "#3176b4", "#1fdadf", "#83fff2", "#fcffcc"],
+  ["#ff4e98", "#594183", "#9164ad", "#eca7da", "#aa306d", "#f62479", "#ff91b5", "#fff1ea"],
+  ["#bf78ff", "#663963", "#c98678", "#ffd6af", "#7226b9", "#ab40f8", "#db95ff", "#ffefa8"]
 ];
 
 /* every (thing, shade) pair is worked out once, up here, not sixty times a second */
@@ -534,6 +545,7 @@ function sandPlace(g: Game, j: number, v: number) {
   g.m[j] = v; g.vy[j] = 0; g.aux[j] = 0; g.sh[j] = irnd(256);
   g.T[j] = jsF32(HEAT_T0[v]); g.lat[j] = 0;
   if (v === MAT.BRIAR) g.sh[j] &= ~BRIAR_GENERATION;
+  if (meadowSpecial(v)) g.sh[j] = 2;
   /* (a sod painted, poured or cloned: green, and six generations of spread in it. turfStep) */
   if (v === MAT.TURF) { g.sh[j] &= ~4; g.aux[j] = 6; turfMark(g, j); }
   heatAccept(g, j);
@@ -1307,7 +1319,7 @@ function sandPowder(g: Game, i: number, x: number, y: number) {
       j = sandNb(g, x, y, k);
       if (j >= 0 && m[j] === MAT.OIL && g.T[j] >= CURIO_SOAP_T) { heatBecome(g, i, MAT.SOAP); g.vy[i] = 0; return; }
     }
-  } else if (v === MAT.SEED && y + 1 < g.gh) {
+  } else if (v === MAT.SEED && y + 1 < g.gh && !plantWinter(g)) {
     /* A seed needs fresh water and ground under it. */
     t = m[i + g.gw];
     if ((t === MAT.SAND || t === MAT.ASH || (!PLANT_LIFE && t === MAT.PLANT) || t === MAT.SOIL || t === MAT.TURF) && sandHas(g, x, y, MAT.WATER) >= 0 && Math.random() < 0.04) {
@@ -1512,7 +1524,7 @@ function sandGrow(g: Game, i: number, x: number, y: number, b: number) {
   var m = g.m, gw = g.gw, r = Math.random(), nx = x + (r < 0.6 ? 0 : (r < 0.8 ? -1 : 1)), ny = y - 1, j, lx, lj;
   if (ny < 0 || nx < 0 || nx >= gw) { g.aux[i] = 0; return; }
   j = ny * gw + nx;
-  if (m[j] !== MAT.EMPTY && m[j] !== MAT.WATER) {
+  if (m[j] !== MAT.EMPTY && !plantMakeRoom(g, j)) {
     if (Math.random() < 0.05) g.aux[i] = 0;   /* blocked for long enough: give up */
     return;
   }
@@ -1547,7 +1559,7 @@ function sandBloom(g: Game, x: number, y: number) {
 function sandStatic(g: Game, i: number, x: number, y: number) {
   var m = g.m, v = m[i], j, k, t, r;
   if (v === MAT.PLANT) {
-    if (plantTip(g.aux[i])) { if (Math.random() < 0.15) sandGrow(g, i, x, y, g.aux[i]); return; }
+    if (plantTip(g.aux[i])) { if (!plantWinter(g) && Math.random() < 0.15) sandGrow(g, i, x, y, g.aux[i]); return; }
     /* no water of either kind touching it: nothing to drink, nothing to kill it */
     if (!((y > 0 && WET[m[i - g.gw]]) || (y < g.gh - 1 && WET[m[i + g.gw]]) ||
           (x > 0 && WET[m[i - 1]]) || (x < g.gw - 1 && WET[m[i + 1]]))) return;
@@ -1562,7 +1574,7 @@ function sandStatic(g: Game, i: number, x: number, y: number) {
           var childAge = plantShootAge(g, i, x);
           if (childAge < 0) return;
           g.score++;
-          if (Math.random() < 0.5) {
+          if (Math.random() < 0.5 && plantDrink(g, j)) {
             /* it drinks the water: the water becomes the new growth, as warm as the water was, and the air that was
                there moves into the water's place. (not the water's heat into one cell of air: the water holds the heat
                that melted it, and one cell of air with all of that in it is a flame waiting to happen) */
@@ -1956,7 +1968,7 @@ function turfRow(g: Game, y: number) {
         continue;
       }
     }
-    if (y > 0 && m[i - gw] === MAT.EMPTY && d === 7 && !(g.bmark && g.bmark[i - gw])) {
+    if (y > 0 && m[i - gw] === MAT.EMPTY && d === 7 && !plantWinter(g) && !(g.bmark && g.bmark[i - gw])) {
       for (near = false, dy = -3; dy <= 0 && !near; dy++) {
         if (y + dy < 0) continue;
         for (dx = -3; dx <= 3; dx++) if (x + dx >= 0 && x + dx < gw && LEAFY[m[i + dy * gw + dx]]) { near = true; break; }

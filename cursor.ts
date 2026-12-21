@@ -939,6 +939,7 @@ function curWants(g: Game, p: Peasant) {
 function curCarry(p: Peasant) {
   var out = [];
   if (p.sheaves) out.push(p.sheaves + (p.sheaves === 1 ? " sheaf" : " sheaves"));
+  if (p.driedBerries) out.push(p.driedBerries + (p.driedBerries === 1 ? " dried berry" : " dried berries"));
   if (p.kindling) out.push(p.kindling + " rush sticks");
   if (p.firewood) out.push(p.firewood + (p.firewood === 1 ? " log" : " logs") + " of firewood");
   if (p.logs > 0) out.push(p.logs + (p.logs > 1 ? " logs" : " log"));

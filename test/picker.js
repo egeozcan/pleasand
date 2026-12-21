@@ -63,7 +63,7 @@ module.exports = function (test, check) {
     }
     var expected = [
       "TOOLS|CURSOR|HAND|ERASE",
-      "LIFE|PEASANT|DUCK|PLANTS(PLANT,SEED,BREADBERRY,BALM,BRIAR,MATCHRUSH,FRAMECANE,HONEYBELL,RAINCUP,SPRINGMOSS,GLOWCAP,PUFFBALL)",
+      "LIFE|PEASANT|DUCK|PLANTS(PLANT,SEED,BREADBERRY,BALM,BRIAR,MATCHRUSH,FRAMECANE,HONEYBELL,RAINCUP,SPRINGMOSS,GLOWCAP,PUFFBALL,LEAPOD,SKIFF,DUET,SPLITCAP)",
       "ELEMENTS|SAND|WATER|POWDERS(GUNPOWDER,BLASTGUM,POPSEED,ASH,SALT,SOAP,MUD)|FLUIDS(OIL,SALT WATER,HONEY,FIZZ,ACID,GAS,WET CONCRETE,QUICKSILVER)|" +
         "HEAT & COLD(HEAT,COOL,FIRE,LAVA,TORCH,ICE,SNOW)|DISASTERS(LIGHTNING,FIREWORK,NUKE)",
       "BUILD & MINE|WOOD|STONE|GLASS|METAL|ROCK & ORE(COAL,IRON ORE,GOLD,ROCK SALT,RUBBLE,RIMESTONE)|" +
@@ -195,15 +195,15 @@ module.exports = function (test, check) {
     }
   });
 
-  test("meadow: the Plants group has its own row, all nine brushes and a working eyedropper", function () {
+  test("meadow: the Plants group has its own row, all sixteen brushes and a working eyedropper", function () {
     var h = open(), w = h.game, g = h.g;
     h.key("c");
     h.key("5"); check(g.sel === h.idx("PLANT"), "the old plant key changed");
     h.tapScreen(12, w.rowY(g.sel) + 4);
     var group = w.BRUSH_GROUPS[g.moreOpen];
-    check(group.title === "PLANTS" && group.picks.length === 12, "no Plants category");
+    check(group.title === "PLANTS" && group.picks.length === 16, "no Plants category");
     h.key("escape");
-    for (var name of ["BREADBERRY", "BALM", "BRIAR", "MATCHRUSH", "FRAMECANE", "HONEYBELL", "RAINCUP"]) {
+    for (var name of ["BREADBERRY", "BALM", "BRIAR", "MATCHRUSH", "FRAMECANE", "HONEYBELL", "RAINCUP", "LEAPOD", "SKIFF", "DUET", "SPLITCAP"]) {
       var k = h.idx(name);
       check(group.picks.includes(k), "missing " + name);
       h.place(100, 110, name); h.mouse(99.5, 109.5); h.down(1); h.up();

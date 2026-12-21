@@ -200,7 +200,7 @@ function loadGame(opts) {
 /* Both test loaders can start a village with the rules from before version 14.
    The harness can also run a checkout that predates some of these scripts. */
 function usePreMeadowRules(evaluate) {
-  for (var flag of ["MEADOWS", "RESCUES", "MINERAL_SUPPLY", "VILLAGE_PASTIMES", "SKYWARD", "GARDENS", "CURIOS", "VARIED_SEASONS"])
+  for (var flag of ["MEADOWS", "RESCUES", "MINERAL_SUPPLY", "VILLAGE_PASTIMES", "SKYWARD", "GARDENS", "CURIOS", "VARIED_SEASONS", "SEASONAL_PLANTS"])
     evaluate("if (typeof " + flag + " !== 'undefined') " + flag + " = false");
 }
 
@@ -209,14 +209,15 @@ function usePreMeadowRules(evaluate) {
    through 7 had no showers or rain drains. */
 function useOriginalClimate(evaluate, version) {
   if (!evaluate("typeof SEASON_TICKS !== 'undefined'")) return null;
-  var previous = evaluate("[SEASON_TICKS, ROOM_TEMP, typeof seasonSideBreeze === 'function' && seasonSideBreeze, typeof RAIN_WORKS !== 'undefined' && RAIN_WORKS]");
-  var set = evaluate(`(function (period, floor, sideBreeze, rain) {
+  var previous = evaluate("[SEASON_TICKS, ROOM_TEMP, typeof seasonSideBreeze === 'function' && seasonSideBreeze, typeof RAIN_WORKS !== 'undefined' && RAIN_WORKS, typeof SEASONAL_PLANTS !== 'undefined' && SEASONAL_PLANTS]");
+  var set = evaluate(`(function (period, floor, sideBreeze, rain, seasonal) {
     SEASON_TICKS = period; ROOM_TEMP = floor;
     if (typeof seasonSideBreeze === "function") seasonSideBreeze = sideBreeze;
     if (typeof RAIN_WORKS !== "undefined") RAIN_WORKS = rain;
+    if (typeof SEASONAL_PLANTS !== "undefined") SEASONAL_PLANTS = seasonal;
   })`);
   var period = version >= 6 ? previous[0] : version === 5 ? 18000 : version === 4 ? 9000 : Infinity;
-  set(period, version >= 4 ? previous[1] : -Infinity, version >= 6 ? previous[2] : function () {}, false);
+  set(period, version >= 4 ? previous[1] : -Infinity, version >= 6 ? previous[2] : function () {}, false, false);
   return function () { set(...previous); };
 }
 

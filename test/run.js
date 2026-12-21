@@ -3897,6 +3897,7 @@ require("./skyward.js")(test, check, sim);
 /* turf: sand held together by roots (world.ts turfStep, docs/hill-plan.md section 2) */
 require("./turf.js")(test, check, sim);
 require("./plants.js")(test, check);
+require("./blossoms.js")(test, check);
 require("./meadow.js")(test, check);
 require("./gardens.js")(test, check, sim);
 /* getting through the winter: laying in, huddling, a bite brought, a drowned furrow sown (hardy.ts) */

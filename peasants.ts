@@ -2251,7 +2251,14 @@ function pWalk(g: Game, p: Peasant, wading: number) {
     }
   }
   /* time passes. stomachs rumble, and nothing happens, and nothing goes on happening */
-  p.hunger = (p.hunger || 0) + (p.stingUntil > g.tick ? 2 : 1);
+  /* Winter rations last three times as long. A picker can eat the dried
+     part of a summer harvest without leaving shelter or abandoning a job. */
+  var rationing = plantWinter(g);
+  p.hunger = (p.hunger || 0) + (rationing && g.tick % 3 ? 0 : 1) + (p.stingUntil > g.tick ? 1 : 0);
+  if (rationing && p.driedBerries && p.hunger > P_HUNGRY) {
+    p.driedBerries--;
+    p.hunger -= BERRY_MEAL;
+  }
   /* (a very long time without anything: weak with it, and in the end, gone. it takes the best part of five minutes) */
   if (p.hunger > P_STARVE) { pDie(g, p, "starve"); return; }
   if (p.hunger > P_STARVE * 0.6 && p.sayT <= 0 && Math.random() < 0.003) pSay(g, p, "starving", true);
