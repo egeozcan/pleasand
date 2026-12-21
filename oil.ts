@@ -423,7 +423,7 @@ function oWellPlot(g: Game, x0: number, fy: number, flip, oil?) {
   for (k = 0; k < g.sites.length; k++) {
     var t = g.sites[k];
     if (M_FARMOK && t.kind === "farm") continue;
-    if (x1 + 3 >= t.x0 && x0 - 3 <= t.x1 && F + 4 >= t.y0 && T - 7 <= t.y1) return null;
+    if (bOverlaps(t, x0 - 3, T - 7, x1 + 3, F + 4)) return null;
   }
   for (y = T - 4; y <= F + 2; y++) for (x = x0 - 3; x <= x1 + 3; x++) {
     c = pCell(g, x, y);

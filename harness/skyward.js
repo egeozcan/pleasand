@@ -118,7 +118,7 @@ function village(spec) {
       if (!spec.on) h.eval("SKYWARD = false");
       if (spec.ordinary) h.eval("VARIED_SEASONS = false");
       if (spec.ordinary || spec.mixedSeeds === false) h.eval("MIXED_SEEDS = false");
-      if (spec.ordinary || spec.mixedSeeds === false || spec.seasonalPlants === false) h.eval("SEASONAL_PLANTS = false");
+      if (spec.ordinary || spec.mixedSeeds === false || spec.seasonalPlants === false) h.eval("SEASONAL_PLANTS = false; RAISED_BUILDINGS = false");
       h.eval(LEDGER);
     },
     sample: function (h) {

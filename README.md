@@ -894,6 +894,11 @@ the third), whoever wakes on the ground next thinks of making more ground (`docs
   the end ("WHEEE"), and say "don't look down" up there, and "who's that walking about up there" from the house
   underneath. A platform with a house on it is mended, whatever burns, and never given up. The legs are wood all
   the way up, and a fire at the foot of one runs up it
+- **Room for a building**. Once they know platforms, a village with nowhere to put a watchtower, statue,
+  furnace, observatory or theatre can make a plot for it. Outside winter, look for a blue plan with a ladder
+  down to a clear patch of ground. They build the platform first and keep it for that job. The furnace gets
+  a stone floor, the astronomer gets a clear view of the sky, and the audience climbs the steps at the back
+  of the theatre. If there's already a watchtower with room for the dome, they still try that first.
 - **The high street**: now and then, when somebody with no home is about while a platform near them stands
   finished and empty air runs on from the far end of it, the next platform is run on from that end instead of
   standing on its own: at its row, or a step or three up or down it (a riser at the join), or up to twelve rows (a

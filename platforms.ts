@@ -58,6 +58,7 @@ function plTop(g: Game, x: number, y0: number) {
   var y, c, k, s, top = 1e9, clear = PL_OVER_GROUND;
   for (k = 0; k < g.sites.length; k++) {
     s = g.sites[k];
+    if (s.platform && x >= s.platform.xa && x <= s.platform.xb && s.platform.bottom >= y0) return null;
     if (x < s.x0 || x > s.x1 || s.y1 < y0) continue;
     if (PL_UNDER[s.kind]) return null;
     /* (a roof nobody stands on: three rows over it will do. anything else is somewhere somebody stands, on or in or
@@ -394,8 +395,8 @@ function plTry(g: Game, p: Peasant, cd0: number) {
   return true;
 }
 /* the plan, from plPlan's geometry, and the site */
-function plCommit(g: Game, p: Peasant, r) {
-  var plan = [], x, y, k, e, L, W = g.know.masonry && bStoneToHand(g) >= 30 ? MAT.BRICK : MAT.PLANK;
+function plFrame(g: Game, r, W: number) {
+  var plan: PlanCell[] = [], x, y, k, e, L;
   /* the ladder, a rung at a time from its foot */
   var xl = r.lad - 1;
   /* (rd: a rung buried in a heap, after a fire, is put back by somebody stood on the heap. drive: knocked in through
@@ -430,6 +431,11 @@ function plCommit(g: Game, p: Peasant, r) {
   }
   for (k = 0; k < cells.length; k++) plan.push(bE(g, cells[k], r.P, W, PL_PH_DECK));
   if (r.below) loftFrame(g, r, plan, W);
+  return plan;
+}
+function plCommit(g: Game, p: Peasant, r) {
+  var W = g.know.masonry && bStoneToHand(g) >= 30 ? MAT.BRICK : MAT.PLANK;
+  var plan = plFrame(g, r, W);
   var s = bNew(g, "deck", p, plan, r.box, { P: r.P, F: r.P, xa: r.xa, xb: r.xb, hx0: r.hx0, lad: r.lad, fy: r.fy, d: r.d,
                                             inside: r.inside, joins: r.join ? [r.join] : [], grow: r.grow || 0, house: 0,
                                             stone: W === MAT.BRICK });
@@ -442,6 +448,104 @@ function plCommit(g: Game, p: Peasant, r) {
   else s.commissioned = true;
   return s;
 }
+/* -------------------------------------------------------------------
+   A PLATFORM FOR A BUILDING. A single site reserves the work above
+   and below. No empty house plot, even for one tick. Keep the building's
+   own box for its doors, stage marks, telescope and other jobs.
+   ------------------------------------------------------------------- */
+var RAISED_BUILDINGS = true;   /* harness recordings from version 25 */
+interface Site {
+  platform?: { xa: number; xb: number; F: number; bottom: number; lad: number; fy: number; d: number; feet: number[]; count: number };
+}
+type RaisedKind = "tower" | "statue" | "furnace" | "observatory" | "theatre";
+
+function plFirm(g: Game, i: number) {
+  var c = g.m[i];
+  return SOLID[c] && !P_PASS[c] && (!WOODY[c] || c === MAT.PLANK) && !skyFootBad(c) && !navBad(c) && !P_BANG[c];
+}
+/* The ladder needs three level feet. Each half of a post may land at
+   a different height, including on the ridge of a finished roof. */
+function plFeet(g: Game, r, furnace: boolean) {
+  var feet: number[] = [];
+  if (navStand(g, r.lad, r.fy) !== 1 || navLethalNear(g, r.lad, r.fy, 2)) return null;
+  for (var x = r.lad - 1; x <= r.lad + 1; x++) {
+    if (plFoot(g, x, r.P + 1, PL_LAD) !== r.fy + 1) return null;
+    feet.push((r.fy + 1) * g.gw + x);
+  }
+  for (var leg of r.legs) for (x = leg.x; x <= leg.x + 1; x++) {
+    if (furnace && Math.abs(x - r.mid) <= 4) return null;
+    var y = plFoot(g, x, r.P + 1, PL_LEG - 1, true);
+    if (y < 0) return null;
+    feet.push(y * g.gw + x);
+  }
+  /* Don't put a post or ladder through a doorway or a work station.
+     These need empty space which bMarked alone cannot see. */
+  for (var s of g.sites) if (s.spots) for (var spot of s.spots) {
+    if (spot.y >= r.P && feet.some(i => Math.abs(i % g.gw - spot.x) <= 1 && (i / g.gw | 0) > spot.y - 8)) return null;
+  }
+  return feet.every(i => plFirm(g, i)) ? feet : null;
+}
+/* Only called at the end of an unsuccessful ordinary plot search.
+   The ladder is inside the near end. A theatre also needs steps up
+   the back of its tiers. The dome has a door on the left only. */
+function plBuilding(g: Game, p: Peasant, kind: RaisedKind) {
+  if (!RAISED_BUILDINGS || !SKYWARD || !g.know.deck || isWinter(g)) return null;
+  var width = kind === "theatre" ? M_TW + 12 : PL_W;
+  var head = kind === "tower" ? M_TOWER_H + 12 : PL_ROOM;
+  var fx = Math.floor(p.x), tops = {}, wonder = kind === "theatre" || kind === "observatory";
+  return skyNew(g, p, function () {
+    for (var dist = 0; dist <= PL_NEAR; dist++) for (var d of [-1, 1]) {
+      if (kind === "observatory" && d > 0) continue;
+      /* Search on both sides of the builder, nearest ladder first. */
+      for (var side of dist ? [-1, 1] : [1]) {
+        var lad = fx + side * dist, xa = lad - (d < 0 ? 1 : width - 2), xb = xa + width - 1;
+        if (xa < rLo(g, 2) || xb >= rHi(g, 2) || hlHold(g, xa, xb)) continue;
+        if (wonder && (wSandNo(g, xa, xb) || (g.tip && xa <= g.tip.x + 8 && xb >= g.tip.x - 8))) continue;
+        var r = plPlan(g, xa, width, d, true, tops);
+        if (!r || r.P - head < 4) continue;
+        if (g.sites.some(s => bOverlaps(s, xa, r.P - head, xb, r.P))) continue;
+        var clear = true;
+        for (var x = xa; x <= xb && clear; x++) {
+          if (hlOn(g, x)) clear = false;
+          for (var y = kind === "observatory" ? 0 : r.P - head; y < r.P - PL_ROOM; y++)
+            if (!AIRY[pCell(g, x, y)] || bMarked(g, x, y)) { clear = false; break; }
+        }
+        if (!clear) continue;
+        var mid = xa + (width >> 1) - (kind === "statue" ? 0 : d);
+        var plot = { ...r, mid };
+        var feet = plFeet(g, plot, kind === "furnace");
+        if (!feet) continue;
+        return { ...plot, feet, exact: true };
+      }
+    }
+    return null;
+  });
+}
+function plFoundation(g: Game, s: Site, r) {
+  var stone = s.kind === "furnace" || s.kind === "tower" || (g.know.masonry && bStoneToHand(g) >= 30);
+  var frame = plFrame(g, r, stone ? MAT.BRICK : MAT.PLANK);
+  s.platform = { xa: r.xa, xb: r.xb, F: r.P, bottom: r.box[3], lad: r.lad, fy: r.fy, d: r.d, feet: r.feet, count: frame.length };
+  for (var e of s.plan) e.ph += PL_PH_TOP + 1;
+  s.plan = frame.concat(s.plan);
+  bMark(g, s, 1);
+}
+/* bNext normally skips temporarily blocked cells. No part of a building
+   can go up until its whole frame is there and still rests on solid ground. */
+function plStanding(g: Game, s: Site) {
+  var f = s.platform;
+  for (var k = 0; k < f.count; k++) if (!bOk(g, s.plan[k])) return false;
+  return f.feet.every(i => plFirm(g, i));
+}
+function plObstructed(g: Game, s: Site) {
+  var f = s.platform;
+  if (!f.feet.every(i => plFirm(g, i))) return true;
+  for (var k = 0; k < f.count; k++) {
+    var e = s.plan[k];
+    if (!bOk(g, e) && !bFree(g, e)) return true;
+  }
+  return false;
+}
+
 /* finished: a house goes up on it, for whoever planned it (or whoever has no home) */
 function plFinish(g: Game, s: Site, p: Peasant) {
   if (SKYWARD && skyFinished(g, s)) {}   /* (a bridge or a cane bed: skyward.ts) */
@@ -577,6 +681,7 @@ function plOverRoof(g: Game, s: Site) {
   if (s.kind !== "house" && s.kind !== "storey") return false;
   for (var k = 0; k < g.sites.length; k++) {
     var d = g.sites[k];
+    if (d.platform && d.platform.xb >= s.x0 && d.platform.xa <= s.x1 && d.platform.F < s.y0 && s.y0 - d.platform.F <= 9) return true;
     if (d.kind === "deck" && d.xb >= s.x0 && d.xa <= s.x1 && d.P < s.y0 && s.y0 - d.P <= 9) return true;
   }
   return false;

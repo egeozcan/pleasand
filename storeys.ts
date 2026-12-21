@@ -499,34 +499,35 @@ function sLadderHot(g: Game, cx: number, fy?: number) {
   /* A switchback uses the same column again two floors up. Smoke up
      there must not send a climber jumping off a safe lower flight. */
   for (var k = 0; k < g.sites.length; k++) {
-    var s = g.sites[k];
-    if ((s.kind !== "storey" && s.kind !== "deck") || s.lad !== cx) continue;
+    var site = g.sites[k], s = sFlight(site);
+    if (!s || s.lad !== cx) continue;
     if (fy != null && (fy < s.F - 3 || fy > s.fy + 1)) continue;
-    if (L[s.id] == null) {
-      L[s.id] = false;
-      for (var y = s.F - 2; y <= s.fy + 1 && !L[s.id]; y++) for (var x = cx - 3; x <= cx + 3; x++) {
+    if (L[site.id] == null) {
+      L[site.id] = false;
+      for (var y = s.F - 2; y <= s.fy + 1 && !L[site.id]; y++) for (var x = cx - 3; x <= cx + 3; x++) {
         var c = pCell(g, x, y);
-        if (c === MAT.FIRE || c === MAT.EMBER) { L[s.id] = true; break; }
+        if (c === MAT.FIRE || c === MAT.EMBER) { L[site.id] = true; break; }
       }
     }
-    if (L[s.id]) return true;
+    if (L[site.id]) return true;
   }
   return false;
 }
 /* (the middle columns of the flats' ladders, worked out once a tick: the pather asks for every step it looks at) */
 var S_LADS: { t: any; g: Game; on: any } = { t: -1, g: null, on: null };
+function sFlight(s: Site) { return s.platform || (s.kind === "storey" || s.kind === "deck" ? s : null); }
 function sIsLadder(g: Game, cx: number) {
   var key = g.tick + ":" + g.sid + ":" + g.sites.length;
   if (S_LADS.t !== key || S_LADS.g !== g) {
     S_LADS.t = key; S_LADS.g = g; S_LADS.on = {};
-    for (var k = 0; k < g.sites.length; k++) if (g.sites[k].kind === "storey" || g.sites[k].kind === "deck") S_LADS.on[g.sites[k].lad] = 1;   /* (and a platform's: platforms.ts) */
+    for (var k = 0; k < g.sites.length; k++) { var s = sFlight(g.sites[k]); if (s) S_LADS.on[s.lad] = 1; }
   }
   return S_LADS.on[cx] === 1;
 }
 /* is (cx, y) on a flat's ladder: its column, and within its rows (a mine's ladder in the same column is not) */
 function sOnLadder(g: Game, cx: number, y: number) {
   if (!sIsLadder(g, cx)) return false;
-  for (var k = 0; k < g.sites.length; k++) { var s = g.sites[k]; if ((s.kind === "storey" || s.kind === "deck") && s.lad === cx && y >= s.F - 3 && y <= s.fy + 1) return true; }
+  for (var k = 0; k < g.sites.length; k++) { var s = sFlight(g.sites[k]); if (s && s.lad === cx && y >= s.F - 3 && y <= s.fy + 1) return true; }
   return false;
 }
 /* about to climb down a flat's ladder with a fire at it: out past it instead, and down, and hope (build.ts bClimbStart).
@@ -535,8 +536,8 @@ P_SAY.leap = ["GERONIMO", "not the ladder, not the ladder", "here goes nothing",
 P_ACHIEVE.topdoor = ["OUT THE TOP DOOR", "a peasant jumped out of a burning flat. the ladder was busy being on fire"];
 function sLeapOff(g: Game, p: Peasant, cx: number) {
   for (var k = 0; k < g.sites.length; k++) {
-    var s = g.sites[k];
-    if ((s.kind !== "storey" && s.kind !== "deck") || s.lad !== cx || p.y < s.F - 3 || p.y >= s.fy + 2) continue;
+    var s = sFlight(g.sites[k]);
+    if (!s || s.lad !== cx || p.y < s.F - 3 || p.y >= s.fy + 2) continue;
     pLeap(p, 0.9, s.d * 1.1);
     p.dir = s.d;
     pSay(g, p, "leap", true);

@@ -552,10 +552,12 @@ function wTask(g: Game, p: Peasant, k: Task) {
 }
 /* somewhere to stand by site s, to put things on its pile: about the foot of it */
 function wFoot(g: Game, s: Site) {
+  if (s.platform) return { x: s.platform.lad, y: s.platform.fy };
   var x = Math.round(s.cx - 0.5), G = mGroundNear(g, x, false, s.y1);
   return { x: x, y: G > 0 ? G - 1 : s.y1 };
 }
 function wNear(g: Game, s: Site, R: number) {
+  if (s.platform) return (x: number, y: number) => Math.abs(x - s.platform.lad) <= R + 1 && Math.abs(y - s.platform.fy) <= 3;
   var x0 = s.x0 - 2, x1 = s.x1 + 2, y0 = s.y0 - 4, y1 = s.y1 + 4;
   return function (x, y) { return x >= x0 - (R || 0) && x <= x1 + (R || 0) && y >= y0 && y <= y1; };
 }
@@ -1602,7 +1604,7 @@ function wPlotIn(g: Game, o, S) {
     if (wSandNo(g, x0, x0 + W - 1)) continue;   /* (where a great work was given up to the sand lately) */
     for (k = 0; k < g.sites.length && ok; k++) {
       var t = g.sites[k];
-      if (x0 + W - 1 + pad >= t.x0 && x0 - pad <= t.x1 && lo + 4 >= t.y0 && hi - sky <= t.y1) ok = false;
+      if (bOverlaps(t, x0 - pad, hi - sky, x0 + W - 1 + pad, lo + 4)) ok = false;
     }
     if (ok && !o.hill && hlHold(g, x0 - pad, x0 + W - 1 + pad)) continue;   /* (the hill's window, held for it: hill.ts hlHold) */
     /* nothing wet, hot, a drain or anything that goes bang, from the sky wanted over it down to just under it */

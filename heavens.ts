@@ -280,9 +280,12 @@ function hDomePh(u, r) {
   return 10 + r;
 }
 /* the plan for a dome at xl, floor F, or null if anything is in the way */
-function hDomePlan(g: Game, xl, F, tower: boolean) {
+function hDomePlan(g: Game, xl, F, tower: boolean, platform = false) {
   var plan = [], u, r, v, x, y, c;
   for (r = 1; r <= 13; r++) for (u = 0; u <= 9; u++) {
+    /* Nine rows all the way through the entrance, including the
+       shoulder just inside. There is no way in from below on a deck. */
+    if (platform && u === 1 && r === 9) continue;
     v = hDomeCell(u, r, tower);
     if (v === MAT.EMPTY && r > 12) continue;
     x = xl + u; y = F - r; c = pCell(g, x, y);
@@ -330,12 +333,20 @@ function hPlanObs(g: Game, p: Peasant) {
       }
       return b;
     } });
-    if (!r) return false;
-    best = { xl: r.x0, F: r.r.F, plan: wCleared(g, r, r.r.plan), tower: 0 };
+    if (r) best = { xl: r.x0, F: r.r.F, plan: wCleared(g, r, r.r.plan), tower: 0 };
+    else {
+      var deck = plBuilding(g, p, "observatory");
+      if (!deck) return false;
+      var xl = deck.mid - 5;
+      plan = hDomePlan(g, xl, deck.P, false, true);
+      if (!plan) return false;
+      best = { xl, F: deck.P, plan, tower: 0 };
+    }
   }
   var s = bNew(g, "observatory", p, wGild(g, best.plan), [best.xl, best.F - 13, best.xl + 9, best.F - 1],
                { wonder: true, xl: best.xl, F: best.F, tower: best.tower, astro: p.id, spot: best.xl + 5 });
-  feed(g, p.name + " is building an observatory" + (best.tower ? " on top of the watchtower" : " on the highest ground there is"), "#ffd94a", "plan" + s.id);
+  if (deck) plFoundation(g, s, deck);
+  feed(g, p.name + " is building an observatory" + (best.tower ? " on top of the watchtower" : deck ? " on a platform" : " on the highest ground there is"), "#ffd94a", "plan" + s.id);
   pSay(g, p, "planObs", true);
   if (bCarries(p)) bJoin(g, p, s);
   return true;

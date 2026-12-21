@@ -745,6 +745,7 @@ function iCap(s: string) { return s.charAt(0).toUpperCase() + s.slice(1); }
 function iFlames(g: Game, s: Site) {
   var out = [], pad = s.kind === "lamp" ? 0 : 2, x, y, c, m = g.m, gw = g.gw;
   var ya = s.y0 - (pad ? 3 : 0), yb = s.y1 + (pad ? 1 : 0), xa = s.x0 - pad, xb = s.x1 + pad;
+  if (s.platform) { xa = s.platform.xa - pad; xb = s.platform.xb + pad; yb = s.platform.bottom + 1; }
   var inside = xa >= 0 && xb < gw && ya >= 0 && yb < g.gh;   /* (all of it in the world: the cells as they are, pCell's) */
   for (y = ya; y <= yb; y++) for (x = xa; x <= xb; x++) {
     c = inside ? m[y * gw + x] : pCell(g, x, y);
@@ -901,7 +902,7 @@ function iFarmPlot(g: Game, x0: number, fy: number, loose?: boolean) {
   for (k = 0; k < g.sites.length; k++) {
     var s = g.sites[k];
     if (tread && s.hill) continue;   /* (the hill, and a storey going up on it, which never comes down onto the tread) */
-    if (x1 + 3 >= s.x0 && x0 - 3 <= s.x1 && hi + 3 >= s.y0 && lo - 12 <= s.y1) return null;
+    if (bOverlaps(s, x0 - 3, lo - 12, x1 + 3, hi + 3)) return null;
   }
   for (y = lo - 12; y <= hi + 2; y++) for (x = x0 - 2; x <= x1 + 2; x++) {
     c = pCell(g, x, y);
@@ -1351,7 +1352,7 @@ function iPondPlot(g: Game, x0: number, fy: number) {
   if (gy[bx0 - 1] > L || gy[bx1 + 1] > L) return null;
   for (k = 0; k < g.sites.length; k++) {
     var t = g.sites[k], pad = t.mine ? 12 : 3;   /* (well away from the head of a mine: water finds its way down a hole) */
-    if (bx1 + pad >= t.x0 && bx0 - pad <= t.x1 && hi + 5 >= t.y0 && hi - 18 <= t.y1) return null;
+    if (bOverlaps(t, bx0 - pad, hi - 18, bx1 + pad, hi + 5)) return null;
   }
   for (y = hi - 14; y <= hi + 6; y++) for (x = bx0 - 2; x <= bx1 + 2; x++) {
     c = pCell(g, x, y);
@@ -1875,6 +1876,8 @@ function iPlanStatue(g: Game, p: Peasant) {
     x = fx + d * sd;
     r = iStatueOk(g, x, fy);
   }
+  var deck = !r && plBuilding(g, p, "statue");
+  if (deck) r = { x: deck.mid, y: deck.P, fill: [] };
   if (!r) { p.planCD = 1500; if (!n) iNoRoom(g, "the statue"); return false; }   /* (news only while there is none) */
   var G = r.y, plan = [], k;
   x = r.x;
@@ -1886,7 +1889,8 @@ function iPlanStatue(g: Game, p: Peasant) {
   plan.push(bE(g, x + 2, G - 8, MAT.BRICK, 9), bE(g, x + 2, G - 9, MAT.BRICK, 10));
   plan.push(bE(g, x, G - 9, MAT.GOLD, 11), bE(g, x, G - 10, MAT.GOLD, 12));
   var s = bNew(g, "statue", p, plan, [x - 2, G - 10, x + 2, G - 1], { of: who.name, px: x, G: G });
-  feed(g, p.name + " is putting up a statue of " + pTitle(who.name), "#ffd94a", "plan" + s.id);
+  if (deck) plFoundation(g, s, deck);
+  feed(g, p.name + " is putting up a statue of " + pTitle(who.name) + (deck ? " on a platform" : ""), "#ffd94a", "plan" + s.id);
   pSay(g, p, pick(P_SAY.planStatue).replace("{d}", pTitle(who.name)), true);
   if (bCarries(p)) bJoin(g, p, s);
   return true;
@@ -1920,7 +1924,7 @@ function iStatueOk(g: Game, x: number, fy: number) {
 function iGoAdmire(g: Game, p: Peasant) {
   var all = mSites(g, "statue", true), s = all.length ? pick(all) : null;
   if (!s || Math.abs(s.cx - p.x) > 220 || mCrew(g, "admire", s.id) >= 3) return false;
-  p.task = { kind: "admire", site: s.id, side: p.x < s.px ? -1 : 1, t: 0, act: 0 };
+  p.task = { kind: "admire", site: s.id, side: s.platform ? s.platform.d : p.x < s.px ? -1 : 1, t: 0, act: 0 };
   return true;
 }
 function iTaskAdmire(g: Game, p: Peasant, k: Task) {

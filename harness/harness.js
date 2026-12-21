@@ -129,7 +129,7 @@ Harness.prototype.compile = function (expr) {
 Harness.prototype.get = function (path) { return this._eval(String(path)); };
 Harness.prototype.set = function (path, value) {
   var args = { path: String(path), value: value };
-  if (args.path === "VARIED_SEASONS" || args.path === "MIXED_SEEDS" || args.path === "SEASONAL_PLANTS") args.before = this._eval(args.path);
+  if (args.path === "VARIED_SEASONS" || args.path === "MIXED_SEEDS" || args.path === "SEASONAL_PLANTS" || args.path === "RAISED_BUILDINGS") args.before = this._eval(args.path);
   this._op("set", args);
   return this._doSet(path, value);
 };
@@ -181,6 +181,7 @@ Harness.prototype.hash = function () {
   });
   (g.sites || []).forEach(function (s) {
     mix(s.id); mix(s.done ? 1 : 0); mix(s.repair ? 1 : 0);
+    if (s.platform) { mixStr(s.kind); mixStr(JSON.stringify(s.platform)); }
     if (s.below) { mix(s.below); mix(s.level); mix(s.summit ? 1 : 0); }
     if (s.bins) { mixStr(s.loft); mixStr(JSON.stringify(s.bins)); mix(s.pouring); mix(s.fillAfter); }
   });
@@ -1235,7 +1236,11 @@ Harness.prototype.scenario = function () {
   var switchPlants = this.ops.find(o => o.op === "set" && o.args.path === "SEASONAL_PLANTS");
   var seasonal = switchPlants ? switchPlants.args.before : this._eval("typeof SEASONAL_PLANTS !== 'undefined' && SEASONAL_PLANTS");
   if (version === 23 && seasonal) version = 24;
+  var switchBuildings = this.ops.find(o => o.op === "set" && o.args.path === "RAISED_BUILDINGS");
+  var raised = switchBuildings ? switchBuildings.args.before : this._eval("typeof RAISED_BUILDINGS !== 'undefined' && RAISED_BUILDINGS");
+  if (version === 24 && raised) version = 25;
   var sc = { version: version, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
+  if (version < 25 && raised) sc.raisedBuildings = true;
   if (version < 24 && seasonal) sc.seasonalPlants = true;
   if (version >= 14 && version < 23 && mixed) sc.mixedSeeds = true;
   /* The historical grid hash cannot see a changed forecast until it affects
@@ -1392,6 +1397,8 @@ Harness.prototype.replay = function (sc, opts) {
   if (mixed != null) this._eval("MIXED_SEEDS = " + (this._scVersion >= 23 || sc.mixedSeeds === true));
   var seasonal = this._eval("typeof SEASONAL_PLANTS !== 'undefined' ? SEASONAL_PLANTS : null");
   if (seasonal != null) this._eval("SEASONAL_PLANTS = " + (this._scVersion >= 24 || sc.seasonalPlants === true));
+  var raised = this._eval("typeof RAISED_BUILDINGS !== 'undefined' ? RAISED_BUILDINGS : null");
+  if (raised != null) this._eval("RAISED_BUILDINGS = " + (this._scVersion >= 25 || sc.raisedBuildings === true));
   var oldRoad = this._scVersion < 10 && this._eval("typeof TRADER_VISITS !== 'undefined' && TRADER_VISITS");
   if (oldRoad) this._eval("TRADER_VISITS = false");
   try {
@@ -1413,6 +1420,7 @@ Harness.prototype.replay = function (sc, opts) {
     if (rescues != null) this._eval("RESCUES = " + rescues);
     if (minerals != null) this._eval("MINERAL_SUPPLY = " + minerals);
     if (pastimes != null) this._eval("VILLAGE_PASTIMES = " + pastimes);
+    if (raised != null) this._eval("RAISED_BUILDINGS = " + raised);
     if (skyward != null) this._eval("SKYWARD = " + skyward);
     if (gardens != null) this._eval("GARDENS = " + gardens);
     if (hardy != null) this._eval("HARDY = " + hardy);

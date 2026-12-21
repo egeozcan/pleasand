@@ -84,7 +84,7 @@ function curSiteAt(g: Game, x: number, y: number) {
   for (k = 0; k < g.sites.length; k++) {
     var s = g.sites[k];
     if (s.garden && x >= s.hx0 && x <= s.hx0 + 10 && y >= s.P - 6 && y < s.P) return s;
-    if (s.x0 == null || x < s.x0 - 1 || x > s.x1 + 1 || y < s.y0 - 1 || y > s.y1 + 1 || !s.plan) continue;
+    if (s.x0 == null || !s.plan || !bOverlaps(s, x - 1, y - 1, x + 1, y + 1)) continue;
     var area = (s.x1 - s.x0 + 1) * (s.y1 - s.y0 + 1);
     if (s.loft && x >= s.hx0 && x <= s.hx0 + 10 && y >= s.P - 11 && y < s.P) return s;
     if (area >= ba) continue;
@@ -430,6 +430,7 @@ function curRaise(g: Game, s: Site) {
   for (k = 0; k < g.peasants.length; k++) { var q = g.peasants[k]; if (!q.dead && q.task && q.task.site === s.id) { p = q; break; } }
   if (!p) p = bNearestLiving(g, s);
   for (k = 0; k < s.plan.length; k++) {
+    if (s.platform && k === s.platform.count && !plStanding(g, s)) break;
     e = s.plan[k];
     if (e.letBe > g.tick) continue;
     /* (concrete poured and still wet: gone off, now. bOk has it, the finishing does not: wonders.ts wReady) */
