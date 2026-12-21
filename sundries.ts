@@ -247,7 +247,7 @@ function sundriesTar(g: Game, i: number, x: number, y: number) {
 /* -------------------------------------------------------------------
    INK: the colour of the next stroke, and how it is drawn
    ------------------------------------------------------------------- */
-interface Game { inkNext?: number; inkFresh?: boolean; sunNews?: number; tarPrints?: { x: number; y: number; t: number }[]; sunTherm?: { x: number; y: number; t: number }; sunWatchT?: number; }
+interface Game { inkNext?: number; inkFresh?: boolean; sunNews?: number; sunFlourT?: number; tarPrints?: { x: number; y: number; t: number }[]; sunTherm?: { x: number; y: number; t: number }; sunWatchT?: number; }
 var INK_NAMES = ["", "red", "yellow", "blue", "orange", "green", "purple"];
 var INK_HEX = ["#ffffff", "#e8304a", "#ffd84a", "#3a5af0", "#ff8a2a", "#3ab050", "#9a4ac8"];
 var INK_32 = INK_HEX.map(function (h) { return hex32(h); });
@@ -303,7 +303,7 @@ function sundriesReadout(g: Game, j: number, v: number) {
 interface Peasant {
   flourUntil?: number; ghostT?: number; tummyUntil?: number; tummySlow?: number; rushUntil?: number; crashUntil?: number;
   crashSlow?: number; rushSafe?: number; rushHopT?: number; sneezeT?: number; sneezeAt?: number; shirt0?: number; dyeCol?: number;
-  tarHold?: number; tarSafe?: number; printUntil?: number; printX?: number; phewT?: number; noseUntil?: number; roadT?: number;
+  sunT?: number; tarHold?: number; tarSafe?: number; printUntil?: number; printX?: number; phewT?: number; noseUntil?: number; roadT?: number;
   roadUntil?: number; sunReactT?: number; caramelT?: number; smellUntil?: number; sulfurT?: number; sniffUntil?: number;
   tongueUntil?: number; doughT?: number; tarSaid?: number;
 }
@@ -352,15 +352,15 @@ function sundriesReact(g: Game, p: Peasant) {
   return true;
 }
 /* is anything of ours on them, or any effect of ours running: if not, the step leaves them be, and draws no dice */
-function sundriesOn(g: Game, p: Peasant) {
-  var t = g.tick;
-  return p.flourUntil > t || p.tummyUntil > t || p.tummySlow > t || p.rushUntil > t || p.crashUntil > t || p.crashSlow > t ||
-         p.sneezeT > t || p.tarHold > t || p.printUntil > t || p.noseUntil > t || p.smellUntil > t || p.sniffUntil > t || p.roadUntil > t;
-}
+/* (one field for all of them, p.sunT, the last tick any runs to, set by sundriesUntil wherever one is started: one look a
+   tick for each villager, not thirteen at fields most of them never had) */
+function sundriesOn(g: Game, p: Peasant) { return p.sunT > g.tick; }
+function sundriesUntil(p: Peasant, u: number) { if (!(p.sunT >= u)) p.sunT = u; }
 /* within r of the cell (x, y), any v (a test set) */
-function sundriesNear(g: Game, x: number, y: number, r: number, set: Uint8Array) {
+function sundriesNear(g: Game, x: number, y: number, r: number, set: Uint8Array, ry?: number) {
   var gw = g.gw, m = g.m;
-  for (var dy = -r; dy <= r; dy++) {
+  if (ry == null) ry = r;   /* (taller than wide, if asked) */
+  for (var dy = -ry; dy <= ry; dy++) {
     var yy = y + dy;
     if (yy < 0 || yy >= g.gh) continue;
     for (var dx = -r; dx <= r; dx++) {
@@ -376,6 +376,8 @@ var SUN_STINK = new Uint8Array(NMAT); SUN_STINK[MAT.STINK] = 1;
 var SUN_CARAMEL = new Uint8Array(NMAT); SUN_CARAMEL[MAT.CARAMEL] = 1;
 var SUN_SULFUR = new Uint8Array(NMAT); SUN_SULFUR[MAT.SULFUR] = 1;
 var SUN_BURNT = new Uint8Array(NMAT); SUN_BURNT[MAT.BURNTHERMITE] = 1;
+/* any of what the look round below looks for, in the one box that holds all its looks (x ±3, the head's row less 2 to the feet) */
+var SUN_LOOK = new Uint8Array(NMAT); SUN_LOOK[MAT.PEPPER] = SUN_LOOK[MAT.STINK] = SUN_LOOK[MAT.CARAMEL] = SUN_LOOK[MAT.SULFUR] = 1;
 var SUN_LAVA = new Uint8Array(NMAT); SUN_LAVA[MAT.LAVA] = 1;
 /* what a sneeze blows along: loose and light. never seed or litter (somebody's), never anything that flashes */
 var SUN_BLOWN = new Uint8Array(NMAT);
@@ -386,7 +388,10 @@ var SUN_BLOWN = new Uint8Array(NMAT);
 function sundriesBody(g: Game, p: Peasant, fx: number, fy: number, cf: number, cm: number, ch: number, cb: number) {
   var t = g.tick, side = pCell(g, fx + p.dir, fy), look = ((t + p.id) & 7) === 0;
   /* nothing of ours at hand or on them, and not a look round this tick: the usual (and no dice drawn) */
-  if (cf < MAT.FLOUR && cm < MAT.FLOUR && ch < MAT.FLOUR && cb < MAT.FLOUR && side < MAT.FLOUR && !look && !sundriesOn(g, p)) return false;
+  if (cf < MAT.FLOUR && cm < MAT.FLOUR && ch < MAT.FLOUR && cb < MAT.FLOUR && side < MAT.FLOUR && !look && !sundriesOn(g, p) && !p.dyeCol) return false;
+  /* the look round: one pass over the box that holds every one of its looks, and the close looks only if that finds any.
+     the same answers, for a fifth of the cells (in a valley with none of these, which is most of them) */
+  var seen = look && sundriesNear(g, fx, fy - 5, 3, SUN_LOOK, 5) >= 0;
   /* washed: foam takes everything off (and puts the shirt back); water rinses flour */
   /* (only what is there to wash: nobody gets a field they never had, so a village without any of these is as it was) */
   if (cf === MAT.FOAM || cm === MAT.FOAM) { if (p.flourUntil) p.flourUntil = 0; if (p.printUntil) p.printUntil = 0; sundriesWash(g, p); }
@@ -394,7 +399,8 @@ function sundriesBody(g: Game, p: Peasant, fx: number, fy: number, cf: number, c
   /* flour on their head or their chest: floury, and a ghost to anybody who does not know */
   if (ch === MAT.FLOUR || cm === MAT.FLOUR) {
     if (!(p.flourUntil > t)) { sundriesNews(g, p, SN_FLOUR); }
-    p.flourUntil = t + SUN_FLOURY;
+    p.flourUntil = t + SUN_FLOURY; sundriesUntil(p, p.flourUntil);
+    if (!(g.sunFlourT >= p.flourUntil)) g.sunFlourT = p.flourUntil;   /* (the last anybody is floury till: no ghosts to look for after it) */
   }
   /* ink, at their feet, chest or head: their shirt takes the colour, for good */
   var inkJ = ch === MAT.INK ? (fy - 7) * g.gw + fx : cm === MAT.INK ? (fy - 4) * g.gw + fx : cf === MAT.INK ? fy * g.gw + fx : -1;
@@ -402,11 +408,11 @@ function sundriesBody(g: Game, p: Peasant, fx: number, fy: number, cf: number, c
   /* the road, under them */
   if (cb === MAT.ROAD) {
     if (!(p.roadUntil > t) && !(p.roadT > 0)) { p.roadT = 1; pSay(g, p, "road", true); sundriesNews(g, p, SN_ROAD); }
-    p.roadUntil = t + 20;
+    p.roadUntil = t + 20; sundriesUntil(p, p.roadUntil);
   }
   /* tar: stepping into it, cool, not swimming: held by the boots */
   if (cf === MAT.TAR && !p.swimming && !(p.tarSafe > t) && !(p.tarHold > t) && g.T[fy * g.gw + fx] <= P_SCALD && sundriesReact(g, p)) {
-    p.tarHold = t + (curiosUrgent(p) ? 30 : SUN_TAR_HOLD); p.tarSafe = t + SUN_TAR_SAFE;
+    p.tarHold = t + (curiosUrgent(p) ? 30 : SUN_TAR_HOLD); p.tarSafe = t + SUN_TAR_SAFE; sundriesUntil(p, p.tarHold);
     pSay(g, p, "tar", true); sundriesNews(g, p, SN_TAR);
   }
   /* a trail of black footprints */
@@ -418,13 +424,13 @@ function sundriesBody(g: Game, p: Peasant, fx: number, fy: number, cf: number, c
   }
   /* pepper at their head or chest, or round their head: ah... (the sneeze itself is in sundriesHold, when it comes) */
   if (!(p.sneezeT > t) && !(p.sneezeAt > t) && !p.sleep &&
-      (ch === MAT.PEPPER || cm === MAT.PEPPER || (look && sundriesNear(g, fx, fy - 7, 1, SUN_PEPPER) >= 0))) {
-    p.sneezeT = t + SUN_SNEEZE_WIND; p.sneezeAt = t + SUN_SNEEZE_WIND + SUN_SNEEZE_AGAIN;
+      (ch === MAT.PEPPER || cm === MAT.PEPPER || (seen && sundriesNear(g, fx, fy - 7, 1, SUN_PEPPER) >= 0))) {
+    p.sneezeT = t + SUN_SNEEZE_WIND; p.sneezeAt = t + SUN_SNEEZE_WIND + SUN_SNEEZE_AGAIN; sundriesUntil(p, p.sneezeT);
     pSay(g, p, "ahh", true);
   }
   /* stink at their head or chest, or close by it: PHEW. and, out in the open, away from it */
-  if (!(p.phewT > t) && (ch === MAT.STINK || cm === MAT.STINK || (look && sundriesNear(g, fx, fy - 7, 2, SUN_STINK) >= 0))) {
-    p.phewT = t + 300; p.noseUntil = t + 180;
+  if (!(p.phewT > t) && (ch === MAT.STINK || cm === MAT.STINK || (seen && sundriesNear(g, fx, fy - 7, 2, SUN_STINK) >= 0))) {
+    p.phewT = t + 300; p.noseUntil = t + 180; sundriesUntil(p, p.noseUntil);
     pSay(g, p, "stinky", true); sundriesNews(g, p, SN_PHEW);
     var sj = sundriesNear(g, fx, fy - 5, 3, SUN_STINK);
     if (sj >= 0 && !sundriesIndoors(g, p) && !sundriesBusy(p) && sundriesReact(g, p)) sundriesBackOff(g, p, sj % g.gw);
@@ -441,22 +447,22 @@ function sundriesBody(g: Game, p: Peasant, fx: number, fy: number, cf: number, c
   }
   if (look) {
     /* hot caramel close by: the smell of it */
-    if (!(p.caramelT > t) && sundriesNear(g, fx, fy - 4, 3, SUN_CARAMEL) >= 0) {
-      p.caramelT = t + 3600; p.smellUntil = t + 180;
+    if (seen && !(p.caramelT > t) && sundriesNear(g, fx, fy - 4, 3, SUN_CARAMEL) >= 0) {
+      p.caramelT = t + 3600; p.smellUntil = t + 180; sundriesUntil(p, p.smellUntil);
       pSay(g, p, "caramel", true); sundriesNews(g, p, SN_CARAMEL);
     }
     /* a heap of sulfur: a sniff */
-    if (!(p.sulfurT > t) && sundriesNear(g, fx, fy - 2, 2, SUN_SULFUR) >= 0) {
-      p.sulfurT = t + 3600; p.sniffUntil = t + 120;
+    if (seen && !(p.sulfurT > t) && sundriesNear(g, fx, fy - 2, 2, SUN_SULFUR) >= 0) {
+      p.sulfurT = t + 3600; p.sniffUntil = t + 120; sundriesUntil(p, p.sniffUntil);
       pSay(g, p, "sulfur", true); sundriesNews(g, p, SN_SULFUR);
     }
     /* thermite burning close by (and not there to watch it): back off */
-    if (!(p.task && p.task.of === "thermite")) {
+    if (g.sunTherm && g.sunTherm.t >= t - 1 && !(p.task && p.task.of === "thermite")) {   /* (sundriesBurn stamps it every tick any is burning) */
       var tj = sundriesNear(g, fx, fy - 4, 8, SUN_BURNT);
       if (tj >= 0 && !sundriesBusy(p) && sundriesReact(g, p)) sundriesBackOff(g, p, tj % g.gw);
     }
     /* somebody floury, close, facing them: a ghost */
-    if (!(p.flourUntil > t) && !(p.ghostT > t) && !p.sleep && !curiosUrgent(p)) sundriesGhost(g, p);
+    if (g.sunFlourT > t && !(p.flourUntil > t) && !(p.ghostT > t) && !p.sleep && !curiosUrgent(p)) sundriesGhost(g, p);
   }
   return false;
 }
@@ -509,14 +515,14 @@ function sundriesSnack(g: Game, p: Peasant, fx: number, fy: number) {
     var c = g.m[j];
     if (c === MAT.DOUGH && !(p.tummySlow > t) && g.T[j] < P_SCALD && !LIQUID[g.m[j - gw]]) {
       heatVacate(g, j);
-      p.hunger = Math.max(0, p.hunger - 150); p.tummyUntil = t + SUN_TUMMY; p.tummySlow = t + SUN_TUMMY + SUN_TUMMY_SLOW;
+      p.hunger = Math.max(0, p.hunger - 150); p.tummyUntil = t + SUN_TUMMY; p.tummySlow = t + SUN_TUMMY + SUN_TUMMY_SLOW; sundriesUntil(p, p.tummySlow);
       pSay(g, p, "tummy", true); sundriesNews(g, p, SN_TUMMY);
       return;
     }
     if ((c === MAT.SUGAR || c === MAT.CANDY) && !(p.rushSafe > t) && g.T[j] < P_SCALD) {
       if (c === MAT.SUGAR || Math.random() < 1 / 3) heatVacate(g, j);
       p.hunger = Math.max(0, p.hunger - 60);
-      p.rushUntil = t + SUN_RUSH; p.crashUntil = p.rushUntil + SUN_CRASH; p.crashSlow = p.crashUntil + SUN_CRASH;
+      p.rushUntil = t + SUN_RUSH; p.crashUntil = p.rushUntil + SUN_CRASH; p.crashSlow = p.crashUntil + SUN_CRASH; sundriesUntil(p, p.crashSlow);
       p.rushSafe = t + SUN_RUSH_AGAIN;
       if (c === MAT.CANDY) { p.tongueUntil = t + 180; pSay(g, p, "candy", true); sundriesNews(g, p, SN_CANDY); }
       else pSay(g, p, "sugarRush", true);
@@ -549,7 +555,7 @@ function sundriesHold(g: Game, p: Peasant) {
   }
   if (p.tarHold > t) {
     if (curiosUrgent(p) && p.tarHold > t + 1) p.tarHold = t + 1;   /* (on fire, or running from something: they tear free now) */
-    if (p.tarHold === t + 1) { p.printUntil = t + SUN_PRINTS; pSay(g, p, "schlorp", true); g.fx.thud++; }
+    if (p.tarHold === t + 1) { p.printUntil = t + SUN_PRINTS; sundriesUntil(p, p.printUntil); pSay(g, p, "schlorp", true); g.fx.thud++; }
     return true;
   }
   if (curiosUrgent(p)) return false;

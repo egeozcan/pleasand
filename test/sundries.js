@@ -375,7 +375,7 @@ module.exports = function (test, check) {
     check(p.printUntil > g.tick, "no footprints once free");
     check(!p.dead, "the tar killed them");
     /* held, and then something to run from: they tear free at once */
-    p.tarHold = g.tick + 80; p.panic = 60;
+    p.tarHold = g.tick + 80; p.sunT = Math.max(p.sunT || 0, p.tarHold); p.panic = 60;
     h.step(2);
     check(!(p.tarHold > g.tick), "held by the tar with a reason to run");
     p.panic = 0;

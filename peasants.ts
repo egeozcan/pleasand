@@ -2117,7 +2117,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
   tCarry(g, p);  /* (and an armful of sweepings, the same: tidy.ts) */
   if (p.stun > 0) { p.stun--; return; }
   if (CURIOS && curiosHold(g, p)) return;   /* (a fit of the giggles, a woozy moment: curios.ts) */
-  if (SUNDRIES && sundriesHold(g, p)) return;   /* (a sneeze coming, boots in the tar, a tummy ache: sundries.ts) */
+  if (SUNDRIES && p.sunT > g.tick && sundriesHold(g, p)) return;   /* (a sneeze coming, boots in the tar, a tummy ache: sundries.ts) */
   if (p.sleep > 0 && bSleeping(g, p)) return;
   /* down on the ice: sliding along on their back until they stop, then up again */
   if (p.slip > 0) { pSlide(g, p); return; }
@@ -2256,7 +2256,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
     if (p.stingUntil > g.tick && !scared && !rush) pace *= 0.6;
     if (CURIOS || SUNDRIES) {
       /* (mud on their boots, fumes in their head: curios.ts. the road, sugar: sundries.ts. never past these bounds together) */
-      var cp = CURIOS ? curiosPace(g, p) : 1, sp = SUNDRIES ? sundriesPace(g, p) : 1;
+      var cp = CURIOS ? curiosPace(g, p) : 1, sp = SUNDRIES && p.sunT > g.tick ? sundriesPace(g, p) : 1;
       pace *= sp === 1 ? cp : clamp(cp * sp, 0.35, 1.7);
     }
     if (p.hold) { if (p.ivx) pGlide(g, p); }
