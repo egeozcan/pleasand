@@ -72,6 +72,7 @@ a hint and watch for the bright tip.
 
 - **Leapod** flings a golden pip nine cells sideways. Keep it dry and leave
   the sky clear. Put a low fence halfway across and watch it sail over.
+  A splash delays the launch until the plant drinks it up or it drains away.
 - **Skiff** sends a little sail across two to twelve cells of fresh water.
   Fill a gap right to the brim, then plant on the very edge. A dam stops it.
 - **Duet** needs a partner at the same height, eight to sixteen cells away.
@@ -90,7 +91,9 @@ The moisture goes back into the air. Honeybells, Raincups and Skiffs leave
 the water for their own tricks. Plants can drink from up to twelve connected
 fresh drops. Even a diagonal link to a larger pool protects the water.
 A growing stalk can push lake water up out of its way. Water can still flow,
-freeze or evaporate as usual.
+freeze or evaporate as usual. Wheat follows its own frost and greenhouse
+rules. Its growing tip can drink a small puddle overhead in summer, and
+ripens below a lake instead of draining it.
 
 Open **Fluids** and pour some pink **Fizz**. It floats on water, under oil.
 Drop a pinch of **Salt** in at one end. Follow the white ripple round the

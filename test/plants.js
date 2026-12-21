@@ -252,6 +252,9 @@ module.exports = function (test, check) {
         "expected one dormant seed on dry " + bed);
       // Keep one drop over the seed. Loose ash beside an uncontained drop floats out of the way.
       h.fill(x - 1, y - 1, 1, 2, "STONE"); h.fill(x + 1, y - 1, 1, 2, "STONE"); h.place(x, y - 1, "WATER");
+      g.seasonStart = g.tick - 2 * h.game.SEASON_TICKS + 100;
+      h.step(99);
+      check(g.m[at] === M.SEED, "a scattered seed woke before thaw on " + bed);
       h.step(800);
       if (shade === 159) check(g.m[at] === M.PLANT && g.m.includes(M.FLOWER), "the seed on watered " + bed + " failed to flower");
       else check(h.game.meadowPlant(g.m[at]) && h.game.meadowStands(g, at, g.m[at]), "the meadow stem on " + bed + " failed to grow through its drop");

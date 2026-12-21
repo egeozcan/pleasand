@@ -675,7 +675,12 @@ function seasonWarm(g: Game, p: Peasant, k: Task) {
 
 function seasonShelter(g: Game, p: Peasant, k: Task) {
   if (p.cold <= 0 || !isWinter(g)) return iDone(p, true);
-  if (seasonRestSpot(g, Math.floor(p.x), Math.floor(p.y))) { k.resting = true; hardyRested(k); return true; }
+  if (seasonRestSpot(g, Math.floor(p.x), Math.floor(p.y))) {
+    k.resting = true;
+    hardyRested(k);
+    pWinterSnack(g, p);
+    return true;
+  }
   k.resting = false;
   if (!seasonRestSpot(g, k.x, k.y)) return iDone(p, true);
   var left = pathGo(g, p, "shelter" + k.x + "," + k.y, k.x, k.y, (x, y) => x === k.x && y === k.y);

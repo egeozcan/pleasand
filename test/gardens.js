@@ -213,7 +213,21 @@ module.exports = function (test, check, sim) {
     check(p.driedBerries === 1, "summer picker went away empty-handed");
   });
 
-  test("gardens: one summer's pickings last a winter in shelter, including across a save", () => {
+  test("gardens: a hungry villager eats a dried berry without leaving a warm room", () => {
+    var w = sim.load(3, { gw: 272 }), g = w.g, p = g.peasants[0];
+    g.seasonStart = g.tick - w.SEASON_TICKS;
+    sim.step(w, 1);
+    var j = g.indoor.findIndex((v, i) => v && w.seasonRestSpot(g, i % g.gw, Math.floor(i / g.gw)));
+    check(j >= 0, "missing shelter");
+    var x = j % g.gw, y = Math.floor(j / g.gw);
+    Object.assign(p, { x: x + 0.5, y: y + 0.5, idle: 0, hunger: 4000, cold: 100, anim: 19, driedBerries: 2,
+      task: { kind: "shelter", x, y }, panic: 0, fire: 0 });
+    sim.step(w, 20);
+    check(p.task?.resting && p.cold < 100 && p.hunger === 2200 && p.driedBerries === 1,
+      "lost shelter or missed the meal " + [p.task?.resting, p.cold, p.hunger, p.driedBerries]);
+  });
+
+  test("gardens: one summer's pickings last a winter without other food, including across a save", () => {
     var { w, g, p, base, add } = town(), bed = add(base), berry = w.gardenPlots(bed)[0];
     for (var n = 0; n < 4; n++) {
       p.hunger = 0;
