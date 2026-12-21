@@ -78,6 +78,19 @@ module.exports = function (test, check) {
     check(roots(h, "DUET") === "10", "a lost partner still sang");
   });
 
+  test("blossoms: salt at either Duet root interrupts even the last beat", () => {
+    for (const salt of [19, 35]) {
+      const h = bank(), g = h.g, w = h.game, survivor = at(h, salt === 19 ? 34 : 20);
+      for (const x of [20, 34]) h.place(x, 110, "DUET");
+      h.step(449);
+      check(w.cellReadout(g, survivor).includes("singing"), "pair did not start");
+      h.place(salt, 110, "SALT");
+      h.step(1);
+      check(g.m[at(h, 27)] === h.mat.EMPTY && !w.budSpent(g, survivor) && g.aux[survivor] === w.budReady(h.mat.DUET),
+        "salt at " + salt + " let a wilting partner finish");
+    }
+  });
+
   test("blossoms: the first pair in a trio rests over winter and makes only one child after thaw", () => {
     const h = bank(), w = h.game, g = h.g;
     for (const x of [70, 80, 90]) tap(h, "DUET", x);

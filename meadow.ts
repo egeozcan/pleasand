@@ -392,24 +392,28 @@ function meadowWilt(g: Game, j: number) {
   if (g.aux[j] < PLANT_WILT) g.aux[j] = PLANT_WILT;
   else if (++g.aux[j] >= PLANT_WILT + 4) heatBecome(g, j, MAT.LITTER);
 }
-var MEADOW_M32: Uint32Array = null, MEADOW_M32Of: Uint8Array = null;
-function meadowStepCell(g: Game, i: number, echoes: number[], rushes: number[]) {
-  var m = g.m, aux = g.aux, gw = g.gw, v = m[i];
-  if (v < MAT.BREADBERRY) return;
-  if (v === MAT.PIP) { if (!plantWinter(g)) meadowPip(g, i); return; }
-  if (curiosIs(v)) { if (CURIOS) curiosNote(i); return; }   /* (their turn comes after: curios.ts) */
-  if (!meadowPlant(v)) return;
-  var x = i % gw, y = (i / gw) | 0, age = aux[i];
+/* Duet must also check the partner that has yet to take its turn. */
+function meadowStressed(g: Game, i: number, root: number) {
+  var m = g.m, gw = g.gw, x = i % gw, y = (i / gw) | 0;
   var salty = (y > 0 && (m[i - gw] === MAT.SALT || m[i - gw] === MAT.SALTWATER)) ||
               (y + 1 < g.gh && (m[i + gw] === MAT.SALT || m[i + gw] === MAT.SALTWATER)) ||
               (x > 0 && (m[i - 1] === MAT.SALT || m[i - 1] === MAT.SALTWATER)) ||
               (x + 1 < gw && (m[i + 1] === MAT.SALT || m[i + 1] === MAT.SALTWATER));
-  var root = meadowRoot(g, i);
   /* A seedling pushes a pour up out of its way as it climbs. Once
      established it carries the same load as a planted cutting. */
   var rising = SEASONAL_PLANTS && (g.sh[root] & 7) === MEADOW_SEEDLING && m[i - gw] === MAT.WATER;
-  if (root < 0 || (age < MEADOW_STEM && !meadowGround(g, i)) ||
-      (!rising && plantLoaded(g, i, x)) || salty) {
+  return salty || (!rising && plantLoaded(g, i, x));
+}
+
+var MEADOW_M32: Uint32Array = null, MEADOW_M32Of: Uint8Array = null;
+function meadowStepCell(g: Game, i: number, echoes: number[], rushes: number[]) {
+  var aux = g.aux, v = g.m[i];
+  if (v < MAT.BREADBERRY) return;
+  if (v === MAT.PIP) { if (!plantWinter(g)) meadowPip(g, i); return; }
+  if (curiosIs(v)) { if (CURIOS) curiosNote(i); return; }   /* (their turn comes after: curios.ts) */
+  if (!meadowPlant(v)) return;
+  var age = aux[i], root = meadowRoot(g, i);
+  if (root < 0 || (age < MEADOW_STEM && !meadowGround(g, i)) || meadowStressed(g, i, root)) {
     meadowWilt(g, i);
     return;
   }

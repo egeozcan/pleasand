@@ -69,7 +69,7 @@ function budRoll(g: Game, i: number, side: number) {
 function budDuet(g: Game, i: number, span: number) {
   var j = i + span, v = MAT.DUET;
   if (i % g.gw + span >= g.gw || g.m[j] !== v || g.T[j] <= 0 || budSpent(g, j) ||
-      g.aux[j] !== g.aux[i] || !meadowStands(g, j, v)) return false;
+      g.aux[j] !== g.aux[i] || !meadowStands(g, j, v) || meadowStressed(g, j, j)) return false;
   if (g.aux[i] >= BUD_TRAVEL && !(g.sh[j] & BUD_LEFT)) return false;
   for (var d = 0; d <= span; d++) if (!meadowOpen(g, i + d - 7 * g.gw)) return false;
   return budBed(g, i + (span >> 1), v);

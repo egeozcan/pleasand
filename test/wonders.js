@@ -1121,8 +1121,11 @@ module.exports = function (test, check, sim) {
     check(g.np === np + 1 && g.pvx[np] < 0, "it was thrown into the water (" + (g.pvx[np] > 0 ? "right" : "nowhere") + ")");
   });
 
-  test.clearSkies("wonders: a pane of coloured glass is the colour of what went into it: coal makes amber, whatever the window was drawn as", function () {
-    var w = sim.load(1), g = w.g, M = w.MAT;
+  // Seasonal growth changes which job gets the furnace stock in seed 1.
+  // Keep the original run and exercise the same recipe in a busy village today.
+  function amberPane(seed, historical = false) {
+    var w = sim.load(seed), g = w.g, M = w.MAT;
+    if (historical) w.eval("SEASONAL_PLANTS = false");
     know(g, ["farm", "dig", "mine", "smelt", "masonry", "glass", "stained"]);
     var p = g.peasants[0];
     check(w.mPlanFurnace(g, p), "(the test wants a furnace)");
@@ -1135,7 +1138,9 @@ module.exports = function (test, check, sim) {
     for (var k = 0; k < 8000 && !(g.m[s.plan[0].i] === M.STAINED); k++) sim.step(w, 1);
     check(g.m[s.plan[0].i] === M.STAINED, "(the test wants the window glazed)");
     check(g.aux[s.plan[0].i] === 2, "a pane fired with coal, no ore, went in as " + ["ruby", "green", "amber"][g.aux[s.plan[0].i] % 3]);
-  });
+  }
+  test("wonders: a pane of coloured glass is the colour of what went into it: coal makes amber, whatever the window was drawn as", () => amberPane(1, true));
+  test("wonders: coal still makes an amber pane in a seasonal village", () => amberPane(2));
 
   test("wonders: the kiln prices gold in fifths even with a quarter tied up for the peddler", function () {
     var w = sim.load(1), g = w.g, p = g.peasants[0];
