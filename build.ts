@@ -210,7 +210,8 @@ function bRemove(g: Game, idx) {
       if (hung.tower !== s.id && hung !== lift &&
           !(hung.kind === "bell" && (hung.on === s.id || (lift && hung.on === lift.id)))) continue;
       bGiveBack(hung, bNearestLiving(g, hung));
-      handFall(g, j);
+      if (hung.tower === s.id) { bRemove(g, j); loftCrumble(g, hung); }
+      else handFall(g, j);
     }
   }
   if (s.kind === "storey" && !s.done) sUnplan(g, s);   /* (a flat given up: the roof it was to replace is the house's again. storeys.ts) */

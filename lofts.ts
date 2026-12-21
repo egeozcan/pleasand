@@ -307,14 +307,9 @@ function loftShower(g: Game, s: Site) {
 function loftCrumble(g: Game, s: Site) {
   for (var e of s.plan) if (e.v !== MAT.EMPTY && !g.bmark[e.i] && e.v === g.m[e.i]) {
     var v = curCrumble(CUR_FALLS[e.v]);
-    /* A telescope's metal and glass stay in midair unless dropped as
-       debris. Use loose rubble if the particle pool is full. */
-    if (s.platform && (v === MAT.METAL || v === MAT.GLASS)) {
-      heatSync(g, e.i);
-      var q = g.np;
-      if (sandFling(g, e.i, 0, 0)) { g.ph[q] = 1; continue; }
-      v = MAT.RUBBLE;
-    }
+    /* A telescope collapses into loose rubble. Solid metal or glass
+       would stick in the air as the dome beneath it falls away. */
+    if (s.kind === "observatory" && (v === MAT.METAL || v === MAT.GLASS)) v = MAT.RUBBLE;
     sandSet(g, e.i, v);
   }
 }

@@ -370,7 +370,9 @@ module.exports = function (test, check, sim) {
     g.peasants.forEach(p => { p.task = null; });
     g.tick = Math.ceil((g.tick + 20001) / 30) * 30;
     w.buildStep(g);
-    check(!g.sites.includes(s) && parts.every(e => !g.bmark[e.i] && g.m[e.i] === w.MAT.EMPTY), "floating telescope");
+    check(!g.sites.includes(s) && parts.every(e => !g.bmark[e.i]), "abandoned dome still reserved");
+    sim.step(w, 200);
+    check(parts.every(e => g.m[e.i] === w.MAT.EMPTY), "floating telescope");
   });
 
   test("raised buildings: early abandonment returns supplies and clears only the site's own pieces", () => {
