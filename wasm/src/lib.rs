@@ -5002,6 +5002,65 @@ fn prime_beside(g: &G, i: i32, trigger: u8) {
     }
 }
 
+/* sulfur stink (sundries.ts sandStink): soaked up by water, foam or mud, thins out now and then; warm, it rises; cold, it
+   sinks through the lighter gases and creeps along the ground. die for die as in JS */
+fn stink(g: &G, i: i32, x: i32, y: i32) {
+    let (m, gw) = (g.m, g.gw);
+    for k in 0..4 {
+        let j = nb(g, x, y, k);
+        if j >= 0 {
+            let t = m.g(j);
+            if t == WATER || t == FOAM || t == MUD {
+                heat_vanish(g, i);
+                return;
+            }
+        }
+    }
+    if rnd() < 1.0 / 900.0 {
+        heat_vanish(g, i);
+        return;
+    }
+    if g.t.g(i) > 60.0 {
+        if y > 0 {
+            let j = i - gw;
+            let t = m.g(j);
+            if t == EMPTY || ((t == SMOKE || t == STEAM) && g.stamp.g(j) != g.tick) {
+                swap(g, i, j);
+                return;
+            }
+        }
+        if rnd() < 0.5 {
+            let d = if rnd() < 0.5 { -1 } else { 1 };
+            if x + d >= 0 && x + d < gw && m.g(i + d) == EMPTY {
+                swap(g, i, i + d);
+            }
+        }
+        return;
+    }
+    if rnd() >= 0.6 {
+        return;
+    }
+    let r = rnd();
+    if r < 0.45 {
+        if y + 1 < g.gh {
+            let j = i + gw;
+            let t = m.g(j);
+            if t == EMPTY || ((t == STEAM || t == SMOKE || t == GAS) && g.stamp.g(j) != g.tick) {
+                swap(g, i, j);
+            }
+        }
+    } else if r < 0.55 {
+        if y > 0 && m.g(i - gw) == EMPTY {
+            swap(g, i, i - gw);
+        }
+    } else {
+        let dd = if r < 0.775 { -1 } else { 1 };
+        if x + dd >= 0 && x + dd < gw && m.g(i + dd) == EMPTY {
+            swap(g, i, i + dd);
+        }
+    }
+}
+
 /* one cell's go (world.ts sandTurn) */
 fn turn(g: &G, i: i32, x: i32, y: i32, v: u8) {
     if matches!(v, FIRE | EMBER | LAVA) {
@@ -5018,7 +5077,8 @@ fn turn(g: &G, i: i32, x: i32, y: i32, v: u8) {
         SAND | ASH | GUNPOWDER | SALT | SEED | PIP | SNOW | LITTER | SOAP | FOAM | MUD => powder(g, i, x, y),
         SUGAR | SULFUR | THERMITE | DOUGH | BREAD => powder(g, i, x, y),
         FIREWORK | NUKE | BLASTGUM | POPSEED => unsafe { js_turn(i, x, y, v as i32) },
-        FLOUR | PEPPER | STINK | BURNSULFUR | BURNTHERMITE => unsafe { js_turn(i, x, y, v as i32) },
+        STINK => stink(g, i, x, y),
+        FLOUR | PEPPER | BURNSULFUR | BURNTHERMITE => unsafe { js_turn(i, x, y, v as i32) },
         _ if tb(unsafe { &LIQ }, v) => liquid(g, i, x, y),
         PLANT | EMBER | TORCH | SOIL | FAUCET | DRAIN | GRATE => statics(g, i, x, y, v),
         ICE => {}

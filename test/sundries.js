@@ -374,6 +374,11 @@ module.exports = function (test, check) {
     for (t = 0; t < 200 && !(p.printUntil > g.tick); t++) h.step(1);
     check(p.printUntil > g.tick, "no footprints once free");
     check(!p.dead, "the tar killed them");
+    /* held, and then something to run from: they tear free at once */
+    p.tarHold = g.tick + 80; p.panic = 60;
+    h.step(2);
+    check(!(p.tarHold > g.tick), "held by the tar with a reason to run");
+    p.panic = 0;
     /* the road */
     var q = h.walker(), qx = Math.floor(q.x), qy = Math.floor(q.y);
     for (var dx = -6; dx <= 6; dx++) { var j = (qy + 1) * g.gw + qx + dx; if (w.SOLID[g.m[j]]) w.sandPlace(g, j, h.mat.ROAD); }
@@ -450,12 +455,13 @@ module.exports = function (test, check) {
     }
     /* the first-meeting line, in a browser that remembers: shown until picked */
     var mem = {};
-    h.eval("(function (m) { globalThis.localStorage = { getItem: function (k) { return m[k] || null; }, setItem: function (k, v) { m[k] = v; } }; SUN_UI.seen = null; SUN_UI.sel = -1; SUN_UI.selT = -1e9; })")(mem);
+    h.eval("(function (m) { globalThis.localStorage = { getItem: function (k) { return m[k] || null; }, setItem: function (k, v) { m[k] = v; } }; SUN_UI.seen = null; SUN_UI.sel = -1; SUN_UI.selT = -1e9; SUN_UI.t0 = null; })")(mem);
     check(/^NEW  try: SULFUR/.test(w.sundriesBanner(100)), "no first-meeting line");
     check(w.sundriesNewAmong(w.BRUSH_GROUPS.find(function (gr) { return gr && gr.title === "POWDERS"; }).picks), "no new dot on POWDERS");
     g.sel = h.idx("SULFUR"); w.sundriesUiTick(g, 100);
     check(w.sundriesBanner(101) === null, "the line did not give way to the pick");
     check(/THERMITE/.test(w.sundriesBanner(104)), "the line did not move on to the next one");
+    check(w.sundriesBanner(121) === null, "past the first 20 s the line still hides what the brush in hand does");
     check(JSON.parse(mem["pleasand.seen.v1"]).SULFUR === 1, "the pick was not remembered");
     h.eval("delete globalThis.localStorage; SUN_UI.seen = null");
   });

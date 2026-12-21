@@ -140,7 +140,7 @@ Thirteen player-facing materials plus two internal burning states: ids 88–102,
 
 ## As built (where the code differs from the plan above)
 
-- **Stink** takes its turn in JS (`js_turn`, sundries.ts `sandStink`) under both engines, not in a native Rust `stink()`. One rule in one place, so the two cannot drift; stink is a short-lived gas and few cells at once.
+- **Stink** is native in both engines as planned (Rust `stink` in lib.rs, die for die with sundries.ts `sandStink`), but has no rest skip: every cell rolls its dice each tick. A big cloud costs about what fumes do: 0.26 ms a tick for 2,400 cells at 1088 wide in WebAssembly, against 0.28 for fumes.
 - **Pepper** chooses smoke or fire in the heat step by its own shade (`sh & 3`), not by the cell and the tick. The WebAssembly heat step can run on a tick whose sand step was played in JS, and then has no tick to agree on.
 - **Swimming** clears flour only from somebody who has it. Writing the field on everyone who swims changed the state of a valley with none of these in it, and so old replays.
 - **Ink strokes**: the first stroke, and the first after the eyedropper, keeps the colour in hand. Every later stroke (a press with INK, or a harness `place`, `fill`, `paintLine` or `paintDisc` with INK) steps to the next colour.
@@ -149,5 +149,6 @@ Thirteen player-facing materials plus two internal burning states: ids 88–102,
 - **The scared villager** who meets a floury neighbour jumps straight up and comes down where they stood. A hop backward can't see what is behind them.
 - **CURSOR FEED** mends flour, a sore tummy, the sugar crash, tar and a tickled nose (`sundriesMend`).
 - **The next ink colour** is shown in the bar, "next stroke: red", while INK is picked or hovered. It isn't a block on the swatch.
-- **The "NEW try:" line** stays in the bar until every new brush has been picked once, not only for the first 20 s. Touch has no new-brush dot. Its palette is drawn apart from the desktop flyouts and is left as it was.
+- **The "NEW try:" line** shows for the first 20 s of a visit while some new brush has not been picked. After that the bar says what the brush in hand does, and the new-brush dots stay until each brush is picked. Touch has no new-brush dot. Its palette is drawn apart from the desktop flyouts and is left as it was.
 - **A loaf** is worth 1200 hunger, so one loaf is a meal. The cloner also learns dough, bread, caramel and candy. A factory clone gets its first shirt, never the dye.
+- **Tar** lets go at once of somebody on fire or running from something.

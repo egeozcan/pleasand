@@ -85,7 +85,7 @@ function sundriesPepper(g: Game, i: number, x: number, y: number) {
 }
 /* stink (and the Rust's stink(), the same rule): soaked up by fresh water, foam or mud; fades; hot, it rises as smoke does;
    cool, it is heavy, and creeps down, off ledges and into hollows, past lighter gases */
-function sandStink(g: Game, i: number, x: number, y: number) {
+function sandStink(g: Game, i: number, x: number, y: number) {   /* (and lib.rs stink, die for die) */
   var m = g.m, gw = g.gw, k, j, t, r;
   for (k = 0; k < 4; k++) {
     j = sandNb(g, x, y, k);
@@ -548,6 +548,7 @@ function sundriesHold(g: Game, p: Peasant) {
     return !curiosUrgent(p);
   }
   if (p.tarHold > t) {
+    if (curiosUrgent(p) && p.tarHold > t + 1) p.tarHold = t + 1;   /* (on fire, or running from something: they tear free now) */
     if (p.tarHold === t + 1) { p.printUntil = t + SUN_PRINTS; pSay(g, p, "schlorp", true); g.fx.thud++; }
     return true;
   }
@@ -747,7 +748,7 @@ var SUN_TRY: Record<string, string> = {
   ROAD: "ROAD (in BUILDING): lay it under the village. they hurry along it"
 };
 var SUN_SEEN_KEY = "pleasand.seen.v1";
-var SUN_UI = { seen: null as Record<string, number>, sel: -1, selT: -1e9 };
+var SUN_UI = { seen: null as Record<string, number>, sel: -1, selT: -1e9, t0: null as number };
 function sundriesSeen() {
   if (SUN_UI.seen) return SUN_UI.seen;
   var all: Record<string, number> = {}, s: Record<string, number> = {};
@@ -768,10 +769,11 @@ function sundriesUiTick(g: Game, now: number) {
   seen[n] = 1;
   try { localStorage.setItem(SUN_SEEN_KEY, JSON.stringify(seen)); } catch (e) { /* (nowhere to keep it: seen for now) */ }
 }
-/* the bar's line, when it has nothing better to say: what to try with the first one not yet picked. never in the three
+/* the bar's line, for the first 20 s, when it has nothing better to say: what to try with the first one not yet picked. never in the three
    seconds after a pick, when the bar is saying what that brush does */
 function sundriesBanner(now: number) {
-  if (now - SUN_UI.selT < 3) return null;
+  if (SUN_UI.t0 == null) SUN_UI.t0 = now;
+  if (now - SUN_UI.t0 > 20 || now - SUN_UI.selT < 3) return null;   /* (the first 20 s of a visit: after that the bar says what the brush in hand does, and the dots stay) */
   var seen = sundriesSeen();
   for (var n of SUN_PICKS) if (!seen[n]) return "NEW  try: " + SUN_TRY[n];
   return null;
