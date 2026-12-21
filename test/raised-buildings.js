@@ -56,9 +56,9 @@ module.exports = function (test, check, sim) {
     p = valley(w, true, 48);
     check(!w.mPlanTower(g, p), "no headroom over the lookout");
     p = valley(w);
-    for (const mat of [w.MAT.ICE, w.MAT.POPSEED]) {
+    for (const mat of [w.MAT.ICE, w.MAT.POPSEED, w.MAT.PIP]) {
       for (let x = 0; x < g.gw; x++) if (x % 5) w.sandPlace(g, 140 * g.gw + x, mat);
-      check(!w.mPlanFurnace(g, p), "stood on ice or a popseed");
+      check(!w.mPlanFurnace(g, p), "stood on ice or a seed");
     }
     p = valley(w);
     for (let y = 0; y < 140; y++) for (const x of [133, 137]) w.sandPlace(g, y * g.gw + x, w.MAT.STONE);
@@ -241,6 +241,54 @@ module.exports = function (test, check, sim) {
       w.buildStep(g);
       check(s.done && !s.repair, "failed to reopen " + kind);
     }
+  });
+
+  test.clearSkies("raised buildings: the dome waits for its watchtower and protects it during repairs", () => {
+    const w = sim.load(1), g = w.g, tower = project(w, "tower"), f = tower.platform;
+    for (let t = 0; t < 3000 && !tower.done; t++) sim.step(w, 1);
+    g.wAny = true;
+    check(tower.done && w.hPlanObs(g, g.peasants[0]), "no observatory");
+    const dome = g.sites.at(-1), foot = f.feet.at(-1);
+    check(dome.tower === tower.id, "skipped the raised tower");
+    w.sandPlace(g, foot, w.MAT.FLOWER);
+    check(!w.bNext(g, dome, null) && !w.bFinished(g, dome), "built on a flower");
+    w.curRaise(g, dome);
+    sim.step(w, 180);
+    check(!dome.done && !w.bShare(g, dome), "built without support");
+    w.sandPlace(g, foot, w.MAT.STONE);
+    for (let t = 0; t < 4000 && !dome.done; t++) sim.step(w, 1);
+    check(dome.done && tower.done && w.plCarries(g, tower), "did not finish after repair");
+
+    w.sandPlace(g, foot, w.MAT.EMPTY);
+    w.bInspect(g, tower, g.sites.indexOf(tower));
+    w.bInspect(g, dome, g.sites.indexOf(dome));
+    g.peasants.forEach(p => { p.task = null; });
+    g.tick = Math.ceil((g.tick + 20001) / 30) * 30;
+    w.buildStep(g);
+    check(tower.repair && dome.repair && g.sites.includes(tower) && g.sites.includes(dome), "stranded dome");
+    w.sandPlace(g, foot, w.MAT.STONE);
+    sim.step(w, 90);
+    check(tower.done && dome.done && w.navPlain(g, f.lad, f.fy,
+      (x, y) => Math.abs(x - dome.spot) <= 1 && y === dome.F - 1, dome.spot, dome.F - 1), "no way to the telescope");
+  });
+
+  test("raised buildings: a lost tower releases the unfinished dome and its supplies", () => {
+    const w = sim.load(1), g = w.g, tower = sim.build(w, project(w, "tower"));
+    g.wAny = true;
+    check(w.hPlanObs(g, g.peasants[1]), "no dome");
+    const dome = g.sites.at(-1), cell = dome.plan.find(e => e.v === w.MAT.BRICK);
+    check(dome.tower === tower.id, "expected the dome on this tower");
+    w.sandPlace(g, cell.i, cell.v);
+    dome.stock = { wood: 3 };
+    const boards = g.peasants.reduce((n, q) => n + q.boards, 0);
+    w.sandPlace(g, tower.platform.feet[0], w.MAT.EMPTY);
+    w.bInspect(g, tower, g.sites.indexOf(tower));
+    g.peasants.forEach(q => { q.task = null; });
+    g.tick = 20010;
+    w.buildStep(g);
+    check(!g.sites.includes(tower) && !w.iCount(g, "observatory") && !g.wDone.observatory, "orphaned dome");
+    check(dome.plan.every(e => !g.bmark[e.i]) && g.m[cell.i] !== cell.v, "left the dome in the sky");
+    check(g.peasants.reduce((n, q) => n + q.boards, 0) === boards + 3, "lost the dome's stock");
   });
 
   test("raised buildings: running out of gold cannot reopen an unsupported dome", () => {

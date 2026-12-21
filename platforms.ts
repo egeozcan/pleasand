@@ -461,7 +461,8 @@ type RaisedKind = "tower" | "statue" | "furnace" | "observatory" | "theatre";
 
 function plFirm(g: Game, i: number) {
   var c = g.m[i];
-  return SOLID[c] && !P_PASS[c] && (!WOODY[c] || c === MAT.PLANK) && !skyFootBad(c) && !navBad(c) && !P_BANG[c] && c !== MAT.POPSEED;
+  return SOLID[c] && !P_PASS[c] && !P_SOFT[c] && (!WOODY[c] || c === MAT.PLANK) &&
+         !skyFootBad(c) && !navBad(c) && !P_BANG[c] && c !== MAT.PIP && c !== MAT.POPSEED;
 }
 /* The ladder needs three level feet. Each half of a post may land at
    a different height, including on the ridge of a finished roof. */
@@ -662,6 +663,8 @@ function plAnyHome(g: Game) {
 }
 /* a deck carries a house: it is mended, never given up (build.ts bInspect) */
 function plCarries(g: Game, s: Site) {
+  /* Once the dome has opened, its tower waits for repairs with it. */
+  if (s.platform && s.kind === "tower") return g.sites.some(t => t.tower === s.id && (t.done || t.repair));
   if (s.kind !== "deck") return false;
   /* The first flight or street link must stay even when only a store stands beyond it. */
   return !!((s.house && bSite(g, s.house)) || loftAbove(g, s) || plNext(g, s));

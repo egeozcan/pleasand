@@ -1295,7 +1295,7 @@ function wRegild(g: Game, s: Site) {
   if (s.gilding && s.repair && !s.done && s.plan.some(function (e2) { return e2.gild && e2.v === MAT.GOLD && !bOk(g, e2) && g.m[e2.i] !== MAT.BRICK; })) wGoldGone(g, s);
   if (s.gilding && s.repair && !s.done && g.tick - s.last > 3000 && wCellsSure(g, "gold", s.stock?.gold) < 1) {
     for (k = 0; k < s.plan.length; k++) { e = s.plan[k]; if (e.gild && e.v === MAT.GOLD && g.m[e.i] === MAT.BRICK) { e.v = MAT.BRICK; n++; } }
-    if ((!s.platform || plStanding(g, s)) && !s.plan.some(function (e2) { return !bOk(g, e2) && bFree(g, e2); })) { s.done = true; s.repair = false; s.gilding = false; s.quiet = false; }
+    if ((!s.platform || plStanding(g, s)) && !hTowerDown(g, s) && !s.plan.some(function (e2) { return !bOk(g, e2) && bFree(g, e2); })) { s.done = true; s.repair = false; s.gilding = false; s.quiet = false; }
     return;
   }
   if (!s.done || s.repair || wCellsSure(g, "gold") < 2) return;

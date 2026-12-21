@@ -270,6 +270,7 @@ function curWhyNot(g: Game, c, t, what: string) {
   var s = t;
   if (s.handH || s.handD) return "it is in the hand";
   if (what === "raise" && s.curBy === "raze") return "it is coming down";
+  if (what === "raise" && hTowerDown(g, s)) return "mend the watchtower first";
   if (what === "raise") return s.done && !s.repair && curWhole(g, s) ? "already finished" : (!bNearestLiving(g, s) ? "nobody left to finish it for" : null);
   if (what === "burn") return curBurnable(g, s).length ? null : "nothing here burns";
   if (what === "stock") {
@@ -288,6 +289,7 @@ function curWhyNot(g: Game, c, t, what: string) {
     if (s.melts) return "it is melting. give it time";
     if (s.hill || s.kind === "rubble") return "it is the hill. it will be a hill";
     if (s.kind === "roofgarden" || (s.kind === "farm" && s.roof)) return "it is the roof. the house comes down with it";
+    if (s.platform && s.kind === "tower" && plCarries(g, s)) return "take down the observatory first";
     if (plCarries(g, s)) return loftAbove(g, s) || plNext(g, s) ? "take down the other platforms first" : "houses stand on it. those first";
     if (!curStanding(g, s).length && s.done) return "nothing standing to knock down";   /* (one going up, with nothing up yet: called off) */
     return null;
@@ -424,6 +426,7 @@ function curLight(g: Game, j: number) {
 /* COMPLETE: every cell of it not as planned made so, at once, as a builder would have laid it (bPlace), for nothing.
    the cells somebody is standing in are left to the builders; cells switched off, or let be, are left be */
 function curRaise(g: Game, s: Site) {
+  if (hTowerDown(g, s)) return;
   var k, e, put = 0, laid = 0, fin = false;
   /* who gets the credit: whoever was on it, else whoever is nearest. (nobody alive: it is left for the inspection) */
   var p = null;

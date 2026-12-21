@@ -200,6 +200,16 @@ function bRemove(g: Game, idx) {
   if (s.bins) loftLost(g, s);
   if (s.ceded) hlUncede(g, s);   /* (the hill's cells under a field on its tread, given back: hill.ts) */
   g.sites.splice(idx, 1);
+  /* A dome still going up loses its site with the raised tower.
+     Return its pile and take down just its own surviving cells. */
+  if (s.platform && s.kind === "tower") {
+    var dome = g.sites.find(t => t.tower === s.id);
+    if (dome) {
+      bGiveBack(dome, bNearestLiving(g, dome));
+      bRemove(g, g.sites.indexOf(dome));
+      loftCrumble(g, dome);
+    }
+  }
   if (s.kind === "storey" && !s.done) sUnplan(g, s);   /* (a flat given up: the roof it was to replace is the house's again. storeys.ts) */
   /* (and whoever was on their way to it, or at it, stops: there is nothing there to do now) */
   for (var q = 0; q < g.peasants.length; q++) {
@@ -327,6 +337,7 @@ function bReach(g: Game, p: Peasant, e) {
    within reach of p; failing that, the nearest one to p. null when there is nothing left that can be done */
 function bNext(g: Game, s: Site, p: Peasant) {
   var P = s.plan, n = P.length, ph = 1e9, k, e, m = g.m, tick = g.tick, gw = g.gw, c;
+  if (s.tower && hTowerDown(g, s)) return null;
   if (s.platform && !plStanding(g, s)) n = s.platform.count;
   /* (a great work: what there is the makings for on the pile, or in their pockets, before what there is not. otherwise a
      crew that comes at it from the side where the firebrick goes is turned away, time after time, short of firebrick,
@@ -409,7 +420,7 @@ function bSoak(g: Game, s: Site) {
    than declaring a repair done without putting anything back, then reopening it as soon as the water moves on.
    permanent obstacles are still left alone, as is digging that cannot be done under water. */
 function bFinished(g: Game, s: Site) {
-  if (s.platform && !plStanding(g, s)) return false;
+  if ((s.platform && !plStanding(g, s)) || (s.tower && hTowerDown(g, s))) return false;
   for (var k = 0; k < s.plan.length; k++) {
     var e = s.plan[k], c = g.m[e.i];
     if (!bOk(g, e) && (bFree(g, e) || (e.v !== MAT.EMPTY && (LIQUID[c] || c === MAT.FIRE || c === MAT.EMBER) && !(e.sealed > g.tick)))) return false;
@@ -1360,7 +1371,7 @@ function buildStep(g: Game) {
     if (!s.done && s.kind === "grave") bStoneCross(g, s);
     /* A missing footing can be the only fault. Once the roof below
        is mended, the crew has nothing left to hammer into place. */
-    if (s.platform && s.repair && !s.handH && !s.handD && bFinished(g, s)) bFinish(g, s, null);
+    if (s.repair && (s.platform || hRaisedTower(g, s)) && !s.handH && !s.handD && bFinished(g, s)) bFinish(g, s, null);
     if (s.done) { if (((g.tick / 30) + s.id) % 4 === 0) bInspect(g, s, k); }
     /* a field that has not come on at all in a good while (buried under a fall of sand, say, its earth out of anybody's
        reach): given up, busy or not, so that another can be started. a village is not to starve waiting on it */
@@ -1426,7 +1437,7 @@ function bInspect(g: Game, s: Site, idx) {
   if (s.handH || s.handD) return;   /* (in the hand, or sunk with its fire and not yet seen to be out: not a ruin, and nothing to mend here, until then. hand.ts) */
   if (s.melts) return;   /* (the ice palace melts, and is mourned, not mended: pleasures.ts) */
   if (s.kind === "tunnel" && mRetired(g, s)) return;   /* (a gallery written off: nobody is going to clear it out. mines.ts) */
-  if (s.platform && !plStanding(g, s)) gone++;   /* includes missing footing below an otherwise intact frame */
+  if ((s.platform && !plStanding(g, s)) || (s.tower && hTowerDown(g, s))) gone++;   /* includes missing footing below an otherwise intact frame */
   mSpotSilt(g, s);   /* (sand slid over the place to stand at a furnace, or a pump: mines.ts) */
   if (s.whole) { if (hlBurning(g, s)) return; }   /* (the hill: only fire on it, not a camp fire in its box. hill.ts) */
   else for (y = s.y0; y <= s.y1; y++) for (x = s.x0; x <= s.x1; x++) {

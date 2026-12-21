@@ -48,7 +48,7 @@ interface Peasant {
 }
 /* (what this file keeps on a site) */
 interface Site {
-  spot?: any; looks?: any; showerT?: number; everLit?: number; bars?: any; meltT0?: number; liqBest?: any;
+  tower?: number; spot?: any; looks?: any; showerT?: number; everLit?: number; bars?: any; meltT0?: number; liqBest?: any;
   phaseT?: number; liqT?: number; hold?: any; pourT?: number; pourLast?: number; bells?: any; plates?: any; walk?: any;
   gone?: number; oil?: number; fuel?: number; lookT?: number; astro?: number; shower?: number; showers?: any; dropT?: number;
   xl?: any; through?: boolean; Fr?: any; lx?: any; ly?: number; wasLit?: boolean; keeper?: any; noOil?: number;
@@ -304,6 +304,16 @@ function hDomePlan(g: Game, xl, F, tower: boolean, platform = false) {
   }
   return plan;
 }
+/* A dome on a raised tower shares its way up. Keep the two sites
+   separate so the tower can be repaired before the dome reopens. */
+function hRaisedTower(g: Game, s: Site) {
+  var t = s.tower && bSite(g, s.tower);
+  return t && t.platform ? t : null;
+}
+function hTowerDown(g: Game, s: Site) {
+  var t = hRaisedTower(g, s);
+  return t && (!t.done || !plStanding(g, t));
+}
 /* the watchtower's top is free: nothing of anybody's over it */
 function hTowerFree(g: Game, t) {
   for (var k = 0; k < g.sites.length; k++) {
@@ -316,7 +326,7 @@ function hPlanObs(g: Game, p: Peasant) {
   var T = mSites(g, "tower", true), best = null, bd = 1e9, k, t, plan, mid = wMiddle(g);
   for (k = 0; k < T.length; k++) {
     t = T[k];
-    if (t.repair || !hTowerFree(g, t)) continue;
+    if (t.repair || (t.platform && !plStanding(g, t)) || !hTowerFree(g, t)) continue;
     plan = hDomePlan(g, t.x0 - 1, t.T, true);
     if (plan && Math.abs(t.cx - mid) < bd) { bd = Math.abs(t.cx - mid); best = { xl: t.x0 - 1, F: t.T, plan: plan, tower: t.id }; }
   }
@@ -355,7 +365,7 @@ function hPlanObs(g: Game, p: Peasant) {
    stars foretold if they are due */
 function hTaskObserve(g: Game, p: Peasant, k: Task) {
   var s = bSite(g, k.site);
-  if (!s || !s.done || s.repair) return iDone(p, false);
+  if (!s || !s.done || s.repair || hTowerDown(g, s)) return iDone(p, false);
   if (++k.t > 3600) { wBackoff(g, p, s.id, W_NOGO_T.observe); return iDone(p, false); }   /* (a look that never happened: let be, as a walk given up) */
   if (hGo(g, p, k, "obs" + s.id, s.spot, s.F - 1, 1, 0)) return false;
   k.at = true; p.idle = 0; p.dir = 1; p.pose = "stand"; k.act++;
@@ -403,7 +413,7 @@ function hName(g: Game, p: Peasant) {
 }
 /* the goings on, every W_STRIDE ticks: the astronomer up for a look now and then; the shower, when it was foretold */
 function hObsStep(g: Game, s: Site) {
-  if (!s.done || s.repair) return;
+  if (!s.done || s.repair || hTowerDown(g, s)) return;
   var k, q;
   if (g.tick >= (s.lookT || 0) && !mCrew(g, "observe", s.id)) {
     /* the astronomer, if they are about and free; else the boredest of the idle, who is the astronomer now */
@@ -449,7 +459,7 @@ function hTaskStargaze(g: Game, p: Peasant, k: Task) {
 /* the bored, when it stands: now and then up to have a look for themselves */
 function hObsPick(g: Game, p: Peasant, hungry) {
   var s = mSites(g, "observatory", true)[0];
-  if (!s || hungry || s.repair || p.bored < 600 || Math.abs(s.cx - p.x) > 220 || mCrew(g, "observe", s.id) || wNoGo(g, p, s.id)) return false;
+  if (!s || hungry || s.repair || hTowerDown(g, s) || p.bored < 600 || Math.abs(s.cx - p.x) > 220 || mCrew(g, "observe", s.id) || wNoGo(g, p, s.id)) return false;
   if (Math.random() >= 0.04) return false;
   p.task = { kind: "observe", site: s.id, t: 0, act: 0 };
   return true;
