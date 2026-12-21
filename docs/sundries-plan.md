@@ -152,3 +152,6 @@ Thirteen player-facing materials plus two internal burning states: ids 88–102,
 - **The "NEW try:" line** shows for the first 20 s of a visit while some new brush has not been picked. After that the bar says what the brush in hand does, and the new-brush dots stay until each brush is picked. Touch has no new-brush dot. Its palette is drawn apart from the desktop flyouts and is left as it was.
 - **A loaf** is worth 1200 hunger, so one loaf is a meal. The cloner also learns dough, bread, caramel and candy. A factory clone gets its first shirt, never the dye.
 - **Tar** lets go at once of somebody on fire or running from something.
+- **The thermite news** ("stopped to watch the thermite burn") goes out when the first villager is called to watch. Most watches end early, as the molten iron runs.
+- **Builders** shovel the new powders off a plot (`B_DIG`), and a board can go into stink (`B_AIR`). Tidiers sweep flour, sugar, pepper and sulfur as they do sand. Road is not dug in plot levelling.
+- **Left as they were:** `P_FLAM` has no sugar or caramel, the hover has no partial-phase words beyond ink and bread, and the ink depth counter has no ink.

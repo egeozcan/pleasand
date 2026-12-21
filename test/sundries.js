@@ -402,15 +402,17 @@ module.exports = function (test, check) {
     var p = h.walker(), x = Math.floor(p.x) + 30, G = 0;
     for (var y = 0; y < g.gh; y++) if (w.SOLID[g.m[y * g.gw + x]]) { G = y; break; }
     h.fill(x - 4, G - 2, 9, 2, "METAL"); h.fill(x - 2, G - 4, 5, 2, "THERMITE"); h.place(x - 3, G - 3, "TORCH");
-    var watch = 0, near = 99;
+    var watch = 0, near = 99, seen = false;
     for (var t = 0; t < 1500; t++) {
       h.step(1);
       g.peasants.forEach(function (q) {
         if (q.dead || !q.task || q.task.of !== "thermite") return;
         watch++; near = Math.min(near, Math.abs(q.x - x));
       });
+      if (!seen && feedHas(g, "stopped to watch the thermite burn")) seen = true;
     }
     check(watch > 0, "nobody came to watch the thermite");
+    check(seen, "no news of the thermite watchers");
     check(near >= 6, "a watcher stood too close: " + near);
     check(g.peasants.every(function (q) { return !q.dead; }), "somebody died of it");
   });

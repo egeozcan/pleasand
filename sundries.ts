@@ -334,7 +334,7 @@ var SUN_NEWS: [string, string][] = [
   ["ate the first loaf", "#d99a4c"], ["put a loaf by for later", "#c98a3e"], ["has a sugar rush", "#fbfbff"],
   ["licked the candy", "#f2b44a"], ["smelled burnt sugar", "#c97a28"], ["sneezed the pepper everywhere", "#c8c0b8"],
   ["sniffed the sulfur: rotten eggs", "#e8d23a"], ["came out of the pond ", "#8ab0ff"], ["is stuck in tar", "#6e6660"],
-  ["walked the new road", "#a8a8b0"], ["held their nose: PHEW", "#a8b45a"], ["watched the thermite burn through the iron", "#fff6d0"]
+  ["walked the new road", "#a8a8b0"], ["held their nose: PHEW", "#a8b45a"], ["stopped to watch the thermite burn", "#fff6d0"]
 ];
 const SN_FLOUR = 0, SN_GHOST = 1, SN_TUMMY = 2, SN_LOAF = 3, SN_LARDER = 4, SN_RUSH = 5, SN_CANDY = 6, SN_CARAMEL = 7, SN_SNEEZE = 8,
       SN_SULFUR = 9, SN_DYED = 10, SN_TAR = 11, SN_ROAD = 12, SN_PHEW = 13, SN_WATCH = 14, SN_DUCK = 15;
@@ -484,7 +484,7 @@ function sundriesGhost(g: Game, p: Peasant) {
     p.ghostT = t + 1200;
     var fx = Math.floor(p.x), fy = Math.floor(p.y), room = true;
     for (var h = 9; h <= 12 && room; h++) if (pBody(g, fx, fy - h)) room = false;
-    if (room && p.state === "walk" && !p.jumping && !p.falling) pLeap(p, 1.0, 0);   /* (straight up: they land where they stood, never in what is behind them) */
+    if (room && p.state === "walk" && !p.jumping && !p.falling && !p.climb && !p.rope) pLeap(p, 1.0, 0);   /* (straight up: they land where they stood, never in what is behind them) */
     else p.idle = 20;
     pSay(g, p, "ghostScare", true); pSay(g, q, "onlyFlour", true);
     if (!((g.sunNews || 0) & (1 << SN_GHOST))) { g.sunNews = (g.sunNews || 0) | (1 << SN_GHOST); feed(g, p.name + " screamed at a floury " + q.short, SUN_NEWS[SN_GHOST][1], "sundry" + SN_GHOST, p); }
@@ -673,6 +673,7 @@ function sundriesPeasants(g: Game) {
     var o = g.peasants[q];
     if (o.dead || o.state !== "walk" || o.sleep || o.fire || (o.task && !I_FUN[o.task.kind]) || Math.abs(o.x - th.x) > 60 || Math.random() < 0.15) continue;
     o.task = { kind: "watch", of: "thermite", x: th.x, y: th.y, t: 0, until: t + 600, side: o.x < th.x ? -1 : 1 };
+    sundriesNews(g, o, SN_WATCH);   /* (once, as the first of them turns to look: a watch mostly ends with the iron running, early) */
   }
 }
 /* (ideas.ts iTaskWatch) the thermite has burnt out, or molten iron is coming their way: that is the end of it */
@@ -680,10 +681,7 @@ function sundriesWatchOver(g: Game, p: Peasant, k: Task) {
   var th = g.sunTherm, t = g.tick;
   var lavaNear = ((t + p.id) & 7) === 0 && sundriesNear(g, Math.floor(p.x), Math.floor(p.y) - 3, 6, SUN_LAVA) >= 0;
   if (lavaNear) { sundriesBackOff(g, p, k.x); return true; }
-  if (k.t > 120 && (!th || t - th.t > 60 || Math.abs(th.x - k.x) > 20)) {
-    if (k.t > 200) sundriesNews(g, p, SN_WATCH);
-    return true;
-  }
+  if (k.t > 120 && (!th || t - th.t > 60 || Math.abs(th.x - k.x) > 20)) return true;
   if (p.sayT <= 0 && (k.t % 120) === 60) pSay(g, p, "thermite");
   return false;
 }

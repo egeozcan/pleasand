@@ -115,6 +115,7 @@ var TD_LUMP = 3;             /* sand stood this many cells or more over the grou
 var TD_LUMP_MIN = 6;         /* and with this many handfuls in it, over the ground round it, at least */
 var TD_LUMP_W = 60;          /* and no wider than this: a pile wider than that is the lie of the land now */
 var TD_LITTER = new Uint8Array(NMAT); TD_LITTER[MAT.SAND] = TD_LITTER[MAT.ASH] = TD_LITTER[MAT.SALT] = 1;
+TD_LITTER[MAT.FLOUR] = TD_LITTER[MAT.SUGAR] = TD_LITTER[MAT.PEPPER] = TD_LITTER[MAT.SULFUR] = 1;   /* (sundries.ts) */
 /* what a roof is made of, when it is not in anybody's plan: the old huts were here before anybody planned anything, and
    used to be thatched with live plants, walled in wood and boards, and glazed */
 var TD_HUTROOF = new Uint8Array(NMAT); TD_HUTROOF[MAT.THATCH] = TD_HUTROOF[MAT.PLANT] = TD_HUTROOF[MAT.WOOD] = TD_HUTROOF[MAT.PLANK] = TD_HUTROOF[MAT.GLASS] = 1;
