@@ -22,6 +22,7 @@ var fs = require("fs");
 var loader = require("./loader.js");
 var snap = require("./snapshot.js");
 var view = require("./inspect.js");
+var png = require("./png.js");
 
 var PHASES = ["sandPaint", "toolHold", "sandStep", "partStep", "turfStep", "plantStep", "peasantsStep", "ducksStep", "heatStep"];
 var TICK_MS = 1000 / 60;
@@ -767,6 +768,7 @@ Harness.prototype.sites = function () { return view.sites(this); };
 Harness.prototype.cell = function (x, y) { return view.cell(this, x, y); };
 Harness.prototype.find = function (name, opts) { return view.find(this, name, opts); };
 Harness.prototype.map = function (opts) { return view.map(this, opts); };
+Harness.prototype.png = function (file, opts) { return png.exportPng(this, file, opts); };
 Harness.prototype.describe = function (opts) { return view.describe(this, opts); };
 Harness.prototype.why = function (sel) { return view.why(this, sel); };
 Harness.prototype.matId = function (name) { return view.matId(this, name); };
@@ -1553,4 +1555,4 @@ Harness.prototype.load = function (src, opts) {
   };
 };
 
-module.exports = { open: open, Harness: Harness, view: view, PHASES: PHASES, TICK_MS: TICK_MS };
+module.exports = { open: open, Harness: Harness, view: view, png: png, PHASES: PHASES, TICK_MS: TICK_MS };
