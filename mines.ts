@@ -672,7 +672,7 @@ function mSpotSilt(g: Game, s: Site) {
   for (q = 0; s.spots && q < s.spots.length; q++) {
     o = s.spots[q]; hit = false;
     /* (a door found blocked twice running, a while apart: not just sand on its way down past it) */
-    if (o.door != null) { if (mDoorOpen(g, o)) o.shut = 0; else if (!o.shut) o.shut = g.tick + 1; else hit = g.tick + 1 - o.shut >= 600; }
+    if (o.door != null) { if (mDoorOpen(g, o, s.platform?.F)) o.shut = 0; else if (!o.shut) o.shut = g.tick + 1; else hit = g.tick + 1 - o.shut >= 600; }
     for (X = o.x - 1; o.door == null && X <= o.x + 1 && !hit; X++) for (Y = o.y - 8; Y <= o.y - (o.step || 0) && !hit; Y++)
       if (!(X >= o.a && X <= o.b) && B_DIG[pCell(g, X, Y)] === 1 && !mSpotOther(g, s, X, Y)) hit = true;
     if (!hit) continue;
@@ -687,8 +687,8 @@ function mSpotSilt(g: Game, s: Site) {
 }
 /* can they get in at the door in column o.door (from the side o.x is on, a few steps out), and out again. (true if
    there is nowhere out there to start from: that is no matter of sand) */
-function mDoorOpen(g: Game, o) {
-  var sd = o.x > o.door ? 1 : -1, X = o.door + 4 * sd, G = X > 0 && X < g.gw - 1 ? mGround(g, X) : -1, dy = o.y;
+function mDoorOpen(g: Game, o, floor?: number) {
+  var sd = o.x > o.door ? 1 : -1, X = o.door + 4 * sd, G = floor ?? (X > 0 && X < g.gw - 1 ? mGround(g, X) : -1), dy = o.y;
   if (G < 1 || !navStand(g, X, G - 1)) return true;
   /* (walking in: not over the roof on a rope, the long way round) */
   function walk(P) { if (!P || P.length > 10) return false; for (var k = 0; k < P.length; k++) if (P[k].m !== NAV_WALK) return false; return true; }

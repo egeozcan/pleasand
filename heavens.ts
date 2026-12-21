@@ -318,7 +318,9 @@ function hTowerDown(g: Game, s: Site) {
 function hTowerFree(g: Game, t) {
   for (var k = 0; k < g.sites.length; k++) {
     var s = g.sites[k];
-    if (s !== t && s.x1 >= t.x0 - 2 && s.x0 <= t.x1 + 2 && s.y1 >= t.T - 14 && s.y0 <= t.T - 1) return false;
+    if (s === t) continue;
+    if (s.platform && s.platform.F < t.T && s.platform.xb >= t.x0 - 1 && s.platform.xa <= t.x1 + 1) return false;
+    if (bOverlaps(s, t.x0 - 2, t.T - 14, t.x1 + 2, t.T - 1)) return false;
   }
   return true;
 }

@@ -338,6 +338,12 @@ function mTaskAct(g: Game, p: Peasant, k: Task) {
 function mOnStage(g: Game, s: Site, f) {
   var P = s.play;
   if (!P || !P.on) return false;
+  /* Only a flame at the theatre itself could be part of the show.
+     A burning ladder or support needs the brigade at once. */
+  if (s.platform && f.some(i => i % g.gw < s.x0 || i % g.gw > s.x1 || (i / g.gw | 0) >= s.G)) {
+    mEndPlay(g, s, false);
+    return false;
+  }
   if (!P.fireT) {
     P.fireT = g.tick;
     mHouse(g, s).forEach(function (q) { if (Math.random() < 0.5) pSay(g, q, "partOfIt", true); });

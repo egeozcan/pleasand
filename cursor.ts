@@ -80,11 +80,12 @@ function curHit(g: Game, x: number, y: number) {
 /* the site whose box holds (x, y) and one of whose planned cells, dug-out ones included (a house's room), is within two
    cells of it: the smallest. (not g.bmark: that marks the filled cells only) */
 function curSiteAt(g: Game, x: number, y: number) {
-  var best = null, ba = 1e18, gw = g.gw, k, n;
+  var best = null, ba = 1e18, gw = g.gw, k, n, raised = false;
   for (k = 0; k < g.sites.length; k++) {
     var s = g.sites[k];
     if (s.garden && x >= s.hx0 && x <= s.hx0 + 10 && y >= s.P - 6 && y < s.P) return s;
     if (s.x0 == null || !s.plan || !bOverlaps(s, x - 1, y - 1, x + 1, y + 1)) continue;
+    if (s.platform) raised = true;
     var area = (s.x1 - s.x0 + 1) * (s.y1 - s.y0 + 1);
     if (s.loft && x >= s.hx0 && x <= s.hx0 + 10 && y >= s.P - 11 && y < s.P) return s;
     if (area >= ba) continue;
@@ -92,6 +93,12 @@ function curSiteAt(g: Game, x: number, y: number) {
       var i = s.plan[n].i, ex = i % gw, ey = (i / gw) | 0;
       if (Math.abs(ex - x) <= 2 && Math.abs(ey - y) <= 2) { best = s; ba = area; break; }
     }
+  }
+  /* A post can end right at a roof. Prefer the actual cell under
+     the pointer over a smaller neighbouring building. */
+  if (raised && bMarked(g, x, y)) {
+    var at = y * gw + x;
+    for (var site of g.sites) if (bOverlaps(site, x, y, x, y) && site.plan?.some(e => e.i === at && e.v !== MAT.EMPTY)) return site;
   }
   return best;
 }

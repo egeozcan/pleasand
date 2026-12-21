@@ -213,6 +213,53 @@ module.exports = function (test, check, sim) {
     }
   });
 
+  test("raised buildings: the cursor picks the actual wall or post when a platform spans a house", () => {
+    for (const kind of ["tower", "furnace"]) {
+      const w = sim.load(1), g = w.g, p = valley(w);
+      const home = sim.build(w, w.bHousePlan(g, g.peasants[5], 140, 140, [], []));
+      check(w[plans[kind]](g, p), "no raised " + kind);
+      const top = sim.build(w, g.sites.at(-1));
+      for (const s of [home, top]) for (const e of s.plan) if (e.v !== w.MAT.EMPTY)
+        check(w.curSiteAt(g, e.i % g.gw, Math.floor(e.i / g.gw)) === s, "wrong target for " + s.kind);
+    }
+  });
+
+  test("raised buildings: tower doors are kept clear on both ends of a platform", () => {
+    for (const side of [0, 1]) {
+      const w = sim.load(1), g = w.g, tower = sim.build(w, project(w, "tower")), o = tower.spots[side];
+      for (let x = o.x - 1; x <= o.x + 1; x++) for (let y = o.y - 3; y <= o.y; y++)
+        w.sandPlace(g, y * g.gw + x, w.MAT.PACKSNOW);
+      w.bInspect(g, tower, g.sites.indexOf(tower));
+      g.tick += 900;
+      w.bInspect(g, tower, g.sites.indexOf(tower));
+      check(tower.repair && tower.plan.filter(e => e.silt).length === 12, "missed blocked entrance");
+    }
+  });
+
+  test("raised buildings: a platform above a watchtower rules out a dome below it", () => {
+    const w = sim.load(1), g = w.g, p = valley(w, false);
+    check(w.mPlanTower(g, p), "no ground tower");
+    const tower = sim.build(w, g.sites[0]);
+    sim.build(w, w.bHousePlan(g, g.peasants[5], 143, 140, [], []));
+    for (let x = 0; x < g.gw; x += 5) if (!w.bMarked(g, x, 140)) w.sandPlace(g, 140 * g.gw + x, w.MAT.PLANK);
+    check(w.iPlanStatue(g, p), "no statue");
+    const f = g.sites.at(-1).platform;
+    check(f && f.xa <= tower.x0 && f.xb >= tower.x1 && f.F < tower.T, "expected a deck above the tower");
+    check(!w.hTowerFree(g, tower), "telescope would look at the deck");
+  });
+
+  test("raised buildings: a theatre ladder fire during a play raises the alarm immediately", () => {
+    const w = sim.load(1), g = w.g, s = sim.build(w, project(w, "theatre")), f = s.platform;
+    s.play = { on: true };
+    const rung = f.fy * g.gw + f.lad;
+    g.tick = 20;
+    w.sandPlace(g, rung, w.MAT.FIRE);
+    w.ideasStep(g);
+    check(g.blaze.some(b => b.site === s.id && b.cells.includes(rung)), "applauded a burning ladder");
+    w.bInspect(g, s, g.sites.indexOf(s));
+    check(!s.repair, "started repairs during the fire");
+  });
+
   test("raised buildings: stage marks stay on the planks with either ladder orientation", () => {
     for (const d of [-1, 1]) {
       const w = sim.load(1), g = w.g, p = valley(w);

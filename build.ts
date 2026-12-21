@@ -1441,6 +1441,10 @@ function bInspect(g: Game, s: Site, idx) {
   if (s.handH || s.handD) return;   /* (in the hand, or sunk with its fire and not yet seen to be out: not a ruin, and nothing to mend here, until then. hand.ts) */
   if (s.melts) return;   /* (the ice palace melts, and is mourned, not mended: pleasures.ts) */
   if (s.kind === "tunnel" && mRetired(g, s)) return;   /* (a gallery written off: nobody is going to clear it out. mines.ts) */
+  if (s.platform) for (k = 0; k < s.platform.count; k++) {
+    var material = g.m[s.plan[k].i];
+    if (material === MAT.FIRE || material === MAT.EMBER) return;
+  }
   if ((s.platform && !plStanding(g, s)) || (s.tower && hTowerDown(g, s))) gone++;   /* includes missing footing below an otherwise intact frame */
   mSpotSilt(g, s);   /* (sand slid over the place to stand at a furnace, or a pump: mines.ts) */
   if (s.whole) { if (hlBurning(g, s)) return; }   /* (the hill: only fire on it, not a camp fire in its box. hill.ts) */
