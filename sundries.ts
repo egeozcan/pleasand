@@ -447,7 +447,7 @@ function sundriesBody(g: Game, p: Peasant, fx: number, fy: number, cf: number, c
   }
   if (look) {
     /* hot caramel close by: the smell of it */
-    if (seen && !(p.caramelT > t) && sundriesNear(g, fx, fy - 4, 3, SUN_CARAMEL) >= 0) {
+    if (seen && !(p.caramelT > t) && sundriesNear(g, fx, fy - 3, 3, SUN_CARAMEL) >= 0) {   /* (from the feet up: a puddle lies on their own floor) */
       p.caramelT = t + 3600; p.smellUntil = t + 180; sundriesUntil(p, p.smellUntil);
       pSay(g, p, "caramel", true); sundriesNews(g, p, SN_CARAMEL);
     }

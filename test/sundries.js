@@ -387,6 +387,14 @@ module.exports = function (test, check) {
     check(feedHas(g, "walked the new road"), "no news of the road");
   });
 
+  test("sundries villagers: warm caramel on the floor beside them smells, and they say so", function () {
+    var o = one(4), g = o.g, w = o.w, p = o.p, x0 = p.x, j = o.y * g.gw + o.x + 2;
+    w.sandPlace(g, j, o.h.mat.CARAMEL);
+    for (var t = 0; t < 40 && !(p.smellUntil > g.tick); t++) { p.x = x0; g.T[j] = 150; if (g.m[j] !== o.h.mat.CARAMEL) w.sandPlace(g, j, o.h.mat.CARAMEL); o.h.step(1); }
+    check(p.smellUntil > g.tick, "caramel on their own floor, and they never smelled it");
+    check(o.h.lines(p).includes("CARAMEL"), "CURSOR does not say so: " + o.h.lines(p));
+  });
+
   test("sundries villagers: stink by their head: PHEW, a held nose, and away from it", function () {
     var h = village(), g = h.g, w = h.game, p = h.walker(), x = Math.floor(p.x), y = Math.floor(p.y);
     p.task = null;
