@@ -468,7 +468,7 @@ function plFirm(g: Game, i: number) {
    a different height, including on the ridge of a finished roof. */
 function plFeet(g: Game, r, furnace: boolean) {
   var feet: number[] = [];
-  if (navStand(g, r.lad, r.fy) !== 1 || navLethalNear(g, r.lad, r.fy, 2)) return null;
+  if (navStand(g, r.lad, r.fy) !== 1 || navLethalNear(g, r.lad, r.fy, 2) || sFlightHot(g, r.lad, r.P, r.fy)) return null;
   for (var x = r.lad - 1; x <= r.lad + 1; x++) {
     if (plFoot(g, x, r.P + 1, PL_LAD) !== r.fy + 1) return null;
     feet.push((r.fy + 1) * g.gw + x);

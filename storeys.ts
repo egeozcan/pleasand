@@ -490,6 +490,13 @@ function sGardyloo(g: Game, p: Peasant, k: Task) {
   return true;
 }
 /* nobody climbs a storey's ladder into a fire: fire or embers within two cells of it, anywhere up it (paths.ts) */
+function sFlightHot(g: Game, cx: number, F: number, fy: number) {
+  for (var y = F - 2; y <= fy + 1; y++) for (var x = cx - 3; x <= cx + 3; x++) {
+    var c = pCell(g, x, y);
+    if (c === MAT.FIRE || c === MAT.EMBER) return true;
+  }
+  return false;
+}
 var S_HOT: { t: any; g: Game; v: any } = { t: -1, g: null, v: null };
 function sLadderHot(g: Game, cx: number, fy?: number) {
   if (!sIsLadder(g, cx)) return false;
@@ -502,13 +509,7 @@ function sLadderHot(g: Game, cx: number, fy?: number) {
     var site = g.sites[k], s = sFlight(site);
     if (!s || s.lad !== cx) continue;
     if (fy != null && (fy < s.F - 3 || fy > s.fy + 1)) continue;
-    if (L[site.id] == null) {
-      L[site.id] = false;
-      for (var y = s.F - 2; y <= s.fy + 1 && !L[site.id]; y++) for (var x = cx - 3; x <= cx + 3; x++) {
-        var c = pCell(g, x, y);
-        if (c === MAT.FIRE || c === MAT.EMBER) { L[site.id] = true; break; }
-      }
-    }
+    if (L[site.id] == null) L[site.id] = sFlightHot(g, cx, s.F, s.fy);
     if (L[site.id]) return true;
   }
   return false;

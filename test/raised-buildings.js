@@ -181,6 +181,38 @@ module.exports = function (test, check, sim) {
     check(!w.mBore(g, g.sites[0].platform.lad, 152), "mine would take the seam under the ladder");
   });
 
+  test("raised buildings: a fire beside the climb rules out the flight", () => {
+    const w = sim.load(1), g = w.g, p = valley(w);
+    sim.build(w, w.bHousePlan(g, g.peasants[5], 141, 140, [], []));
+    const r = w.plBuilding(g, p, "tower");
+    check(r && r.fy - r.P >= 12, "expected a long climb");
+    w.sandPlace(g, (r.P + 2) * g.gw + r.lad - 2 * r.d, w.MAT.FIRE);
+    check(w.mPlanTower(g, p), "no alternative flight");
+    const tower = g.sites.at(-1);
+    check(!w.sLadderHot(g, tower.platform.lad), "planned a ladder nobody would climb");
+  });
+
+  test("raised buildings: bells and lifts come down with their tower", () => {
+    for (const raze of [false, true]) {
+      const w = sim.load(1), g = w.g, tower = sim.build(w, project(w, "tower"));
+      check(w.mPlanLift(g, g.peasants[2]), "no lift");
+      const lift = sim.build(w, g.sites.at(-1));
+      check(w.mPlanBell(g, g.peasants[3]), "no bell");
+      const bell = sim.build(w, g.sites.at(-1));
+      check(lift.on === tower.id && bell.on === tower.id, "attached elsewhere");
+      if (raze) w.curRaze(g, tower);
+      else {
+        w.sandPlace(g, tower.platform.feet[0], w.MAT.EMPTY);
+        w.bInspect(g, tower, g.sites.indexOf(tower));
+        g.peasants.forEach(p => { p.task = null; });
+        g.tick = 20010;
+        w.buildStep(g);
+      }
+      check(!g.sites.includes(tower) && !w.iCount(g, "lift") && !w.mRing(g, 1), "left a working attachment");
+      check([...bell.plan, ...lift.plan].every(e => !g.bmark[e.i] && g.m[e.i] !== e.v), "left hanging cells");
+    }
+  });
+
   test("raised buildings: stage marks stay on the planks with either ladder orientation", () => {
     for (const d of [-1, 1]) {
       const w = sim.load(1), g = w.g, p = valley(w);

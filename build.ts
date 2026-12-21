@@ -200,14 +200,17 @@ function bRemove(g: Game, idx) {
   if (s.bins) loftLost(g, s);
   if (s.ceded) hlUncede(g, s);   /* (the hill's cells under a field on its tread, given back: hill.ts) */
   g.sites.splice(idx, 1);
-  /* A dome still going up loses its site with the raised tower.
-     Return its pile and take down just its own surviving cells. */
+  /* An unfinished dome, lift or bell has lost what held it up.
+     A bell may hang from the lift itself. Return each site's pile
+     and let its surviving pieces fall, as when a house moves. */
   if (s.platform && s.kind === "tower") {
-    var dome = g.sites.find(t => t.tower === s.id);
-    if (dome) {
-      bGiveBack(dome, bNearestLiving(g, dome));
-      bRemove(g, g.sites.indexOf(dome));
-      loftCrumble(g, dome);
+    var lift = g.sites.find(t => t.kind === "lift" && t.on === s.id);
+    for (var j = g.sites.length - 1; j >= 0; j--) {
+      var hung = g.sites[j];
+      if (hung.tower !== s.id && hung !== lift &&
+          !(hung.kind === "bell" && (hung.on === s.id || (lift && hung.on === lift.id)))) continue;
+      bGiveBack(hung, bNearestLiving(g, hung));
+      handFall(g, j);
     }
   }
   if (s.kind === "storey" && !s.done) sUnplan(g, s);   /* (a flat given up: the roof it was to replace is the house's again. storeys.ts) */
