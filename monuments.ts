@@ -161,10 +161,22 @@ function mPlanTheatre(g: Game, p: Peasant) {
       if (r && (!best || r.score > best.score)) { best = r; best.d = d; }
     }
   } finally { W_GSHARE = prev; }
+  var deck = !best && plBuilding(g, p, "theatre");
+  if (deck) best = { x0: deck.d > 0 ? deck.xa + 2 : deck.xb - M_TW - 1, gy: Array(M_TW).fill(deck.P), d: deck.d };
   if (!best) return false;
-  var f = mTheatreFit(g, best.x0, best.gy, best.d, true), plan = mCleared(g, best, f.plan), G = f.G, x0 = best.x0, d: number = best.d;
+  var f = mTheatreFit(g, best.x0, best.gy, best.d, true);
+  if (!f) return false;
+  var plan = deck ? f.plan : mCleared(g, best, f.plan), G = f.G, x0 = best.x0, d: number = best.d;
+  /* Preserve the stage origin. bNew extends a wonder's box to all
+     its stones, so add the approach after it has set the box. */
   var s = bNew(g, "theatre", p, plan, [x0, G - 14, x0 + M_TW - 1, f.lo], { wonder: true, d: d, G: G, seats: f.seats, playT: 0, tw: M_TW });
-  feed(g, p.name + " is building a theatre", "#ffd94a", "plan" + s.id);
+  /* Up the back to the highest seats, then down the tiers to the stage. */
+  if (deck) for (var step = 0; step < 4; step++) {
+    var x = d > 0 ? x0 + M_TW + step : x0 - 1 - step;
+    for (var h = 1; h <= (step < 2 ? 4 : 2); h++) plan.push(bE(g, x, G - h, MAT.BRICK, h));
+  }
+  if (deck) plFoundation(g, s, deck);
+  feed(g, p.name + " is building a theatre" + (deck ? " on a platform" : ""), "#ffd94a", "plan" + s.id);
   pSay(g, p, "planTheatre", true);
   if (bCarries(p)) bJoin(g, p, s);
   return true;
@@ -177,7 +189,7 @@ function mPlanTheatre(g: Game, p: Peasant) {
      u 8..16   three tiers, three columns each, two up each, stone, with a seat at either end of each
    the stage wants level ground (made up, or dug down, a row or two). the tiers like it rising away from the stage (they
    are cut into it), and do with it flat (built up) */
-function mTheatreFit(g: Game, x0: number, gy: number, d: number, build?: boolean) {
+function mTheatreFit(g: Game, x0: number, gy: number[], d: number, build?: boolean) {
   function X(u) { return d > 0 ? x0 + u : x0 + M_TW - 1 - u; }
   function Gy(u) { return gy[X(u) - x0]; }
   var G = Gy(3), u, y, k, plan = build === false ? null : [], seats = build === false ? null : [], work = 0, lo = -1, c, e;
@@ -326,6 +338,12 @@ function mTaskAct(g: Game, p: Peasant, k: Task) {
 function mOnStage(g: Game, s: Site, f) {
   var P = s.play;
   if (!P || !P.on) return false;
+  /* Only a flame at the theatre itself could be part of the show.
+     A burning ladder or support needs the brigade at once. */
+  if (s.platform && f.some(i => i % g.gw < s.x0 || i % g.gw > s.x1 || (i / g.gw | 0) >= s.G)) {
+    mEndPlay(g, s, false);
+    return false;
+  }
   if (!P.fireT) {
     P.fireT = g.tick;
     mHouse(g, s).forEach(function (q) { if (Math.random() < 0.5) pSay(g, q, "partOfIt", true); });

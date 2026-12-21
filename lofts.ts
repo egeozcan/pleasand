@@ -305,8 +305,13 @@ function loftShower(g: Game, s: Site) {
    cannot hang there when the plan has gone. Other sites and anything
    the sky has put in their place stay exactly where they are. */
 function loftCrumble(g: Game, s: Site) {
-  for (var e of s.plan) if (!g.bmark[e.i] && e.v === g.m[e.i])
-    sandSet(g, e.i, curCrumble(CUR_FALLS[e.v]));
+  for (var e of s.plan) if (e.v !== MAT.EMPTY && !g.bmark[e.i] && e.v === g.m[e.i]) {
+    var v = curCrumble(CUR_FALLS[e.v]);
+    /* A telescope collapses into loose rubble. Solid metal or glass
+       would stick in the air as the dome beneath it falls away. */
+    if (s.kind === "observatory" && (v === MAT.METAL || v === MAT.GLASS)) v = MAT.RUBBLE;
+    sandSet(g, e.i, v);
+  }
 }
 /* A repair keeps the bins. Only removal empties them. Salvage follows
    building stock back to a neighbour. Water comes out at the wreck. */

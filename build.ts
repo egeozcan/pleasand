@@ -200,6 +200,20 @@ function bRemove(g: Game, idx) {
   if (s.bins) loftLost(g, s);
   if (s.ceded) hlUncede(g, s);   /* (the hill's cells under a field on its tread, given back: hill.ts) */
   g.sites.splice(idx, 1);
+  /* An unfinished dome, lift or bell has lost what held it up.
+     A bell may hang from the lift itself. Return each site's pile
+     and let its surviving pieces fall, as when a house moves. */
+  if (s.platform && s.kind === "tower") {
+    var lift = g.sites.find(t => t.kind === "lift" && t.on === s.id);
+    for (var j = g.sites.length - 1; j >= 0; j--) {
+      var hung = g.sites[j];
+      if (hung.tower !== s.id && hung !== lift &&
+          !(hung.kind === "bell" && (hung.on === s.id || (lift && hung.on === lift.id)))) continue;
+      bGiveBack(hung, bNearestLiving(g, hung));
+      if (hung.tower === s.id) { bRemove(g, j); loftCrumble(g, hung); }
+      else handFall(g, j);
+    }
+  }
   if (s.kind === "storey" && !s.done) sUnplan(g, s);   /* (a flat given up: the roof it was to replace is the house's again. storeys.ts) */
   /* (and whoever was on their way to it, or at it, stops: there is nothing there to do now) */
   for (var q = 0; q < g.peasants.length; q++) {
@@ -215,7 +229,7 @@ function bRemove(g: Game, idx) {
   }
   bMark(g, s, 0);
   for (var k = 0; k < g.sites.length; k++) bMark(g, g.sites[k], 1);   /* (where two plans shared a cell) */
-  if ((s.below || s.commissioned) && s.curBy !== "raze") loftCrumble(g, s);
+  if ((s.below || s.commissioned || s.platform) && s.curBy !== "raze") loftCrumble(g, s);
   lMarkMen(g);   /* (and the snowmen, which are nobody's to dig up: leftovers.ts) */
   if (s.whole) hlRuined(g, s);   /* (the hill gone: hill.ts) */
   /* (a first platform, or a bridge, given up before it was ever finished takes its rungs and boards with it, as a flight does: skyward.ts) */
@@ -266,7 +280,7 @@ function bLabel(s: Site) {
   if (s.hill || s.kind === "rubble") return hlLabel(s);   /* (hill.ts) */
   var what = s.hut ? "hut" : "house";
   if (s.kind === "house") return s.who ? pTitle(s.who) + "'s " + what : "the empty " + what;
-  return iLabel(s) || "the " + s.kind;
+  return (iLabel(s) || "the " + s.kind) + (s.platform ? " on a platform" : "");
 }
 /* a field's cell of sand or ash, to be tilled where it lies */
 function bTill(g: Game, e) { return e.v === MAT.SOIL && B_TILL[g.m[e.i]] === 1; }
@@ -327,6 +341,8 @@ function bReach(g: Game, p: Peasant, e) {
    within reach of p; failing that, the nearest one to p. null when there is nothing left that can be done */
 function bNext(g: Game, s: Site, p: Peasant) {
   var P = s.plan, n = P.length, ph = 1e9, k, e, m = g.m, tick = g.tick, gw = g.gw, c;
+  if (s.tower && hTowerDown(g, s)) return null;
+  if (s.platform && !plStanding(g, s)) n = s.platform.count;
   /* (a great work: what there is the makings for on the pile, or in their pockets, before what there is not. otherwise a
      crew that comes at it from the side where the firebrick goes is turned away, time after time, short of firebrick,
      from the stone that is waiting the other end. wonders.ts) */
@@ -408,6 +424,7 @@ function bSoak(g: Game, s: Site) {
    than declaring a repair done without putting anything back, then reopening it as soon as the water moves on.
    permanent obstacles are still left alone, as is digging that cannot be done under water. */
 function bFinished(g: Game, s: Site) {
+  if ((s.platform && !plStanding(g, s)) || (s.tower && hTowerDown(g, s))) return false;
   for (var k = 0; k < s.plan.length; k++) {
     var e = s.plan[k], c = g.m[e.i];
     if (!bOk(g, e) && (bFree(g, e) || (e.v !== MAT.EMPTY && (LIQUID[c] || c === MAT.FIRE || c === MAT.EMBER) && !(e.sealed > g.tick)))) return false;
@@ -435,6 +452,13 @@ function bInTheWay(g: Game, e, side: boolean, by: Peasant) {
 function bOpenCount(g: Game) { var n = 0; for (var k = 0; k < g.sites.length; k++) if (!g.sites[k].done && !g.sites[k].free && !g.sites[k].wonder) n++; return n; }
 function bHouses(g: Game) { var n = 0; for (var k = 0; k < g.sites.length; k++) if (g.sites[k].kind === "house" && !g.sites[k].dug) n++; return n; }   /* (not a room in the hill: hill.ts) */
 function bAlive(g: Game) { var n = 0; for (var k = 0; k < g.peasants.length; k++) if (!g.peasants[k].dead) n++; return n; }
+/* A raised building has two boxes. Keep the legs and ladder clear of
+   later plots without moving the building's own walls or floor. */
+function bOverlaps(s: Site, xa: number, ya: number, xb: number, yb: number) {
+  if (xb >= s.x0 && xa <= s.x1 && yb >= s.y0 && ya <= s.y1) return true;
+  var f = s.platform;
+  return !!f && xb >= f.xa && xa <= f.xb && yb >= f.F - 9 && ya <= f.bottom;   /* headroom on the landing */
+}
 /* the site of a kind whose box (and a little round it) holds (x, y) */
 function bSiteAround(g: Game, x: number, y: number, kind: string, pad: number) {
   pad = pad == null ? 3 : pad;
@@ -443,6 +467,7 @@ function bSiteAround(g: Game, x: number, y: number, kind: string, pad: number) {
     /* (a foundry's roof and chimney, too, as high as it goes: nobody plans a stair, a ladder or anything onto them. its
        sides are cool) */
     var yt = pad > 0 && s.kind === "foundry" ? s.y0 - 16 : s.y0 - pad;
+    if (!kind && s.platform && bOverlaps(s, x - pad, y - pad, x + pad, y + pad)) return s;
     if ((!kind || s.kind === kind) && x >= s.x0 - pad && x <= s.x1 + pad && y >= yt && y <= s.y1 + pad) return s;
   }
   return null;
@@ -737,7 +762,7 @@ function bPlot(g: Game, x0: number, fy: number) {
   /* nobody else's site, nothing hot or wet nearby */
   for (k = 0; k < g.sites.length; k++) {
     var s = g.sites[k];
-    if (x1 + 4 >= s.x0 && x0 - 4 <= s.x1 && F + 10 >= s.y0 && F - 24 <= s.y1) return null;
+    if (bOverlaps(s, x0 - 4, F - 24, x1 + 4, F + 10)) return null;
   }
   for (y = F - 16; y <= F + 2; y++) for (x = x0 - 3; x <= x1 + 3; x++) {
     c = pCell(g, x, y);
@@ -1348,6 +1373,9 @@ function buildStep(g: Game) {
     if (s.owner && !bOwner(g, s)) { s.owner = 0; if (!sDwelling(s) || !s.done) s.who = ""; }
     if (!s.done) bSoak(g, s);   /* (the wait for water to run off goes on with nobody there: bSoak) */
     if (!s.done && s.kind === "grave") bStoneCross(g, s);
+    /* A missing footing can be the only fault. Once the roof below
+       is mended, the crew has nothing left to hammer into place. */
+    if (s.repair && (s.platform || hRaisedTower(g, s)) && !s.handH && !s.handD && bFinished(g, s)) bFinish(g, s, null);
     if (s.done) { if (((g.tick / 30) + s.id) % 4 === 0) bInspect(g, s, k); }
     /* a field that has not come on at all in a good while (buried under a fall of sand, say, its earth out of anybody's
        reach): given up, busy or not, so that another can be started. a village is not to starve waiting on it */
@@ -1356,7 +1384,7 @@ function buildStep(g: Game) {
       bGiveBack(s, bNearestLiving(g, s)); bRemove(g, k); g.resow = 1;   /* (and another, wherever there is room: ideas.ts) */
       iFarmNo(g, s.x0, s.x1, 30000);   /* (not there again, for a good while) */
     }
-    else if (g.tick - s.last > 20000 && !bBusy(g, s) && !s.wonder && !(s.hill && (s.stage || s.whole || s.store)) && !(g.know.deck && plCarries(g, s))) {   /* (a great work waits: wonders.ts. and a platform with a house on it: platforms.ts) */
+    else if (g.tick - s.last > 20000 && !bBusy(g, s) && (!s.wonder || (s.platform && !s.repair && plObstructed(g, s))) && !(s.hill && (s.stage || s.whole || s.store)) && !(g.know.deck && plCarries(g, s))) {   /* (a great work waits: wonders.ts. and a platform with a house on it: platforms.ts) */
       /* nobody has touched it in ages. a house that is mostly up is lived in as it is; anything else is forgotten */
       if ((sDwelling(s) || s.free) && (s.repair || s.hut || bShare(g, s) > 0.6)) {
         s.done = true; s.repair = s.sow = s.quiet = false; s.last = g.tick;
@@ -1413,6 +1441,11 @@ function bInspect(g: Game, s: Site, idx) {
   if (s.handH || s.handD) return;   /* (in the hand, or sunk with its fire and not yet seen to be out: not a ruin, and nothing to mend here, until then. hand.ts) */
   if (s.melts) return;   /* (the ice palace melts, and is mourned, not mended: pleasures.ts) */
   if (s.kind === "tunnel" && mRetired(g, s)) return;   /* (a gallery written off: nobody is going to clear it out. mines.ts) */
+  if (s.platform) for (k = 0; k < s.platform.count; k++) {
+    var material = g.m[s.plan[k].i];
+    if (material === MAT.FIRE || material === MAT.EMBER) return;
+  }
+  if ((s.platform && !plStanding(g, s)) || (s.tower && hTowerDown(g, s))) gone++;   /* includes missing footing below an otherwise intact frame */
   mSpotSilt(g, s);   /* (sand slid over the place to stand at a furnace, or a pump: mines.ts) */
   if (s.whole) { if (hlBurning(g, s)) return; }   /* (the hill: only fire on it, not a camp fire in its box. hill.ts) */
   else for (y = s.y0; y <= s.y1; y++) for (x = s.x0; x <= s.x1; x++) {
@@ -2075,7 +2108,7 @@ function bReadout(g: Game, j: number) {
   if (!S) return "";
   for (var k = 0; k < S.length; k++) {
     var s = S[k];
-    if (x < s.x0 - 1 || x > s.x1 + 1 || y < s.y0 - 1 || y > s.y1 + 1) continue;
+    if (!bOverlaps(s, x - 1, y - 1, x + 1, y + 1)) continue;
     for (var n = 0; n < s.plan.length; n++) {
       var e = s.plan[n];
       if (e.i !== j) continue;

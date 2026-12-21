@@ -411,7 +411,7 @@ function mMinePlot(g: Game, cx: number, ref) {
   for (k = 0; k < g.sites.length; k++) {
     var t = g.sites[k];
     if (M_FARMOK && t.kind === "farm") continue;
-    if (cx + hw + 2 >= t.x0 && cx - hw - 2 <= t.x1 && B + 3 >= t.y0 && top - 14 <= t.y1) return null;
+    if (bOverlaps(t, cx - hw - 2, top - 14, cx + hw + 2, B + 3)) return null;
   }
   if (M_COLON) {   /* (the same box, by the columns' sums: over the top of the world is air, and none of it) */
     for (x = cx - hw - 3; x <= cx + hw + 3; x++) { k = mCol(g, x); if (M_COLX[k + B + 3] - M_COLX[k + Math.max(0, top - 14)]) return null; }
@@ -490,7 +490,7 @@ function mSpoilAt(g: Game, s: Site, x: number) {
   if (G < 2 || !AIRY[g.m[(G - 1) * g.gw + x]]) return -1;
   for (k = 0; k < g.sites.length; k++) {
     t = g.sites[k];
-    if (t !== s && x >= t.x0 - 2 && x <= t.x1 + 2 && G >= t.y0 - 3 && G <= t.y1 + 3) return -1;
+    if (t !== s && bOverlaps(t, x - 2, G - 3, x + 2, G + 3)) return -1;
     /* (nor anywhere it could slide down into the place to stand at a furnace's mouth, or a pump) */
     for (var q = 0; t.spots && q < t.spots.length; q++) if (Math.abs(x - t.spots[q].x) <= (t.spots[q].r || 10) && Math.abs(G - t.spots[q].y) <= 12) return -1;
   }
@@ -672,7 +672,7 @@ function mSpotSilt(g: Game, s: Site) {
   for (q = 0; s.spots && q < s.spots.length; q++) {
     o = s.spots[q]; hit = false;
     /* (a door found blocked twice running, a while apart: not just sand on its way down past it) */
-    if (o.door != null) { if (mDoorOpen(g, o)) o.shut = 0; else if (!o.shut) o.shut = g.tick + 1; else hit = g.tick + 1 - o.shut >= 600; }
+    if (o.door != null) { if (mDoorOpen(g, o, s.platform?.F)) o.shut = 0; else if (!o.shut) o.shut = g.tick + 1; else hit = g.tick + 1 - o.shut >= 600; }
     for (X = o.x - 1; o.door == null && X <= o.x + 1 && !hit; X++) for (Y = o.y - 8; Y <= o.y - (o.step || 0) && !hit; Y++)
       if (!(X >= o.a && X <= o.b) && B_DIG[pCell(g, X, Y)] === 1 && !mSpotOther(g, s, X, Y)) hit = true;
     if (!hit) continue;
@@ -687,8 +687,8 @@ function mSpotSilt(g: Game, s: Site) {
 }
 /* can they get in at the door in column o.door (from the side o.x is on, a few steps out), and out again. (true if
    there is nowhere out there to start from: that is no matter of sand) */
-function mDoorOpen(g: Game, o) {
-  var sd = o.x > o.door ? 1 : -1, X = o.door + 4 * sd, G = X > 0 && X < g.gw - 1 ? mGround(g, X) : -1, dy = o.y;
+function mDoorOpen(g: Game, o, floor?: number) {
+  var sd = o.x > o.door ? 1 : -1, X = o.door + 4 * sd, G = floor ?? (X > 0 && X < g.gw - 1 ? mGround(g, X) : -1), dy = o.y;
   if (G < 1 || !navStand(g, X, G - 1)) return true;
   /* (walking in: not over the roof on a rope, the long way round) */
   function walk(P) { if (!P || P.length > 10) return false; for (var k = 0; k < P.length; k++) if (P[k].m !== NAV_WALK) return false; return true; }
@@ -711,7 +711,7 @@ function mSpotOther(g: Game, s: Site, x: number, y: number) {
   if (!bMarked(g, x, y)) return false;
   for (var k = 0; k < g.sites.length; k++) {
     var t = g.sites[k];
-    if (t === s || x < t.x0 || x > t.x1 || y < t.y0 || y > t.y1) continue;
+    if (t === s || !bOverlaps(t, x, y, x, y)) continue;
     for (var n = 0, i = y * g.gw + x; n < t.plan.length; n++) if (t.plan[n].i === i) return true;
   }
   return false;
@@ -802,7 +802,7 @@ function mBore(g: Game, x: number, B) {
   for (y = B - M_ROOF - 1; y <= B + 2; y++) for (k = -1; k <= 1; k++) if (mLoose(pCell(g, x + k, y))) return false;
   for (k = 0; k < g.sites.length; k++) {
     var t = g.sites[k];
-    if (!t.mine && x >= t.x0 - 1 && x <= t.x1 + 1 && B + 2 >= t.y0 && B - M_ROOF - 3 <= t.y1) return false;
+    if (!t.mine && bOverlaps(t, x - 1, B - M_ROOF - 3, x + 1, B + 2)) return false;
   }
   return true;
 }
@@ -872,11 +872,13 @@ function mPlanTower(g: Game, p: Peasant) {
     r = mTowerPlot(g, fx + d * sd - 3);
     if (r && (!best || r.work + d * 0.15 < best.score)) { best = r; best.score = r.work + d * 0.15; }
   }
+  var deck = !best && plBuilding(g, p, "tower");
+  if (deck) best = { x0: deck.mid - 3, F: deck.P, T: deck.P - M_TOWER_H, dig: [], fill: [] };
   if (!best) { p.planCD = 1500; if (!T.length) iNoRoom(g, "a watchtower"); return false; }   /* (news only while there is none) */
   var x0 = best.x0, x1 = x0 + 6, F = best.F, top = best.T, plan = [], x, y, ph;
   for (k = 0; k < best.dig.length; k++) plan.push(bE(g, best.dig[k][0], best.dig[k][1], MAT.EMPTY, 0));
   for (k = 0; k < best.fill.length; k++) plan.push(bE(g, best.fill[k][0], best.fill[k][1], MAT.BRICK, 1));
-  for (x = x0; x <= x1; x++) plan.push(bE(g, x, F, MAT.BRICK, 1));
+  if (!deck) for (x = x0; x <= x1; x++) plan.push(bE(g, x, F, MAT.BRICK, 1));
   bDoors(g, plan, [x0, x1], F - 9, F - 1, 2);
   /* up the inside, a row at a time: the ladder, and (over the doors) the walls round it, so whoever is building it
      climbs what they have built to build the rest */
@@ -898,7 +900,8 @@ function mPlanTower(g: Game, p: Peasant) {
      and it is a wall) */
   var s = bNew(g, "tower", p, plan, [x0 - 1, top - 3, x1 + 1, F + 3], { F: F, T: top, x0: x0, lad: x0 + 2,
                spots: [{ x: x0 - 2, y: F - 1, a: x0, b: x1, door: x0, r: 4 }, { x: x1 + 2, y: F - 1, a: x0, b: x1, door: x1, r: 4 }] });
-  feed(g, p.name + " is building a watchtower", "#c8d0dc", "plan" + s.id);
+  if (deck) plFoundation(g, s, deck);
+  feed(g, p.name + " is building a watchtower" + (deck ? " on a platform" : ""), "#c8d0dc", "plan" + s.id);
   pSay(g, p, "planTower", true);
   if (bCarries(p)) bJoin(g, p, s);
   return true;
@@ -927,7 +930,7 @@ function mTowerPlot(g: Game, x0: number) {
   if (top < 16) return null;
   for (k = 0; k < g.sites.length; k++) {
     var s = g.sites[k];
-    if (x1 + 4 >= s.x0 && x0 - 4 <= s.x1 && F + 4 >= s.y0 && top - 12 <= s.y1) return null;
+    if (bOverlaps(s, x0 - 4, top - 12, x1 + 4, F + 4)) return null;
   }
   for (y = top - 12; y <= F + 2; y++) for (x = x0 - 3; x <= x1 + 3; x++) {
     c = pCell(g, x, y);
@@ -1028,12 +1031,14 @@ function mPlanFurnace(g: Game, p: Peasant) {
   var m = mSites(g, "mine")[0], cx = m ? m.col : Math.floor(p.x), d, sd, r = null, k, ref = m ? m.ref : null;   /* (on the mine's floor) */
   /* (somewhere they can walk to: not across a lake from them, say) */
   /* (a dozen looks at most, a search each: a valley split by a lake would otherwise have them search every plot in it) */
-  var looks = 0;
+  var looks = 0, hasRoom = false;
   if (!g.furnaceNo) g.furnaceNo = {};
   /* (one they found they could not get to is let be a while, and costs no look the next time: so the next time they
      get further) */
   function ok(r) {
-    if (!r || looks >= 12) return null;
+    if (!r) return null;
+    hasRoom = true;   /* A bad route or a cached failure is not a shortage of land. */
+    if (looks >= 12) return null;
     var key = r.x0 + ":" + r.mouth;
     if (g.furnaceNo[key] > g.tick) return null;
     looks++;
@@ -1047,6 +1052,8 @@ function mPlanFurnace(g: Game, p: Peasant) {
   for (d = m ? m.x1 - m.col + 12 : 6; d <= g.gw && !r; d++) for (sd = -1; sd <= 1 && !r; sd += 2) r = ok(fp(sd > 0 ? cx + d : cx - d - 4, -sd));
   /* (nowhere with its mouth to the mine: then with its back to it. the ore will find its way round) */
   for (d = m ? m.x1 - m.col + 12 : 6; d <= g.gw && !r; d++) for (sd = -1; sd <= 1 && !r; sd += 2) r = ok(fp(sd > 0 ? cx + d : cx - d - 4, sd));
+  var deck = !r && !hasRoom && plBuilding(g, p, "furnace");
+  if (deck) r = { x0: deck.mid - 2, mouth: deck.d, G: deck.P, sy: deck.P - 1, dig: [], fill: [] };
   if (!r) { p.planCD = 1500; iNoRoom(g, "a furnace"); return false; }
   var x0 = r.x0, x1 = x0 + 4, G = r.G, mouth = r.mouth, fc = mouth < 0 ? x0 : x1, bc = mouth < 0 ? x1 : x0, chim = mouth < 0 ? x0 + 3 : x0 + 1;
   var plan = [], x;
@@ -1064,7 +1071,8 @@ function mPlanFurnace(g: Game, p: Peasant) {
   var s = bNew(g, "furnace", p, plan, [Math.min(x0, r.mouth < 0 ? x0 - 3 : x0), G - 7, Math.max(x1, r.mouth < 0 ? x1 : x1 + 3), G - 1],
                { G: G, fx0: x0, mouth: mouth, fc: fc, chim: chim, sx: mouth < 0 ? x0 - 2 : x1 + 2, sy: r.sy, hot: 0,
                  spots: [{ x: mouth < 0 ? x0 - 2 : x1 + 2, y: r.sy, a: x0, b: x1, step: 1 }] });
-  feed(g, p.name + " is building a furnace", "#ffb070", "plan" + s.id);
+  if (deck) plFoundation(g, s, deck);
+  feed(g, p.name + " is building a furnace" + (deck ? " on a platform" : ""), "#ffb070", "plan" + s.id);
   pSay(g, p, "planFurnace", true);
   if (bCarries(p)) bJoin(g, p, s);
   return true;
@@ -1096,16 +1104,23 @@ function mFurnacePlot(g: Game, x0: number, mouth, ref) {
     if (!mClear(g, x, y, c) || bMarked(g, x, y)) return null;
     dig.push([x, y]);
   }
-  for (y = G - 10; y <= G + 1; y++) for (x = x0 - 4; x <= x1 + 4; x++) {
-    c = pCell(g, x, y);
-    if (LIQUID[c] || HOT[c] || P_BANG[c] || (WOODY[c] && Math.abs(x - x0 - 2) <= 4 && !(x >= x0 - 1 && x <= x1 + 1 && y < G && mFellable(g, x, y, c)))) return null;
-  }
+  if (!mFurnaceSafe(g, x0 + 2, G, true)) return null;
   for (k = 0; k < g.sites.length; k++) {
     var t = g.sites[k];
-    if (x1 + 2 >= t.x0 && x0 - 2 <= t.x1 && G + 2 >= t.y0 && G - 10 <= t.y1) return null;
+    if (bOverlaps(t, x0 - 2, G - 10, x1 + 2, G + 2)) return null;
   }
   dig.sort(function (a, b) { return a[1] - b[1]; });
   return { x0: x0, G: G, fill: fill, dig: dig, mouth: mouth, sy: sg - 1 };
+}
+/* The same firebreak on the ground and on stone decks. Only a ground
+   plot can have a tree in its dig list. */
+function mFurnaceSafe(g: Game, mid: number, G: number, fell: boolean) {
+  for (var y = G - 10; y <= G + 1; y++) for (var x = mid - 6; x <= mid + 6; x++) {
+    var c = pCell(g, x, y);
+    if (LIQUID[c] || HOT[c] || P_BANG[c]) return false;
+    if (WOODY[c] && Math.abs(x - mid) <= 4 && !(fell && Math.abs(x - mid) <= 3 && y < G && mFellable(g, x, y, c))) return false;
+  }
+  return true;
 }
 function mWorkingFurnace(f: Site) {
   return f?.kind === "furnace" && f.done && !f.repair && (!MINERAL_SUPPLY || (!f.handH && !f.handD && !f.handX));

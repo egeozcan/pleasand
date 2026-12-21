@@ -324,7 +324,7 @@ function navPlain(g: Game, sx: number, sy: number, goal, tx: number, ty: number)
 /* can p walk to the foot of r's own ladder (a floor, or a deck run on from another, is reached from the deck below) */
 function skyAccessOk(g: Game, p: Peasant, r) {
   if (!p || r.below || r.lad < 0 || r.join) return true;
-  var goal = function (x: number, y: number) { return Math.abs(x - r.lad) <= 2 && Math.abs(y - r.fy) <= 1; };
+  var goal = function (x: number, y: number) { return r.exact ? x === r.lad && y === r.fy : Math.abs(x - r.lad) <= 2 && Math.abs(y - r.fy) <= 1; };
   return !!navPlain(g, Math.floor(p.x), Math.floor(p.y), goal, r.lad, r.fy);
 }
 /* find(), again with the ladder's column set aside, until p can walk to the foot of it: five tries */

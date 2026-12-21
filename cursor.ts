@@ -80,11 +80,12 @@ function curHit(g: Game, x: number, y: number) {
 /* the site whose box holds (x, y) and one of whose planned cells, dug-out ones included (a house's room), is within two
    cells of it: the smallest. (not g.bmark: that marks the filled cells only) */
 function curSiteAt(g: Game, x: number, y: number) {
-  var best = null, ba = 1e18, gw = g.gw, k, n;
+  var best = null, ba = 1e18, gw = g.gw, k, n, raised = false;
   for (k = 0; k < g.sites.length; k++) {
     var s = g.sites[k];
     if (s.garden && x >= s.hx0 && x <= s.hx0 + 10 && y >= s.P - 6 && y < s.P) return s;
-    if (s.x0 == null || x < s.x0 - 1 || x > s.x1 + 1 || y < s.y0 - 1 || y > s.y1 + 1 || !s.plan) continue;
+    if (s.x0 == null || !s.plan || !bOverlaps(s, x - 1, y - 1, x + 1, y + 1)) continue;
+    if (s.platform) raised = true;
     var area = (s.x1 - s.x0 + 1) * (s.y1 - s.y0 + 1);
     if (s.loft && x >= s.hx0 && x <= s.hx0 + 10 && y >= s.P - 11 && y < s.P) return s;
     if (area >= ba) continue;
@@ -92,6 +93,12 @@ function curSiteAt(g: Game, x: number, y: number) {
       var i = s.plan[n].i, ex = i % gw, ey = (i / gw) | 0;
       if (Math.abs(ex - x) <= 2 && Math.abs(ey - y) <= 2) { best = s; ba = area; break; }
     }
+  }
+  /* A post can end right at a roof. Prefer the actual cell under
+     the pointer over a smaller neighbouring building. */
+  if (raised && bMarked(g, x, y)) {
+    var at = y * gw + x;
+    for (var site of g.sites) if (bOverlaps(site, x, y, x, y) && site.plan?.some(e => e.i === at && e.v !== MAT.EMPTY)) return site;
   }
   return best;
 }
@@ -270,6 +277,7 @@ function curWhyNot(g: Game, c, t, what: string) {
   var s = t;
   if (s.handH || s.handD) return "it is in the hand";
   if (what === "raise" && s.curBy === "raze") return "it is coming down";
+  if (what === "raise" && hTowerDown(g, s)) return "mend the watchtower first";
   if (what === "raise") return s.done && !s.repair && curWhole(g, s) ? "already finished" : (!bNearestLiving(g, s) ? "nobody left to finish it for" : null);
   if (what === "burn") return curBurnable(g, s).length ? null : "nothing here burns";
   if (what === "stock") {
@@ -288,6 +296,7 @@ function curWhyNot(g: Game, c, t, what: string) {
     if (s.melts) return "it is melting. give it time";
     if (s.hill || s.kind === "rubble") return "it is the hill. it will be a hill";
     if (s.kind === "roofgarden" || (s.kind === "farm" && s.roof)) return "it is the roof. the house comes down with it";
+    if (s.platform && s.kind === "tower" && plCarries(g, s)) return "take down the observatory first";
     if (plCarries(g, s)) return loftAbove(g, s) || plNext(g, s) ? "take down the other platforms first" : "houses stand on it. those first";
     if (!curStanding(g, s).length && s.done) return "nothing standing to knock down";   /* (one going up, with nothing up yet: called off) */
     return null;
@@ -424,12 +433,14 @@ function curLight(g: Game, j: number) {
 /* COMPLETE: every cell of it not as planned made so, at once, as a builder would have laid it (bPlace), for nothing.
    the cells somebody is standing in are left to the builders; cells switched off, or let be, are left be */
 function curRaise(g: Game, s: Site) {
+  if (hTowerDown(g, s)) return;
   var k, e, put = 0, laid = 0, fin = false;
   /* who gets the credit: whoever was on it, else whoever is nearest. (nobody alive: it is left for the inspection) */
   var p = null;
   for (k = 0; k < g.peasants.length; k++) { var q = g.peasants[k]; if (!q.dead && q.task && q.task.site === s.id) { p = q; break; } }
   if (!p) p = bNearestLiving(g, s);
   for (k = 0; k < s.plan.length; k++) {
+    if (s.platform && k === s.platform.count && !plStanding(g, s)) break;
     e = s.plan[k];
     if (e.letBe > g.tick) continue;
     /* (concrete poured and still wet: gone off, now. bOk has it, the finishing does not: wonders.ts wReady) */
@@ -469,7 +480,8 @@ function curRaise(g: Game, s: Site) {
     fin = !!s.done && !s.repair;   /* (bFinish may yet refuse it: concrete still wet somewhere) */
     if (fin) { put++; if (p.task && p.task.site === s.id && p.task.kind === "build") { p.task = null; p.taskDone = true; } }
   }
-  var news = !put ? "the sky could not get at " + label + ". somebody is in the way"
+  var news = s.platform && !plStanding(g, s) ? "the sky could not finish the platform for the " + s.kind
+           : !put ? "the sky could not get at " + label + ". somebody is in the way"
            : !laid && !was ? "the sky set " + label + " hard" + (fin ? ". the village finished it" : "")
            : was ? (curWhole(g, s) ? "the sky mended " + label + ". good as new" : "the sky mended some of " + label)
            : s.wonder ? "the sky put up " + label + ". the village stands and stares"

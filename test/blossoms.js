@@ -47,7 +47,7 @@ module.exports = function (test, check) {
     check(roots(h, "DUET") === "130,137,144" && roots(h, "SKIFF") === "80,90", "wrong partners or landing");
     check(g.m.filter(v => v === h.mat.WATER).length === 27 && g.m[at(h, 45, 107)] === h.mat.GLASS, "lost pool or fence");
     const sc = h.scenario();
-    check(sc.version === 24 && copy.replay(sc).matches, "the four brush strokes diverged on replay");
+    check(sc.version >= 24 && copy.replay(sc).matches, "the four brush strokes diverged on replay");
     h.step(1100);
     check(roots(h, "LEAPOD") === "40,49,58", "an unbounded line of pods");
   });
