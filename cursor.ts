@@ -473,7 +473,8 @@ function curRaise(g: Game, s: Site) {
     fin = !!s.done && !s.repair;   /* (bFinish may yet refuse it: concrete still wet somewhere) */
     if (fin) { put++; if (p.task && p.task.site === s.id && p.task.kind === "build") { p.task = null; p.taskDone = true; } }
   }
-  var news = !put ? "the sky could not get at " + label + ". somebody is in the way"
+  var news = s.platform && !plStanding(g, s) ? "the sky could not finish the platform for the " + s.kind
+           : !put ? "the sky could not get at " + label + ". somebody is in the way"
            : !laid && !was ? "the sky set " + label + " hard" + (fin ? ". the village finished it" : "")
            : was ? (curWhole(g, s) ? "the sky mended " + label + ". good as new" : "the sky mended some of " + label)
            : s.wonder ? "the sky put up " + label + ". the village stands and stares"

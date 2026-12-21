@@ -351,12 +351,26 @@ module.exports = function (test, check, sim) {
     w.curRaise(g, s);
     check(!s.done && !w.bNext(g, s, null) && !w.bFinished(g, s), "built over a blocked rung");
     check(s.plan.slice(f.count).every(e => !e.v || !w.bOk(g, e)), "FINISH skipped the foundation");
+    check(g.feed.some(msg => msg.text.includes("could not finish the platform")), "announced a finished wonder");
     s.stock = { wood: 3 };
     const boards = g.peasants.reduce((n, p) => n + p.boards, 0);
     g.tick += 20010;
     w.buildStep(g);
     check(!g.sites.includes(s) && s.plan.every(e => !g.bmark[e.i]) && g.m[block] === w.MAT.INERT, "left a reservation or crushed the obstruction");
     check(g.peasants.reduce((n, p) => n + p.boards, 0) === boards + 3, "lost the stock");
+  });
+
+  test("raised buildings: a late abandonment brings down the telescope and its lens", () => {
+    const w = sim.load(1), g = w.g, s = project(w, "observatory");
+    const lens = () => s.plan.some(e => e.v === w.MAT.GLASS && w.bOk(g, e));
+    for (let t = 0; t < 4000 && !lens(); t++) sim.step(w, 1);
+    const parts = s.plan.filter(e => (e.v === w.MAT.GLASS || e.v === w.MAT.GIRDER) && w.bOk(g, e));
+    check(!s.done && lens() && parts.some(e => e.v === w.MAT.GIRDER), "wanted a partially built telescope");
+    w.sandPlace(g, s.platform.feet[0], w.MAT.EMPTY);
+    g.peasants.forEach(p => { p.task = null; });
+    g.tick = Math.ceil((g.tick + 20001) / 30) * 30;
+    w.buildStep(g);
+    check(!g.sites.includes(s) && parts.every(e => !g.bmark[e.i] && g.m[e.i] === w.MAT.EMPTY), "floating telescope");
   });
 
   test("raised buildings: early abandonment returns supplies and clears only the site's own pieces", () => {
@@ -372,7 +386,7 @@ module.exports = function (test, check, sim) {
     }
   });
 
-  test("raised buildings: a village starts its own watchtower and old recordings keep their rules", () => {
+  function village() {
     const h = H.open({ seed: 1, gw: 272 });
     h.key("c"); h.set("g.peasants", []); h.fill(0, 140, 272, 46, "STONE");
     for (let x = 0; x < 272; x += 6) h.fill(x, 140, 1, 1, "PLANK");
@@ -381,6 +395,24 @@ module.exports = function (test, check, sim) {
       h.spawnPeasant(135 + i, 139);
       for (const [k, v] of Object.entries({ mineCD: 1e6, stone: 35, boards: 30, logs: 0 })) h.set("g.peasants[" + i + "]." + k, v);
     }
+    return h;
+  }
+
+  test("raised buildings: mixed recording rules and mid-run changes replay at the right tick", () => {
+    for (const raised of [true, false]) {
+      const h = village();
+      h.eval("SEASONAL_PLANTS = false; RAISED_BUILDINGS = " + raised);
+      h.step(50);
+      h.set("RAISED_BUILDINGS", !raised);
+      h.step(1450);
+      const sc = h.scenario();
+      check(sc.version === 23 && !!sc.raisedBuildings === raised, "forgot the starting rule");
+      check(h.replay(sc).matches && h.game.RAISED_BUILDINGS === !raised, "mixed rules diverged or leaked");
+    }
+  });
+
+  test("raised buildings: a village starts its own watchtower and old recordings keep their rules", () => {
+    const h = village();
     h.step(1500);
     const sc = h.scenario(), built = () => h.g.sites.some(s => s.kind === "tower" && s.platform && s.done);
     check(sc.version >= 25 && built(), "no autonomous tower");
