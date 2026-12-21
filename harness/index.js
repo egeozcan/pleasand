@@ -13,6 +13,7 @@ module.exports = {
   Harness: harness.Harness,
   loadGame: loader.loadGame,
   view: harness.view,
+  png: harness.png,
   PHASES: harness.PHASES,
   TICK_MS: harness.TICK_MS
 };

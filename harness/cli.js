@@ -20,6 +20,7 @@
 var fs = require("fs");
 var readline = require("readline");
 var lib = require("./harness.js");
+var png = require("./png.js");
 var args = require("./args.js");
 var saveinfo = require("./saveinfo.js");
 var open = lib.open;
@@ -85,6 +86,7 @@ function cmdRun2(h, o, extra, t0) {
   if (o.why === true) throw new Error("--why needs a peasant name or id");
   if (o.peasant === true) throw new Error("--peasant needs a name or id");
   if (o.find === true) throw new Error("--find needs a material");
+  if (o["png-out"] === true || o.png === true) throw new Error("--png-out needs a file path");
   if (o.scenario) {
     var sc = JSON.parse(fs.readFileSync(String(o.scenario), "utf8"));
     res = h.replay(sc, { ticks: num(o.ticks, sc.ticks) });
@@ -110,6 +112,8 @@ function cmdRun2(h, o, extra, t0) {
   if (o["scenario-out"] && !o.scenario) fs.writeFileSync(String(o["scenario-out"]), JSON.stringify(h.scenario(), null, 2) + "\n");
   if (o.checkpoint) extra.checkpoint = h.checkpoint(String(o.checkpoint));
   if (o["save-out"]) extra.saved = h.save(String(o["save-out"]), { keyframes: o.keyframes == null ? undefined : num(o.keyframes, 3) });
+  var pngFile = o["png-out"] || o.png;
+  if (pngFile) extra.png = h.png(String(pngFile), pngOpts(o));
   if (o["crash-out"] && h.crashReport()) fs.writeFileSync(String(o["crash-out"]), JSON.stringify(h.crashReport(), null, 2) + "\n");
 
   var wantMap = o.map !== undefined;
@@ -140,6 +144,26 @@ function mapOpts(h, o) {
   if (o.scale) mo.scale = num(o.scale, 1);
   if (o.heat) mo.mode = "heat";
   return mo;
+}
+
+function pngOpts(o) {
+  var po = {};
+  if (o["png-scale"] != null) {
+    if (o["png-scale"] === true) throw new Error("--png-scale needs a number");
+    po.scale = Number(o["png-scale"]);
+  }
+  if (o["png-crop"] != null) {
+    if (o["png-crop"] === true) throw new Error("--png-crop wants x,y,w,h");
+    var parts = String(o["png-crop"]).split(",").map(Number);
+    if (parts.length !== 4 || parts.some(function (n) { return !isFinite(n); })) {
+      throw new Error("--png-crop wants x,y,w,h");
+    }
+    po.crop = parts;
+  }
+  if (o["png-view"]) po.view = true;
+  if (o.thermal || o.heat) po.thermal = true;
+  if (o["no-glow"]) po.glow = false;
+  return po;
 }
 
 function textReport(h, res, o, extra) {
@@ -199,6 +223,7 @@ function textReport(h, res, o, extra) {
     (res.load.checksFailed.length ? " · FAILED CHECKS " + res.load.checksFailed.join(", ") : "") + (res.load.errors ? " · " + res.load.errors + " errors in it" : "") +
     (res.load.keyframes.length ? " · checkpoints " + res.load.keyframes.map(function (k) { return k.id + "@" + k.tick; }).join(" ") : ""));
   if (extra.saved) out.push("saved " + extra.saved.path + " (" + (extra.saved.bytes / 1e6).toFixed(1) + " MB, " + extra.saved.keyframes + " keyframes)");
+  if (extra.png) out.push("png   " + extra.png.path + " (" + extra.png.width + "x" + extra.png.height + ", " + (extra.png.bytes / 1024).toFixed(1) + " KB)");
   if (extra.traceFile) out.push("trace written to " + extra.traceFile);
   return out.join("\n");
 }
@@ -228,6 +253,16 @@ var HANDLERS = {
   why: function (h, r) { return h.why(r.id == null ? r.sel : r.id); },
   describe: function (h, r) { return h.describe({ w: num(r.w, 64), h: num(r.h, 32), scale: num(r.scale, 1), map: r.map !== false }); },
   map: function (h, r) { return h.map({ x: r.x, y: r.y, w: r.w, h: r.h, scale: r.scale, mode: r.mode, overlay: r.overlay, legend: r.legend }); },
+  png: function (h, r) {
+    var po = { x: r.x, y: r.y, w: r.w, h: r.h, crop: r.crop, view: !!r.view, scale: r.scale, thermal: r.thermal, mode: r.mode, glow: r.glow };
+    if (r.path) return h.png(String(r.path), po);
+    var res = png.render(h, po);
+    return {
+      base64: res.buffer.toString("base64"), bytes: res.bytes,
+      width: res.width, height: res.height, crop: res.crop, scale: res.scale,
+      thermal: res.thermal, glow: res.glow, tick: res.tick, sandTick: res.sandTick
+    };
+  },
   entities: function (h) { return h.entities(); },
   peasants: function (h, r) { return h.peasants({ detail: !!r.detail }); },
   peasant: function (h, r) { return h.peasant(r.id == null ? r.sel : r.id); },
@@ -349,6 +384,7 @@ function help() {
     "PLEASAND harness " + VERSION + " -- run the game with no screen",
     "",
     "  node harness/cli.js run [options]        load a village, play it, report back",
+    "  node harness/cli.js png FILE [options]   run a village (or --load a save) and write a PNG",
     "  node harness/cli.js serve [options]      keep one village; json lines in and out",
     "  node harness/cli.js selftest             check the harness itself",
     "  node harness/cli.js save-info FILE       what is in a save: checks, errors, events, inputs, who is stuck",
@@ -370,7 +406,13 @@ function help() {
     "  --map [WxH]              print an ascii map (default 80x40)",
     "  --map-at x,y             where the map starts (default: the first peasant)",
     "  --scale N                one map character per N cells",
-    "  --heat                   the map shows temperature instead of material",
+    "  --heat                   show temperature instead of material (for --map and --png-out)",
+    "  --png-out FILE           render the valley as a PNG (--png is an alias)",
+    "  --png-scale N            pixels per cell for PNG export (1..16, default 2)",
+    "  --png-crop x,y,w,h       crop region in cells for PNG export (default: whole valley)",
+    "  --png-view               render only the current camera viewport",
+    "  --thermal                render PNG in thermal vision",
+    "  --no-glow                skip bloom/glow compositing in PNG export",
     "  --eval EXPR              evaluate and print (repeatable)",
     "  --cell x,y               read a cell (repeatable)",
     "  --find MAT               find cells of a material",
@@ -416,6 +458,12 @@ function main() {
     if (cmd === "replay") {
       o.scenario = o.scenario || o._[0];
       if (!o.scenario) throw new Error("replay needs a scenario file");
+      return cmdRun(o);
+    }
+    if (cmd === "png") {
+      var pf = o["png-out"] || o.png || o._[0];
+      if (!pf || pf === true) throw new Error("png needs an output file");
+      o["png-out"] = pf;
       return cmdRun(o);
     }
     console.error("unknown command: " + cmd + "\ntry: node harness/cli.js help");

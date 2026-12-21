@@ -124,6 +124,7 @@ map centred on it.
 - `h.cell(x, y)` — material, temperature, latent heat, shade, the game's own readout
 - `h.find("LAVA", {limit, near:{x,y}, detail})`
 - `h.map({x, y, w, h, scale, mode:"mat"|"heat", overlay})`
+- `h.png(path?, {x, y, w, h, crop, view, scale, thermal, mode, glow})` — render the valley through `drawWorld()` as a PNG (writes `path` and returns metadata, or returns a `Buffer` when `path` is omitted; restores `RNG_SIDE` so taking a picture never changes the simulation)
 - `h.entities()` / `h.peasant(id)` / `h.duck(id)` / `h.sites()`
 - `h.events({since, kind, limit})` — the ticker, every death (with cause) and achievement, with ticks
 
@@ -531,6 +532,7 @@ Material names are the game's: `"SAND"`, `"salt water"`, `"IRON ORE"`… and
   into one scope, stubs the canvas and audio, seeds `Math.random`, owns the clock
 - `snapshot.js` — copies the whole game state and puts it back, identity and all; `stateHash`, all of it fingerprinted
 - `inspect.js` — state, census, cells, searches, ascii maps, entity dossiers, `why()`
+- `png.js` — headless PNG rendering and encoding via `drawWorld()` (optional glow, thermal vision, crop, viewport, scaling; zero external dependencies)
 - `harness.js` — the object: time, tracing, breakpoints, invariants, profiling,
   events, input, snapshots, scenarios
 - `cli.js` — `run`, `serve`, `selftest`

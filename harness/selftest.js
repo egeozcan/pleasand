@@ -578,6 +578,106 @@ test("serve covers the debugging surface, not just stepping", function () {
   check(lines[21].result.ticks.to >= 20 && lines[21].result.scalar.tick, "diff over serve said nothing");
 });
 
+test("png export renders the valley without touching simulation state, and works via cli and serve", function () {
+  var fs = require("fs"), os = require("os"), zlib = require("zlib");
+  var snap = require("./snapshot.js");
+  var sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+
+  function checkPng(buf, wantW, wantH, label) {
+    check(Buffer.isBuffer(buf) && buf.length > 40, label + ": not a png buffer");
+    check(buf.subarray(0, 8).equals(sig), label + ": bad png signature");
+    eq(buf.subarray(12, 16).toString("ascii"), "IHDR", label + ": missing IHDR");
+    eq(buf.readUInt32BE(16), wantW, label + ": wrong width");
+    eq(buf.readUInt32BE(20), wantH, label + ": wrong height");
+    /* walk chunks and inflate IDAT to verify framing and compressed payload */
+    var off = 8, idats = [], seenEnd = false;
+    while (off < buf.length) {
+      var len = buf.readUInt32BE(off);
+      var type = buf.subarray(off + 4, off + 8).toString("ascii");
+      var data = buf.subarray(off + 8, off + 8 + len);
+      if (type === "IDAT") idats.push(data);
+      if (type === "IEND") seenEnd = true;
+      off += 12 + len;
+    }
+    check(seenEnd && idats.length > 0, label + ": missing IDAT or IEND");
+    var raw = zlib.inflateSync(Buffer.concat(idats));
+    eq(raw.length, (wantW * 3 + 1) * wantH, label + ": inflated scanline length mismatch");
+  }
+
+  var a = open({ seed: 7 }), b = open({ seed: 7 });
+  a.step(60); b.step(60);
+  a.paintDisc(80, 60, 4, "LAVA"); b.paintDisc(80, 60, 4, "LAVA");
+  a.step(10); b.step(10);
+
+  var beforeHash = a.hash(), beforeState = snap.stateHash(a.g).hash;
+  var beforeRng = a.rng(), beforeSide = a.eval("RNG_SIDE.state"), beforeOps = a.ops.length;
+
+  var bufGlow = a.png();
+  var bufRaw = a.png({ glow: false });
+  var bufHeat = a.png({ thermal: true });
+  var bufCrop = a.png({ x: 60, y: 40, w: 40, h: 40, scale: 3 });
+
+  checkPng(bufGlow, a.g.gw * 2, a.g.gh * 2, "default png");
+  checkPng(bufRaw, a.g.gw * 2, a.g.gh * 2, "no-glow png");
+  checkPng(bufHeat, a.g.gw * 2, a.g.gh * 2, "thermal png");
+  checkPng(bufCrop, 120, 120, "cropped png");
+  check(!bufGlow.equals(bufRaw), "glow made no difference around lava");
+  check(!bufGlow.equals(bufHeat), "thermal mode rendered the same image as normal mode");
+
+  eq(a.hash(), beforeHash, "png changed hash");
+  eq(snap.stateHash(a.g).hash, beforeState, "png changed stateHash");
+  eq(a.rng(), beforeRng, "png moved village rng");
+  eq(a.eval("RNG_SIDE.state"), beforeSide, "png moved side rng");
+  eq(a.ops.length, beforeOps, "png recorded an op");
+
+  a.step(60); b.step(60);
+  eq(a.hash(), b.hash(), "village drifted after png export");
+  eq(snap.stateHash(a.g).hash, snap.stateHash(b.g).hash, "stateHash drifted after png export");
+
+  /* wide valley viewport export */
+  var w = open({ seed: 7, gw: 1088 });
+  w.cam(200);
+  var dir = fs.mkdtempSync(path.join(os.tmpdir(), "pleasand-png-"));
+  var viewFile = path.join(dir, "view.png");
+  var meta = w.png(viewFile, { view: true, scale: 1 });
+  eq(meta.crop.x, 200, "view crop x");
+  eq(meta.width, 272, "view width");
+  eq(meta.height, w.g.gh, "view height");
+  checkPng(fs.readFileSync(viewFile), 272, w.g.gh, "wide view file");
+
+  /* cli run --png-out, cli png subcommand, and serve */
+  var cliFile = path.join(dir, "cli.png");
+  var cliOut = JSON.parse(cp.execFileSync(process.execPath, [
+    path.join(__dirname, "cli.js"), "run", "--seed", "3", "--ticks", "20",
+    "--png-out", cliFile, "--png-scale", "1", "--png-crop", "10,20,50,30", "--no-glow", "--json"
+  ], { encoding: "utf8" }));
+  check(cliOut.ok && cliOut.png && cliOut.png.path === cliFile, "cli --png-out report");
+  checkPng(fs.readFileSync(cliFile), 50, 30, "cli --png-out file");
+
+  var subFile = path.join(dir, "sub.png");
+  var subOut = JSON.parse(cp.execFileSync(process.execPath, [
+    path.join(__dirname, "cli.js"), "png", subFile, "--seed", "3", "--ticks", "10", "--thermal", "--json"
+  ], { encoding: "utf8" }));
+  check(subOut.ok && subOut.png && subOut.png.thermal === true, "cli png subcommand report");
+  checkPng(fs.readFileSync(subFile), 544, 372, "cli png subcommand file");
+
+  var serveFile = path.join(dir, "serve.png");
+  var serveIn = [
+    JSON.stringify({ id: 1, cmd: "step", n: 10 }),
+    JSON.stringify({ id: 2, cmd: "png", path: serveFile, scale: 1, crop: [0, 0, 32, 24] }),
+    JSON.stringify({ id: 3, cmd: "png", scale: 1, x: 0, y: 0, w: 32, h: 24, glow: false })
+  ].join("\n") + "\n";
+  var serveLines = cp.execFileSync(process.execPath, [path.join(__dirname, "cli.js"), "serve", "--seed", "3"], {
+    input: serveIn, encoding: "utf8"
+  }).trim().split("\n").map(function (l) { return JSON.parse(l); });
+  check(serveLines[1].ok && serveLines[1].result.path === serveFile, "serve png to file");
+  checkPng(fs.readFileSync(serveFile), 32, 24, "serve png file");
+  check(serveLines[2].ok && typeof serveLines[2].result.base64 === "string", "serve png base64");
+  checkPng(Buffer.from(serveLines[2].result.base64, "base64"), 32, 24, "serve png base64 payload");
+
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 /* --- go ------------------------------------------------------------- */
 function run(opts) {
   opts = opts || {};
