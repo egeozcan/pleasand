@@ -244,6 +244,28 @@ static mut AQ_IN_BQ: bool = false;
 static mut NO_CONV_MASK: u128 = 0;
 static mut SOLID_SIMPLE_MASK: u128 = 0;
 static mut LIQ_SIMPLE_MASK: u128 = 0;
+const FL_AQ: u8 = 1 << 0;
+const FL_IQ: u8 = 1 << 1;
+const FL_BQ: u8 = 1 << 2;
+const FL_BQ_NEG: u8 = 1 << 3;
+const FL_NO_CONV: u8 = 1 << 4;
+const FL_SOLID_SIMPLE: u8 = 1 << 5;
+const FL_AIR_SOLID: u8 = 1 << 6;
+const FL_LIQ_SIMPLE: u8 = 1 << 7;
+static mut MAT_FLAGS: [u8; 256] = [0; 256];
+
+#[inline(always)]
+unsafe fn word_flags(wq: u32) -> u8 {
+    let p = &raw const MAT_FLAGS as *const u8;
+    *p.add((wq & 0xFF) as usize)
+        & *p.add(((wq >> 8) & 0xFF) as usize)
+        & *p.add(((wq >> 16) & 0xFF) as usize)
+        & *p.add((wq >> 24) as usize)
+}
+#[inline(always)]
+unsafe fn mat_has_flag(v: u8, flag: u8) -> bool {
+    (*(&raw const MAT_FLAGS as *const u8).add(v as usize) & flag) != 0
+}
 static mut NOT_WET_MASK: u128 = 0;
 static mut SAND_CANT_MASK: u128 = 0;
 static mut SAND_NOFLOAT_MASK: u128 = 0;
@@ -1075,17 +1097,16 @@ fn recount_cell_sl(
     }
 }
 #[inline(always)]
-fn check_oob(v: u8, bits: u32, bh: u32, bq_neg_mask: u128, empty_no_phase: bool) -> u32 {
+fn check_oob(v: u8, bits: u32, bh: u32, _bq_neg_mask: u128, empty_no_phase: bool) -> u32 {
     if v == EMPTY && empty_no_phase {
         ((bits & 0x7fff_ffff) > 0x4cbe_bc20) as u32
-    } else if mat_in_mask(v, bq_neg_mask) {
-        ((bits & 0x7fff_ffff) > bh) as u32
+    } else if (bits & 0x7fff_ffff) <= bh {
+        (!unsafe { mat_has_flag(v, FL_BQ_NEG) }) as u32
     } else {
         1
     }
 }
-#[cold]
-#[inline(never)]
+#[inline(always)]
 fn is_oob_cold(v: u8, bits: u32, bh: u32, bq_neg_mask: u128, empty_no_phase: bool) -> u32 {
     check_oob(v, bits, bh, bq_neg_mask, empty_no_phase)
 }
@@ -1138,10 +1159,14 @@ unsafe fn cond_vert_f64x2<const ABS_OOB: bool>(
         let nb01 = v128_bitselect(f64x2_sub(b01, df01), b01, m01);
         let nb23 = v128_bitselect(f64x2_sub(b23, df23), b23, m23);
         let m_f32 = i32x4_shuffle::<0, 2, 4, 6>(m01, m23);
-        let b_mask = v128_or(
-            m_f32,
-            i32x4_ne(v128_and(i32x4_splat(dn_swap_bits as i32), i32x4(1, 2, 4, 8)), i32x4_splat(0)),
-        );
+        let b_mask = if dn_swap_bits != 0 {
+            v128_or(
+                m_f32,
+                i32x4_ne(v128_and(i32x4_splat(dn_swap_bits as i32), i32x4(1, 2, 4, 8)), i32x4_splat(0)),
+            )
+        } else {
+            m_f32
+        };
         let b_new = i32x4_shuffle::<0, 1, 4, 5>(f32x4_demote_f64x2_zero(nb01), f32x4_demote_f64x2_zero(nb23));
         let b_f32 = v128_bitselect(b_new, b_raw, b_mask);
         v128_store(t_ptr.add(dn0) as *mut v128, b_f32);
@@ -1322,6 +1347,8 @@ fn air_word_conv<const MODE: u8>(
     mut rs: u32,
     k00: f64,
     ic0: f64,
+    use_kic: bool,
+    k00ic: f64,
     #[cfg(target_feature = "simd128")] tv: v128,
     #[cfg(target_feature = "simd128")] bv: v128,
     #[cfg(target_feature = "simd128")] uv0: v128,
@@ -1352,21 +1379,21 @@ fn air_word_conv<const MODE: u8>(
             *t_ptr.add(i0 + 3) as f64,
         );
         let mut t4 = *t_ptr.add(i0 + 4) as f64;
-        let use_kic = is_pow2_f64(ic0) && k00.abs() > 1e-100 && k00.abs() < 1e100;
-        let k00ic = k00 * ic0;
         let mut dn_swap_mask: u32 = 0;
-        /* Lean 3-element sliding window for up row */
+        let b0: f64;
+        let b1: f64;
+        let b2: f64;
+        let b3: f64;
         let mut ul = *t_ptr.add(up0 - 1) as f64;
         #[cfg(target_feature = "simd128")]
         let mut uc = f32x4_extract_lane::<0>(uv0) as f64;
         #[cfg(not(target_feature = "simd128"))]
         let mut uc = *t_ptr.add(up0) as f64;
-        let mut b_out = [0.0f64; 4];
         macro_rules! conv_cell {
-            ($c:expr, $cur:ident, $nxt:ident, $ur_expr:expr, $bot_expr:expr, $rt_is_air:expr, $write_nxt:expr) => {{
+            ($c:expr, $cur:ident, $nxt:ident, $b_dst:ident, $ur_expr:expr, $bot_expr:expr, $rt_is_air:expr, $write_nxt:expr) => {{
                 let mut t = $cur;
                 let mut ur: f64 = $ur_expr;
-                if t > uc + 0.5 || t > ul + 0.5 || t > ur + 0.5 {
+                if (t > uc + 0.5) | (t > ul + 0.5) | (t > ur + 0.5) {
                     if up_abs {
                         conv_up_step::<MODE, true>(&mut t, &mut ul, &mut uc, &mut ur, &mut rs, t_ptr, up0 + $c, bh, &mut ou);
                     } else {
@@ -1383,60 +1410,72 @@ fn air_word_conv<const MODE: u8>(
                     dn_swap_mask |= (do_swap as u32) << ($c as u32);
                     t = if do_swap { old_b } else { t };
                 }
-                b_out[$c] = bot;
+                $b_dst = bot;
                 let mut nxt_dirty = false;
-                if $rt_is_air && (t > $nxt + 0.5 || t < $nxt - 0.5) {
-                    let do_swap = rng_lt_val::<MODE>(&mut rs, 1288490189);
-                    let old_n = $nxt;
-                    $nxt = if do_swap { t } else { old_n };
-                    nxt_dirty = do_swap;
-                    t = if do_swap { old_n } else { t };
-                }
-                let d = $nxt - t;
                 if $rt_is_air {
-                    if d.abs() > 0.05 {
+                    if (t > $nxt + 0.5) | (t < $nxt - 0.5) {
+                        let d = $nxt - t;
                         let df = if use_kic { k00ic * d } else { (k00 * d) * ic0 };
-                        t += df;
-                        $nxt = ($nxt - df) as f32 as f64;
+                        let do_swap = rng_lt_val::<MODE>(&mut rs, 1288490189);
+                        let a = t + df;
+                        let b = $nxt - df;
+                        t = if do_swap { b } else { a };
+                        $nxt = (if do_swap { a } else { b }) as f32 as f64;
+                        nxt_dirty = true;
+                    } else {
+                        let d = $nxt - t;
+                        if d.abs() > 0.05 {
+                            let df = if use_kic { k00ic * d } else { (k00 * d) * ic0 };
+                            t += df;
+                            $nxt = ($nxt - df) as f32 as f64;
+                            nxt_dirty = true;
+                        }
+                    }
+                } else {
+                    let d = $nxt - t;
+                    if d.abs() > 0.05 {
+                        let w = *m_ptr.add(i0 + 4) as usize;
+                        let f = *kp_t.get_unchecked(w) as f64 * d;
+                        t += f * ic0;
+                        $nxt = ($nxt - f * (*ic_t.get_unchecked(w) as f64)) as f32 as f64;
                         nxt_dirty = true;
                     }
-                } else if d.abs() > 0.05 {
-                    let w = *m_ptr.add(i0 + 4) as usize;
-                    let f = *kp_t.get_unchecked(w) as f64 * d;
-                    t += f * ic0;
-                    $nxt = ($nxt - f * (*ic_t.get_unchecked(w) as f64)) as f32 as f64;
-                    nxt_dirty = true;
                 }
                 if $write_nxt && nxt_dirty {
                     let nt = $nxt as f32;
                     *t_ptr.add(i0 + 4) = nt;
-                    oc |= if air_abs { ((nt.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { (nt.to_bits() > bh) as u32 };
+                    if air_abs {
+                        oc |= ((nt.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32;
+                    } else if oc == 0 && nt.to_bits() > bh {
+                        let w = if r4_air { 0u8 } else { *m_ptr.add(i0 + 4) };
+                        oc = check_oob(w, nt.to_bits(), bh, BQ_NEG_MASK, up_abs);
+                    }
                 }
                 $cur = t;
             }};
         }
         #[cfg(target_feature = "simd128")]
         {
-            conv_cell!(0, t0, t1, f32x4_extract_lane::<1>(uv0) as f64, f32x4_extract_lane::<0>(bv) as f64, true, false);
-            conv_cell!(1, t1, t2, f32x4_extract_lane::<2>(uv0) as f64, f32x4_extract_lane::<1>(bv) as f64, true, false);
-            conv_cell!(2, t2, t3, f32x4_extract_lane::<3>(uv0) as f64, f32x4_extract_lane::<2>(bv) as f64, true, false);
-            conv_cell!(3, t3, t4, *t_ptr.add(up0 + 4) as f64, f32x4_extract_lane::<3>(bv) as f64, r4_air, true);
+            conv_cell!(0, t0, t1, b0, f32x4_extract_lane::<1>(uv0) as f64, f32x4_extract_lane::<0>(bv) as f64, true, false);
+            conv_cell!(1, t1, t2, b1, f32x4_extract_lane::<2>(uv0) as f64, f32x4_extract_lane::<1>(bv) as f64, true, false);
+            conv_cell!(2, t2, t3, b2, f32x4_extract_lane::<3>(uv0) as f64, f32x4_extract_lane::<2>(bv) as f64, true, false);
+            conv_cell!(3, t3, t4, b3, *t_ptr.add(up0 + 4) as f64, f32x4_extract_lane::<3>(bv) as f64, r4_air, true);
         }
         #[cfg(not(target_feature = "simd128"))]
         {
-            conv_cell!(0, t0, t1, *t_ptr.add(up0 + 1) as f64, *t_ptr.add(dn0) as f64, true, false);
-            conv_cell!(1, t1, t2, *t_ptr.add(up0 + 2) as f64, *t_ptr.add(dn0 + 1) as f64, true, false);
-            conv_cell!(2, t2, t3, *t_ptr.add(up0 + 3) as f64, *t_ptr.add(dn0 + 2) as f64, true, false);
-            conv_cell!(3, t3, t4, *t_ptr.add(up0 + 4) as f64, *t_ptr.add(dn0 + 3) as f64, r4_air, true);
+            conv_cell!(0, t0, t1, b0, *t_ptr.add(up0 + 1) as f64, *t_ptr.add(dn0) as f64, true, false);
+            conv_cell!(1, t1, t2, b1, *t_ptr.add(up0 + 2) as f64, *t_ptr.add(dn0 + 1) as f64, true, false);
+            conv_cell!(2, t2, t3, b2, *t_ptr.add(up0 + 3) as f64, *t_ptr.add(dn0 + 2) as f64, true, false);
+            conv_cell!(3, t3, t4, b3, *t_ptr.add(up0 + 4) as f64, *t_ptr.add(dn0 + 3) as f64, r4_air, true);
         }
         let _ = (ul, uc);
         #[cfg(target_feature = "simd128")]
         {
             let t01 = f64x2_replace_lane::<1>(f64x2_splat(t0), t1);
             let t23 = f64x2_replace_lane::<1>(f64x2_splat(t2), t3);
-            let b01 = f64x2_replace_lane::<1>(f64x2_splat(b_out[0]), b_out[1]);
-            let b23 = f64x2_replace_lane::<1>(f64x2_splat(b_out[2]), b_out[3]);
-            if air_abs {
+            let b01 = f64x2_replace_lane::<1>(f64x2_splat(b0), b1);
+            let b23 = f64x2_replace_lane::<1>(f64x2_splat(b2), b3);
+            if up_abs {
                 cond_vert_f64x2::<true>(
                     t01, t23, b01, b23, bv,
                     k00, ic0, use_kic, k00ic,
@@ -1453,9 +1492,10 @@ fn air_word_conv<const MODE: u8>(
         #[cfg(not(target_feature = "simd128"))]
         {
             let ts = [t0, t1, t2, t3];
+            let bs = [b0, b1, b2, b3];
             for c in 0..4usize {
                 let mut t = ts[c];
-                let td = b_out[c];
+                let td = bs[c];
                 let d = td - t;
                 if d.abs() > 0.05 {
                     let df = (k00 * d) * ic0;
@@ -1477,6 +1517,100 @@ fn air_word_conv<const MODE: u8>(
         ((rs as u64) << 32) | (flags as u64)
     }
 }
+#[cfg(target_feature = "simd128")]
+#[inline(never)]
+unsafe fn air_word_noconv_sl(
+    m_ptr: *const u8,
+    t_ptr: *mut f32,
+    t_len: usize,
+    i0: usize,
+    gw: usize,
+    r4_air: bool,
+    k00: f64,
+    ic0: f64,
+    use_kic: bool,
+    k00ic: f64,
+    bh: u32,
+    tv: v128,
+    bv: v128,
+    dr: v128,
+    oob_cur: &mut u32,
+    oob_dn: &mut u32,
+) {
+    let kp_t = &KP;
+    let ic_t = &IC;
+    let dn0 = i0 + gw;
+    let air_abs = EMPTY_NO_PHASE;
+    let mut oc = *oob_cur;
+    let mut od = *oob_dn;
+    let b01 = f64x2_promote_low_f32x4(bv);
+    let b23 = f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(bv, bv));
+    let (t01, t23) = if i32x4_all_true(f32x4_le(dr, f32x4_splat(QUIET_DIFF))) {
+        (
+            f64x2_promote_low_f32x4(tv),
+            f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(tv, tv)),
+        )
+    } else {
+        let mut t0 = f32x4_extract_lane::<0>(tv) as f64;
+        let mut t1 = f32x4_extract_lane::<1>(tv) as f64;
+        let mut t2 = f32x4_extract_lane::<2>(tv) as f64;
+        let mut t3 = f32x4_extract_lane::<3>(tv) as f64;
+        let t4 = *t_ptr.add(i0 + 4) as f64;
+        let d0 = t1 - t0;
+        if d0.abs() > 0.05 {
+            let df0 = if use_kic { k00ic * d0 } else { (k00 * d0) * ic0 };
+            t0 += df0;
+            t1 = (t1 - df0) as f32 as f64;
+        }
+        let d1 = t2 - t1;
+        if d1.abs() > 0.05 {
+            let df1 = if use_kic { k00ic * d1 } else { (k00 * d1) * ic0 };
+            t1 += df1;
+            t2 = (t2 - df1) as f32 as f64;
+        }
+        let d2 = t3 - t2;
+        if d2.abs() > 0.05 {
+            let df2 = if use_kic { k00ic * d2 } else { (k00 * d2) * ic0 };
+            t2 += df2;
+            t3 = (t3 - df2) as f32 as f64;
+        }
+        let d3 = t4 - t3;
+        if d3.abs() > 0.05 {
+            let (w4, k3, ic3) = if r4_air {
+                (0u8, k00, ic0)
+            } else {
+                let w = *m_ptr.add(i0 + 4) as usize;
+                (w as u8, *kp_t.get_unchecked(w) as f64, *ic_t.get_unchecked(w) as f64)
+            };
+            let f3 = k3 * d3;
+            t3 += f3 * ic0;
+            let nt4 = (t4 - f3 * ic3) as f32;
+            *t_ptr.add(i0 + 4) = nt4;
+            if oc == 0 && nt4.to_bits() > bh {
+                oc = check_oob(w4, nt4.to_bits(), bh, BQ_NEG_MASK, air_abs);
+            }
+        }
+        (
+            f64x2_replace_lane::<1>(f64x2_splat(t0), t1),
+            f64x2_replace_lane::<1>(f64x2_splat(t2), t3),
+        )
+    };
+    if air_abs {
+        cond_vert_f64x2::<true>(
+            t01, t23, b01, b23, bv,
+            k00, ic0, use_kic, k00ic,
+            t_ptr, t_len, i0, dn0, f32x4_splat(1.0e9), 0, &mut oc, &mut od,
+        );
+    } else {
+        cond_vert_f64x2::<false>(
+            t01, t23, b01, b23, bv,
+            k00, ic0, use_kic, k00ic,
+            t_ptr, t_len, i0, dn0, u32x4_splat(bh), 0, &mut oc, &mut od,
+        );
+    }
+    *oob_cur = oc;
+    *oob_dn = od;
+}
 /* heat.ts heatAirWord: specialized for 4 known-EMPTY cells with SIMD f64x2 no-convection path
    and const-specialized MODE 1/2 convecting path */
 #[inline(always)]
@@ -1488,6 +1622,11 @@ fn air_word_sl<const OPEN: bool>(
     gw: usize,
     kp_t: &[f32; 16384],
     ic_t: &[f32; 256],
+    k00: f64,
+    ic0: f64,
+    use_kic: bool,
+    k00ic: f64,
+    kic_ok: bool,
     bh: u32,
     rng: &mut LocalRng,
     #[cfg(target_feature = "simd128")] tv: v128,
@@ -1507,11 +1646,10 @@ fn air_word_sl<const OPEN: bool>(
         chk_range(i0 - gw - 1, 6, m.len());
         chk_range(i0, 5, m.len());
         chk_range(i0 + gw, 4, m.len());
-        let ic0 = *ic_t.get_unchecked(0) as f64;
-        let k00 = *kp_t.get_unchecked(0) as f64;
         let up0 = i0 - gw;
         let dn0 = i0 + gw;
-        let up_all_air = OPEN || sl_g(m32, up0 >> 2) == 0 && *m_ptr.add(up0 - 1) == 0 && *m_ptr.add(up0 + 4) == 0;
+        chk_range(up0 - 1, 8, m.len());
+        let up_all_air = OPEN || ((m_ptr.add(up0 - 1) as *const u64).read_unaligned() & 0x0000_FFFF_FFFF_FFFF) == 0;
         let dn_all_air = OPEN || sl_g(m32, dn0 >> 2) == 0;
         let r4_air = OPEN || *m_ptr.add(i0 + 4) == 0;
 
@@ -1520,13 +1658,10 @@ fn air_word_sl<const OPEN: bool>(
             #[cfg(target_feature = "simd128")]
             let uv0 = v128_load_raw(t_ptr, up0, t_len);
             #[cfg(target_feature = "simd128")]
-            let kic = k00 * ic0;
-            #[cfg(target_feature = "simd128")]
-            if k00.is_finite() && ic0.is_finite() && kic >= 0.0 && kic <= 0.05 {
+            if kic_ok {
                 let eps = f32x4_splat(0.45);
-                let dn_ok = f32x4_le(f32x4_sub(bv, tv), eps);
-                let rt_ok = f32x4_le(dr, eps);
-                if i32x4_all_true(v128_and(dn_ok, rt_ok)) {
+                let dv = f32x4_sub(bv, tv);
+                if i32x4_all_true(v128_and(f32x4_le(dv, eps), f32x4_le(dr, eps))) {
                     let uv1 = v128_load_raw(t_ptr, up0 - 1, t_len);
                     let uv2 = v128_load_raw(t_ptr, up0 + 1, t_len);
                     // Check the three neighbours separately. A NaN rejects the fast path.
@@ -1534,84 +1669,17 @@ fn air_word_sl<const OPEN: bool>(
                         f32x4_le(f32x4_sub(tv, uv1), eps), f32x4_le(f32x4_sub(tv, uv2), eps)));
                     if i32x4_all_true(up_ok) {
                         let quiet = f32x4_splat(QUIET_DIFF);
-                        if i32x4_all_true(v128_and(f32x4_le(dr, quiet), f32x4_le(f32x4_abs(f32x4_sub(tv, bv)), quiet))) {
-                            *oob_cur |= v128_any_true(u32x4_gt(tv, u32x4_splat(bh))) as u32;
+                        let air_abs = EMPTY_NO_PHASE;
+                        if i32x4_all_true(v128_and(f32x4_le(dr, quiet), f32x4_le(f32x4_abs(dv), quiet))) {
+                            *oob_cur |= if air_abs {
+                                v128_any_true(u32x4_gt(f32x4_abs(tv), f32x4_splat(1.0e9))) as u32
+                            } else {
+                                v128_any_true(u32x4_gt(tv, u32x4_splat(bh))) as u32
+                            };
                             return;
                         }
-                    let mut oc = *oob_cur;
-                    let mut od = *oob_dn;
-                    let b01 = f64x2_promote_low_f32x4(bv);
-                    let b23 = f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(bv, bv));
-                    let (t01, t23) = if i32x4_all_true(f32x4_le(dr, f32x4_splat(QUIET_DIFF))) {
-                        /* ZERO horizontal conduction: 100% pure f64x2 SIMD vertical conduction! */
-                        (
-                            f64x2_promote_low_f32x4(tv),
-                            f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(tv, tv)),
-                        )
-                    } else {
-                        /* branchless horizontal conduction for c = 0..2 + c = 3 */
-                        let mut t0 = f32x4_extract_lane::<0>(tv) as f64;
-                        let mut t1 = f32x4_extract_lane::<1>(tv) as f64;
-                        let mut t2 = f32x4_extract_lane::<2>(tv) as f64;
-                        let mut t3 = f32x4_extract_lane::<3>(tv) as f64;
-                        let t4 = *t_ptr.add(i0 + 4) as f64;
-                        let use_kic = is_pow2_f64(ic0) && k00.abs() > 1e-100 && k00.abs() < 1e100;
-                        let k00ic = k00 * ic0;
-                        let d0 = t1 - t0;
-                        if d0.abs() > 0.05 {
-                            let df0 = if use_kic { k00ic * d0 } else { (k00 * d0) * ic0 };
-                            t0 += df0;
-                            t1 = (t1 - df0) as f32 as f64;
-                        }
-                        let d1 = t2 - t1;
-                        if d1.abs() > 0.05 {
-                            let df1 = if use_kic { k00ic * d1 } else { (k00 * d1) * ic0 };
-                            t1 += df1;
-                            t2 = (t2 - df1) as f32 as f64;
-                        }
-                        let d2 = t3 - t2;
-                        if d2.abs() > 0.05 {
-                            let df2 = if use_kic { k00ic * d2 } else { (k00 * d2) * ic0 };
-                            t2 += df2;
-                            t3 = (t3 - df2) as f32 as f64;
-                        }
-                        let d3 = t4 - t3;
-                        if d3.abs() > 0.05 {
-                            let (k3, ic3) = if r4_air {
-                                (k00, ic0)
-                            } else {
-                                let w = *m_ptr.add(i0 + 4) as usize;
-                                (*kp_t.get_unchecked(w) as f64, *ic_t.get_unchecked(w) as f64)
-                            };
-                            let f3 = k3 * d3;
-                            t3 += f3 * ic0;
-                            let nt4 = (t4 - f3 * ic3) as f32;
-                            *t_ptr.add(i0 + 4) = nt4;
-                            oc |= (nt4.to_bits() > bh) as u32;
-                        }
-                        (
-                            f64x2_replace_lane::<1>(f64x2_splat(t0), t1),
-                            f64x2_replace_lane::<1>(f64x2_splat(t2), t3),
-                        )
-                    };
-                    let use_kic = is_pow2_f64(ic0) && k00.abs() > 1e-100 && k00.abs() < 1e100;
-                    let k00ic = k00 * ic0;
-                    if OPEN && EMPTY_NO_PHASE {
-                        cond_vert_f64x2::<true>(
-                            t01, t23, b01, b23, bv,
-                            k00, ic0, use_kic, k00ic,
-                            t_ptr, t_len, i0, dn0, f32x4_splat(1.0e9), 0, &mut oc, &mut od,
-                        );
-                    } else {
-                        cond_vert_f64x2::<false>(
-                            t01, t23, b01, b23, bv,
-                            k00, ic0, use_kic, k00ic,
-                            t_ptr, t_len, i0, dn0, u32x4_splat(bh), 0, &mut oc, &mut od,
-                        );
-                    }
-                    *oob_cur = oc;
-                    *oob_dn = od;
-                    return;
+                        air_word_noconv_sl(m_ptr, t_ptr, t_len, i0, gw, r4_air, k00, ic0, use_kic, k00ic, bh, tv, bv, dr, oob_cur, oob_dn);
+                        return;
                     }
                 }
             }
@@ -1619,13 +1687,13 @@ fn air_word_sl<const OPEN: bool>(
             if rng.mode == 1 || rng.mode == 2 {
                 let res = match rng.mode {
                     1 => air_word_conv::<1>(
-                        m_ptr, t_ptr, t_len, i0, gw, r4_air, rng.state, k00, ic0,
+                        m_ptr, t_ptr, t_len, i0, gw, r4_air, rng.state, k00, ic0, use_kic, k00ic,
                         #[cfg(target_feature = "simd128")] tv,
                         #[cfg(target_feature = "simd128")] bv,
                         #[cfg(target_feature = "simd128")] uv0,
                     ),
                     _ => air_word_conv::<2>(
-                        m_ptr, t_ptr, t_len, i0, gw, r4_air, rng.state, k00, ic0,
+                        m_ptr, t_ptr, t_len, i0, gw, r4_air, rng.state, k00, ic0, use_kic, k00ic,
                         #[cfg(target_feature = "simd128")] tv,
                         #[cfg(target_feature = "simd128")] bv,
                         #[cfg(target_feature = "simd128")] uv0,
@@ -1640,7 +1708,28 @@ fn air_word_sl<const OPEN: bool>(
             }
         }
 
-        /* Boundary air_word (up or down not all air): c = 0..3 */
+        /* Boundary air_word (up or down not all air): out-of-line const-specialized for MODE 1/2 */
+        if rng.mode == 1 || rng.mode == 2 {
+            let res = if rng.mode == 1 {
+                air_word_bnd_sl::<1>(
+                    m_ptr, t_ptr, t_len, i0, gw, up_all_air, dn_all_air, r4_air, k00, ic0, use_kic, k00ic, bh, BQ_NEG_MASK, EMPTY_NO_PHASE, rng.state,
+                    #[cfg(target_feature = "simd128")] tv,
+                    #[cfg(target_feature = "simd128")] bv,
+                )
+            } else {
+                air_word_bnd_sl::<2>(
+                    m_ptr, t_ptr, t_len, i0, gw, up_all_air, dn_all_air, r4_air, k00, ic0, use_kic, k00ic, bh, BQ_NEG_MASK, EMPTY_NO_PHASE, rng.state,
+                    #[cfg(target_feature = "simd128")] tv,
+                    #[cfg(target_feature = "simd128")] bv,
+                )
+            };
+            rng.state = (res >> 32) as u32;
+            let flags = res as u32;
+            *oob_up |= flags & 1;
+            *oob_cur |= (flags >> 1) & 1;
+            *oob_dn |= (flags >> 2) & 1;
+            return;
+        }
         let bq_neg_mask = BQ_NEG_MASK;
         let empty_no_phase = EMPTY_NO_PHASE;
         let mut ou = *oob_up;
@@ -1650,25 +1739,7 @@ fn air_word_sl<const OPEN: bool>(
             let i = i0 + c;
             let mut t = *t_ptr.add(i) as f64;
             let mut up = i - gw;
-            if up_all_air && rng.mode != 0 {
-                let tu0 = *t_ptr.add(up) as f64;
-                let tul = *t_ptr.add(up - 1) as f64;
-                let tur = *t_ptr.add(up + 1) as f64;
-                if t > tu0 + 0.5 || t > tul + 0.5 || t > tur + 0.5 {
-                    let mut tup = tu0;
-                    if rng.lt_03() {
-                        if rng.lt_05() { up -= 1; tup = tul; } else { up += 1; tup = tur; }
-                    }
-                    if t > tup + 0.5 && rng.lt_07() {
-                        let sw = t as f32;
-                        *t_ptr.add(up) = sw;
-                        if ou == 0 && sw.to_bits() > bh {
-                            ou = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
-                        }
-                        t = tup;
-                    }
-                }
-            } else if (*m_ptr.add(up) == 0 && t > *t_ptr.add(up) as f64 + 0.5)
+            if (*m_ptr.add(up) == 0 && t > *t_ptr.add(up) as f64 + 0.5)
                 || (*m_ptr.add(up - 1) == 0 && t > *t_ptr.add(up - 1) as f64 + 0.5)
                 || (*m_ptr.add(up + 1) == 0 && t > *t_ptr.add(up + 1) as f64 + 0.5)
             {
@@ -1686,8 +1757,7 @@ fn air_word_sl<const OPEN: bool>(
                 }
             }
             let dn = i + gw;
-            let dn_air = (rng.mode != 0 && dn_all_air) || *m_ptr.add(dn) == 0;
-            if dn_air && t < *t_ptr.add(dn) as f64 - 0.5 && rng.lt_07() {
+            if *m_ptr.add(dn) == 0 && t < *t_ptr.add(dn) as f64 - 0.5 && rng.lt_07() {
                 let d = *t_ptr.add(dn) as f64;
                 let sw = t as f32;
                 *t_ptr.add(dn) = sw;
@@ -1697,8 +1767,7 @@ fn air_word_sl<const OPEN: bool>(
                 t = d;
             }
             let rt = i + 1;
-            let rt_air = (rng.mode != 0 && (c < 3 || r4_air)) || *m_ptr.add(rt) == 0;
-            if rt_air && (t > *t_ptr.add(rt) as f64 + 0.5 || t < *t_ptr.add(rt) as f64 - 0.5) && rng.lt_03() {
+            if *m_ptr.add(rt) == 0 && (t > *t_ptr.add(rt) as f64 + 0.5 || t < *t_ptr.add(rt) as f64 - 0.5) && rng.lt_03() {
                 let d = *t_ptr.add(rt) as f64;
                 let sw = t as f32;
                 *t_ptr.add(rt) = sw;
@@ -1709,34 +1778,24 @@ fn air_word_sl<const OPEN: bool>(
             }
             let mut d = *t_ptr.add(rt) as f64 - t;
             if d.abs() > 0.05 {
-                let (w, k, icw) = if (rng.mode != 0 && (c < 3 || r4_air)) || *m_ptr.add(rt) == 0 {
-                    (0u8, k00, ic0)
-                } else {
-                    let w = *m_ptr.add(rt) as usize;
-                    (w as u8, *kp_t.get_unchecked(w) as f64, *ic_t.get_unchecked(w) as f64)
-                };
-                let f = k * d;
+                let w = *m_ptr.add(rt) as usize;
+                let f = *kp_t.get_unchecked(w) as f64 * d;
                 t += f * ic0;
-                let nt = (*t_ptr.add(rt) as f64 - f * icw) as f32;
+                let nt = (*t_ptr.add(rt) as f64 - f * (*ic_t.get_unchecked(w) as f64)) as f32;
                 *t_ptr.add(rt) = nt;
                 if oc == 0 && nt.to_bits() > bh {
-                    oc = is_oob_cold(w, nt.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                    oc = is_oob_cold(w as u8, nt.to_bits(), bh, bq_neg_mask, empty_no_phase);
                 }
             }
             d = *t_ptr.add(dn) as f64 - t;
             if d.abs() > 0.05 {
-                let (w, k, icw) = if (rng.mode != 0 && dn_all_air) || *m_ptr.add(dn) == 0 {
-                    (0u8, k00, ic0)
-                } else {
-                    let w = *m_ptr.add(dn) as usize;
-                    (w as u8, *kp_t.get_unchecked(w) as f64, *ic_t.get_unchecked(w) as f64)
-                };
-                let f = k * d;
+                let w = *m_ptr.add(dn) as usize;
+                let f = *kp_t.get_unchecked(w) as f64 * d;
                 t += f * ic0;
-                let nt = (*t_ptr.add(dn) as f64 - f * icw) as f32;
+                let nt = (*t_ptr.add(dn) as f64 - f * (*ic_t.get_unchecked(w) as f64)) as f32;
                 *t_ptr.add(dn) = nt;
                 if od == 0 && nt.to_bits() > bh {
-                    od = is_oob_cold(w, nt.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                    od = is_oob_cold(w as u8, nt.to_bits(), bh, bq_neg_mask, empty_no_phase);
                 }
             }
             let st = t as f32;
@@ -1750,9 +1809,188 @@ fn air_word_sl<const OPEN: bool>(
         *oob_dn = od;
     }
 }
+#[inline(never)]
+unsafe fn air_word_bnd_sl<const MODE: u8>(
+    m_ptr: *const u8,
+    t_ptr: *mut f32,
+    t_len: usize,
+    i0: usize,
+    gw: usize,
+    up_all_air: bool,
+    dn_all_air: bool,
+    r4_air: bool,
+    k00: f64,
+    ic0: f64,
+    use_kic: bool,
+    k00ic: f64,
+    bh: u32,
+    bq_neg_mask: u128,
+    empty_no_phase: bool,
+    mut rs: u32,
+    #[cfg(target_feature = "simd128")] tv: v128,
+    #[cfg(target_feature = "simd128")] bv: v128,
+) -> u64 {
+    let _ = t_len;
+    let kp_t = &KP;
+    let ic_t = &IC;
+    let mut ou: u32 = 0;
+    let mut oc: u32 = 0;
+    let mut od: u32 = 0;
+    #[cfg(target_feature = "simd128")]
+    let (mut t0, mut t1, mut t2, mut t3) = (
+        f32x4_extract_lane::<0>(tv) as f64,
+        f32x4_extract_lane::<1>(tv) as f64,
+        f32x4_extract_lane::<2>(tv) as f64,
+        f32x4_extract_lane::<3>(tv) as f64,
+    );
+    #[cfg(not(target_feature = "simd128"))]
+    let (mut t0, mut t1, mut t2, mut t3) = (
+        *t_ptr.add(i0) as f64,
+        *t_ptr.add(i0 + 1) as f64,
+        *t_ptr.add(i0 + 2) as f64,
+        *t_ptr.add(i0 + 3) as f64,
+    );
+    let mut t4 = *t_ptr.add(i0 + 4) as f64;
+    let up0 = i0 - gw;
+    let dn0 = i0 + gw;
+    let mut ul = if up_all_air { *t_ptr.add(up0 - 1) as f64 } else { 0.0 };
+    let mut uc = if up_all_air { *t_ptr.add(up0) as f64 } else { 0.0 };
+    macro_rules! bnd_cell {
+        ($c:expr, $cur:ident, $nxt:ident, $bot_expr:expr, $rt_is_air:expr, $is_last:expr) => {{
+            let mut t = $cur;
+            let mut nxt_dirty = false;
+            let mut up = up0 + $c;
+            if up_all_air {
+                let mut ur = *t_ptr.add(up + 1) as f64;
+                if (t > uc + 0.5) | (t > ul + 0.5) | (t > ur + 0.5) {
+                    if empty_no_phase {
+                        conv_up_step::<MODE, true>(&mut t, &mut ul, &mut uc, &mut ur, &mut rs, t_ptr, up, bh, &mut ou);
+                    } else {
+                        conv_up_step::<MODE, false>(&mut t, &mut ul, &mut uc, &mut ur, &mut rs, t_ptr, up, bh, &mut ou);
+                    }
+                }
+                ul = uc;
+                uc = ur;
+            } else if (*m_ptr.add(up) == 0 && t > *t_ptr.add(up) as f64 + 0.5)
+                || (*m_ptr.add(up - 1) == 0 && t > *t_ptr.add(up - 1) as f64 + 0.5)
+                || (*m_ptr.add(up + 1) == 0 && t > *t_ptr.add(up + 1) as f64 + 0.5)
+            {
+                if rng_lt_val::<MODE>(&mut rs, 1288490189) {
+                    up = if rng_lt_val::<MODE>(&mut rs, 0x8000_0000) { up - 1 } else { up + 1 };
+                }
+                if *m_ptr.add(up) == 0 {
+                    let tup = *t_ptr.add(up) as f64;
+                    if t > tup + 0.5 && rng_lt_val::<MODE>(&mut rs, 3006477108) {
+                        let sw = t as f32;
+                        *t_ptr.add(up) = sw;
+                        ou |= if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { (sw.to_bits() > bh) as u32 };
+                        t = tup;
+                    }
+                }
+            }
+            let dn = dn0 + $c;
+            let dn_w = if dn_all_air { 0usize } else { *m_ptr.add(dn) as usize };
+            let mut td: f64 = $bot_expr;
+            let mut dn_dirty = false;
+            if dn_w == 0 && t < td - 0.5 {
+                let do_swap = rng_lt_val::<MODE>(&mut rs, 3006477108);
+                let old_d = td;
+                td = if do_swap { (t as f32) as f64 } else { old_d };
+                dn_dirty = do_swap;
+                t = if do_swap { old_d } else { t };
+            }
+            if $rt_is_air && ((t > $nxt + 0.5) | (t < $nxt - 0.5)) {
+                let do_swap = rng_lt_val::<MODE>(&mut rs, 1288490189);
+                let old_n = $nxt;
+                $nxt = if do_swap { (t as f32) as f64 } else { old_n };
+                nxt_dirty = do_swap;
+                t = if do_swap { old_n } else { t };
+            }
+            let mut d = $nxt - t;
+            if $rt_is_air {
+                let cond = d.abs() > 0.05;
+                let df = if use_kic { k00ic * d } else { (k00 * d) * ic0 };
+                t = if cond { t + df } else { t };
+                $nxt = if cond { ($nxt - df) as f32 as f64 } else { $nxt };
+                nxt_dirty |= cond;
+            } else if d.abs() > 0.05 {
+                let w = *m_ptr.add(i0 + 4) as usize;
+                let f = *kp_t.get_unchecked(w) as f64 * d;
+                t += f * ic0;
+                $nxt = ($nxt - f * (*ic_t.get_unchecked(w) as f64)) as f32 as f64;
+                nxt_dirty = true;
+            }
+            if $is_last && nxt_dirty {
+                let nt = $nxt as f32;
+                *t_ptr.add(i0 + 4) = nt;
+                if oc == 0 && nt.to_bits() > bh {
+                    let w = if r4_air { 0u8 } else { *m_ptr.add(i0 + 4) };
+                    oc = check_oob(w, nt.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                }
+            }
+            d = td - t;
+            if d.abs() > 0.05 {
+                if dn_w == 0 {
+                    let df = if use_kic { k00ic * d } else { (k00 * d) * ic0 };
+                    t += df;
+                    td = (td - df) as f32 as f64;
+                } else {
+                    let f = *kp_t.get_unchecked(dn_w) as f64 * d;
+                    t += f * ic0;
+                    td = (td - f * (*ic_t.get_unchecked(dn_w) as f64)) as f32 as f64;
+                }
+                dn_dirty = true;
+            }
+            if dn_dirty {
+                let nb = td as f32;
+                *t_ptr.add(dn) = nb;
+                if od == 0 && nb.to_bits() > bh {
+                    od = check_oob(dn_w as u8, nb.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                }
+            }
+            $cur = t;
+        }};
+    }
+    #[cfg(target_feature = "simd128")]
+    {
+        bnd_cell!(0, t0, t1, f32x4_extract_lane::<0>(bv) as f64, true, false);
+        bnd_cell!(1, t1, t2, f32x4_extract_lane::<1>(bv) as f64, true, false);
+        bnd_cell!(2, t2, t3, f32x4_extract_lane::<2>(bv) as f64, true, false);
+        bnd_cell!(3, t3, t4, f32x4_extract_lane::<3>(bv) as f64, r4_air, true);
+        let out_v = i32x4_shuffle::<0, 1, 4, 5>(
+            f32x4_demote_f64x2_zero(f64x2_replace_lane::<1>(f64x2_splat(t0), t1)),
+            f32x4_demote_f64x2_zero(f64x2_replace_lane::<1>(f64x2_splat(t2), t3)),
+        );
+        v128_store(t_ptr.add(i0) as *mut v128, out_v);
+        if oc == 0 {
+            oc = if empty_no_phase {
+                v128_any_true(u32x4_gt(f32x4_abs(out_v), f32x4_splat(1.0e9))) as u32
+            } else {
+                v128_any_true(u32x4_gt(out_v, u32x4_splat(bh))) as u32
+            };
+        }
+    }
+    #[cfg(not(target_feature = "simd128"))]
+    {
+        bnd_cell!(0, t0, t1, *t_ptr.add(dn0) as f64, true, false);
+        bnd_cell!(1, t1, t2, *t_ptr.add(dn0 + 1) as f64, true, false);
+        bnd_cell!(2, t2, t3, *t_ptr.add(dn0 + 2) as f64, true, false);
+        bnd_cell!(3, t3, t4, *t_ptr.add(dn0 + 3) as f64, r4_air, true);
+        let st0 = t0 as f32; *t_ptr.add(i0) = st0;
+        let st1 = t1 as f32; *t_ptr.add(i0 + 1) = st1;
+        let st2 = t2 as f32; *t_ptr.add(i0 + 2) = st2;
+        let st3 = t3 as f32; *t_ptr.add(i0 + 3) = st3;
+        for st in [st0, st1, st2, st3] {
+            oc |= if empty_no_phase { ((st.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { (st.to_bits() > bh) as u32 };
+        }
+    }
+    let _ = (ul, uc);
+    let flags = (ou & 1) | ((oc & 1) << 1) | ((od & 1) << 2);
+    ((rs as u64) << 32) | (flags as u64)
+}
 /* 4-cell interior solid word fast path: no EMPTY, no SRC, no LIQ, no METAL, no boundary checks;
    SIMD f64x2 vertical conduction when uniform material matches row below */
-#[inline(always)]
+#[inline(never)]
 fn solid_word_sl(
     m: &[u8],
     m32: &[u32],
@@ -1788,9 +2026,11 @@ fn solid_word_sl(
             let icv = *ic_t.get_unchecked(v0) as f64;
             let k_row = v0 << MAT_SHIFT;
             let k_same = *kp_t.get_unchecked((k_row | v0) & 16383) as f64;
-            let v0_neg_ok = mat_in_mask(v0 as u8, bq_neg_mask);
+            let v0_neg_ok = mat_has_flag(v0 as u8, FL_BQ_NEG);
             #[cfg(target_feature = "simd128")]
             if sl_g(m32, dn0 >> 2) == wq {
+                let use_kic = is_pow2_f64(icv) && k_same.abs() > 1e-100 && k_same.abs() < 1e100;
+                let kic = k_same * icv;
                 let b01 = f64x2_promote_low_f32x4(bv);
                 let b23 = f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(bv, bv));
                 let (t01, t23) = if i32x4_all_true(f32x4_le(dr, f32x4_splat(QUIET_DIFF))) {
@@ -1806,19 +2046,19 @@ fn solid_word_sl(
                     let t4 = *t_ptr.add(i0 + 4) as f64;
                     let d0 = t1 - t0;
                     if d0.abs() > 0.05 {
-                        let df0 = (k_same * d0) * icv;
+                        let df0 = if use_kic { kic * d0 } else { (k_same * d0) * icv };
                         t0 += df0;
                         t1 = (t1 - df0) as f32 as f64;
                     }
                     let d1 = t2 - t1;
                     if d1.abs() > 0.05 {
-                        let df1 = (k_same * d1) * icv;
+                        let df1 = if use_kic { kic * d1 } else { (k_same * d1) * icv };
                         t1 += df1;
                         t2 = (t2 - df1) as f32 as f64;
                     }
                     let d2 = t3 - t2;
                     if d2.abs() > 0.05 {
-                        let df2 = (k_same * d2) * icv;
+                        let df2 = if use_kic { kic * d2 } else { (k_same * d2) * icv };
                         t2 += df2;
                         t3 = (t3 - df2) as f32 as f64;
                     }
@@ -1829,24 +2069,23 @@ fn solid_word_sl(
                         t3 += f * icv;
                         let nt = (t4 - f * (*ic_t.get_unchecked(w) as f64)) as f32;
                         *t_ptr.add(i0 + 4) = nt;
-                        oc |= (nt.to_bits() > bh && !(mat_in_mask(w as u8, bq_neg_mask) && (nt.to_bits() & 0x7fff_ffff) <= bh)) as u32;
+                        oc |= (nt.to_bits() > bh && !(mat_has_flag(w as u8, FL_BQ_NEG) && (nt.to_bits() & 0x7fff_ffff) <= bh)) as u32;
                     }
                     (
                         f64x2_replace_lane::<1>(f64x2_splat(t0), t1),
                         f64x2_replace_lane::<1>(f64x2_splat(t2), t3),
                     )
                 };
-                let use_kic = is_pow2_f64(icv) && k_same.abs() > 1e-100 && k_same.abs() < 1e100;
                 if v0_neg_ok {
                     cond_vert_f64x2::<true>(
                         t01, t23, b01, b23, bv,
-                        k_same, icv, use_kic, k_same * icv,
+                        k_same, icv, use_kic, kic,
                         t_ptr, tt.len(), i0, dn0, u32x4_splat(bh), 0, &mut oc, &mut od,
                     );
                 } else {
                     cond_vert_f64x2::<false>(
                         t01, t23, b01, b23, bv,
-                        k_same, icv, use_kic, k_same * icv,
+                        k_same, icv, use_kic, kic,
                         t_ptr, tt.len(), i0, dn0, u32x4_splat(bh), 0, &mut oc, &mut od,
                     );
                 }
@@ -2065,7 +2304,8 @@ unsafe fn open_block16_conv<const MODE: u8>(
         let uv = if u0_dirty { f32x4_replace_lane::<0>(u_cur, u0_override as f32) } else { u_cur };
         v_cur = v_next;
         u_cur = u_next;
-        if i32x4_all_true(v128_and(f32x4_le(f32x4_sub(bv, vv), eps), f32x4_le(drv, eps))) {
+        let dv = f32x4_sub(bv, vv);
+        if i32x4_all_true(v128_and(f32x4_le(dv, eps), f32x4_le(drv, eps))) {
             let ul_v = i32x4_shuffle::<0, 4, 5, 6>(f32x4_splat(u_m1_cur as f32), uv);
             let ur_v = i32x4_shuffle::<1, 2, 3, 4>(uv, f32x4_splat(u4_f32));
             let up_ok = v128_and(
@@ -2075,7 +2315,7 @@ unsafe fn open_block16_conv<const MODE: u8>(
             if i32x4_all_true(up_ok) {
                 let h_quiet = i32x4_all_true(f32x4_le(drv, quiet));
                 if h_quiet {
-                    if i32x4_all_true(f32x4_le(f32x4_abs(f32x4_sub(vv, bv)), quiet)) {
+                    if i32x4_all_true(f32x4_le(f32x4_abs(dv), quiet)) {
                         if carry_dirty {
                             *t_ptr.add(j) = carry as f32;
                         }
@@ -2140,14 +2380,12 @@ unsafe fn open_block16_conv<const MODE: u8>(
                 continue;
             }
         }
-        /* Convecting open-sky word: lean 3-register up window, carry in register */
+        /* Convecting open-sky word: lean 3-register up window (ul, uc, ur), 0 stack spills */
         let mut t0 = if carry_dirty { carry } else { f32x4_extract_lane::<0>(vv) as f64 };
         let mut t1 = f32x4_extract_lane::<1>(vv) as f64;
         let mut t2 = f32x4_extract_lane::<2>(vv) as f64;
         let mut t3 = f32x4_extract_lane::<3>(vv) as f64;
         let mut t4 = t4_f32 as f64;
-        let mut ul = u_m1_cur;
-        let mut uc = f32x4_extract_lane::<0>(uv) as f64;
         let mut dn_swap_mask: u32 = 0;
         let b0: f64;
         let b1: f64;
@@ -2155,11 +2393,13 @@ unsafe fn open_block16_conv<const MODE: u8>(
         let b3: f64;
         let mut t4_dirty = false;
         let mut u4_dirty = false;
+        let mut ul = u_m1_cur;
+        let mut uc = f32x4_extract_lane::<0>(uv) as f64;
         macro_rules! open_conv_cell {
             ($c:expr, $cur:ident, $nxt:ident, $b_dst:ident, $ur_expr:expr, $bot_expr:expr, $is_last:expr) => {{
                 let mut t = $cur;
                 let mut ur: f64 = $ur_expr;
-                if t > uc + 0.5 || t > ul + 0.5 || t > ur + 0.5 {
+                if (t > uc + 0.5) | (t > ul + 0.5) | (t > ur + 0.5) {
                     let old_ur = ur;
                     conv_up_step::<MODE, true>(&mut t, &mut ul, &mut uc, &mut ur, &mut rs, t_ptr, upj + $c, 0, &mut ou);
                     if $is_last && ur.to_bits() != old_ur.to_bits() {
@@ -2178,19 +2418,23 @@ unsafe fn open_block16_conv<const MODE: u8>(
                 }
                 $b_dst = bot;
                 let mut nxt_dirty = false;
-                if t > $nxt + 0.5 || t < $nxt - 0.5 {
-                    let do_swap = rng_lt_val::<MODE>(&mut rs, 1288490189);
-                    let old_n = $nxt;
-                    $nxt = if do_swap { t } else { old_n };
-                    nxt_dirty = do_swap;
-                    t = if do_swap { old_n } else { t };
-                }
-                let d = $nxt - t;
-                if d.abs() > 0.05 {
+                if (t > $nxt + 0.5) | (t < $nxt - 0.5) {
+                    let d = $nxt - t;
                     let df = k00ic * d;
-                    t += df;
-                    $nxt = ($nxt - df) as f32 as f64;
+                    let do_swap = rng_lt_val::<MODE>(&mut rs, 1288490189);
+                    let a = t + df;
+                    let b = $nxt - df;
+                    t = if do_swap { b } else { a };
+                    $nxt = (if do_swap { a } else { b }) as f32 as f64;
                     nxt_dirty = true;
+                } else {
+                    let d = $nxt - t;
+                    if d.abs() > 0.05 {
+                        let df = k00ic * d;
+                        t += df;
+                        $nxt = ($nxt - df) as f32 as f64;
+                        nxt_dirty = true;
+                    }
                 }
                 if $is_last {
                     t4_dirty = nxt_dirty;
@@ -2234,6 +2478,8 @@ fn open_block16_sl(
     t_sl: &mut [f32],
     i: usize,
     gw: usize,
+    k00: f64,
+    ic0: f64,
     k00ic: f64,
     use_kic: bool,
     kic_ok: bool,
@@ -2267,7 +2513,7 @@ fn open_block16_sl(
             let rv = v128_load_raw(t_ptr, j + 1, t_len);
             let dr = f32x4_abs(f32x4_sub(rv, tv));
             air_word_sl::<true>(
-                m_sl, m32_sl, t_sl, j, gw, &KP, &IC, bh, rng,
+                m_sl, m32_sl, t_sl, j, gw, &KP, &IC, k00, ic0, use_kic, k00ic, kic_ok, bh, rng,
                 tv, bv, dr, oob_up, oob_cur, oob_dn,
             );
             off += 4;
@@ -2287,7 +2533,7 @@ unsafe fn solid_block16_sl(
     i: usize,
     gw: usize,
     bh: u32,
-    bq_neg_mask: u128,
+    _bq_neg_mask: u128,
     oob_cur: &mut u32,
     oob_dn: &mut u32,
 ) {
@@ -2308,6 +2554,128 @@ unsafe fn solid_block16_sl(
     let mut carry = 0.0f64;
     let mut carry_dirty = false;
     let mut v_cur = v128_load_raw(t_ptr, i, t_len);
+    /* Fast path: all 16 cells AND all 16 below cells share a single material v0 (e.g. underground STONE). */
+    let mv_cur = v128_load_sl(m_sl, i);
+    let mv_dn = v128_load_sl(m_sl, dn);
+    let v0_all = *m_ptr.add(i) as usize;
+    let v0_splat = u8x16_splat(v0_all as u8);
+    if !v128_any_true(v128_or(v128_xor(mv_cur, v0_splat), v128_xor(mv_dn, v0_splat))) {
+        let icv = *ic_t.get_unchecked(v0_all) as f64;
+        let k_row = v0_all << MAT_SHIFT;
+        let k_same = *kp_t.get_unchecked((k_row | v0_all) & 16383) as f64;
+        let use_kic = is_pow2_f64(icv) && k_same.abs() > 1e-100 && k_same.abs() < 1e100;
+        let kic = k_same * icv;
+        let v0_neg_ok = mat_has_flag(v0_all as u8, FL_BQ_NEG);
+        for w in 0..4usize {
+            let off = w << 2;
+            let j = i + off;
+            let dnj = dn + off;
+            let (v_next, t4_f32) = if w < 3 {
+                let vn = v128_load_raw(t_ptr, j + 4, t_len);
+                (vn, f32x4_extract_lane::<0>(vn))
+            } else {
+                (v_cur, *t_ptr.add(i + 16))
+            };
+            let vv = if carry_dirty { f32x4_replace_lane::<0>(v_cur, carry as f32) } else { v_cur };
+            let rv = i32x4_shuffle::<1, 2, 3, 4>(vv, f32x4_splat(t4_f32));
+            let drv = f32x4_abs(f32x4_sub(rv, vv));
+            let bv = v128_load_raw(t_ptr, dnj, t_len);
+            v_cur = v_next;
+            let h_quiet = i32x4_all_true(f32x4_le(drv, quiet));
+            if h_quiet && i32x4_all_true(f32x4_le(f32x4_abs(f32x4_sub(vv, bv)), quiet)) {
+                if carry_dirty {
+                    *t_ptr.add(j) = carry as f32;
+                }
+                if oc == 0 {
+                    let ok = if v0_neg_ok {
+                        i32x4_all_true(u32x4_le(f32x4_abs(vv), bh_v))
+                    } else {
+                        i32x4_all_true(u32x4_le(vv, bh_v))
+                    };
+                    if !ok {
+                        oc = 1;
+                    }
+                }
+                carry_dirty = false;
+                continue;
+            }
+            let b01 = f64x2_promote_low_f32x4(bv);
+            let b23 = f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(bv, bv));
+            let (t01, t23) = if h_quiet {
+                carry_dirty = false;
+                (
+                    f64x2_promote_low_f32x4(vv),
+                    f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(vv, vv)),
+                )
+            } else {
+                let mut t0 = if carry_dirty { carry } else { f32x4_extract_lane::<0>(vv) as f64 };
+                let mut t1 = f32x4_extract_lane::<1>(vv) as f64;
+                let mut t2 = f32x4_extract_lane::<2>(vv) as f64;
+                let mut t3 = f32x4_extract_lane::<3>(vv) as f64;
+                let mut t4 = t4_f32 as f64;
+                let d0 = t1 - t0;
+                if d0.abs() > 0.05 {
+                    let df0 = if use_kic { kic * d0 } else { (k_same * d0) * icv };
+                    t0 += df0;
+                    t1 = (t1 - df0) as f32 as f64;
+                }
+                let d1 = t2 - t1;
+                if d1.abs() > 0.05 {
+                    let df1 = if use_kic { kic * d1 } else { (k_same * d1) * icv };
+                    t1 += df1;
+                    t2 = (t2 - df1) as f32 as f64;
+                }
+                let d2 = t3 - t2;
+                if d2.abs() > 0.05 {
+                    let df2 = if use_kic { kic * d2 } else { (k_same * d2) * icv };
+                    t2 += df2;
+                    t3 = (t3 - df2) as f32 as f64;
+                }
+                let d3 = t4 - t3;
+                let c3 = d3.abs() > 0.05;
+                if w < 3 {
+                    if c3 {
+                        let df3 = if use_kic { kic * d3 } else { (k_same * d3) * icv };
+                        t3 += df3;
+                        carry = (t4 - df3) as f32 as f64;
+                    }
+                    carry_dirty = c3;
+                } else if c3 {
+                    let wn = *m_ptr.add(i + 16) as usize;
+                    let f = *kp_t.get_unchecked((k_row | wn) & 16383) as f64 * d3;
+                    t3 += f * icv;
+                    t4 = (t4 - f * (*ic_t.get_unchecked(wn) as f64)) as f32 as f64;
+                    let nt = t4 as f32;
+                    *t_ptr.add(i + 16) = nt;
+                    if oc == 0 && nt.to_bits() > bh {
+                        if !(mat_has_flag(wn as u8, FL_BQ_NEG) && (nt.to_bits() & 0x7fff_ffff) <= bh) {
+                            oc = 1;
+                        }
+                    }
+                }
+                (
+                    f64x2_replace_lane::<1>(f64x2_splat(t0), t1),
+                    f64x2_replace_lane::<1>(f64x2_splat(t2), t3),
+                )
+            };
+            if v0_neg_ok {
+                cond_vert_f64x2::<true>(
+                    t01, t23, b01, b23, bv,
+                    k_same, icv, use_kic, kic,
+                    t_ptr, t_len, j, dnj, bh_v, 0, &mut oc, &mut od,
+                );
+            } else {
+                cond_vert_f64x2::<false>(
+                    t01, t23, b01, b23, bv,
+                    k_same, icv, use_kic, kic,
+                    t_ptr, t_len, j, dnj, bh_v, 0, &mut oc, &mut od,
+                );
+            }
+        }
+        *oob_cur = oc;
+        *oob_dn = od;
+        return;
+    }
     for w in 0..4usize {
         let off = w << 2;
         let j = i + off;
@@ -2331,7 +2699,7 @@ unsafe fn solid_block16_sl(
             }
             if oc == 0 {
                 let ok = i32x4_all_true(u32x4_le(vv, bh_v))
-                    || (word_in_mask(wq, bq_neg_mask) && i32x4_all_true(u32x4_le(f32x4_abs(vv), bh_v)));
+                    || ((word_flags(wq) & FL_BQ_NEG) != 0 && i32x4_all_true(u32x4_le(f32x4_abs(vv), bh_v)));
                 if !ok {
                     oc = 1;
                 }
@@ -2344,8 +2712,10 @@ unsafe fn solid_block16_sl(
             let icv = *ic_t.get_unchecked(v0) as f64;
             let k_row = v0 << MAT_SHIFT;
             let k_same = *kp_t.get_unchecked((k_row | v0) & 16383) as f64;
-            let v0_neg_ok = mat_in_mask(v0 as u8, bq_neg_mask);
+            let v0_neg_ok = mat_has_flag(v0 as u8, FL_BQ_NEG);
             if sl_g(m32_sl, dnj >> 2) == wq {
+                let use_kic = is_pow2_f64(icv) && k_same.abs() > 1e-100 && k_same.abs() < 1e100;
+                let kic = k_same * icv;
                 let b01 = f64x2_promote_low_f32x4(bv);
                 let b23 = f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(bv, bv));
                 let (t01, t23) = if h_quiet {
@@ -2362,19 +2732,19 @@ unsafe fn solid_block16_sl(
                     let mut t4 = t4_f32 as f64;
                     let d0 = t1 - t0;
                     if d0.abs() > 0.05 {
-                        let df0 = (k_same * d0) * icv;
+                        let df0 = if use_kic { kic * d0 } else { (k_same * d0) * icv };
                         t0 += df0;
                         t1 = (t1 - df0) as f32 as f64;
                     }
                     let d1 = t2 - t1;
                     if d1.abs() > 0.05 {
-                        let df1 = (k_same * d1) * icv;
+                        let df1 = if use_kic { kic * d1 } else { (k_same * d1) * icv };
                         t1 += df1;
                         t2 = (t2 - df1) as f32 as f64;
                     }
                     let d2 = t3 - t2;
                     if d2.abs() > 0.05 {
-                        let df2 = (k_same * d2) * icv;
+                        let df2 = if use_kic { kic * d2 } else { (k_same * d2) * icv };
                         t2 += df2;
                         t3 = (t3 - df2) as f32 as f64;
                     }
@@ -2389,7 +2759,7 @@ unsafe fn solid_block16_sl(
                             let nt = t4 as f32;
                             *t_ptr.add(i + 16) = nt;
                             if oc == 0 && nt.to_bits() > bh {
-                                if !(mat_in_mask(wn as u8, bq_neg_mask) && (nt.to_bits() & 0x7fff_ffff) <= bh) {
+                                if !(mat_has_flag(wn as u8, FL_BQ_NEG) && (nt.to_bits() & 0x7fff_ffff) <= bh) {
                                     oc = 1;
                                 }
                             }
@@ -2404,17 +2774,16 @@ unsafe fn solid_block16_sl(
                         f64x2_replace_lane::<1>(f64x2_splat(t2), t3),
                     )
                 };
-                let use_kic = is_pow2_f64(icv) && k_same.abs() > 1e-100 && k_same.abs() < 1e100;
                 if v0_neg_ok {
                     cond_vert_f64x2::<true>(
                         t01, t23, b01, b23, bv,
-                        k_same, icv, use_kic, k_same * icv,
+                        k_same, icv, use_kic, kic,
                         t_ptr, t_len, j, dnj, bh_v, 0, &mut oc, &mut od,
                     );
                 } else {
                     cond_vert_f64x2::<false>(
                         t01, t23, b01, b23, bv,
-                        k_same, icv, use_kic, k_same * icv,
+                        k_same, icv, use_kic, kic,
                         t_ptr, t_len, j, dnj, bh_v, 0, &mut oc, &mut od,
                     );
                 }
@@ -2449,7 +2818,7 @@ unsafe fn solid_block16_sl(
                         let nb = (td - f * icw) as f32;
                         *t_ptr.add(dn_idx) = nb;
                         if od == 0 && nb.to_bits() > bh {
-                            if !(mat_in_mask(wn as u8, bq_neg_mask) && (nb.to_bits() & 0x7fff_ffff) <= bh) {
+                            if !(mat_has_flag(wn as u8, FL_BQ_NEG) && (nb.to_bits() & 0x7fff_ffff) <= bh) {
                                 od = 1;
                             }
                         }
@@ -2479,7 +2848,7 @@ unsafe fn solid_block16_sl(
                         let nt = t4 as f32;
                         *t_ptr.add(i + 16) = nt;
                         if oc == 0 && nt.to_bits() > bh {
-                            if !(mat_in_mask(wn as u8, bq_neg_mask) && (nt.to_bits() & 0x7fff_ffff) <= bh) {
+                            if !(mat_has_flag(wn as u8, FL_BQ_NEG) && (nt.to_bits() & 0x7fff_ffff) <= bh) {
                                 oc = 1;
                             }
                         }
@@ -2504,7 +2873,7 @@ unsafe fn solid_block16_sl(
                     let nb = (td - f * icw) as f32;
                     *t_ptr.add(dn_idx) = nb;
                     if od == 0 && nb.to_bits() > bh {
-                        if !(mat_in_mask(wn as u8, bq_neg_mask) && (nb.to_bits() & 0x7fff_ffff) <= bh) {
+                        if !(mat_has_flag(wn as u8, FL_BQ_NEG) && (nb.to_bits() & 0x7fff_ffff) <= bh) {
                             od = 1;
                         }
                     }
@@ -2548,7 +2917,7 @@ unsafe fn solid_block16_sl(
                         let nb = (td - f * (*ic_t.get_unchecked(wn) as f64)) as f32;
                         *t_ptr.add(dn_idx) = nb;
                         if od == 0 && nb.to_bits() > bh {
-                            if !(mat_in_mask(wn as u8, bq_neg_mask) && (nb.to_bits() & 0x7fff_ffff) <= bh) {
+                            if !(mat_has_flag(wn as u8, FL_BQ_NEG) && (nb.to_bits() & 0x7fff_ffff) <= bh) {
                                 od = 1;
                             }
                         }
@@ -2556,7 +2925,7 @@ unsafe fn solid_block16_sl(
                     let st = t as f32;
                     *t_ptr.add(j + $c) = st;
                     if oc == 0 && st.to_bits() > bh {
-                        if !(mat_in_mask($v as u8, bq_neg_mask) && (st.to_bits() & 0x7fff_ffff) <= bh) {
+                        if !(mat_has_flag($v as u8, FL_BQ_NEG) && (st.to_bits() & 0x7fff_ffff) <= bh) {
                             oc = 1;
                         }
                     }
@@ -2579,7 +2948,7 @@ unsafe fn solid_block16_sl(
                         let nt = t4 as f32;
                         *t_ptr.add(i + 16) = nt;
                         if oc == 0 && nt.to_bits() > bh {
-                            if !(mat_in_mask(v4 as u8, bq_neg_mask) && (nt.to_bits() & 0x7fff_ffff) <= bh) {
+                            if !(mat_has_flag(v4 as u8, FL_BQ_NEG) && (nt.to_bits() & 0x7fff_ffff) <= bh) {
                                 oc = 1;
                             }
                         }
@@ -2599,7 +2968,7 @@ unsafe fn solid_block16_sl(
                     let nb = (td - f * (*ic_t.get_unchecked(wn) as f64)) as f32;
                     *t_ptr.add(dn_idx) = nb;
                     if od == 0 && nb.to_bits() > bh {
-                        if !(mat_in_mask(wn as u8, bq_neg_mask) && (nb.to_bits() & 0x7fff_ffff) <= bh) {
+                        if !(mat_has_flag(wn as u8, FL_BQ_NEG) && (nb.to_bits() & 0x7fff_ffff) <= bh) {
                             od = 1;
                         }
                     }
@@ -2607,7 +2976,7 @@ unsafe fn solid_block16_sl(
                 let st = t as f32;
                 *t_ptr.add(j + 3) = st;
                 if oc == 0 && st.to_bits() > bh {
-                    if !(mat_in_mask(v3 as u8, bq_neg_mask) && (st.to_bits() & 0x7fff_ffff) <= bh) {
+                    if !(mat_has_flag(v3 as u8, FL_BQ_NEG) && (st.to_bits() & 0x7fff_ffff) <= bh) {
                         oc = 1;
                     }
                 }
@@ -2619,23 +2988,23 @@ unsafe fn solid_block16_sl(
 }
 
 /* Out-of-line 4-cell interior mixed air + solid-simple word handler (no SRC, LIQ, METAL, or grid edges):
-   handles ~71% of winter scalar words and ~92% of summer scalar words without dropping out of aligned x += 4. */
+   const-specialized on RNG mode with rs in register and branchless swaps. */
 #[inline(never)]
-unsafe fn mix_air_solid_word_sl(
+unsafe fn mix_air_solid_word_mode<const MODE: u8>(
     m_ptr: *const u8,
     m_len: usize,
     t_ptr: *mut f32,
     t_len: usize,
     i0: usize,
     gw: usize,
+    wq: u32,
     bh: u32,
     bq_neg_mask: u128,
     empty_no_phase: bool,
-    rng: &mut LocalRng,
-    oob_up: &mut u32,
-    oob_cur: &mut u32,
-    oob_dn: &mut u32,
-) {
+    mut rs: u32,
+    #[cfg(target_feature = "simd128")] tv: v128,
+    #[cfg(target_feature = "simd128")] bv: v128,
+) -> u64 {
     chk_range(i0 - gw - 1, 6, m_len);
     chk_range(i0 - gw - 1, 6, t_len);
     chk_range(i0, 5, m_len);
@@ -2644,93 +3013,194 @@ unsafe fn mix_air_solid_word_sl(
     chk_range(i0 + gw, 4, t_len);
     let kp_t = &KP;
     let ic_t = &IC;
-    let mut ou = *oob_up;
-    let mut oc = *oob_cur;
-    let mut od = *oob_dn;
-    let mut cur_t = *t_ptr.add(i0) as f64;
-    let mut cur_v = *m_ptr.add(i0) as usize;
-    for c in 0..4usize {
-        let i = i0 + c;
-        let mut t = cur_t;
-        let v = cur_v;
-        let vn = *m_ptr.add(i + 1) as usize;
-        let mut nxt = *t_ptr.add(i + 1) as f64;
-        let dn = i + gw;
-        let mut nxt_dirty = false;
-        if v == 0 {
-            let mut up = i - gw;
-            if (*m_ptr.add(up) == 0 && t > *t_ptr.add(up) as f64 + 0.5)
-                || (*m_ptr.add(up - 1) == 0 && t > *t_ptr.add(up - 1) as f64 + 0.5)
-                || (*m_ptr.add(up + 1) == 0 && t > *t_ptr.add(up + 1) as f64 + 0.5)
-            {
-                if rng.lt_03() {
-                    up = if rng.lt_05() { up - 1 } else { up + 1 };
-                }
-                if *m_ptr.add(up) == 0 && t > *t_ptr.add(up) as f64 + 0.5 && rng.lt_07() {
-                    let d = *t_ptr.add(up) as f64;
-                    let sw = t as f32;
-                    *t_ptr.add(up) = sw;
-                    if ou == 0 && sw.to_bits() > bh {
-                        ou = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
-                    }
-                    t = d;
-                }
-            }
-            if *m_ptr.add(dn) == 0 && t < *t_ptr.add(dn) as f64 - 0.5 && rng.lt_07() {
-                let d = *t_ptr.add(dn) as f64;
-                let sw = t as f32;
-                *t_ptr.add(dn) = sw;
-                if od == 0 && sw.to_bits() > bh {
-                    od = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
-                }
-                t = d;
-            }
-            if vn == 0 && (t > nxt + 0.5 || t < nxt - 0.5) && rng.lt_03() {
-                let d = nxt;
-                nxt = (t as f32) as f64;
-                nxt_dirty = true;
-                t = d;
-            }
-        }
-        let icv = *ic_t.get_unchecked(v) as f64;
-        let k_row = v << MAT_SHIFT;
-        let mut d = nxt - t;
-        if d.abs() > 0.05 {
-            let f = *kp_t.get_unchecked((k_row | vn) & 16383) as f64 * d;
-            t += f * icv;
-            nxt = (nxt - f * (*ic_t.get_unchecked(vn) as f64)) as f32 as f64;
-            nxt_dirty = true;
-        }
-        if c == 3 && nxt_dirty {
-            let nt = nxt as f32;
-            *t_ptr.add(i + 1) = nt;
-            if oc == 0 && nt.to_bits() > bh {
-                oc = check_oob(vn as u8, nt.to_bits(), bh, bq_neg_mask, empty_no_phase);
-            }
-        }
-        let td = *t_ptr.add(dn) as f64;
-        d = td - t;
-        if d.abs() > 0.05 {
+    let mut ou: u32 = 0;
+    let mut oc: u32 = 0;
+    let mut od: u32 = 0;
+    let v0 = (wq & 0xFF) as usize;
+    let v1 = ((wq >> 8) & 0xFF) as usize;
+    let v2 = ((wq >> 16) & 0xFF) as usize;
+    let v3 = (wq >> 24) as usize;
+    let v4 = *m_ptr.add(i0 + 4) as usize;
+    #[cfg(target_feature = "simd128")]
+    let (mut t0, mut t1, mut t2, mut t3) = (
+        f32x4_extract_lane::<0>(tv) as f64,
+        f32x4_extract_lane::<1>(tv) as f64,
+        f32x4_extract_lane::<2>(tv) as f64,
+        f32x4_extract_lane::<3>(tv) as f64,
+    );
+    #[cfg(not(target_feature = "simd128"))]
+    let (mut t0, mut t1, mut t2, mut t3) = (
+        *t_ptr.add(i0) as f64,
+        *t_ptr.add(i0 + 1) as f64,
+        *t_ptr.add(i0 + 2) as f64,
+        *t_ptr.add(i0 + 3) as f64,
+    );
+    let mut t4 = *t_ptr.add(i0 + 4) as f64;
+    let dn0 = i0 + gw;
+    macro_rules! mix_cell {
+        ($c:expr, $v:expr, $vn:expr, $cur:ident, $nxt:ident, $bot_expr:expr, $is_last:expr) => {{
+            let mut t = $cur;
+            let dn = dn0 + $c;
+            let mut nxt_dirty = false;
+            let mut dn_dirty = false;
             let wn = *m_ptr.add(dn) as usize;
-            let f = *kp_t.get_unchecked((k_row | wn) & 16383) as f64 * d;
-            t += f * icv;
-            let nb = (td - f * (*ic_t.get_unchecked(wn) as f64)) as f32;
-            *t_ptr.add(dn) = nb;
-            if od == 0 && nb.to_bits() > bh {
-                od = check_oob(wn as u8, nb.to_bits(), bh, bq_neg_mask, empty_no_phase);
+            let mut td: f64 = $bot_expr;
+            if $v == 0 {
+                let mut up = i0 + $c - gw;
+                if (*m_ptr.add(up) == 0 && t > *t_ptr.add(up) as f64 + 0.5)
+                    || (*m_ptr.add(up - 1) == 0 && t > *t_ptr.add(up - 1) as f64 + 0.5)
+                    || (*m_ptr.add(up + 1) == 0 && t > *t_ptr.add(up + 1) as f64 + 0.5)
+                {
+                    if rng_lt_val::<MODE>(&mut rs, 1288490189) {
+                        up = if rng_lt_val::<MODE>(&mut rs, 0x8000_0000) { up - 1 } else { up + 1 };
+                    }
+                    if *m_ptr.add(up) == 0 {
+                        let tup = *t_ptr.add(up) as f64;
+                        if t > tup + 0.5 && rng_lt_val::<MODE>(&mut rs, 3006477108) {
+                            let sw = t as f32;
+                            *t_ptr.add(up) = sw;
+                            ou |= if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { (sw.to_bits() > bh) as u32 };
+                            t = tup;
+                        }
+                    }
+                }
+                if wn == 0 && t < td - 0.5 {
+                    let do_swap = rng_lt_val::<MODE>(&mut rs, 3006477108);
+                    let old_d = td;
+                    td = if do_swap { (t as f32) as f64 } else { old_d };
+                    dn_dirty = do_swap;
+                    t = if do_swap { old_d } else { t };
+                }
+                if $vn == 0 && ((t > $nxt + 0.5) | (t < $nxt - 0.5)) {
+                    let do_swap = rng_lt_val::<MODE>(&mut rs, 1288490189);
+                    let old_n = $nxt;
+                    $nxt = if do_swap { (t as f32) as f64 } else { old_n };
+                    nxt_dirty = do_swap;
+                    t = if do_swap { old_n } else { t };
+                }
+            }
+            let icv = *ic_t.get_unchecked($v) as f64;
+            let k_row = $v << MAT_SHIFT;
+            let mut d = $nxt - t;
+            if d.abs() > 0.05 {
+                let f = *kp_t.get_unchecked((k_row | $vn) & 16383) as f64 * d;
+                t += f * icv;
+                $nxt = ($nxt - f * (*ic_t.get_unchecked($vn) as f64)) as f32 as f64;
+                nxt_dirty = true;
+            }
+            if $is_last && nxt_dirty {
+                let nt = $nxt as f32;
+                *t_ptr.add(i0 + 4) = nt;
+                if oc == 0 && nt.to_bits() > bh {
+                    oc = check_oob($vn as u8, nt.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                }
+            }
+            d = td - t;
+            if d.abs() > 0.05 {
+                let f = *kp_t.get_unchecked((k_row | wn) & 16383) as f64 * d;
+                t += f * icv;
+                td = (td - f * (*ic_t.get_unchecked(wn) as f64)) as f32 as f64;
+                dn_dirty = true;
+            }
+            if dn_dirty {
+                let nb = td as f32;
+                *t_ptr.add(dn) = nb;
+                if od == 0 && nb.to_bits() > bh {
+                    od = check_oob(wn as u8, nb.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                }
+            }
+            $cur = t;
+        }};
+    }
+    #[cfg(target_feature = "simd128")]
+    {
+        mix_cell!(0, v0, v1, t0, t1, f32x4_extract_lane::<0>(bv) as f64, false);
+        mix_cell!(1, v1, v2, t1, t2, f32x4_extract_lane::<1>(bv) as f64, false);
+        mix_cell!(2, v2, v3, t2, t3, f32x4_extract_lane::<2>(bv) as f64, false);
+        mix_cell!(3, v3, v4, t3, t4, f32x4_extract_lane::<3>(bv) as f64, true);
+        let out_v = i32x4_shuffle::<0, 1, 4, 5>(
+            f32x4_demote_f64x2_zero(f64x2_replace_lane::<1>(f64x2_splat(t0), t1)),
+            f32x4_demote_f64x2_zero(f64x2_replace_lane::<1>(f64x2_splat(t2), t3)),
+        );
+        v128_store(t_ptr.add(i0) as *mut v128, out_v);
+        if oc == 0 {
+            let bh_v = u32x4_splat(bh);
+            let neg_all = (v0 == 0 && empty_no_phase || mat_has_flag(v0 as u8, FL_BQ_NEG))
+                && (v1 == 0 && empty_no_phase || mat_has_flag(v1 as u8, FL_BQ_NEG))
+                && (v2 == 0 && empty_no_phase || mat_has_flag(v2 as u8, FL_BQ_NEG))
+                && (v3 == 0 && empty_no_phase || mat_has_flag(v3 as u8, FL_BQ_NEG));
+            let need_chk = if neg_all {
+                v128_any_true(u32x4_gt(f32x4_abs(out_v), bh_v))
+            } else {
+                v128_any_true(u32x4_gt(out_v, bh_v))
+            };
+            if need_chk {
+                let s0 = f32x4_extract_lane::<0>(out_v);
+                let s1 = f32x4_extract_lane::<1>(out_v);
+                let s2 = f32x4_extract_lane::<2>(out_v);
+                let s3 = f32x4_extract_lane::<3>(out_v);
+                if s0.to_bits() > bh { oc |= check_oob(v0 as u8, s0.to_bits(), bh, bq_neg_mask, empty_no_phase); }
+                if oc == 0 && s1.to_bits() > bh { oc |= check_oob(v1 as u8, s1.to_bits(), bh, bq_neg_mask, empty_no_phase); }
+                if oc == 0 && s2.to_bits() > bh { oc |= check_oob(v2 as u8, s2.to_bits(), bh, bq_neg_mask, empty_no_phase); }
+                if oc == 0 && s3.to_bits() > bh { oc |= check_oob(v3 as u8, s3.to_bits(), bh, bq_neg_mask, empty_no_phase); }
             }
         }
-        let st = t as f32;
-        *t_ptr.add(i) = st;
-        if oc == 0 && st.to_bits() > bh {
-            oc = check_oob(v as u8, st.to_bits(), bh, bq_neg_mask, empty_no_phase);
-        }
-        cur_t = nxt;
-        cur_v = vn;
     }
-    *oob_up = ou;
-    *oob_cur = oc;
-    *oob_dn = od;
+    #[cfg(not(target_feature = "simd128"))]
+    {
+        mix_cell!(0, v0, v1, t0, t1, *t_ptr.add(dn0) as f64, false);
+        mix_cell!(1, v1, v2, t1, t2, *t_ptr.add(dn0 + 1) as f64, false);
+        mix_cell!(2, v2, v3, t2, t3, *t_ptr.add(dn0 + 2) as f64, false);
+        mix_cell!(3, v3, v4, t3, t4, *t_ptr.add(dn0 + 3) as f64, true);
+        let st0 = t0 as f32; *t_ptr.add(i0) = st0;
+        let st1 = t1 as f32; *t_ptr.add(i0 + 1) = st1;
+        let st2 = t2 as f32; *t_ptr.add(i0 + 2) = st2;
+        let st3 = t3 as f32; *t_ptr.add(i0 + 3) = st3;
+        if oc == 0 && st0.to_bits() > bh { oc = check_oob(v0 as u8, st0.to_bits(), bh, bq_neg_mask, empty_no_phase); }
+        if oc == 0 && st1.to_bits() > bh { oc = check_oob(v1 as u8, st1.to_bits(), bh, bq_neg_mask, empty_no_phase); }
+        if oc == 0 && st2.to_bits() > bh { oc = check_oob(v2 as u8, st2.to_bits(), bh, bq_neg_mask, empty_no_phase); }
+        if oc == 0 && st3.to_bits() > bh { oc = check_oob(v3 as u8, st3.to_bits(), bh, bq_neg_mask, empty_no_phase); }
+    }
+    let flags = (ou & 1) | ((oc & 1) << 1) | ((od & 1) << 2);
+    ((rs as u64) << 32) | (flags as u64)
+}
+#[inline(always)]
+unsafe fn mix_air_solid_word_sl(
+    m_ptr: *const u8,
+    m_len: usize,
+    t_ptr: *mut f32,
+    t_len: usize,
+    i0: usize,
+    gw: usize,
+    wq: u32,
+    bh: u32,
+    bq_neg_mask: u128,
+    empty_no_phase: bool,
+    rng: &mut LocalRng,
+    #[cfg(target_feature = "simd128")] tv: v128,
+    #[cfg(target_feature = "simd128")] bv: v128,
+    oob_up: &mut u32,
+    oob_cur: &mut u32,
+    oob_dn: &mut u32,
+) {
+    let res = if rng.mode == 1 {
+        mix_air_solid_word_mode::<1>(
+            m_ptr, m_len, t_ptr, t_len, i0, gw, wq, bh, bq_neg_mask, empty_no_phase, rng.state,
+            #[cfg(target_feature = "simd128")] tv,
+            #[cfg(target_feature = "simd128")] bv,
+        )
+    } else {
+        mix_air_solid_word_mode::<2>(
+            m_ptr, m_len, t_ptr, t_len, i0, gw, wq, bh, bq_neg_mask, empty_no_phase, rng.state,
+            #[cfg(target_feature = "simd128")] tv,
+            #[cfg(target_feature = "simd128")] bv,
+        )
+    };
+    rng.state = (res >> 32) as u32;
+    let flags = res as u32;
+    *oob_up |= flags & 1;
+    *oob_cur |= (flags >> 1) & 1;
+    *oob_dn |= (flags >> 2) & 1;
 }
 
 /* heat.ts heatSteadyScan: SIMD128 + u128 BQ_MASK / BQ_NEG_MASK, 16-cell fast skip */
@@ -2887,6 +3357,996 @@ fn uniform16(temps: &[f32], i: usize, gw: usize, t: f32) -> bool {
     }
 }
 
+#[inline(never)]
+fn heat_recount_pass(
+    m_sl: &[u8],
+    aux_sl: &[u8],
+    sh_sl: &[u8],
+    hm_sl: &mut [u8],
+    ha_sl: &mut [u8],
+    hs_sl: &mut [u8],
+    t_sl: &mut [f32],
+    lat_sl: &mut [f32],
+    n: usize,
+) {
+    let mut j = 0;
+    #[cfg(target_feature = "simd128")]
+    while j + 32 <= n {
+        unsafe {
+            let d0 = v128_xor(v128_load_sl(m_sl, j), v128_load_sl(hm_sl, j));
+            let d1 = v128_xor(v128_load_sl(m_sl, j + 16), v128_load_sl(hm_sl, j + 16));
+            if v128_any_true(v128_or(d0, d1)) {
+                let mut diff0 = i8x16_bitmask(i8x16_ne(d0, u8x16_splat(0)));
+                while diff0 != 0 {
+                    let k = diff0.trailing_zeros() as usize;
+                    diff0 &= diff0 - 1;
+                    recount_cell_sl(m_sl, aux_sl, sh_sl, hm_sl, ha_sl, hs_sl, t_sl, lat_sl, j + k);
+                }
+                let mut diff1 = i8x16_bitmask(i8x16_ne(d1, u8x16_splat(0)));
+                while diff1 != 0 {
+                    let k = diff1.trailing_zeros() as usize;
+                    diff1 &= diff1 - 1;
+                    recount_cell_sl(m_sl, aux_sl, sh_sl, hm_sl, ha_sl, hs_sl, t_sl, lat_sl, j + 16 + k);
+                }
+            }
+        }
+        j += 32;
+    }
+    #[cfg(target_feature = "simd128")]
+    while j + 16 <= n {
+        unsafe {
+            let d0 = v128_xor(v128_load_sl(m_sl, j), v128_load_sl(hm_sl, j));
+            if v128_any_true(d0) {
+                let mut diff = i8x16_bitmask(i8x16_ne(d0, u8x16_splat(0)));
+                while diff != 0 {
+                    let k = diff.trailing_zeros() as usize;
+                    diff &= diff - 1;
+                    recount_cell_sl(m_sl, aux_sl, sh_sl, hm_sl, ha_sl, hs_sl, t_sl, lat_sl, j + k);
+                }
+            }
+        }
+        j += 16;
+    }
+    while j < n {
+        if unsafe { sl_g(m_sl, j) != sl_g(hm_sl, j) } {
+            recount_cell_sl(m_sl, aux_sl, sh_sl, hm_sl, ha_sl, hs_sl, t_sl, lat_sl, j);
+        }
+        j += 1;
+    }
+}
+#[inline(never)]
+fn heat_lat_scan_pass(lat_sl: &[f32], may_sl: &mut [u8], gw: usize, gh: usize) {
+    for y in 0..gh {
+        let row = y * gw;
+        #[cfg(target_feature = "simd128")]
+        let has_lat = unsafe {
+            let mut acc = u32x4_splat(0);
+            let mut x = 0usize;
+            while x + 16 <= gw {
+                let a = v128_or(v128_load_sl(lat_sl, row + x), v128_load_sl(lat_sl, row + x + 4));
+                let b = v128_or(v128_load_sl(lat_sl, row + x + 8), v128_load_sl(lat_sl, row + x + 12));
+                acc = v128_or(acc, v128_or(a, b));
+                x += 16;
+            }
+            while x + 4 <= gw {
+                acc = v128_or(acc, v128_load_sl(lat_sl, row + x));
+                x += 4;
+            }
+            let mut nz = v128_any_true(i32x4_shl(acc, 1));
+            while x < gw {
+                if (sl_g(lat_sl, row + x).to_bits() << 1) != 0 {
+                    nz = true;
+                }
+                x += 1;
+            }
+            nz
+        };
+        #[cfg(not(target_feature = "simd128"))]
+        let has_lat = {
+            let mut nz = false;
+            for x in 0..gw {
+                if (unsafe { sl_g(lat_sl, row + x) }.to_bits() << 1) != 0 {
+                    nz = true;
+                    break;
+                }
+            }
+            nz
+        };
+        unsafe { sl_s(may_sl, y, has_lat as u8) };
+    }
+}
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn heat_scalar_int_word_mode<const MODE: u8>(
+    m_sl: &[u8],
+    sh_sl: &[u8],
+    dm_sl: &[u8],
+    t_sl: &mut [f32],
+    lat_sl: &mut [f32],
+    fast_sl: &mut [i32],
+    fast_hi_sl: &mut [i32],
+    x0: usize,
+    y: usize,
+    gw: usize,
+    n: usize,
+    bh: u32,
+    bq_neg_mask: u128,
+    empty_no_phase: bool,
+    has_dm: bool,
+    clean: f64,
+    draught: f64,
+    rs_in: u32,
+    nf: &mut usize,
+    oob_up: &mut u32,
+    oob_cur: &mut u32,
+    oob_dn: &mut u32,
+) -> u32 {
+    unsafe {
+        let m_ptr = m_sl.as_ptr();
+        let t_ptr = t_sl.as_mut_ptr();
+        let lat_ptr = lat_sl.as_mut_ptr();
+        let kp_p = &raw const KP as *const f32;
+        let ic_p = &raw const IC as *const f32;
+        let hc_p = &raw const HC as *const f32;
+        let src_p = &raw const SRC as *const f32;
+        let pow_p = &raw const POW as *const f32;
+        let liq_p = &raw const LIQ as *const u8;
+        let i0 = y * gw + x0;
+        let mut rs = rs_in;
+        let mut ou = *oob_up;
+        let mut oc = *oob_cur;
+        let mut od = *oob_dn;
+        let mut nf_loc = *nf;
+        let mut cur_t = *t_ptr.add(i0) as f64;
+        let mut cur_v = *m_ptr.add(i0);
+        for c in 0..4usize {
+            let i = i0 + c;
+            let v = cur_v;
+            let mut t = cur_t;
+            if oc == 0 && !mat_has_flag(v, FL_BQ) {
+                oc = 1;
+            }
+            let src = *src_p.add(v as usize) as f64;
+            if src != 0.0 && src == src {
+                let pw = *pow_p.add(v as usize) as f64;
+                if pw < 0.0 {
+                    if t > src {
+                        let f = (src - t) * (*hc_p.add(v as usize) as f64);
+                        t += (if f > pw { f } else { pw }) * (*ic_p.add(v as usize) as f64);
+                    }
+                } else {
+                    let mut d = if v == FIRE && (sl_g(sh_sl, i) as f64) >= clean { 900.0 } else { src };
+                    if has_dm && sl_g(dm_sl, i) != 0 {
+                        d = draught;
+                    }
+                    if t < d {
+                        let f = (d - t) * (*hc_p.add(v as usize) as f64);
+                        t += (if f < pw { f } else { pw }) * (*ic_p.add(v as usize) as f64);
+                    }
+                }
+            } else if v == EMPTY {
+                let mut up = i - gw;
+                if (*m_ptr.add(up) == EMPTY && t > *t_ptr.add(up) as f64 + 0.5)
+                    || (*m_ptr.add(up - 1) == EMPTY && t > *t_ptr.add(up - 1) as f64 + 0.5)
+                    || (*m_ptr.add(up + 1) == EMPTY && t > *t_ptr.add(up + 1) as f64 + 0.5)
+                {
+                    if rng_lt_val::<MODE>(&mut rs, 1288490189) {
+                        up = if rng_lt_val::<MODE>(&mut rs, 0x8000_0000) { up - 1 } else { up + 1 };
+                    }
+                    if *m_ptr.add(up) == EMPTY && t > *t_ptr.add(up) as f64 + 0.5 && rng_lt_val::<MODE>(&mut rs, 3006477108) {
+                        let d = *t_ptr.add(up) as f64;
+                        let sw = t as f32;
+                        *t_ptr.add(up) = sw;
+                        if ou == 0 && sw.to_bits() > bh {
+                            ou = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                        }
+                        t = d;
+                    }
+                }
+                let dn = i + gw;
+                if *m_ptr.add(dn) == EMPTY && t < *t_ptr.add(dn) as f64 - 0.5 && rng_lt_val::<MODE>(&mut rs, 3006477108) {
+                    let d = *t_ptr.add(dn) as f64;
+                    let sw = t as f32;
+                    *t_ptr.add(dn) = sw;
+                    if od == 0 && sw.to_bits() > bh {
+                        od = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                    }
+                    t = d;
+                }
+                let rt = i + 1;
+                if *m_ptr.add(rt) == EMPTY
+                    && (t > *t_ptr.add(rt) as f64 + 0.5 || t < *t_ptr.add(rt) as f64 - 0.5)
+                    && rng_lt_val::<MODE>(&mut rs, 1288490189)
+                {
+                    let d = *t_ptr.add(rt) as f64;
+                    let sw = t as f32;
+                    *t_ptr.add(rt) = sw;
+                    if oc == 0 && sw.to_bits() > bh {
+                        oc = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                    }
+                    t = d;
+                }
+            } else if *liq_p.add(v as usize) != 0 {
+                let up = i - gw;
+                if *m_ptr.add(up) == v && t > *t_ptr.add(up) as f64 + 1.0 {
+                    let hit = if v == LAVA {
+                        rng_lt_val::<MODE>(&mut rs, 42949673)
+                    } else {
+                        rng_lt_val::<MODE>(&mut rs, 1073741824)
+                    };
+                    if hit {
+                        let d = *t_ptr.add(up) as f64;
+                        let sw = t as f32;
+                        *t_ptr.add(up) = sw;
+                        ou |= (sw.to_bits() > bh) as u32;
+                        t = d;
+                        let l_up = js_f32(*lat_ptr.add(up));
+                        let l_i = js_f32(*lat_ptr.add(i));
+                        *lat_ptr.add(up) = l_i;
+                        *lat_ptr.add(i) = l_up;
+                        if (l_i.to_bits() << 1) != 0 { ou = 1; }
+                        if (l_up.to_bits() << 1) != 0 { oc = 1; }
+                    }
+                }
+            }
+            let icv = *ic_p.add(v as usize) as f64;
+            let k_row = (v as usize) << MAT_SHIFT;
+            let j_rt = i + 1;
+            let w_rt = *m_ptr.add(j_rt);
+            let mut tr = *t_ptr.add(j_rt) as f64;
+            let d_rt = tr - t;
+            if d_rt.abs() > 0.05 {
+                let f = *kp_p.add((k_row | w_rt as usize) & 16383) as f64 * d_rt;
+                t += f * icv;
+                let nt = (tr - f * (*ic_p.add(w_rt as usize) as f64)) as f32;
+                tr = nt as f64;
+                if c == 3 {
+                    *t_ptr.add(j_rt) = nt;
+                }
+                if oc == 0 && nt.to_bits() > bh {
+                    oc = check_oob(w_rt, nt.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                }
+            }
+            if v == METAL && w_rt == METAL {
+                if nf_loc < n { sl_s(fast_sl, nf_loc, i as i32); } else { sl_s(fast_hi_sl, nf_loc - n, i as i32); }
+                nf_loc += 1;
+            }
+            let j_dn = i + gw;
+            let td = *t_ptr.add(j_dn) as f64;
+            let d_dn = td - t;
+            if d_dn.abs() > 0.05 {
+                let w_dn = *m_ptr.add(j_dn);
+                let f = *kp_p.add((k_row | w_dn as usize) & 16383) as f64 * d_dn;
+                t += f * icv;
+                let nb = (td - f * (*ic_p.add(w_dn as usize) as f64)) as f32;
+                *t_ptr.add(j_dn) = nb;
+                if od == 0 && nb.to_bits() > bh {
+                    od = check_oob(w_dn, nb.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                }
+            }
+            if v == METAL && *m_ptr.add(j_dn) == METAL {
+                if nf_loc < n { sl_s(fast_sl, nf_loc, -(i as i32) - 1); } else { sl_s(fast_hi_sl, nf_loc - n, -(i as i32) - 1); }
+                nf_loc += 1;
+            }
+            let st = t as f32;
+            *t_ptr.add(i) = st;
+            if oc == 0 && st.to_bits() > bh {
+                oc = check_oob(v, st.to_bits(), bh, bq_neg_mask, empty_no_phase);
+            }
+            cur_t = tr;
+            cur_v = w_rt;
+        }
+        *nf = nf_loc;
+        *oob_up = ou;
+        *oob_cur = oc;
+        *oob_dn = od;
+        rs
+    }
+}
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn heat_edge_word_mode<const MODE: u8>(
+    m_sl: &[u8],
+    sh_sl: &[u8],
+    dm_sl: &[u8],
+    t_sl: &mut [f32],
+    lat_sl: &mut [f32],
+    fast_sl: &mut [i32],
+    fast_hi_sl: &mut [i32],
+    x0: usize,
+    y: usize,
+    gw: usize,
+    gw1: usize,
+    gh1: usize,
+    n: usize,
+    a_mb: f64,
+    bh: u32,
+    bq_neg_mask: u128,
+    empty_no_phase: bool,
+    has_dm: bool,
+    clean: f64,
+    draught: f64,
+    rs_in: u32,
+    nf: &mut usize,
+    oob_up: &mut u32,
+    oob_cur: &mut u32,
+    oob_dn: &mut u32,
+) -> u32 {
+    unsafe {
+        let m_ptr = m_sl.as_ptr();
+        let t_ptr = t_sl.as_mut_ptr();
+        let lat_ptr = lat_sl.as_mut_ptr();
+        let kp_p = &raw const KP as *const f32;
+        let ic_p = &raw const IC as *const f32;
+        let hc_p = &raw const HC as *const f32;
+        let bk_p = &raw const BK as *const f32;
+        let src_p = &raw const SRC as *const f32;
+        let pow_p = &raw const POW as *const f32;
+        let liq_p = &raw const LIQ as *const u8;
+        let row = y * gw;
+        let mut rs = rs_in;
+        let mut ou = *oob_up;
+        let mut oc = *oob_cur;
+        let mut od = *oob_dn;
+        let mut nf_loc = *nf;
+        for c in 0..4usize {
+            let x = x0 + c;
+            let i = row + x;
+            let v = *m_ptr.add(i);
+            let mut t = *t_ptr.add(i) as f64;
+            if oc == 0 && !mat_has_flag(v, FL_BQ) {
+                oc = 1;
+            }
+            let src = *src_p.add(v as usize) as f64;
+            if src != 0.0 && src == src {
+                let pw = *pow_p.add(v as usize) as f64;
+                if pw < 0.0 {
+                    if t > src {
+                        let f = (src - t) * (*hc_p.add(v as usize) as f64);
+                        t += (if f > pw { f } else { pw }) * (*ic_p.add(v as usize) as f64);
+                    }
+                } else {
+                    let mut d = if v == FIRE && (sl_g(sh_sl, i) as f64) >= clean { 900.0 } else { src };
+                    if has_dm && sl_g(dm_sl, i) != 0 {
+                        d = draught;
+                    }
+                    if t < d {
+                        let f = (d - t) * (*hc_p.add(v as usize) as f64);
+                        t += (if f < pw { f } else { pw }) * (*ic_p.add(v as usize) as f64);
+                    }
+                }
+            } else if v == EMPTY {
+                if y > 0 {
+                    let mut up = i - gw;
+                    if x > 0 && x < gw1 {
+                        if (*m_ptr.add(up) == EMPTY && t > *t_ptr.add(up) as f64 + 0.5)
+                            || (*m_ptr.add(up - 1) == EMPTY && t > *t_ptr.add(up - 1) as f64 + 0.5)
+                            || (*m_ptr.add(up + 1) == EMPTY && t > *t_ptr.add(up + 1) as f64 + 0.5)
+                        {
+                            if rng_lt_val::<MODE>(&mut rs, 1288490189) {
+                                up = if rng_lt_val::<MODE>(&mut rs, 0x8000_0000) { up - 1 } else { up + 1 };
+                            }
+                            if *m_ptr.add(up) == EMPTY && t > *t_ptr.add(up) as f64 + 0.5 && rng_lt_val::<MODE>(&mut rs, 3006477108) {
+                                let d = *t_ptr.add(up) as f64;
+                                let sw = t as f32;
+                                *t_ptr.add(up) = sw;
+                                if ou == 0 && sw.to_bits() > bh {
+                                    ou = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                                }
+                                t = d;
+                            }
+                        }
+                    } else if *m_ptr.add(up) == EMPTY && t > *t_ptr.add(up) as f64 + 0.5 && rng_lt_val::<MODE>(&mut rs, 3006477108) {
+                        let d = *t_ptr.add(up) as f64;
+                        let sw = t as f32;
+                        *t_ptr.add(up) = sw;
+                        if ou == 0 && sw.to_bits() > bh {
+                            ou = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                        }
+                        t = d;
+                    }
+                }
+                if y < gh1 {
+                    let dn = i + gw;
+                    if *m_ptr.add(dn) == EMPTY && t < *t_ptr.add(dn) as f64 - 0.5 && rng_lt_val::<MODE>(&mut rs, 3006477108) {
+                        let d = *t_ptr.add(dn) as f64;
+                        let sw = t as f32;
+                        *t_ptr.add(dn) = sw;
+                        if od == 0 && sw.to_bits() > bh {
+                            od = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                        }
+                        t = d;
+                    }
+                }
+                if x < gw1 {
+                    let rt = i + 1;
+                    if *m_ptr.add(rt) == EMPTY
+                        && (t > *t_ptr.add(rt) as f64 + 0.5 || t < *t_ptr.add(rt) as f64 - 0.5)
+                        && rng_lt_val::<MODE>(&mut rs, 1288490189)
+                    {
+                        let d = *t_ptr.add(rt) as f64;
+                        let sw = t as f32;
+                        *t_ptr.add(rt) = sw;
+                        if oc == 0 && sw.to_bits() > bh {
+                            oc = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                        }
+                        t = d;
+                    }
+                }
+            } else if *liq_p.add(v as usize) != 0 && y > 0 {
+                let up = i - gw;
+                if *m_ptr.add(up) == v && t > *t_ptr.add(up) as f64 + 1.0 {
+                    let hit = if v == LAVA {
+                        rng_lt_val::<MODE>(&mut rs, 42949673)
+                    } else {
+                        rng_lt_val::<MODE>(&mut rs, 1073741824)
+                    };
+                    if hit {
+                        let d = *t_ptr.add(up) as f64;
+                        let sw = t as f32;
+                        *t_ptr.add(up) = sw;
+                        ou |= (sw.to_bits() > bh) as u32;
+                        t = d;
+                        let l_up = js_f32(*lat_ptr.add(up));
+                        let l_i = js_f32(*lat_ptr.add(i));
+                        *lat_ptr.add(up) = l_i;
+                        *lat_ptr.add(i) = l_up;
+                        if (l_i.to_bits() << 1) != 0 { ou = 1; }
+                        if (l_up.to_bits() << 1) != 0 { oc = 1; }
+                    }
+                }
+            }
+            let icv = *ic_p.add(v as usize) as f64;
+            let k_row = (v as usize) << MAT_SHIFT;
+            if x < gw1 {
+                let j = i + 1;
+                let tj = *t_ptr.add(j) as f64;
+                let d = tj - t;
+                if d.abs() > 0.05 {
+                    let w = *m_ptr.add(j);
+                    let f = *kp_p.add((k_row | w as usize) & 16383) as f64 * d;
+                    t += f * icv;
+                    let nt = (tj - f * (*ic_p.add(w as usize) as f64)) as f32;
+                    *t_ptr.add(j) = nt;
+                    if oc == 0 && nt.to_bits() > bh {
+                        oc = check_oob(w, nt.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                    }
+                }
+                if v == METAL && *m_ptr.add(j) == METAL {
+                    if nf_loc < n { sl_s(fast_sl, nf_loc, i as i32); } else { sl_s(fast_hi_sl, nf_loc - n, i as i32); }
+                    nf_loc += 1;
+                }
+            }
+            if y < gh1 {
+                let j = i + gw;
+                let tj = *t_ptr.add(j) as f64;
+                let d = tj - t;
+                if d.abs() > 0.05 {
+                    let w = *m_ptr.add(j);
+                    let f = *kp_p.add((k_row | w as usize) & 16383) as f64 * d;
+                    t += f * icv;
+                    let nt = (tj - f * (*ic_p.add(w as usize) as f64)) as f32;
+                    *t_ptr.add(j) = nt;
+                    if od == 0 && nt.to_bits() > bh {
+                        od = check_oob(w, nt.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                    }
+                }
+                if v == METAL && *m_ptr.add(j) == METAL {
+                    if nf_loc < n { sl_s(fast_sl, nf_loc, -(i as i32) - 1); } else { sl_s(fast_hi_sl, nf_loc - n, -(i as i32) - 1); }
+                    nf_loc += 1;
+                }
+            }
+            if x == 0 || x == gw1 || y == 0 || y == gh1 {
+                t += *bk_p.add(v as usize) as f64 * (a_mb - t) * icv;
+            }
+            let st = t as f32;
+            *t_ptr.add(i) = st;
+            if oc == 0 && st.to_bits() > bh {
+                oc = check_oob(v, st.to_bits(), bh, bq_neg_mask, empty_no_phase);
+            }
+        }
+        *nf = nf_loc;
+        *oob_up = ou;
+        *oob_cur = oc;
+        *oob_dn = od;
+        rs
+    }
+}
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn heat_scalar_word_sl(
+    m_sl: &[u8],
+    sh_sl: &[u8],
+    dm_sl: &[u8],
+    t_sl: &mut [f32],
+    lat_sl: &mut [f32],
+    fast_sl: &mut [i32],
+    fast_hi_sl: &mut [i32],
+    x0: usize,
+    y: usize,
+    gw: usize,
+    gw1: usize,
+    gh1: usize,
+    n: usize,
+    a_mb: f64,
+    bh: u32,
+    bq_mask: u128,
+    bq_neg_mask: u128,
+    empty_no_phase: bool,
+    has_dm: bool,
+    clean: f64,
+    draught: f64,
+    rng: &mut LocalRng,
+    nf: &mut usize,
+    oob_up: &mut u32,
+    oob_cur: &mut u32,
+    oob_dn: &mut u32,
+) {
+    if rng.mode == 1 || rng.mode == 2 {
+        if x0 > 0 && x0 + 4 < gw && y > 0 && y < gh1 {
+            rng.state = if rng.mode == 1 {
+                heat_scalar_int_word_mode::<1>(
+                    m_sl, sh_sl, dm_sl, t_sl, lat_sl, fast_sl, fast_hi_sl,
+                    x0, y, gw, n, bh, bq_neg_mask, empty_no_phase, has_dm, clean, draught,
+                    rng.state, nf, oob_up, oob_cur, oob_dn,
+                )
+            } else {
+                heat_scalar_int_word_mode::<2>(
+                    m_sl, sh_sl, dm_sl, t_sl, lat_sl, fast_sl, fast_hi_sl,
+                    x0, y, gw, n, bh, bq_neg_mask, empty_no_phase, has_dm, clean, draught,
+                    rng.state, nf, oob_up, oob_cur, oob_dn,
+                )
+            };
+        } else {
+            rng.state = if rng.mode == 1 {
+                heat_edge_word_mode::<1>(
+                    m_sl, sh_sl, dm_sl, t_sl, lat_sl, fast_sl, fast_hi_sl,
+                    x0, y, gw, gw1, gh1, n, a_mb, bh, bq_neg_mask, empty_no_phase, has_dm, clean, draught,
+                    rng.state, nf, oob_up, oob_cur, oob_dn,
+                )
+            } else {
+                heat_edge_word_mode::<2>(
+                    m_sl, sh_sl, dm_sl, t_sl, lat_sl, fast_sl, fast_hi_sl,
+                    x0, y, gw, gw1, gh1, n, a_mb, bh, bq_neg_mask, empty_no_phase, has_dm, clean, draught,
+                    rng.state, nf, oob_up, oob_cur, oob_dn,
+                )
+            };
+        }
+        return;
+    }
+    let mut k = 0usize;
+    while k < 4 {
+        heat_scalar_cell_sl(
+            m_sl, sh_sl, dm_sl, t_sl, lat_sl, fast_sl, fast_hi_sl,
+            x0 + k, y, gw, gw1, gh1, n, a_mb, bh, bq_mask, bq_neg_mask,
+            empty_no_phase, has_dm, clean, draught, rng, nf,
+            oob_up, oob_cur, oob_dn,
+        );
+        k += 1;
+    }
+}
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn heat_scalar_cell_sl(
+    m_sl: &[u8],
+    sh_sl: &[u8],
+    dm_sl: &[u8],
+    t_sl: &mut [f32],
+    lat_sl: &mut [f32],
+    fast_sl: &mut [i32],
+    fast_hi_sl: &mut [i32],
+    x: usize,
+    y: usize,
+    gw: usize,
+    gw1: usize,
+    gh1: usize,
+    n: usize,
+    a_mb: f64,
+    bh: u32,
+    bq_mask: u128,
+    bq_neg_mask: u128,
+    empty_no_phase: bool,
+    has_dm: bool,
+    clean: f64,
+    draught: f64,
+    rng: &mut LocalRng,
+    nf: &mut usize,
+    oob_up: &mut u32,
+    oob_cur: &mut u32,
+    oob_dn: &mut u32,
+) {
+    unsafe {
+        let kp_p = &raw const KP as *const f32;
+        let ic_p = &raw const IC as *const f32;
+        let hc_p = &raw const HC as *const f32;
+        let bk_p = &raw const BK as *const f32;
+        let src_p = &raw const SRC as *const f32;
+        let pow_p = &raw const POW as *const f32;
+        let liq_p = &raw const LIQ as *const u8;
+        let i = y * gw + x;
+        let v = sl_g(m_sl, i);
+        let mut t = sl_g(t_sl, i) as f64;
+        let bh_cur = if rng.mode == 0 { BAND_HI32 } else { bh };
+        if *oob_cur == 0 && !mat_in_mask(v, bq_mask) {
+            *oob_cur = 1;
+        }
+        let src = *src_p.add(v as usize) as f64;
+        if src != 0.0 && src == src {
+            let pw = *pow_p.add(v as usize) as f64;
+            if pw < 0.0 {
+                if t > src {
+                    let f = (src - t) * (*hc_p.add(v as usize) as f64);
+                    t += (if f > pw { f } else { pw }) * (*ic_p.add(v as usize) as f64);
+                }
+            } else {
+                let mut d = if v == FIRE && (sl_g(sh_sl, i) as f64) >= clean { 900.0 } else { src };
+                if has_dm && sl_g(dm_sl, i) != 0 {
+                    d = if rng.mode == 0 { W_DRAUGHT } else { draught };
+                }
+                if t < d {
+                    let f = (d - t) * (*hc_p.add(v as usize) as f64);
+                    t += (if f < pw { f } else { pw }) * (*ic_p.add(v as usize) as f64);
+                }
+            }
+        } else if v == EMPTY {
+            if y > 0 {
+                let mut up = i - gw;
+                if x > 0 && x < gw1 {
+                    if (sl_g(m_sl, up) == EMPTY && t > sl_g(t_sl, up) as f64 + 0.5)
+                        || (sl_g(m_sl, up - 1) == EMPTY && t > sl_g(t_sl, up - 1) as f64 + 0.5)
+                        || (sl_g(m_sl, up + 1) == EMPTY && t > sl_g(t_sl, up + 1) as f64 + 0.5)
+                    {
+                        if rng.lt_03() {
+                            up = if rng.lt_05() { up - 1 } else { up + 1 };
+                        }
+                        if sl_g(m_sl, up) == EMPTY && t > sl_g(t_sl, up) as f64 + 0.5 && rng.lt_07() {
+                            let d = sl_g(t_sl, up) as f64;
+                            let sw = t as f32;
+                            sl_s(t_sl, up, sw);
+                            if *oob_up == 0 && sw.to_bits() > bh_cur {
+                                *oob_up = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                            }
+                            t = d;
+                        }
+                    }
+                } else if sl_g(m_sl, up) == EMPTY && t > sl_g(t_sl, up) as f64 + 0.5 && rng.lt_07() {
+                    let d = sl_g(t_sl, up) as f64;
+                    let sw = t as f32;
+                    sl_s(t_sl, up, sw);
+                    if *oob_up == 0 && sw.to_bits() > bh_cur {
+                        *oob_up = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                    }
+                    t = d;
+                }
+            }
+            if y < gh1 {
+                let up = i + gw;
+                if sl_g(m_sl, up) == EMPTY && t < sl_g(t_sl, up) as f64 - 0.5 && rng.lt_07() {
+                    let d = sl_g(t_sl, up) as f64;
+                    let sw = t as f32;
+                    sl_s(t_sl, up, sw);
+                    if *oob_dn == 0 && sw.to_bits() > bh_cur {
+                        *oob_dn = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                    }
+                    t = d;
+                }
+            }
+            if x < gw1 {
+                let up = i + 1;
+                if sl_g(m_sl, up) == EMPTY
+                    && (t > sl_g(t_sl, up) as f64 + 0.5 || t < sl_g(t_sl, up) as f64 - 0.5)
+                    && rng.lt_03()
+                {
+                    let d = sl_g(t_sl, up) as f64;
+                    let sw = t as f32;
+                    sl_s(t_sl, up, sw);
+                    if *oob_cur == 0 && sw.to_bits() > bh_cur {
+                        *oob_cur = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
+                    }
+                    t = d;
+                }
+            }
+        } else if *liq_p.add(v as usize) != 0
+            && y > 0
+            && sl_g(m_sl, i - gw) == v
+            && t > sl_g(t_sl, i - gw) as f64 + 1.0
+            && (if v == LAVA { rng.lt_01() } else { rng.lt_25() })
+        {
+            let up = i - gw;
+            let d = sl_g(t_sl, up) as f64;
+            let sw = t as f32;
+            sl_s(t_sl, up, sw);
+            *oob_up |= (sw.to_bits() > bh_cur) as u32;
+            t = d;
+            let l_up = js_f32(sl_g(lat_sl, up));
+            let l_i = js_f32(sl_g(lat_sl, i));
+            sl_s(lat_sl, up, l_i);
+            sl_s(lat_sl, i, l_up);
+            if (l_i.to_bits() << 1) != 0 {
+                *oob_up = 1;
+            }
+            if (l_up.to_bits() << 1) != 0 {
+                *oob_cur = 1;
+            }
+        }
+        let icv = *ic_p.add(v as usize) as f64;
+        if x < gw1 {
+            let j = i + 1;
+            let tj = sl_g(t_sl, j) as f64;
+            let d = tj - t;
+            if d > 0.05 || d < -0.05 {
+                let w = sl_g(m_sl, j) as usize;
+                let f = *kp_p.add((((v as usize) << MAT_SHIFT) | w) & 16383) as f64 * d;
+                t += f * icv;
+                let nt = (tj - f * (*ic_p.add(w) as f64)) as f32;
+                sl_s(t_sl, j, nt);
+                if *oob_cur == 0 && nt.to_bits() > bh_cur {
+                    *oob_cur = is_oob_cold(w as u8, nt.to_bits(), bh_cur, bq_neg_mask, empty_no_phase);
+                }
+            }
+            if v == METAL && sl_g(m_sl, j) == METAL {
+                let k = *nf;
+                if k < n {
+                    sl_s(fast_sl, k, i as i32);
+                } else {
+                    sl_s(fast_hi_sl, k - n, i as i32);
+                }
+                *nf = k + 1;
+            }
+        }
+        if y < gh1 {
+            let j = i + gw;
+            let tj = sl_g(t_sl, j) as f64;
+            let d = tj - t;
+            if d > 0.05 || d < -0.05 {
+                let w = sl_g(m_sl, j) as usize;
+                let f = *kp_p.add((((v as usize) << MAT_SHIFT) | w) & 16383) as f64 * d;
+                t += f * icv;
+                let nt = (tj - f * (*ic_p.add(w) as f64)) as f32;
+                sl_s(t_sl, j, nt);
+                if *oob_dn == 0 && nt.to_bits() > bh_cur {
+                    *oob_dn = is_oob_cold(w as u8, nt.to_bits(), bh_cur, bq_neg_mask, empty_no_phase);
+                }
+            }
+            if v == METAL && sl_g(m_sl, j) == METAL {
+                let k = *nf;
+                if k < n {
+                    sl_s(fast_sl, k, -(i as i32) - 1);
+                } else {
+                    sl_s(fast_hi_sl, k - n, -(i as i32) - 1);
+                }
+                *nf = k + 1;
+            }
+        }
+        if x == 0 || x == gw1 || y == 0 || y == gh1 {
+            let amb_cur = if rng.mode == 0 { AMBIENT } else { a_mb };
+            t += *bk_p.add(v as usize) as f64 * (amb_cur - t) * icv;
+        }
+        let st = t as f32;
+        sl_s(t_sl, i, st);
+        if *oob_cur == 0 && st.to_bits() > bh_cur {
+            *oob_cur = is_oob_cold(v, st.to_bits(), bh_cur, bq_neg_mask, empty_no_phase);
+        }
+    }
+}
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn heat_row_top_sl<const MODE: u8>(
+    m_sl: &[u8],
+    sh_sl: &[u8],
+    dm_sl: &[u8],
+    t_sl: &mut [f32],
+    lat_sl: &mut [f32],
+    fast_sl: &mut [i32],
+    fast_hi_sl: &mut [i32],
+    gw: usize,
+    gh1: usize,
+    n: usize,
+    a_mb: f64,
+    bh: u32,
+    bq_mask: u128,
+    bq_neg_mask: u128,
+    empty_no_phase: bool,
+    has_dm: bool,
+    clean: f64,
+    draught: f64,
+    rng: &mut LocalRng,
+    nf: &mut usize,
+    oob_cur: &mut u32,
+    oob_dn: &mut u32,
+) {
+    unsafe {
+        let gw1 = gw - 1;
+        let m_ptr = m_sl.as_ptr();
+        let t_ptr = t_sl.as_mut_ptr();
+        let kp_p = &raw const KP as *const f32;
+        let ic_p = &raw const IC as *const f32;
+        let bk0 = *(&raw const BK as *const f32) as f64;
+        let ic0 = *ic_p as f64;
+        let k00 = *kp_p as f64;
+        let use_kic = is_pow2_f64(ic0) && k00.abs() > 1e-100 && k00.abs() < 1e100;
+        let k00ic = k00 * ic0;
+        let mut rs = rng.state;
+        let mut oc = *oob_cur;
+        let mut od = *oob_dn;
+        let mut oob_up_dummy = 0u32;
+        let empty_bq = empty_no_phase || mat_has_flag(EMPTY, FL_BQ);
+        let mut x = 0usize;
+        while x < gw {
+            if *m_ptr.add(x) != EMPTY {
+                rng.state = rs;
+                heat_scalar_cell_sl(
+                    m_sl, sh_sl, dm_sl, t_sl, lat_sl, fast_sl, fast_hi_sl,
+                    x, 0, gw, gw1, gh1, n, a_mb, bh, bq_mask, bq_neg_mask,
+                    empty_no_phase, has_dm, clean, draught, rng, nf,
+                    &mut oob_up_dummy, &mut oc, &mut od,
+                );
+                rs = rng.state;
+                x += 1;
+                continue;
+            }
+            if oc == 0 && !empty_bq {
+                oc = 1;
+            }
+            let mut t = *t_ptr.add(x) as f64;
+            let dn = x + gw;
+            let wn = *m_ptr.add(dn) as usize;
+            let mut td = *t_ptr.add(dn) as f64;
+            let mut dn_dirty = false;
+            if wn == 0 && t < td - 0.5 && rng_lt_val::<MODE>(&mut rs, 3006477108) {
+                let sw = t as f32;
+                t = td;
+                td = sw as f64;
+                dn_dirty = true;
+            }
+            if x < gw1 {
+                let rt = x + 1;
+                let wr = *m_ptr.add(rt) as usize;
+                let mut tr = *t_ptr.add(rt) as f64;
+                let mut rt_dirty = false;
+                if wr == 0 && ((t > tr + 0.5) | (t < tr - 0.5)) && rng_lt_val::<MODE>(&mut rs, 1288490189) {
+                    let sw = t as f32;
+                    t = tr;
+                    tr = sw as f64;
+                    rt_dirty = true;
+                }
+                let d = tr - t;
+                if d.abs() > 0.05 {
+                    if wr == 0 {
+                        let df = if use_kic { k00ic * d } else { (k00 * d) * ic0 };
+                        t += df;
+                        tr = (tr - df) as f32 as f64;
+                    } else {
+                        let f = *kp_p.add(wr) as f64 * d;
+                        t += f * ic0;
+                        tr = (tr - f * (*ic_p.add(wr) as f64)) as f32 as f64;
+                    }
+                    rt_dirty = true;
+                }
+                if rt_dirty {
+                    let nt = tr as f32;
+                    *t_ptr.add(rt) = nt;
+                    if oc == 0 && nt.to_bits() > bh {
+                        oc = check_oob(wr as u8, nt.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                    }
+                }
+            }
+            let d = td - t;
+            if d.abs() > 0.05 {
+                if wn == 0 {
+                    let df = if use_kic { k00ic * d } else { (k00 * d) * ic0 };
+                    t += df;
+                    td = (td - df) as f32 as f64;
+                } else {
+                    let f = *kp_p.add(wn) as f64 * d;
+                    t += f * ic0;
+                    td = (td - f * (*ic_p.add(wn) as f64)) as f32 as f64;
+                }
+                dn_dirty = true;
+            }
+            if dn_dirty {
+                let nb = td as f32;
+                *t_ptr.add(dn) = nb;
+                if od == 0 && nb.to_bits() > bh {
+                    od = check_oob(wn as u8, nb.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                }
+            }
+            t += bk0 * (a_mb - t) * ic0;
+            let st = t as f32;
+            *t_ptr.add(x) = st;
+            oc |= if empty_no_phase {
+                ((st.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32
+            } else {
+                (st.to_bits() > bh) as u32
+            };
+            x += 1;
+        }
+        rng.state = rs;
+        *oob_cur = oc;
+        *oob_dn = od;
+    }
+}
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn heat_row_bot_sl(
+    m_sl: &[u8],
+    sh_sl: &[u8],
+    dm_sl: &[u8],
+    t_sl: &mut [f32],
+    lat_sl: &mut [f32],
+    fast_sl: &mut [i32],
+    fast_hi_sl: &mut [i32],
+    gw: usize,
+    gh1: usize,
+    n: usize,
+    a_mb: f64,
+    bh: u32,
+    bq_mask: u128,
+    bq_neg_mask: u128,
+    empty_no_phase: bool,
+    has_dm: bool,
+    clean: f64,
+    draught: f64,
+    rng: &mut LocalRng,
+    nf: &mut usize,
+    oob_up: &mut u32,
+    oob_cur: &mut u32,
+) {
+    unsafe {
+        let gw1 = gw - 1;
+        let row = gh1 * gw;
+        let m_ptr = m_sl.as_ptr();
+        let t_ptr = t_sl.as_mut_ptr();
+        let kp_p = &raw const KP as *const f32;
+        let ic_p = &raw const IC as *const f32;
+        let bk_p = &raw const BK as *const f32;
+        let mut oc = *oob_cur;
+        let mut oob_dn_dummy = 0u32;
+        let mut x = 0usize;
+        while x < gw {
+            let i = row + x;
+            let v = *m_ptr.add(i);
+            if !mat_has_flag(v, FL_SOLID_SIMPLE) {
+                heat_scalar_cell_sl(
+                    m_sl, sh_sl, dm_sl, t_sl, lat_sl, fast_sl, fast_hi_sl,
+                    x, gh1, gw, gw1, gh1, n, a_mb, bh, bq_mask, bq_neg_mask,
+                    empty_no_phase, has_dm, clean, draught, rng, nf,
+                    oob_up, &mut oc, &mut oob_dn_dummy,
+                );
+                x += 1;
+                continue;
+            }
+            if oc == 0 && !mat_has_flag(v, FL_BQ) {
+                oc = 1;
+            }
+            let mut t = *t_ptr.add(i) as f64;
+            let icv = *ic_p.add(v as usize) as f64;
+            if x < gw1 {
+                let j = i + 1;
+                let tj = *t_ptr.add(j) as f64;
+                let d = tj - t;
+                if d.abs() > 0.05 {
+                    let w = *m_ptr.add(j) as usize;
+                    let f = *kp_p.add((((v as usize) << MAT_SHIFT) | w) & 16383) as f64 * d;
+                    t += f * icv;
+                    let nt = (tj - f * (*ic_p.add(w) as f64)) as f32;
+                    *t_ptr.add(j) = nt;
+                    if oc == 0 && nt.to_bits() > bh {
+                        oc = check_oob(w as u8, nt.to_bits(), bh, bq_neg_mask, empty_no_phase);
+                    }
+                }
+            }
+            t += *bk_p.add(v as usize) as f64 * (a_mb - t) * icv;
+            let st = t as f32;
+            *t_ptr.add(i) = st;
+            if oc == 0 && st.to_bits() > bh {
+                oc = check_oob(v, st.to_bits(), bh, bq_neg_mask, empty_no_phase);
+            }
+            x += 1;
+        }
+        *oob_cur = oc;
+    }
+}
 fn heat_step(g: &G) {
     let gw = g.gw as usize;
     let gh = g.gh as usize;
@@ -2895,34 +4355,37 @@ fn heat_step(g: &G) {
     let gh1 = gh - 1;
     let a_mb = unsafe { AMBIENT };
     let ab = unsafe { AMB32 };
-    let aq_mask = unsafe { AQ_MASK };
     let iq_mask = unsafe { IQ_MASK };
     let bq_mask = unsafe { BQ_MASK };
     let bq_neg_mask = unsafe { BQ_NEG_MASK };
     let empty_no_phase = unsafe { EMPTY_NO_PHASE };
     let no_conv_mask = unsafe { NO_CONV_MASK };
     let solid_simple_mask = unsafe { SOLID_SIMPLE_MASK };
-    let liq_simple_mask = unsafe { LIQ_SIMPLE_MASK };
     let bh = unsafe { BAND_HI32 };
     let airw = unsafe { AIRW };
-    #[cfg(target_feature = "simd128")]
-    let (use_kic0, k00ic, kic0_ok, iq_v, bq_v, bq_neg_v, no_conv_v, solid_simple_v, bh_v, e9_v) = unsafe {
+    let (k00, ic0, use_kic0, k00ic, kic0_ok) = unsafe {
         let k = *KP.get_unchecked(0) as f64;
         let ic = *IC.get_unchecked(0) as f64;
         let kic = k * ic;
         (
+            k,
+            ic,
             is_pow2_f64(ic) && k.abs() > 1e-100 && k.abs() < 1e100,
             kic,
             k.is_finite() && ic.is_finite() && kic >= 0.0 && kic <= 0.05,
-            mask_to_v128(iq_mask),
-            mask_to_v128(bq_mask),
-            mask_to_v128(bq_neg_mask),
-            mask_to_v128(no_conv_mask),
-            mask_to_v128(solid_simple_mask),
-            u32x4_splat(bh),
-            f32x4_splat(1.0e9),
         )
     };
+    #[cfg(target_feature = "simd128")]
+    let (iq_v, bq_v, bq_neg_v, solid_simple_v, bh_v, e9_v, ab_v, quiet_v) = (
+        mask_to_v128(iq_mask),
+        mask_to_v128(bq_mask),
+        mask_to_v128(bq_neg_mask),
+        mask_to_v128(solid_simple_mask),
+        u32x4_splat(bh),
+        f32x4_splat(1.0e9),
+        i32x4_splat(ab as i32),
+        f32x4_splat(QUIET_DIFF),
+    );
 
     // The heat pass reads its neighbours live, so it only needs one flag per row for phase changes.
     let mut nf: usize = 0;
@@ -2940,113 +4403,222 @@ fn heat_step(g: &G) {
         let fast_sl = unsafe { core::slice::from_raw_parts_mut(g.fast.p, n) };
         let fast_hi_sl = unsafe { core::slice::from_raw_parts_mut(g.fast_hi.p, n) };
         let may_sl = unsafe { core::slice::from_raw_parts_mut(g.may_phase.p, gh) };
-        let kp_p = &raw const KP as *const f32;
-        let ic_p = &raw const IC as *const f32;
-        let hc_p = &raw const HC as *const f32;
-        let bk_p = &raw const BK as *const f32;
-        let src_p = &raw const SRC as *const f32;
-        let pow_p = &raw const POW as *const f32;
-        let liq_p = &raw const LIQ as *const u8;
         let has_dm = g.has_dmask;
         let clean = unsafe { CLEAN };
         let draught = unsafe { W_DRAUGHT };
         let mut rng = LocalRng::load();
         let pure_s1 = rng.mode != 0;
         // 1) Recount material changes (32-byte XOR skip) before any neighbour exchanges heat.
-        let mut j = 0;
-        #[cfg(target_feature = "simd128")]
-        while j + 32 <= n {
-            unsafe {
-                let d0 = v128_xor(v128_load_sl(m_sl, j), v128_load_sl(hm_sl, j));
-                let d1 = v128_xor(v128_load_sl(m_sl, j + 16), v128_load_sl(hm_sl, j + 16));
-                if v128_any_true(v128_or(d0, d1)) {
-                    let mut diff0 = i8x16_bitmask(i8x16_ne(d0, u8x16_splat(0)));
-                    while diff0 != 0 {
-                        let k = diff0.trailing_zeros() as usize;
-                        diff0 &= diff0 - 1;
-                        recount_cell_sl(m_sl, aux_sl, sh_sl, hm_sl, ha_sl, hs_sl, t_sl, lat_sl, j + k);
-                    }
-                    let mut diff1 = i8x16_bitmask(i8x16_ne(d1, u8x16_splat(0)));
-                    while diff1 != 0 {
-                        let k = diff1.trailing_zeros() as usize;
-                        diff1 &= diff1 - 1;
-                        recount_cell_sl(m_sl, aux_sl, sh_sl, hm_sl, ha_sl, hs_sl, t_sl, lat_sl, j + 16 + k);
-                    }
-                }
-            }
-            j += 32;
-        }
-        #[cfg(target_feature = "simd128")]
-        while j + 16 <= n {
-            unsafe {
-                let d0 = v128_xor(v128_load_sl(m_sl, j), v128_load_sl(hm_sl, j));
-                if v128_any_true(d0) {
-                    let mut diff = i8x16_bitmask(i8x16_ne(d0, u8x16_splat(0)));
-                    while diff != 0 {
-                        let k = diff.trailing_zeros() as usize;
-                        diff &= diff - 1;
-                        recount_cell_sl(m_sl, aux_sl, sh_sl, hm_sl, ha_sl, hs_sl, t_sl, lat_sl, j + k);
-                    }
-                }
-            }
-            j += 16;
-        }
-        while j < n {
-            if unsafe { sl_g(m_sl, j) != sl_g(hm_sl, j) } {
-                recount_cell_sl(m_sl, aux_sl, sh_sl, hm_sl, ha_sl, hs_sl, t_sl, lat_sl, j);
-            }
-            j += 1;
-        }
+        heat_recount_pass(m_sl, aux_sl, sh_sl, hm_sl, ha_sl, hs_sl, t_sl, lat_sl, n);
         // 2) Zero-branch per-row lat scan into may_sl[y]
-        for y in 0..gh {
-            let row = y * gw;
-            #[cfg(target_feature = "simd128")]
-            let has_lat = unsafe {
-                let mut acc = u32x4_splat(0);
-                let mut x = 0usize;
-                while x + 16 <= gw {
-                    let a = v128_or(v128_load_sl(lat_sl, row + x), v128_load_sl(lat_sl, row + x + 4));
-                    let b = v128_or(v128_load_sl(lat_sl, row + x + 8), v128_load_sl(lat_sl, row + x + 12));
-                    acc = v128_or(acc, v128_or(a, b));
-                    x += 16;
-                }
-                while x + 4 <= gw {
-                    acc = v128_or(acc, v128_load_sl(lat_sl, row + x));
-                    x += 4;
-                }
-                let mut nz = v128_any_true(i32x4_shl(acc, 1));
-                while x < gw {
-                    if (sl_g(lat_sl, row + x).to_bits() << 1) != 0 {
-                        nz = true;
-                    }
-                    x += 1;
-                }
-                nz
-            };
-            #[cfg(not(target_feature = "simd128"))]
-            let has_lat = {
-                let mut nz = false;
-                for x in 0..gw {
-                    if (unsafe { sl_g(lat_sl, row + x) }.to_bits() << 1) != 0 {
-                        nz = true;
-                        break;
-                    }
-                }
-                nz
-            };
-            unsafe { sl_s(may_sl, y, has_lat as u8) };
-        }
+        heat_lat_scan_pass(lat_sl, may_sl, gw, gh);
         for y in 0..gh {
             let row = y * gw;
             let mut oob_up: u32 = 0;
             let mut oob_cur: u32 = unsafe { sl_g(may_sl, y) } as u32;
             let mut oob_dn: u32 = 0;
-            let mut x: usize = 0;
-            while x < gw {
-                let i = row + x;
-                if pure_s1 && (x & 3) == 0 {
-                    #[cfg(target_feature = "simd128")]
-                    if (x & 15) == 4 && y > 0 && y < gh1 && x + 16 < gw {
+            if y == 0 && pure_s1 && airw && gh > 1 && (rng.mode == 1 || rng.mode == 2) {
+                if rng.mode == 1 {
+                    heat_row_top_sl::<1>(
+                        m_sl, sh_sl, dm_sl, t_sl, lat_sl, fast_sl, fast_hi_sl,
+                        gw, gh1, n, a_mb, bh, bq_mask, bq_neg_mask,
+                        empty_no_phase, has_dm, clean, draught, &mut rng, &mut nf,
+                        &mut oob_cur, &mut oob_dn,
+                    );
+                } else {
+                    heat_row_top_sl::<2>(
+                        m_sl, sh_sl, dm_sl, t_sl, lat_sl, fast_sl, fast_hi_sl,
+                        gw, gh1, n, a_mb, bh, bq_mask, bq_neg_mask,
+                        empty_no_phase, has_dm, clean, draught, &mut rng, &mut nf,
+                        &mut oob_cur, &mut oob_dn,
+                    );
+                }
+                if oob_cur != 0 {
+                    unsafe { sl_s(may_sl, 0, 1) };
+                }
+                if oob_dn != 0 {
+                    unsafe { sl_s(may_sl, 1, 1) };
+                }
+                continue;
+            }
+            if y == gh1 && pure_s1 && gh > 1 {
+                heat_row_bot_sl(
+                    m_sl, sh_sl, dm_sl, t_sl, lat_sl, fast_sl, fast_hi_sl,
+                    gw, gh1, n, a_mb, bh, bq_mask, bq_neg_mask,
+                    empty_no_phase, has_dm, clean, draught, &mut rng, &mut nf,
+                    &mut oob_up, &mut oob_cur,
+                );
+                if oob_cur != 0 {
+                    unsafe { sl_s(may_sl, gh1, 1) };
+                }
+                if oob_up != 0 {
+                    unsafe { sl_s(may_sl, gh1 - 1, 1) };
+                }
+                continue;
+            }
+            #[cfg(target_feature = "simd128")]
+            if pure_s1 && y > 0 && y < gh1 && gw >= 24 && (gw & 3) == 0 {
+                macro_rules! int_word {
+                    ($wi:expr, $wx:expr) => {{
+                        let wi = $wi;
+                        let wx = $wx;
+                        let wq = unsafe { sl_g(m32_sl, wi >> 2) };
+                        let tv = unsafe { v128_load_sl(t_sl, wi) };
+                        let is_amb = i32x4_all_true(i32x4_eq(tv, ab_v))
+                            && (unsafe { word_flags(wq) } & FL_AQ) != 0
+                            && unsafe { sl_g(t_sl, wi + 4) }.to_bits() == ab
+                            && unsafe { word_t_amb(t_sl, wi + gw, ab) }
+                            && unsafe { word_t_amb(t_sl, wi - gw, ab) }
+                            && unsafe { sl_g(t_sl, wi - gw - 1) }.to_bits() == ab
+                            && unsafe { sl_g(t_sl, wi - gw + 4) }.to_bits() == ab;
+                        if !is_amb {
+                            let (bv, dr, maybe_idle) = unsafe {
+                                let rv = v128_load_sl(t_sl, wi + 1);
+                                let bv = v128_load_sl(t_sl, wi + gw);
+                                let dr = f32x4_abs(f32x4_sub(rv, tv));
+                                let db = f32x4_abs(f32x4_sub(bv, tv));
+                                let mi = i32x4_all_true(v128_and(f32x4_le(dr, quiet_v), f32x4_le(db, quiet_v)));
+                                (bv, dr, mi)
+                            };
+                            if wq == 0 && airw {
+                                if maybe_idle
+                                    && unsafe { mat_has_flag(EMPTY, FL_IQ) }
+                                    && idle_word_sl(m_sl, t_sl, wi, gw, 0, no_conv_mask, unsafe { &LIQ }, tv)
+                                {
+                                    if oob_cur == 0 {
+                                        let ok = if empty_no_phase {
+                                            i32x4_all_true(u32x4_le(f32x4_abs(tv), e9_v))
+                                        } else {
+                                            (unsafe { mat_has_flag(EMPTY, FL_BQ) }) && i32x4_all_true(u32x4_le(tv, bh_v))
+                                        };
+                                        if !ok {
+                                            oob_cur = 1;
+                                        }
+                                    }
+                                } else {
+                                    if oob_cur == 0 && !empty_no_phase && !unsafe { mat_has_flag(EMPTY, FL_BQ) } {
+                                        oob_cur = 1;
+                                    }
+                                    air_word_sl::<false>(
+                                        m_sl, m32_sl, t_sl, wi, gw, unsafe { &KP }, unsafe { &IC },
+                                        k00, ic0, use_kic0, k00ic, kic0_ok, bh, &mut rng,
+                                        tv, bv, dr,
+                                        &mut oob_up, &mut oob_cur, &mut oob_dn,
+                                    );
+                                }
+                            } else {
+                                let wf = unsafe { word_flags(wq) };
+                                if maybe_idle
+                                    && (wf & FL_IQ) != 0
+                                    && idle_word_sl(m_sl, t_sl, wi, gw, wq, no_conv_mask, unsafe { &LIQ }, tv)
+                                {
+                                    if oob_cur == 0 {
+                                        let ok = if i32x4_all_true(u32x4_le(tv, bh_v)) {
+                                            (wf & FL_BQ) != 0
+                                        } else {
+                                            (wf & FL_BQ_NEG) != 0 && i32x4_all_true(u32x4_le(f32x4_abs(tv), bh_v))
+                                        };
+                                        if !ok {
+                                            oob_cur = 1;
+                                        }
+                                    }
+                                } else if (wf & FL_SOLID_SIMPLE) != 0 {
+                                    if oob_cur == 0 && (wf & FL_BQ) == 0 {
+                                        oob_cur = 1;
+                                    }
+                                    solid_word_sl(
+                                        m_sl, m32_sl, t_sl, wi, gw, wq, unsafe { &KP }, unsafe { &IC }, bh,
+                                        tv, bv, dr,
+                                        &mut oob_cur, &mut oob_dn,
+                                    );
+                                } else if airw && (wf & FL_AIR_SOLID) != 0 && (rng.mode == 1 || rng.mode == 2) {
+                                    if oob_cur == 0 && (wf & FL_BQ) == 0 {
+                                        oob_cur = 1;
+                                    }
+                                    unsafe {
+                                        mix_air_solid_word_sl(
+                                            m_sl.as_ptr(), m_sl.len(), t_sl.as_mut_ptr(), t_sl.len(),
+                                            wi, gw, wq, bh, bq_neg_mask, empty_no_phase, &mut rng,
+                                            tv, bv,
+                                            &mut oob_up, &mut oob_cur, &mut oob_dn,
+                                        );
+                                    }
+                                } else {
+                                    let mut handled = false;
+                                    if (wf & FL_LIQ_SIMPLE) != 0 {
+                                        let lv = (wq & 0xFF) as u8;
+                                        if wq == (lv as u32).wrapping_mul(0x0101_0101) {
+                                            let up_w = unsafe { sl_g(m32_sl, (wi - gw) >> 2) };
+                                            let ux = up_w ^ wq;
+                                            let any_up_same = (ux.wrapping_sub(0x0101_0101) & !ux & 0x8080_8080) != 0;
+                                            let no_conv = if !any_up_same {
+                                                true
+                                            } else if up_w == wq && i32x4_all_true(f32x4_eq(tv, tv)) {
+                                                let uv = unsafe { v128_load_sl(t_sl, wi - gw) };
+                                                let m1 = f32x4_max(tv, i32x4_shuffle::<1, 0, 3, 2>(tv, tv));
+                                                let m2 = f32x4_max(m1, i32x4_shuffle::<2, 3, 0, 1>(m1, m1));
+                                                let tm64 = f64x2_promote_low_f32x4(m2);
+                                                let u01 = f64x2_promote_low_f32x4(uv);
+                                                let u23 = f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(uv, uv));
+                                                let one = f64x2_splat(1.0);
+                                                i64x2_all_true(v128_and(
+                                                    f64x2_le(tm64, f64x2_add(u01, one)),
+                                                    f64x2_le(tm64, f64x2_add(u23, one)),
+                                                ))
+                                            } else {
+                                                false
+                                            };
+                                            if no_conv {
+                                                if oob_cur == 0 && (wf & FL_BQ) == 0 {
+                                                    oob_cur = 1;
+                                                }
+                                                solid_word_sl(
+                                                    m_sl, m32_sl, t_sl, wi, gw, wq, unsafe { &KP }, unsafe { &IC }, bh,
+                                                    tv, bv, dr,
+                                                    &mut oob_cur, &mut oob_dn,
+                                                );
+                                                handled = true;
+                                            }
+                                        }
+                                    }
+                                    if !handled {
+                                        heat_scalar_word_sl(
+                                            m_sl, sh_sl, dm_sl, t_sl, lat_sl, fast_sl, fast_hi_sl,
+                                            wx, y, gw, gw1, gh1, n, a_mb, bh, bq_mask, bq_neg_mask,
+                                            empty_no_phase, has_dm, clean, draught, &mut rng, &mut nf,
+                                            &mut oob_up, &mut oob_cur, &mut oob_dn,
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }};
+                }
+                /* Left edge word x = 0..3 */
+                {
+                    let wq0 = unsafe { sl_g(m32_sl, row >> 2) };
+                    let tv0 = unsafe { v128_load_sl(t_sl, row) };
+                    let amb0 = i32x4_all_true(i32x4_eq(tv0, ab_v))
+                        && (unsafe { word_flags(wq0) } & FL_AQ) != 0
+                        && unsafe { sl_g(t_sl, row + 4) }.to_bits() == ab
+                        && unsafe { word_t_amb(t_sl, row + gw, ab) }
+                        && unsafe { word_t_amb(t_sl, row - gw, ab) }
+                        && unsafe { sl_g(t_sl, row - gw + 4) }.to_bits() == ab;
+                    if !amb0 {
+                        heat_scalar_word_sl(
+                            m_sl, sh_sl, dm_sl, t_sl, lat_sl, fast_sl, fast_hi_sl,
+                            0, y, gw, gw1, gh1, n, a_mb, bh, bq_mask, bq_neg_mask,
+                            empty_no_phase, has_dm, clean, draught, &mut rng, &mut nf,
+                            &mut oob_up, &mut oob_cur, &mut oob_dn,
+                        );
+                    }
+                }
+                /* Interior 16-cell blocks x = 4, 20, 36, ... and tail interior words */
+                let mut x: usize = 4;
+                while x + 4 < gw {
+                    let mut end_x = gw - 4;
+                    if x + 16 < gw {
+                        let i = row + x;
                         let mv = unsafe { v128_load_sl(m_sl, i) };
                         let sky = airw && !v128_any_true(mv);
                         if sky {
@@ -3088,7 +4660,7 @@ fn heat_step(g: &G) {
                                             let ok = if empty_no_phase {
                                                 (tb & 0x7fff_ffff) <= 0x4cbe_bc20
                                             } else {
-                                                mat_in_mask(EMPTY, bq_mask) && tb <= bh
+                                                (unsafe { mat_has_flag(EMPTY, FL_BQ) }) && tb <= bh
                                             };
                                             oob_cur = (!ok) as u32;
                                         }
@@ -3107,7 +4679,7 @@ fn heat_step(g: &G) {
                                                 v128_and(u32x4_le(f32x4_abs(v2), e9_v), u32x4_le(f32x4_abs(v3), e9_v)),
                                             ))
                                         } else {
-                                            mat_in_mask(EMPTY, bq_mask)
+                                            (unsafe { mat_has_flag(EMPTY, FL_BQ) })
                                                 && i32x4_all_true(v128_and(
                                                     v128_and(u32x4_le(v0, bh_v), u32x4_le(v1, bh_v)),
                                                     v128_and(u32x4_le(v2, bh_v), u32x4_le(v3, bh_v)),
@@ -3126,7 +4698,7 @@ fn heat_step(g: &G) {
                                     (sl_g(m_sl, i - gw - 1) | sl_g(m_sl, i - gw + 16) | sl_g(m_sl, i + 16)) == 0
                             };
                             if open {
-                                if oob_cur == 0 && !empty_no_phase && !mat_in_mask(EMPTY, bq_mask) {
+                                if oob_cur == 0 && !empty_no_phase && !unsafe { mat_has_flag(EMPTY, FL_BQ) } {
                                     oob_cur = 1;
                                 }
                                 if rng.mode == 1 && empty_no_phase && use_kic0 && kic0_ok {
@@ -3144,14 +4716,14 @@ fn heat_step(g: &G) {
                                 } else {
                                     open_block16_sl(
                                         m_sl, m32_sl, t_sl, i, gw,
-                                        k00ic, use_kic0, kic0_ok, bh, empty_no_phase, &mut rng,
+                                        k00, ic0, k00ic, use_kic0, kic0_ok, bh, empty_no_phase, &mut rng,
                                         &mut oob_up, &mut oob_cur, &mut oob_dn,
                                     );
                                 }
                                 x += 16;
                                 continue;
                             }
-                        } else if !v128_any_true(v128_not_in_mask_16(mv, iq_v)) {
+                        } else if !v128_any_true(v128_not_in_mask_16(mv, solid_simple_v)) {
                             let t = unsafe { sl_g(t_sl, i) };
                             let t1 = unsafe { sl_g(t_sl, i + 1) };
                             let tg = unsafe { sl_g(t_sl, i + gw) };
@@ -3170,9 +4742,8 @@ fn heat_step(g: &G) {
                                 x += 16;
                                 continue;
                             }
-                            let no_conv = !v128_any_true(v128_not_in_mask_16(mv, no_conv_v));
                             if (t1 - t).abs() <= QUIET_DIFF && (tg - t).abs() <= QUIET_DIFF {
-                                let (is_q, v0, v1, v2, v3) = quiet16_no_bh(t_sl, i, gw, no_conv);
+                                let (is_q, v0, v1, v2, v3) = quiet16_no_bh(t_sl, i, gw, true);
                                 if is_q {
                                     if oob_cur == 0 {
                                         let pos_ok = i32x4_all_true(v128_and(
@@ -3194,331 +4765,81 @@ fn heat_step(g: &G) {
                                     continue;
                                 }
                             }
-                            if no_conv && !v128_any_true(v128_not_in_mask_16(mv, solid_simple_v)) {
-                                if oob_cur == 0 && v128_any_true(v128_not_in_mask_16(mv, bq_v)) {
-                                    oob_cur = 1;
-                                }
-                                unsafe {
-                                    solid_block16_sl(
-                                        m_sl, m32_sl, t_sl, i, gw, bh, bq_neg_mask,
-                                        &mut oob_cur, &mut oob_dn,
-                                    );
+                            if oob_cur == 0 && v128_any_true(v128_not_in_mask_16(mv, bq_v)) {
+                                oob_cur = 1;
+                            }
+                            unsafe {
+                                solid_block16_sl(
+                                    m_sl, m32_sl, t_sl, i, gw, bh, bq_neg_mask,
+                                    &mut oob_cur, &mut oob_dn,
+                                );
+                            }
+                            x += 16;
+                            continue;
+                        } else {
+                            let t = unsafe { sl_g(t_sl, i) };
+                            let t1 = unsafe { sl_g(t_sl, i + 1) };
+                            let tg = unsafe { sl_g(t_sl, i + gw) };
+                            if t1 == t && tg == t && !v128_any_true(v128_not_in_mask_16(mv, iq_v)) && uniform16(t_sl, i, gw, t) {
+                                if oob_cur == 0 {
+                                    let tb = t.to_bits();
+                                    let ok = if tb <= bh {
+                                        !v128_any_true(v128_not_in_mask_16(mv, bq_v))
+                                    } else if (tb & 0x7fff_ffff) <= bh {
+                                        !v128_any_true(v128_not_in_mask_16(mv, bq_neg_v))
+                                    } else {
+                                        false
+                                    };
+                                    oob_cur = (!ok) as u32;
                                 }
                                 x += 16;
                                 continue;
                             }
                         }
+                        end_x = x + 16;
                     }
-                    /* check T == AMBIENT first (single v128_load reused across cold/idle/air/solid) */
-                    let wq = unsafe { sl_g(m32_sl, i >> 2) };
-                    #[cfg(target_feature = "simd128")]
-                    let tv = unsafe { v128_load_sl(t_sl, i) };
-                    #[cfg(target_feature = "simd128")]
-                    let t_amb = i32x4_all_true(i32x4_eq(tv, i32x4_splat(ab as i32)));
-                    #[cfg(not(target_feature = "simd128"))]
-                    let t_amb = unsafe { word_t_amb(t_sl, i, ab) };
-                    let cold = t_amb
-                        && word_in_mask(wq, aq_mask)
-                        && (x + 4 == gw || unsafe { sl_g(t_sl, i + 4) }.to_bits() == ab)
-                        && (y == gh1 || unsafe { word_t_amb(t_sl, i + gw, ab) })
-                        && (y == 0
-                            || (unsafe { word_t_amb(t_sl, i - gw, ab) }
-                                && (x == 0 || unsafe { sl_g(t_sl, i - gw - 1) }.to_bits() == ab)
-                                && (x + 4 == gw || unsafe { sl_g(t_sl, i - gw + 4) }.to_bits() == ab)));
-                    if cold {
+                    while x < end_x {
+                        int_word!(row + x, x);
                         x += 4;
-                        continue;
-                    }
-                    if x > 0 && x + 4 < gw && y > 0 && y < gh1 {
-                        #[cfg(target_feature = "simd128")]
-                        let (bv, dr, maybe_idle) = unsafe {
-                            let rv = v128_load_sl(t_sl, i + 1);
-                            let bv = v128_load_sl(t_sl, i + gw);
-                            let dr = f32x4_abs(f32x4_sub(rv, tv));
-                            let db = f32x4_abs(f32x4_sub(bv, tv));
-                            let quiet = f32x4_splat(QUIET_DIFF);
-                            let mi = i32x4_all_true(v128_and(f32x4_le(dr, quiet), f32x4_le(db, quiet)));
-                            (bv, dr, mi)
-                        };
-                        #[cfg(not(target_feature = "simd128"))]
-                        let maybe_idle = true;
-                        if maybe_idle
-                            && word_in_mask(wq, iq_mask)
-                            && idle_word_sl(
-                                m_sl, t_sl, i, gw, wq, no_conv_mask, unsafe { &LIQ },
-                                #[cfg(target_feature = "simd128")] tv,
-                            )
-                        {
-                            if oob_cur == 0 {
-                                #[cfg(target_feature = "simd128")]
-                                let ok = if i32x4_all_true(u32x4_le(tv, bh_v)) {
-                                    word_in_mask(wq, bq_mask)
-                                } else if wq == 0 && empty_no_phase {
-                                    i32x4_all_true(u32x4_le(f32x4_abs(tv), e9_v))
-                                } else {
-                                    word_in_mask(wq, bq_neg_mask) && i32x4_all_true(u32x4_le(f32x4_abs(tv), bh_v))
-                                };
-                                #[cfg(not(target_feature = "simd128"))]
-                                let ok = word_in_mask(wq, bq_mask) && unsafe { word_t_in_band(t_sl, i, bh) };
-                                if !ok {
-                                    oob_cur = 1;
-                                }
-                            }
-                            x += 4;
-                            continue;
-                        }
-                        if rng.mode != 0 && wq == 0 && airw {
-                            if oob_cur == 0 && !empty_no_phase && !mat_in_mask(EMPTY, bq_mask) {
-                                oob_cur = 1;
-                            }
-                            air_word_sl::<false>(
-                                m_sl, m32_sl, t_sl, i, gw, unsafe { &KP }, unsafe { &IC }, bh, &mut rng,
-                                #[cfg(target_feature = "simd128")] tv,
-                                #[cfg(target_feature = "simd128")] bv,
-                                #[cfg(target_feature = "simd128")] dr,
-                                &mut oob_up, &mut oob_cur, &mut oob_dn,
-                            );
-                            x += 4;
-                            continue;
-                        }
-                        if rng.mode != 0 && word_in_mask(wq, solid_simple_mask) {
-                            if oob_cur == 0 && !word_in_mask(wq, bq_mask) {
-                                oob_cur = 1;
-                            }
-                            solid_word_sl(
-                                m_sl, m32_sl, t_sl, i, gw, wq, unsafe { &KP }, unsafe { &IC }, bh,
-                                #[cfg(target_feature = "simd128")] tv,
-                                #[cfg(target_feature = "simd128")] bv,
-                                #[cfg(target_feature = "simd128")] dr,
-                                &mut oob_cur, &mut oob_dn,
-                            );
-                            x += 4;
-                            continue;
-                        }
-                        if rng.mode != 0 && airw && word_in_mask(wq, solid_simple_mask | 1) {
-                            if oob_cur == 0 && !word_in_mask(wq, bq_mask) {
-                                oob_cur = 1;
-                            }
-                            unsafe {
-                                mix_air_solid_word_sl(
-                                    m_sl.as_ptr(), m_sl.len(), t_sl.as_mut_ptr(), t_sl.len(),
-                                    i, gw, bh, bq_neg_mask, empty_no_phase, &mut rng,
-                                    &mut oob_up, &mut oob_cur, &mut oob_dn,
-                                );
-                            }
-                            x += 4;
-                            continue;
-                        }
-                        #[cfg(target_feature = "simd128")]
-                        if rng.mode != 0 {
-                            let lv = (wq & 0xFF) as u8;
-                            if wq == (lv as u32).wrapping_mul(0x0101_0101) && mat_in_mask(lv, liq_simple_mask) {
-                                let up_w = unsafe { sl_g(m32_sl, (i - gw) >> 2) };
-                                let ux = up_w ^ wq;
-                                let any_up_same = (ux.wrapping_sub(0x0101_0101) & !ux & 0x8080_8080) != 0;
-                                let no_conv = if !any_up_same {
-                                    true
-                                } else if up_w == wq && i32x4_all_true(f32x4_eq(tv, tv)) {
-                                    /* horizontal conduction is convex (0 <= k*ic <= 0.5), so t_after_horiz <= max(t0..t3) */
-                                    let uv = unsafe { v128_load_sl(t_sl, i - gw) };
-                                    let m1 = f32x4_max(tv, i32x4_shuffle::<1, 0, 3, 2>(tv, tv));
-                                    let m2 = f32x4_max(m1, i32x4_shuffle::<2, 3, 0, 1>(m1, m1));
-                                    let tm64 = f64x2_promote_low_f32x4(m2);
-                                    let u01 = f64x2_promote_low_f32x4(uv);
-                                    let u23 = f64x2_promote_low_f32x4(i32x4_shuffle::<2, 3, 2, 3>(uv, uv));
-                                    let one = f64x2_splat(1.0);
-                                    i64x2_all_true(v128_and(
-                                        f64x2_le(tm64, f64x2_add(u01, one)),
-                                        f64x2_le(tm64, f64x2_add(u23, one)),
-                                    ))
-                                } else {
-                                    false
-                                };
-                                if no_conv {
-                                    if oob_cur == 0 && !mat_in_mask(lv, bq_mask) {
-                                        oob_cur = 1;
-                                    }
-                                    solid_word_sl(
-                                        m_sl, m32_sl, t_sl, i, gw, wq, unsafe { &KP }, unsafe { &IC }, bh,
-                                        tv, bv, dr,
-                                        &mut oob_cur, &mut oob_dn,
-                                    );
-                                    x += 4;
-                                    continue;
-                                }
-                            }
-                        }
                     }
                 }
-                let v = unsafe { sl_g(m_sl, i) };
-                let mut t = unsafe { sl_g(t_sl, i) } as f64;
-                let bh_cur = if rng.mode == 0 { unsafe { BAND_HI32 } } else { bh };
-                if oob_cur == 0 && !mat_in_mask(v, bq_mask) {
-                    oob_cur = 1;
-                }
-                let src = unsafe { *src_p.add(v as usize) } as f64;
-                if src != 0.0 && src == src {
-                    let pw = unsafe { *pow_p.add(v as usize) } as f64;
-                    if pw < 0.0 {
-                        if t > src {
-                            let f = (src - t) * (unsafe { *hc_p.add(v as usize) } as f64);
-                            t += (if f > pw { f } else { pw }) * (unsafe { *ic_p.add(v as usize) } as f64);
-                        }
-                    } else {
-                        let mut d = if v == FIRE && (unsafe { sl_g(sh_sl, i) } as f64) >= clean { 900.0 } else { src };
-                        if has_dm && unsafe { sl_g(dm_sl, i) } != 0 {
-                            d = if rng.mode == 0 { unsafe { W_DRAUGHT } } else { draught };
-                        }
-                        if t < d {
-                            let f = (d - t) * (unsafe { *hc_p.add(v as usize) } as f64);
-                            t += (if f < pw { f } else { pw }) * (unsafe { *ic_p.add(v as usize) } as f64);
-                        }
-                    }
-                } else if v == EMPTY {
-                    if y > 0 {
-                        let mut up = i - gw;
-                        if x > 0 && x < gw1 {
-                            if (unsafe { sl_g(m_sl, up) } == EMPTY && t > unsafe { sl_g(t_sl, up) } as f64 + 0.5)
-                                || (unsafe { sl_g(m_sl, up - 1) } == EMPTY && t > unsafe { sl_g(t_sl, up - 1) } as f64 + 0.5)
-                                || (unsafe { sl_g(m_sl, up + 1) } == EMPTY && t > unsafe { sl_g(t_sl, up + 1) } as f64 + 0.5)
-                            {
-                                if rng.lt_03() {
-                                    up = if rng.lt_05() { up - 1 } else { up + 1 };
-                                }
-                                if unsafe { sl_g(m_sl, up) } == EMPTY && t > unsafe { sl_g(t_sl, up) } as f64 + 0.5 && rng.lt_07() {
-                                    let d = unsafe { sl_g(t_sl, up) } as f64;
-                                    let sw = t as f32;
-                                    unsafe { sl_s(t_sl, up, sw) };
-                                    if oob_up == 0 && sw.to_bits() > bh_cur {
-                                        oob_up = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
-                                    }
-                                    t = d;
-                                }
-                            }
-                        } else if unsafe { sl_g(m_sl, up) } == EMPTY && t > unsafe { sl_g(t_sl, up) } as f64 + 0.5 && rng.lt_07() {
-                            let d = unsafe { sl_g(t_sl, up) } as f64;
-                            let sw = t as f32;
-                            unsafe { sl_s(t_sl, up, sw) };
-                            if oob_up == 0 && sw.to_bits() > bh_cur {
-                                oob_up = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
-                            }
-                            t = d;
-                        }
-                    }
-                    if y < gh1 {
-                        let up = i + gw;
-                        if unsafe { sl_g(m_sl, up) } == EMPTY && t < unsafe { sl_g(t_sl, up) } as f64 - 0.5 && rng.lt_07() {
-                            let d = unsafe { sl_g(t_sl, up) } as f64;
-                            let sw = t as f32;
-                            unsafe { sl_s(t_sl, up, sw) };
-                            if oob_dn == 0 && sw.to_bits() > bh_cur {
-                                oob_dn = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
-                            }
-                            t = d;
-                        }
-                    }
-                    if x < gw1 {
-                        let up = i + 1;
-                        if unsafe { sl_g(m_sl, up) } == EMPTY
-                            && (t > unsafe { sl_g(t_sl, up) } as f64 + 0.5 || t < unsafe { sl_g(t_sl, up) } as f64 - 0.5)
-                            && rng.lt_03()
-                        {
-                            let d = unsafe { sl_g(t_sl, up) } as f64;
-                            let sw = t as f32;
-                            unsafe { sl_s(t_sl, up, sw) };
-                            if oob_cur == 0 && sw.to_bits() > bh_cur {
-                                oob_cur = if empty_no_phase { ((sw.to_bits() & 0x7fff_ffff) > 0x4cbe_bc20) as u32 } else { 1 };
-                            }
-                            t = d;
-                        }
-                    }
-                } else if unsafe { *liq_p.add(v as usize) } != 0
-                    && y > 0
-                    && unsafe { sl_g(m_sl, i - gw) } == v
-                    && t > unsafe { sl_g(t_sl, i - gw) } as f64 + 1.0
-                    && (if v == LAVA { rng.lt_01() } else { rng.lt_25() })
-                {
-                    let up = i - gw;
-                    let d = unsafe { sl_g(t_sl, up) } as f64;
-                    let sw = t as f32;
-                    unsafe { sl_s(t_sl, up, sw) };
-                    oob_up |= (sw.to_bits() > bh_cur) as u32;
-                    t = d;
-                    let l_up = js_f32(unsafe { sl_g(lat_sl, up) });
-                    let l_i = js_f32(unsafe { sl_g(lat_sl, i) });
-                    unsafe {
-                        sl_s(lat_sl, up, l_i);
-                        sl_s(lat_sl, i, l_up);
-                    }
-                    if (l_i.to_bits() << 1) != 0 {
-                        oob_up = 1;
-                    }
-                    if (l_up.to_bits() << 1) != 0 {
-                        oob_cur = 1;
+                /* Right edge word x = gw - 4 .. gw - 1 */
+                if x < gw {
+                    let ri = row + x;
+                    let wqr = unsafe { sl_g(m32_sl, ri >> 2) };
+                    let tvr = unsafe { v128_load_sl(t_sl, ri) };
+                    let ambr = i32x4_all_true(i32x4_eq(tvr, ab_v))
+                        && (unsafe { word_flags(wqr) } & FL_AQ) != 0
+                        && unsafe { word_t_amb(t_sl, ri + gw, ab) }
+                        && unsafe { word_t_amb(t_sl, ri - gw, ab) }
+                        && unsafe { sl_g(t_sl, ri - gw - 1) }.to_bits() == ab;
+                    if !ambr {
+                        heat_scalar_word_sl(
+                            m_sl, sh_sl, dm_sl, t_sl, lat_sl, fast_sl, fast_hi_sl,
+                            x, y, gw, gw1, gh1, n, a_mb, bh, bq_mask, bq_neg_mask,
+                            empty_no_phase, has_dm, clean, draught, &mut rng, &mut nf,
+                            &mut oob_up, &mut oob_cur, &mut oob_dn,
+                        );
                     }
                 }
-                let icv = unsafe { *ic_p.add(v as usize) } as f64;
-                if x < gw1 {
-                    let j = i + 1;
-                    let tj = unsafe { sl_g(t_sl, j) } as f64;
-                    let d = tj - t;
-                    if d > 0.05 || d < -0.05 {
-                        let w = unsafe { sl_g(m_sl, j) } as usize;
-                        let f = unsafe { *kp_p.add((((v as usize) << MAT_SHIFT) | w) & 16383) } as f64 * d;
-                        t += f * icv;
-                        let nt = (tj - f * (unsafe { *ic_p.add(w) } as f64)) as f32;
-                        unsafe { sl_s(t_sl, j, nt) };
-                        if oob_cur == 0 && nt.to_bits() > bh_cur {
-                            oob_cur = is_oob_cold(w as u8, nt.to_bits(), bh_cur, bq_neg_mask, empty_no_phase);
-                        }
-                    }
-                    if v == METAL && unsafe { sl_g(m_sl, j) } == METAL {
-                        unsafe {
-                            if nf < n {
-                                sl_s(fast_sl, nf, i as i32);
-                            } else {
-                                sl_s(fast_hi_sl, nf - n, i as i32);
-                            }
-                        }
-                        nf += 1;
-                    }
+                if oob_cur != 0 {
+                    unsafe { sl_s(may_sl, y, 1) };
                 }
-                if y < gh1 {
-                    let j = i + gw;
-                    let tj = unsafe { sl_g(t_sl, j) } as f64;
-                    let d = tj - t;
-                    if d > 0.05 || d < -0.05 {
-                        let w = unsafe { sl_g(m_sl, j) } as usize;
-                        let f = unsafe { *kp_p.add((((v as usize) << MAT_SHIFT) | w) & 16383) } as f64 * d;
-                        t += f * icv;
-                        let nt = (tj - f * (unsafe { *ic_p.add(w) } as f64)) as f32;
-                        unsafe { sl_s(t_sl, j, nt) };
-                        if oob_dn == 0 && nt.to_bits() > bh_cur {
-                            oob_dn = is_oob_cold(w as u8, nt.to_bits(), bh_cur, bq_neg_mask, empty_no_phase);
-                        }
-                    }
-                    if v == METAL && unsafe { sl_g(m_sl, j) } == METAL {
-                        unsafe {
-                            if nf < n {
-                                sl_s(fast_sl, nf, -(i as i32) - 1);
-                            } else {
-                                sl_s(fast_hi_sl, nf - n, -(i as i32) - 1);
-                            }
-                        }
-                        nf += 1;
-                    }
+                if oob_up != 0 {
+                    unsafe { sl_s(may_sl, y - 1, 1) };
                 }
-                /* the edges of the room touch the outside */
-                if x == 0 || x == gw1 || y == 0 || y == gh1 {
-                    let amb_cur = if rng.mode == 0 { unsafe { AMBIENT } } else { a_mb };
-                    t += unsafe { *bk_p.add(v as usize) } as f64 * (amb_cur - t) * icv;
+                if oob_dn != 0 {
+                    unsafe { sl_s(may_sl, y + 1, 1) };
                 }
-                let st = t as f32;
-                unsafe { sl_s(t_sl, i, st) };
-                if oob_cur == 0 && st.to_bits() > bh_cur {
-                    oob_cur = is_oob_cold(v, st.to_bits(), bh_cur, bq_neg_mask, empty_no_phase);
-                }
-                x += 1;
+                continue;
+            }
+            for x in 0..gw {
+                heat_scalar_cell_sl(
+                    m_sl, sh_sl, dm_sl, t_sl, lat_sl, fast_sl, fast_hi_sl,
+                    x, y, gw, gw1, gh1, n, a_mb, bh, bq_mask, bq_neg_mask,
+                    empty_no_phase, has_dm, clean, draught, &mut rng, &mut nf,
+                    &mut oob_up, &mut oob_cur, &mut oob_dn,
+                );
             }
             if oob_cur != 0 {
                 unsafe { sl_s(may_sl, y, 1) };
@@ -3566,6 +4887,10 @@ fn heat_step(g: &G) {
     }
 
     /* 2. anything out of its range changes, once it has soaked up (or given up) enough */
+    heat_phase_step(g, bq_neg_mask, empty_no_phase);
+}
+#[inline(never)]
+fn heat_phase_step(g: &G, bq_neg_mask: u128, empty_no_phase: bool) {
     let has_bq2 = unsafe { HAS_BQ2 };
     let aq_in_bq = unsafe { AQ_IN_BQ };
     let bh = unsafe { BAND_HI32 };
@@ -6496,6 +7821,21 @@ pub extern "C" fn sim_heat_consts(has_bq2: i32, band_hi32: i32, airw: i32, amb32
         NO_CONV_MASK = ncm;
         SOLID_SIMPLE_MASK = ssm;
         LIQ_SIMPLE_MASK = lsm;
+        for v in 0..256usize {
+            let mut f = 0u8;
+            if v < 128 {
+                let bit = 1u128 << v;
+                if (am & bit) != 0 { f |= FL_AQ; }
+                if (im & bit) != 0 { f |= FL_IQ; }
+                if (bm & bit) != 0 { f |= FL_BQ; }
+                if (bnm & bit) != 0 { f |= FL_BQ_NEG; }
+                if (ncm & bit) != 0 { f |= FL_NO_CONV; }
+                if (ssm & bit) != 0 { f |= FL_SOLID_SIMPLE | FL_AIR_SOLID; }
+                if v == 0 { f |= FL_AIR_SOLID; }
+                if (lsm & bit) != 0 { f |= FL_LIQ_SIMPLE; }
+            }
+            MAT_FLAGS[v] = f;
+        }
         NOT_WET_MASK = nwm;
         SAND_CANT_MASK = sc;
         SAND_NOFLOAT_MASK = sn;

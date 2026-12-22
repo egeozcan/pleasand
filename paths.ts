@@ -64,7 +64,9 @@ function navStand(g: Game, x: number, y: number) {
 }
 /* what one search has found out so far about where they could stand: NAV_SG (the search, 0 outside one) times four, plus
    navStand's answer, by cell. the world it was found in is that search's (NAV_SGG, NAV_SHOT), and is not kept after it */
-var NAV_SM = null, NAV_SG = 0, NAV_SN = 0, NAV_SGG = null, NAV_SHOT = false;
+var NAV_SM = null, NAV_SG = 0, NAV_SN = 0, NAV_SGG = null, NAV_SHOT = false, NAV_NOGR = false;
+var NAV_DEAD: Uint32Array = null, NAV_DEAD_GEN = 0, NAV_DEAD_HIT = false, NAV_POPPED: Int32Array = null, NAV_POP_N = 0;
+var NAV_DEAD_BUF: Uint32Array = null, NAV_DEAD_SEQ = 0;
 /* per-column topmost P_BODYM (NAV_CB) and topmost/bottommost P_SOFT (NAV_CS/NAV_CE), lazily filled during a navFind search.
    and topmost of what a hook bites in (NAV_CT: pSolid, grates aside) */
 var NAV_CG: Uint32Array = null, NAV_CB: Int16Array = null, NAV_CS: Int16Array = null, NAV_CE: Int16Array = null, NAV_CT: Int16Array = null;
@@ -89,6 +91,27 @@ function navColFill(g: Game, x: number) {
   NAV_CB[x] = b; NAV_CS[x] = s; NAV_CE[x] = e; NAV_CT[x] = t; NAV_CG[x] = NAV_SG;
 }
 function navStand1(g: Game, x: number, y: number) {
+  if (NAV_SG && NAV_SGG === g && NAV_NOGR && !P_SINK && x >= 1 && x < g.gw - 1 && y >= 8 && y < g.gh - 1) {
+    var m = g.m, gw = g.gw, j = y * gw + x, jb = j + gw, fm = NAV_FOOTM;
+    var f0 = fm[m[jb]], f1 = fm[m[jb - 1]], f2 = fm[m[jb + 1]], wet = WET[m[jb]];
+    if (!(f0 | f1 | f2 | wet)) return 0;
+    if (P_BODYM[m[j]] || P_BODYM[m[j - 3 * gw]] || P_BODYM[m[j - 6 * gw]] || P_BODYM[m[j - 8 * gw]]) return 0;
+    if (NAV_BADM[m[jb]] || NAV_BADM[m[j]] || NAV_BADM[m[j - 4 * gw]] || NAV_BADM[m[j - 7 * gw]]) return 0;
+    if (m[jb - 1] === MAT.DRAIN || m[jb + 1] === MAT.DRAIN) return 0;
+    if (!NAV_HOTOK && (g.T[jb] > P_SCALD || g.T[j - 3 * gw] > P_SCALD)) return 0;
+    if (g.wAny) {
+      if (P_BODYM[m[j - gw]] || P_BODYM[m[j - 2 * gw]]) return 0;
+      if (!NAV_WETOK) {
+        var j7 = j - 7 * gw, cw = m[j7];
+        if ((LIQUID[cw] === 1 || (P_LEAF[cw] === 1 && (WET[m[j7 - 1]] === 1 || WET[m[j7 + 1]] === 1 || WET[m[j7 - gw]] === 1))) &&
+            cw !== MAT.LAVA && !(NAV_WETX >= 0 && Math.abs(x - NAV_WETX) <= 2 && Math.abs(y - NAV_WETY) <= 3)) return 0;
+      }
+    }
+    if (f0 === 1 || f1 === 1 || f2 === 1 ||
+        (f0 === 2 && pFootOut(m, jb, gw)) || (f1 === 2 && pFootOut(m, jb - 1, gw)) || (f2 === 2 && pFootOut(m, jb + 1, gw))) return 1;
+    if (wet && !LIQUID[m[j]]) return 2;
+    return 0;
+  }
   if (!pRoom(g, x, y) || navHazard(g, x, y)) return 0;
   /* (pRoom looks at four rows of them, not all nine: a slab a cell thick at their knees slips between, the roof of a
      furnace's hearth say, and a route goes in at its mouth and up through it, where nobody can follow. a village with
@@ -134,31 +157,63 @@ function navHazard(g: Game, x: number, y: number) {
 
 /* every way on from (x, y), as add(x, y, cost, move) */
 function navEdges(g: Game, x: number, y: number, add) {
-  var s, j;
+  var s, j, inSearch = NAV_SG && NAV_SGG === g, noGr = inSearch ? NAV_NOGR : pNoGr(g);
+  var m = g.m, gw = g.gw, gh = g.gh;
   /* (no grates (pNoGr), nobody sinking (as in a search: navFind), and every row the ways either side look at in the grid,
      but for the rope's, which navSidesQ sees to: the same looks, cell by cell straight off it. no grates now is no grates
      to the end of the search, which changes nothing; and with grates, or a cache from before, the slow looks fill it as
      they always did) */
-  if (!P_SINK && x >= 1 && x <= g.gw - 2 && y >= P_JUMP + 8 && y + 4 < g.gh && pNoGr(g)) navSidesQ(g, x, y, add);
+  if (!P_SINK && x >= 1 && x <= gw - 2 && y >= P_JUMP + 8 && y + 4 < gh && noGr) navSidesQ(g, x, y, add);
   else navSides(g, x, y, add);
   /* the end of a ledge overhead: hook it and climb up past it (pTryHook) */
-  for (s = -1; s <= 1 && !NAV_NOROPE; s += 2) {
-    var hk = pHookGeom(g, x, y, s, NAV_HOOK_OUT);
-    if (hk && navStand(g, x + s, hk.stand)) skyNoJump(g, x, hk.stand, s) || add(x + s, hk.stand, 25 + hk.h * 0.6, NAV_HOOK);   /* (nor over a fatal drop: skyward.ts) */
+  if (!NAV_NOROPE) {
+    if (noGr && y >= 0 && y < gh) {
+      if (y >= 14) {
+        var jh = (y - 9) * gw + x;
+        if (!P_BODYM[m[jh]] && !P_BODYM[m[jh - gw]] && !P_BODYM[m[jh - 2 * gw]] &&
+            !P_BODYM[m[jh - 3 * gw]] && !P_BODYM[m[jh - 4 * gw]] && !P_BODYM[m[jh - 5 * gw]]) {
+          var j0 = y * gw + x;
+          for (s = -1; s <= 1; s += 2) {
+            var hcx = x + s;
+            if (hcx < 1 || hcx > gw - 2 || P_BODYM[m[j0 + s]] || P_BODYM[m[j0 - gw + s]]) continue;
+            if (inSearch && NAV_CG[hcx] === NAV_SG && NAV_CB[hcx] > y - 2) continue;
+            var hk = pHookGeom(g, x, y, s, NAV_HOOK_OUT);
+            if (hk && navStand(g, hcx, hk.stand)) skyNoJump(g, x, hk.stand, s) || add(hcx, hk.stand, 25 + hk.h * 0.6, NAV_HOOK);
+          }
+        }
+      }
+    } else {
+      for (s = -1; s <= 1; s += 2) {
+        var hk2 = pHookGeom(g, x, y, s, NAV_HOOK_OUT);
+        if (hk2 && navStand(g, x + s, hk2.stand)) skyNoJump(g, x, hk2.stand, s) || add(x + s, hk2.stand, 25 + hk2.h * 0.6, NAV_HOOK);   /* (nor over a fatal drop: skyward.ts) */
+      }
+    }
   }
   /* up through a bush or a tree overhead, onto the top of it (pTryUp), and down through the one underfoot (pTrySink) */
-  var up = navUp(g, x, y);
+  var up = -1;
+  if (inSearch && noGr && x >= 0 && x < gw && y < gh) {
+    if (NAV_CG[x] !== NAV_SG) navColFill(g, x);
+    if (NAV_CS[x] <= y - 3 && NAV_CE[x] >= (y > 44 ? y - 44 : 0)) up = navUp(g, x, y);
+  } else up = navUp(g, x, y);
   if (up >= 0 && (y - up <= P_JUMP || !NAV_NOROPE)) add(x, up, y - up <= P_JUMP ? 4 + (y - up) * 0.3 : 25 + (y - up) * 0.6, NAV_UP);   /* (higher than a jump: the rope) */
-  var dn = navSink(g, x, y);
-  if (dn >= 0) add(x, dn, 2 + (dn - y) * 0.25 + (dn - y > 34 ? 40 : 0), NAV_DOWN);
+  if ((x >= 0 && x < gw && y >= 0 && y + 1 < gh) ? P_SOFT[m[(y + 1) * gw + x]] : P_SOFT[pCell(g, x, y + 1)]) {
+    var dn = navSink(g, x, y);
+    if (dn >= 0) add(x, dn, 2 + (dn - y) * 0.25 + (dn - y > 34 ? 40 : 0), NAV_DOWN);
+  }
   /* a ladder, up from the foot of it to wherever it lets them off at the top. (not burning: they would let go of it.
      build.ts bClimbStep) */
   var cx = NAV_NOLEAP ? -1 : bLadderNear(g, x, y);
   if (cx >= 0 && NAV_LADNO && NAV_LADNO[cx] > g.tick) cx = -1;   /* (a ladder that would not have them on it, a while ago) */
   if (cx >= 0 && (g.know.storey || g.know.deck) && sLadderHot(g, cx, y)) cx = -1;   /* (a flat's ladder, with a fire at it: storeys.ts) */
   if (cx >= 0) {
-    for (j = y; j > 0 && pCell(g, cx, j) === MAT.LADDER && !pBody(g, cx, j - 9); j--);
-    if (pCell(g, cx, j) === MAT.LADDER) j = y;   /* something overhead: the climber would stop under it (bClimbStep) */
+    var m = g.m, gw = g.gw;
+    if (noGr && cx < gw && y < g.gh) {
+      for (j = y; j > 0 && m[j * gw + cx] === MAT.LADDER && (j < 9 || !P_BODYM[m[(j - 9) * gw + cx]]); j--);
+      if (m[j * gw + cx] === MAT.LADDER) j = y;
+    } else {
+      for (j = y; j > 0 && pCell(g, cx, j) === MAT.LADDER && !pBody(g, cx, j - 9); j--);
+      if (pCell(g, cx, j) === MAT.LADDER) j = y;   /* something overhead: the climber would stop under it (bClimbStep) */
+    }
     /* (a ladder with a lift on it is a good deal quicker: mines.ts) */
     var rate = navLift(g, cx, y) ? 0.3 : 1.2;
     for (s = -1; s <= 1; s += 2) if (j < y - 3 && bStepOff(g, cx, j, s) && navStand(g, cx + 2 * s, j)) add(cx + 2 * s, j, 2 + (y - j) * rate, NAV_LADDER, cx);
@@ -169,7 +224,12 @@ function navEdges(g: Game, x: number, y: number, add) {
     if (x + s >= 0 && x + s < g.gw && y + 1 >= 0 && y + 1 < g.gh) { j = (y + 1) * g.gw + x + s; cx = g.m[j] === MAT.LADDER ? x + s - (g.aux[j] - 1) : -1; }
     else cx = bLadderMid(g, x + s, y + 1);
     if (cx < 0 || (NAV_LADNO && NAV_LADNO[cx] > g.tick)) continue;
-    for (j = y; pCell(g, cx, j + 1) === MAT.LADDER && j < g.gh; j++);
+    if (cx < g.gw && y >= 0) {
+      var m2 = g.m, gw2 = g.gw, gh2 = g.gh;
+      for (j = y; j + 1 < gh2 && m2[(j + 1) * gw2 + cx] === MAT.LADDER; j++);
+    } else {
+      for (j = y; pCell(g, cx, j + 1) === MAT.LADDER && j < g.gh; j++);
+    }
     if (j > y + 3 && navStand(g, cx, j)) add(cx, j, 2 + (j - y) * (navLift(g, cx, j) ? 0.3 : 1.2), NAV_LADDER, cx);
   }
 }
@@ -202,12 +262,17 @@ function navFootQ(m: Uint8Array, gw: number, j: number) {
   var f = NAV_FOOTM[m[j + gw]];
   return f === 1 || (f === 2 && pFootOut(m, j + gw, gw));
 }
-function navGroundQ(m: Uint8Array, gw: number, j: number) { return navFootQ(m, gw, j) || navFootQ(m, gw, j - 1) || navFootQ(m, gw, j + 1); }
+function navGroundQ(m: Uint8Array, gw: number, j: number) {
+  var fm = NAV_FOOTM, jb = j + gw, f0 = fm[m[jb]], f1 = fm[m[jb - 1]], f2 = fm[m[jb + 1]];
+  if (f0 === 1 || f1 === 1 || f2 === 1) return true;
+  if (!(f0 | f1 | f2)) return false;
+  return (f0 === 2 && pFootOut(m, jb, gw)) || (f1 === 2 && pFootOut(m, jb - 1, gw)) || (f2 === 2 && pFootOut(m, jb + 1, gw));
+}
 /* navSides, with no grates (pNoGr), nobody sinking, 1 <= x <= gw - 2 and rows y - 18 to y + 4 in the grid (navEdges): the
    same looks in the same order, pStepUp's, pDuckUnder's, pBody's, pRoom's, pGround's and pSolid's straight off the grid.
    the rope looks up to 54 rows over their feet: straight off the grid too when those are in it, and as before when not */
 function navSidesQ(g: Game, x: number, y: number, add) {
-  var m = g.m, gw = g.gw, gh = g.gh, s, nx, k, f, d, dy, ny, j, jj, top, c, lx, hit, dn, room;
+  var m = g.m, gw = g.gw, gh = g.gh, fm = NAV_FOOTM, s, nx, k, f, d, dy, ny, j, jj, top, c, lx, hit, dn, room;
   for (s = -1; s <= 1; s += 2) {
     nx = x + s;
     if (nx < 1 || nx > gw - 2) continue;
@@ -227,6 +292,10 @@ function navSidesQ(g: Game, x: number, y: number, add) {
       /* off the edge (pBody(nx, ny + d - 1): a row in the grid, as ny + d is). further than a fall: down a rope */
       for (d = 1, j = ny * gw + nx; d <= NAV_ABSEIL_MAX; d++, j += gw) {
         if (ny + d >= gh || P_BODYM[m[j]]) { d = 999; break; }
+        if (ny + d + 1 < gh) {
+          var jb = j + gw + gw;
+          if (!(fm[m[jb]] | fm[m[jb - 1]] | fm[m[jb + 1]] | WET[m[jb]])) continue;
+        }
         if (navStand(g, nx, ny + d)) break;
       }
       if (d <= 76) {
@@ -354,16 +423,16 @@ function navUp(g: Game, x: number, y: number) {
        but the slow looks' first pBody on air, where there are great works, is what fills pGrate's cache for the tick, if
        nothing has yet: then they are taken, so that it is filled here, as before, and not at some later look, after an
        organ has been finished in the same tick) */
-    var m = g.m, gw = g.gw, r = Math.max(0, y - 44), b = y - 3, j;
-    if (NAV_SG && NAV_SGG === g && (!g.wAny || pGrFresh(g))) {
+    var m = g.m, gw = g.gw, r = Math.max(0, y - 44), b = y - 3, j, inSearch = NAV_SG && NAV_SGG === g;
+    if (inSearch && (NAV_NOGR || !g.wAny || pGrFresh(g))) {
       if (NAV_CG[x] !== NAV_SG) navColFill(g, x);
       if (NAV_CS[x] > b || NAV_CE[x] < r) return -1;
     }
     for (j = b * gw + x; b >= r && !P_SOFT[m[j]]; b--, j -= gw);
-    if (b < r && (!g.wAny || pGrFresh(g))) return -1;
+    if (b < r && ((inSearch && NAV_NOGR) || !g.wAny || pGrFresh(g))) return -1;
     /* (no grates in the column, pNoGrCol: the same looks, straight off the grid. ty is 9 or more, so every row it looks at
        is in the grid, but for the one ten over ty 9, which is air) */
-    if (pNoGrCol(g, x)) {
+    if ((inSearch && NAV_NOGR) || pNoGrCol(g, x)) {
       for (k = 1, ty = y - 1, j = ty * gw + x; k <= P_ROPE; k++, ty--, j -= gw) {
         if (ty < 9 || P_BODYM[m[j - 8 * gw]] || navBad(m[j])) return -1;
         if (k >= 4 && !P_SOFT[m[j]] && P_SOFT[m[j + gw]])
@@ -384,10 +453,13 @@ function navUp(g: Game, x: number, y: number) {
    sinking through it, or -1. somewhere safe, and a real way down: not just into a skin of it lying on the ground. (but a
    skin two rows thick of nothing but wild plants, over a hollow: pulled up, and down they go. pTrySink, navPull) */
 function navSink(g: Game, x: number, y: number) {
-  if (!P_SOFT[pCell(g, x, y + 1)] || pFoot(g, x - 1, y) && !P_SOFT[pCell(g, x - 1, y + 1)] ||
+  if (x >= 0 && x < g.gw && y >= 0 && y + 1 < g.gh) {
+    if (!P_SOFT[g.m[(y + 1) * g.gw + x]]) return -1;
+  } else if (!P_SOFT[pCell(g, x, y + 1)]) return -1;
+  if (pFoot(g, x - 1, y) && !P_SOFT[pCell(g, x - 1, y + 1)] ||
       pFoot(g, x + 1, y) && !P_SOFT[pCell(g, x + 1, y + 1)]) return -1;
   var d;
-  if (pNoGrCol(g, x)) {   /* (no grates in the column: the same looks, straight off the grid. it is soft underfoot, so the
+  if ((NAV_SG && NAV_SGG === g && NAV_NOGR) || pNoGrCol(g, x)) {   /* (no grates in the column: the same looks, straight off the grid. it is soft underfoot, so the
                               column is in it) */
     var m = g.m, gw = g.gw, j = (y + 1) * gw + x;
     for (d = 1; d <= 76 && y + d < g.gh; d++, j += gw) {
@@ -424,10 +496,11 @@ function navSwingAdd(g: Game, x: number, y: number, s: number, add) {
   /* (nothing up there for a hook to bite in, as high as their hands or higher, as far out as a hook goes: no swing, and
      no need to throw a hook a dozen ways to find that out. a column with a grate in it: thrown) */
   if (NAV_SG && NAV_SGG === g) {
+    var noGr = NAV_NOGR;
     for (var k = 2, any = false; k <= 42 && !any; k++) {
       var cx = x + s * k;
       if (cx < 0 || cx >= g.gw) break;
-      if (!pNoGrCol(g, cx)) { any = true; break; }
+      if (!noGr && !pNoGrCol(g, cx)) { any = true; break; }
       if (NAV_CG[cx] !== NAV_SG) navColFill(g, cx);
       if (NAV_CT[cx] <= y - 6) any = true;
     }
@@ -441,7 +514,7 @@ function navCanLeap(g: Game, x: number, y: number) { if (skyNoLeap(g, x, y)) ret
 /* A*, from (sx, sy) to anywhere goal(x, y) likes, guided towards (tx, ty). a list of {x, y, m} (m: the move that gets
    there) not including the start, or null */
 function navFind(g: Game, sx: number, sy: number, goal, tx: number, ty: number, cap?: number, wadeOnly = false) {
-  var sink = P_SINK, sg = NAV_SG, sgg = NAV_SGG, shot = NAV_SHOT, n = g.gw * g.gh, r;
+  var sink = P_SINK, sg = NAV_SG, sgg = NAV_SGG, shot = NAV_SHOT, nogr = NAV_NOGR, n = g.gw * g.gh, r;
   P_SINK = false;   /* (the map is of the world as it stands, not as it is for somebody sinking through it) */
   /* (a fresh memory of where they could stand, for this search alone: navStand. the next one may come after somebody
      has dug, or built, or set fire to something) */
@@ -451,9 +524,9 @@ function navFind(g: Game, sx: number, sy: number, goal, tx: number, ty: number, 
     NAV_CS = new Int16Array(g.gw); NAV_CE = new Int16Array(g.gw); NAV_CT = new Int16Array(g.gw);
   }
   if (++NAV_SN >= 0x40000000) { NAV_SN = 1; NAV_SM.fill(0); NAV_CG.fill(0); }
-  NAV_SG = NAV_SN; NAV_SGG = g; NAV_SHOT = NAV_HOTOK; NAV_LIFTS = null;   /* (and of the lifts: navLift) */
+  NAV_SG = NAV_SN; NAV_SGG = g; NAV_SHOT = NAV_HOTOK; NAV_NOGR = pNoGr(g); NAV_LIFTS = null;   /* (and of the lifts: navLift) */
   try { r = navFind1(g, sx, sy, goal, tx, ty, cap, wadeOnly); }
-  finally { NAV_SG = sg; NAV_SGG = sgg; NAV_SHOT = shot; NAV_LIFTS = null; }
+  finally { NAV_SG = sg; NAV_SGG = sgg; NAV_SHOT = shot; NAV_NOGR = nogr; NAV_LIFTS = null; }
   P_SINK = sink;
   return r;
 }
@@ -468,7 +541,12 @@ function navFind1(g: Game, sx: number, sy: number, goal, tx: number, ty: number,
   if (g.wAny && (!g.navLad || g.navLad.length !== n)) g.navLad = new Int16Array(n);
   var gen = ++g.navGen, seen = g.navSeen, shut = g.navShut, cost = g.navCost, from = g.navFrom, how = g.navHow, lad = g.wAny ? g.navLad : null;
   var HI = g.navHeapI, HF = g.navHeapF, hn = 0, looked = 0, start = sy * gw + sx, best = -1, full = true, close = -1, closeH = 1e9;
-  NAV_ALL = false; NAV_CLOSE = -1;
+  var dead = NAV_DEAD, deadGen = NAV_DEAD_GEN, popped: Int32Array = null;
+  if (dead) {
+    if (!NAV_POPPED || NAV_POPPED.length < cap) NAV_POPPED = new Int32Array(cap);
+    popped = NAV_POPPED;
+  }
+  NAV_ALL = false; NAV_CLOSE = -1; NAV_DEAD_HIT = false; NAV_POP_N = 0;
   function push(i: number, f: number) {
     if (hn >= HI.length) return;
     var k = hn++;
@@ -496,6 +574,7 @@ function navFind1(g: Game, sx: number, sy: number, goal, tx: number, ty: number,
     if (NAV_COLD && HARDY_COLDM[m]) return;   /* (moves too cold to make: hardy.ts) */
     var i = y * gw + x, nc = base + c;
     if (shut[i] === gen) return;
+    if (dead && deadGen && dead[i] === deadGen) { NAV_DEAD_HIT = true; return; }
     if (seen[i] === gen && cost[i] <= nc) return;
     /* A bailer has to keep working on the way out. Swimming suspends
        the job, even on a level floor if their head would be under. */
@@ -511,12 +590,15 @@ function navFind1(g: Game, sx: number, sy: number, goal, tx: number, ty: number,
   while (hn > 0 && looked < cap) {
     cur = pop();
     if (shut[cur] === gen) continue;
-    shut[cur] = gen; looked++;
+    shut[cur] = gen;
+    if (popped) popped[looked] = cur;
+    looked++;
     cx = cur % gw; cy = (cur / gw) | 0; base = cost[cur];
     if (goal(cx, cy)) { best = cur; break; }
     if (!far) { var hh = Math.abs(cx - tx) + Math.abs(cy - ty) * 0.5; if (hh < closeH) { closeH = hh; close = cur; } }
     navEdges(g, cx, cy, add);
   }
+  if (popped) NAV_POP_N = looked;
   if (best < 0) {
     /* (nothing left to look at, and nothing left out for want of room: every place there is a way to, looked at) */
     NAV_ALL = hn === 0 && full;

@@ -619,6 +619,7 @@ function skyBridgesLost(g: Game) {
    ------------------------------------------------------------------- */
 /* a drop that kills within leaping range of (fx, fy) in direction dir */
 function skyLeapBad(g: Game, fx: number, fy: number, dir: number) {
+  if (fy + SKY_KILL > g.gh) return false;
   for (var d = 1; d <= P_GAP + 2; d++) {
     var x = fx + dir * d;
     if (x < 1 || x > g.gw - 2) break;
@@ -628,12 +629,12 @@ function skyLeapBad(g: Game, fx: number, fy: number, dir: number) {
 }
 /* (the planner's leap, navSidesQ and navCanLeap) none for a plain route, nor beside a fatal drop either side */
 function skyNoLeap(g: Game, x: number, y: number) {
-  return NAV_PLAIN || (SKYWARD && !!g.know.deck && (skyLeapBad(g, x, y, 1) || skyLeapBad(g, x, y, -1)));
+  return NAV_PLAIN || (SKYWARD && !!g.know.deck && y + SKY_KILL <= g.gh && (skyLeapBad(g, x, y, 1) || skyLeapBad(g, x, y, -1)));
 }
 /* a jump, a rope climb or a hook up to row yTop ends in a hop sideways (s) of six or seven columns: none where the far
    side of the lip drops to kill. the planner's edges, and the walker's (skyJumpBad, skyRopeBad, skyHookBad) */
 function skyNoJump(g: Game, x: number, yTop: number, s: number) {
-  if (!(SKYWARD && g.know.deck)) return false;
+  if (!(SKYWARD && g.know.deck) || yTop + SKY_KILL > g.gh) return false;
   for (var d = SKY_HOP[0]; d <= SKY_HOP[1]; d++) {
     var c = x + s * d;
     if (c < 1 || c > g.gw - 2) break;
