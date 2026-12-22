@@ -217,6 +217,21 @@ var BRUSH_ICONS = (function () {
        ["..hhhh..", ".hbbbbh.", "hbbhbbbh", "sbbbbbbs", "...as...", "...as...", "...as...", "..aass.."]);
   tile(MAT.PUFFBALL, "#fff8e6", "#e2d2a8", "#a8925e", "#ffb6d9",
        ["a.....a.", "...a....", "..hhhb..", ".hbbbbs.", ".hbhbbs.", ".bbbbbs.", "..ssss..", "........"]);
+  /* (sundries.ts) */
+  tile(MAT.FLOUR, "#ffffff", "#f2ead6", "#c8b896", "#e2d4b4",
+       ["..a.a...", ".a......", "....hh..", "...hbbh.", "..hbbbbs", ".hbbabbs", "hbbbbbss", "ssssssss"]);
+  tile(MAT.SUGAR, "#ffffff", "#eef0f8", "#a8aec4", "#ffffff",
+       ["....a...", "..a.....", "...hh...", "..hbbh..", ".hbabbs.", ".hbbbbs.", "hbbbabbs", "ssssssss"]);
+  tile(MAT.PEPPER, "#8e8680", "#4a4440", "#24201c", "#e8e0d8",
+       [".a..a.a.", "..a...a.", "a..hb...", "..hbbs..", ".hbbbbs.", ".hbabbs.", "hbbbbbbs", "ssssssss"]);
+  tile(MAT.SULFUR, "#fff59a", "#e8d23a", "#9a8418", "#ffffff", pile);
+  tile(MAT.THERMITE, "#c08070", "#7a4a44", "#3e2422", "#d8dce4", pile);
+  tile(MAT.INK, "#ff8a9a", "#e8304a", "#3a5af0", "#ffd84a",
+       ["....b...", "...bb...", "..hbbb..", "..hbbbs.", ".haabsss", ".hbbbsss", ".bbbssss", "..sssss."]);
+  tile(MAT.TAR, "#5a5658", "#1c1a1c", "#060506", "#8a8690",
+       ["hhhhhhhh", "bbbbbbbb", ".bbbbbs.", "..bbs...", "..bbs...", "...bs...", "...bs...", "....a..."]);
+  tile(MAT.ROAD, "#5c5c62", "#3a3a3e", "#222226", "#f0c840",
+       ["........", "........", "........", "hhhhhhhh", "bbbbbbbb", "baabbaab", "bbbbbbbb", "ssssssss"]);
   tile(MAT.WOOD, "#ffce79", "#ba6c3e", "#764332", "#804123",
        [".....bb.", "...bbhbs", ".bbhhbbs", "hhbbbbbs", "bbhbbss.", "hahbss..", "hbhss...", "sbs....."]);
   tile(MAT.PLANT, "#bcef70", "#60b94e", "#288650", "#325c3a",
@@ -609,11 +624,15 @@ MAT_NAME[MAT.COAL] = "COAL"; MAT_NAME[MAT.ORE] = "IRON ORE"; MAT_NAME[MAT.GOLD] 
 MAT_NAME[MAT.LINEN] = "WASHING";   /* (on a line, between the flats: storeys.ts. theirs, not the picker's) */
 MAT_NAME[MAT.CONCRETE] = "CONCRETE"; MAT_NAME[MAT.STAINED] = "STAINED GLASS"; MAT_NAME[MAT.FIREBRICK] = "FIREBRICK"; MAT_NAME[MAT.MOONROCK] = "MOON ROCK";
 MAT_NAME[MAT.FOAM] = "FOAM"; MAT_NAME[MAT.FUMES] = "QUICKSILVER FUMES"; MAT_NAME[MAT.SPORES] = "GIGGLE SPORES";   /* (earned: curios.ts) */
+MAT_NAME[MAT.DOUGH] = "DOUGH"; MAT_NAME[MAT.BREAD] = "BREAD"; MAT_NAME[MAT.CARAMEL] = "CARAMEL"; MAT_NAME[MAT.CANDY] = "CANDY";
+MAT_NAME[MAT.STINK] = "SULFUR STINK"; MAT_NAME[MAT.BURNSULFUR] = "BURNING SULFUR"; MAT_NAME[MAT.BURNTHERMITE] = "BURNING THERMITE";   /* (made: sundries.ts) */
 /* a cell partway through melting, boiling or setting says so */
 var MAT_UP = [], MAT_DOWN = [];
 MAT_UP[MAT.WATER] = MAT_UP[MAT.SALTWATER] = MAT_UP[MAT.FIZZ] = MAT_UP[MAT.FOAM] = "boiling"; MAT_UP[MAT.MUD] = "drying"; MAT_UP[MAT.ICE] = MAT_UP[MAT.SNOW] = MAT_UP[MAT.PACKSNOW] = "melting";
 MAT_UP[MAT.RUBBLE] = MAT_UP[MAT.STONE] = MAT_UP[MAT.GLASS] = MAT_UP[MAT.METAL] = MAT_UP[MAT.ORE] = MAT_UP[MAT.BRICK] = MAT_UP[MAT.GIRDER] = MAT_UP[MAT.VALVE] = "melting";
 MAT_UP[MAT.CONCRETE] = MAT_UP[MAT.STAINED] = MAT_UP[MAT.FIREBRICK] = MAT_UP[MAT.MOONROCK] = "melting"; MAT_UP[MAT.SAND] = MAT_UP[MAT.SOIL] = "fusing"; MAT_UP[MAT.ACID] = "boiling";
+MAT_UP[MAT.INK] = "boiling"; MAT_UP[MAT.BREAD] = "toasting";   /* (sundries.ts) */
+MAT_DOWN[MAT.INK] = "freezing";
 MAT_DOWN[MAT.WATER] = MAT_DOWN[MAT.SALTWATER] = MAT_DOWN[MAT.FIZZ] = MAT_DOWN[MAT.FOAM] = "freezing"; MAT_DOWN[MAT.STEAM] = "condensing"; MAT_DOWN[MAT.LAVA] = "setting";
 function cellReadout(g: Game, j: number) {
   var v = g.m[j], e = g.lat[j], name = MAT_NAME[v] || "", s;
@@ -630,6 +649,7 @@ function cellReadout(g: Game, j: number) {
   if (plantWinter(g) && (v === MAT.SEED || v === MAT.PIP)) s += "  dormant until summer";
   else if (v === MAT.PIP) s += "  needs wet earth and room";
   if (curiosIs(v)) s += curiosReadout(g, j, v);
+  if (sundriesIs(v)) s += sundriesReadout(g, j, v);
   if (v === MAT.BLASTGUM) s += g.aux[j] ? "  lit · " + (Math.ceil(g.aux[j] / 6) / 10).toFixed(1) + "s" : "  sticks · light with fire";
   if (v === MAT.POPSEED) s += g.aux[j] ? "  swelling!" : "  dry · add water";
   if (v === MAT.HONEY || v === MAT.FIZZ) {
@@ -723,6 +743,16 @@ function sandEyedrop(g: Game) {
   else if (v === MAT.FOAM) v = MAT.SOAP;
   else if (v === MAT.FUMES) v = MAT.QUICKSILVER;
   else if (v === MAT.SPORES) v = MAT.PUFFBALL;
+  /* (the sundries: dough and bread are flour's, caramel and candy sugar's, stink sulfur's, the burning ones their own.
+     ink: its colour is the next stroke's. sundries.ts) */
+  else if (v === MAT.DOUGH || v === MAT.BREAD) v = MAT.FLOUR;
+  else if (v === MAT.CARAMEL || v === MAT.CANDY) v = MAT.SUGAR;
+  else if (v === MAT.STINK || v === MAT.BURNSULFUR) v = MAT.SULFUR;
+  else if (v === MAT.BURNTHERMITE) v = MAT.THERMITE;
+  else if (v === MAT.INK) {
+    var ic = inkCol(g.aux[Math.round(p.y) * g.gw + Math.round(p.x)]);
+    g.inkNext = ic >= 1 && ic <= 6 ? ic : 1; g.inkFresh = true;
+  }
   for (var k = 0; k < PICK.length; k++) if (!PICK[k].tool && PICK[k].m === v) { g.sel = k; moreNote(g); return; }
 }
 
@@ -752,7 +782,7 @@ interface BrushTile { k: number; group: number }
 interface BrushRow extends BrushTile { y: number; h: number; section?: string }
 interface BrushGroup {
   title: string; hint?: string; picks: number[]; rows: { k?: number; head?: string; y: number }[];
-  top: number; h: number; step: number; tab: number; tabH: number;
+  top: number; h: number; step: number; headH?: number; tab: number; tabH: number;
 }
 var BRUSH_GROUPS: BrushGroup[] = [null, {
   title: "MORE", picks: PICK.slice(PICK_N).map((_, i) => PICK_N + i), rows: MORE_ROWS,
@@ -768,11 +798,17 @@ var BRUSH_MENU: BrushRow[] = (function () {
   }
   function brush(name: string) { row(pickIdx(name)); }
   /* IDs stay independent of display order. Both menus use the first member as the swatch. */
-  function group(id: number, title: string, names: string[]) {
-    var picks = names.map(pickIdx), step = 14, h = MORE_TITLE + picks.length * step + MORE_PAD;
-    BRUSH_GROUPS[id] = { title, hint: title + "  " + names.join(", ").toLowerCase(), picks,
-      rows: picks.map((k, i) => ({ k, y: MORE_TITLE + i * step })),
-      top: Math.min(y, PLAY_B - h), h, step, tab: y, tabH: groupHeight };
+  /* (a name starting "#" is a sub-header over the brushes after it) */
+  function group(id: number, title: string, names: string[], hint?: string) {
+    var step = 14, headH = 11, ry = MORE_TITLE, rows = [], picks = [];
+    for (var name of names) {
+      if (name[0] === "#") { rows.push({ head: name.slice(1), y: ry }); ry += headH; continue; }
+      var k = pickIdx(name);
+      picks.push(k); rows.push({ k, y: ry }); ry += step;
+    }
+    var h = ry + MORE_PAD, brushes = names.filter(n => n[0] !== "#");
+    BRUSH_GROUPS[id] = { title, hint: title + "  " + (hint || brushes.join(", ").toLowerCase()), picks, rows,
+      top: Math.min(y, PLAY_B - h), h, step, headH, tab: y, tabH: groupHeight };
     row(picks[0], id);
   }
   heading("TOOLS");
@@ -782,14 +818,18 @@ var BRUSH_MENU: BrushRow[] = (function () {
   group(4, "PLANTS", ["PLANT", "SEED", "BREADBERRY", "BALM", "BRIAR", "MATCHRUSH", "FRAMECANE", "HONEYBELL", "RAINCUP", "SPRINGMOSS", "GLOWCAP", "PUFFBALL", "LEAPOD", "SKIFF", "DUET", "SPLITCAP"]);
   heading("ELEMENTS");
   brush("SAND"); brush("WATER");
-  group(5, "POWDERS", ["GUNPOWDER", "BLASTGUM", "POPSEED", "ASH", "SALT", "SOAP", "MUD"]);
-  group(6, "FLUIDS", ["OIL", "SALT WATER", "HONEY", "FIZZ", "ACID", "GAS", "WET CONCRETE", "QUICKSILVER"]);
+  group(5, "POWDERS", ["GUNPOWDER", "BLASTGUM", "POPSEED", "ASH", "SALT", "SOAP", "MUD", "SULFUR", "THERMITE",
+                       "#PANTRY", "FLOUR", "SUGAR", "PEPPER"],
+        "sulfur, thermite, the pantry (flour, sugar, pepper), gunpowder, blastgum, popseed, ash, salt, soap, mud");
+  group(6, "FLUIDS", ["OIL", "SALT WATER", "HONEY", "FIZZ", "ACID", "GAS", "WET CONCRETE", "QUICKSILVER", "INK", "TAR"],
+        "ink, tar, oil, salt water, honey, fizz, acid, gas, wet concrete, quicksilver");
   group(3, "HEAT & COLD", ["HEAT", "COOL", "FIRE", "LAVA", "TORCH", "ICE", "SNOW"]);
   group(2, "DISASTERS", ["LIGHTNING", "FIREWORK", "NUKE"]);
   heading("BUILD & MINE");
   brush("WOOD"); brush("STONE"); brush("GLASS"); brush("METAL");
   group(7, "ROCK & ORE", ["COAL", "IRON ORE", "GOLD", "ROCK SALT", "RUBBLE", "RIMESTONE"]);
-  group(8, "BUILDING", ["STONEWORK", "CONCRETE", "FIREBRICK", "STAINED GLASS", "TRESTLE", "TURF", "SAFETY VALVE"]);
+  group(8, "BUILDING", ["STONEWORK", "CONCRETE", "FIREBRICK", "STAINED GLASS", "TRESTLE", "TURF", "SAFETY VALVE", "ROAD"],
+        "road, stonework, concrete, firebrick, stained glass, trestle, turf, safety valve");
   heading("UTILITIES");
   brush("FAUCET"); brush("DRAIN"); brush("CLONER"); brush("INERT");
   return menu;
@@ -1279,6 +1319,13 @@ function drawWorld(g: Game, all?) {
         /* a glowcap lights itself, and pulses slowly (curios.ts) */
         px[i] = SAND_PAL[v][sh[i]];
         gp[i] = SAND_PAL[v][((x + y + (flick >> 2)) & 7) < 4 ? 0 : 3]; hot++;
+      } else if (v === MAT.INK) {
+        px[i] = inkColour(g.aux[i], sh[i]);   /* (sundries.ts) */
+      } else if (v === MAT.BURNSULFUR || v === MAT.BURNTHERMITE) {
+        /* a flicker, by the shade and the clock (sundries.ts) */
+        px[i] = gp[i] = SAND_PAL[v][(sh[i] + flick) & 3]; hot++;
+      } else if (v === MAT.ROAD && y > 0 && AIRY[m[i - gw]] && ((x >> 2) & 3) === 0) {
+        px[i] = ROAD_DASH;   /* the dash, along the top */
       } else {
         px[i] = (y > 0 && m[i - gw] === MAT.EMPTY) ? SAND_LIT[v][sh[i]] : SAND_PAL[v][sh[i]];
         if (v === MAT.TORCH && y > 0) { gp[i] = SAND_PAL[MAT.FIRE][1]; hot++; }
@@ -1327,6 +1374,7 @@ function drawWorld(g: Game, all?) {
   tDraw(g);
   if (g.hand) hot += handDraw(g, X0, X1);   /* (a lump in the hand, or in the air, and anybody on it over it: hand.ts) */
   traderDraw(g);
+  if (SUNDRIES) sundriesPrints(g);   /* (black boot prints out of the tar: sundries.ts) */
   ducksDraw(g);
   peasantsDraw(g);
   mDrawOver(g);
@@ -1779,7 +1827,10 @@ function drawPanel(g: Game, c) {
   var psig = [g.sel, row && row.y, g.moreOpen, g.size, g.paused ? 1 : 0, g.speed, g.thermal ? 1 : 0,
               g.hush ? 1 : 0, btns].join(",");
   if (tui) drawTouchPanel(g, c);
-  else uiCached(c, "panel", psig, 0, PLAY_Y, PANEL, VH - PLAY_Y, function (c) { drawPanelPicker(g, c, row); });
+  else {
+    sundriesUiTick(g, g.t);   /* (a new brush, picked: seen. sundries.ts) */
+    uiCached(c, "panel", psig + (sundriesNewAmong(SUN_PICKS.map(pickIdx)) ? "n" : ""), 0, PLAY_Y, PANEL, VH - PLAY_Y, function (c) { drawPanelPicker(g, c, row); });
+  }
 
   /* header: the counts, each its own button (click it for a popup of the numbers behind it) */
   var alive = 0, space = 0;
@@ -1827,8 +1878,9 @@ function drawPanel(g: Game, c) {
   else if (inMore && mh < 0) line = BRUSH_GROUPS[g.moreOpen].title + "  pick a brush or press Esc to close";
   else if (g.mx < PANEL && hov < 0 && !tui) line = tipLine(g);
   else if (g.camNote > g.t) line = "G  nobody lives here. this is the middle of the valley";
+  else if (hov < 0 && mh < 0 && !tui && !(g.mx >= PANEL && g.my >= MAP_Y) && (cl = sundriesBanner(g.t))) line = cl;   /* (a new brush to try: sundries.ts) */
   else if (g.mx >= PANEL && ((g.my >= MAP_Y && g.my < BAR_Y) || g.stripDrag)) line = tui ? "THE VALLEY  drag it to look along. or two fingers on the field. VILLAGE goes home" : "THE VALLEY  drag to look along it. swipe sideways, Shift-wheel or \u2190/\u2192. G goes home";
-  else line = info.name + "  " + info.desc;
+  else line = info.name + "  " + (SUNDRIES && info.m === MAT.INK && !info.tool ? "next stroke: " + INK_NAMES[inkComing(g)] + ". " : "") + info.desc;   /* (sundries.ts) */
   /* what is under the cursor, and how hot it is, on the right (over the strip: what is along there) */
   var rd = TUI.open && tui ? "" : inPlay(g) && !hp && !hd && !cart ? cellReadout(g, cellAt(g)) : (g.mx >= PANEL && g.my >= MAP_Y && g.my < BAR_Y ? stripReadout(g, stripCol(g, g.mx)) : "");
   var season = seasonStatus(g);
@@ -1854,6 +1906,7 @@ function drawPanelPicker(g: Game, c, hovered: BrushRow) {
         if (pk.key) txt(c, pk.key, PANEL - 15, ry + 10.5, 6, "#bdd2f0", "right", true);
       }
       moreArrow(c, open ? -1 : 1, ry + 3, open || row === hovered ? "#ffffff" : "#8397b8");
+      if (sundriesNewAmong(BRUSH_GROUPS[row.group].picks)) rct(c, 13, ry + 1, 2, 2, "#ffd94a");   /* (a new one in it: sundries.ts) */
     } else {
       drawPickRow(c, pk, 0, ry, sel, fun);
       if (pk.key) txt(c, pk.key, PANEL - 7, ry + 7.5, 7, "#8397b8", "right");
@@ -2033,7 +2086,10 @@ function pMood(g: Game, p: Peasant) {
   if (p.task && p.task.kind === "explore") return p.task.high >= 20 ? "is off to see what is up there" : "is exploring";
   if (p.task && p.task.kind === "digout") return "is digging a tunnel out of a cave";
   if (p.task && p.task.kind === "chop") return "is chopping wood. " + (p.logs || 0) + " logs so far";
-  if (p.task && p.task.kind === "eat") return pCell(g, p.task.x, p.task.y) === MAT.BREADBERRY ? "is picking a breadberry" : "is eating a plant";
+  if (p.task && p.task.kind === "eat") {
+    var food = pCell(g, p.task.x, p.task.y);
+    return food === MAT.BREADBERRY ? "is picking a breadberry" : food === MAT.BREAD ? "is eating bread" : "is eating a plant";
+  }
   if (p.task && p.task.kind === "light") return "is up to something";
   if (p.task && p.task.kind === "camp") return "is making a campfire";
   if (p.calmT > 0) return "is admiring their fire";
@@ -2191,6 +2247,7 @@ function gameTap(g: Game, x: number, y: number, act?) {
     if (!inPlay(g)) return;
     if (g.btn === 1 || g.keys.alt) { sandEyedrop(g); return; }
     if (curOn(g)) { curPress(g); return; }   /* (CURSOR: a click picks, a drag looks along: cursor.ts) */
+    if (g.btn === 0 && !curPick(g).tool && curPick(g).m === MAT.INK) inkPress(g);   /* (each stroke of ink the next colour: sundries.ts) */
     /* (in a wide valley the stroke, painting or erasing, is anchored at the press itself: a hand that is out past the edge
        before the next update still has a stroke to carry the view along with) */
     if (camMax(g) > 0 && (g.btn === 0 || g.btn === 2) && painting(g)) {

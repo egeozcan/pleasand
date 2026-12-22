@@ -23,7 +23,7 @@ var D_MAX = 60, D_GROW = 3600;   /* how many ducks the world holds, and how long
 var D_FLAP = 0.25;               /* how fast a duck comes down when it is gliding in to land */
 
 var D_SAY = { quack: ["quack", "quack!", "quack quack", "QUACK", "*quack*"], peep: ["peep", "peep peep", "pip", "peep!"],
-              squeak: ["squeak", "squeak!", "*squeak*"] };
+              squeak: ["squeak", "squeak!", "*squeak*"], achoo: ["achoo!", "*sneeze*", "QUACHOO"] };
 var D_DEATH = {
   fire: ["a duck was roasted", "roast duck, anyone?", "a duck got far too toasty"],
   lava: ["a duck went for a swim in lava", "a duck tried the hot pond"],
@@ -161,7 +161,7 @@ function dDie(g: Game, d: Duck, cause: string) {
 var D_PASS = new Uint8Array(NMAT);
 [...MEADOW, MAT.PLANT, MAT.FLOWER, MAT.DOOR, MAT.LADDER, MAT.CROP, MAT.WHEAT, MAT.GIRDER].forEach(function (v) { D_PASS[v] = 1; });
 /* what a duck will waddle a long way for: seeds, and ripe wheat (which is seeds, on a stalk, in a row, somebody's) */
-function dTasty(g: Game, x: number, y: number) { var c = pCell(g, x, y); return c === MAT.SEED || c === MAT.PIP || (c === MAT.WHEAT && !iScarecrowNear(g, x, y)); }
+function dTasty(g: Game, x: number, y: number) { var c = pCell(g, x, y); return c === MAT.SEED || c === MAT.PIP || (c === MAT.WHEAT && !iScarecrowNear(g, x, y)) || (c === MAT.BREAD && sundriesDuckTasty(g, x, y)); }
 function dSolid(g: Game, x: number, y: number) { return SOLID[pCell(g, x, y)] === 1; }
 function dBody(g: Game, x: number, y: number) { var c = pCell(g, x, y); return SOLID[c] === 1 && !D_PASS[c]; }
 function dBlocked(g: Game, x: number, y: number) { var fx = Math.floor(x), fy = Math.floor(y); return dBody(g, fx, fy) || dBody(g, fx, fy - 1) || dBody(g, fx, fy - 2); }
@@ -334,6 +334,7 @@ function dStep(g: Game, d: Duck) {
       if (d.state === "walk" || d.state === "swim") dTakeOff(g, d, true);
     }
   } else if (tb > P_SCALD && (d.state === "walk" || d.state === "swim")) dTakeOff(g, d, true);
+  if (SUNDRIES && (cf >= MAT.FLOUR || cb >= MAT.FLOUR || ch >= MAT.FLOUR)) sundriesDuck(g, d, fx, fy, cf, cb, ch);   /* (pepper, ink: sundries.ts) */
 
   /* unable to get its head above water: count the actual condition, not
      swimming updates. trying to take off under the ceiling is not a breath */
@@ -447,7 +448,8 @@ function dPeck(g: Game, d: Duck) {
     if (dTasty(g, x, y) && Math.random() < 0.08) {
       j = y * g.gw + x;
       if (g.m[j] === MAT.WHEAT) iRaided(g, d, x, y);
-      heatVacate(g, j); d.idle = 20;
+      if (!sundriesPeck(g, j)) heatVacate(g, j);   /* (a loaf takes three pecks: sundries.ts) */
+      d.idle = 20;
       if (Math.random() < 0.4) dSay(g, d, "quack");
       return;
     }
@@ -657,6 +659,7 @@ function ducksDraw(g: Game) {
     else if (d.state === "swim") spr = d.dab > 0 ? D_SPR.dab : D_SPR.swim;
     else spr = d.idle > 0 || ((d.anim / 7) | 0) & 1 ? D_SPR.walkA : D_SPR.walkB;
     var pal = d.baby ? d.kind.bpal : d.kind.pal;
+    if (SUNDRIES) pal = sundriesDuckPal(g, d, pal);   /* (dyed: sundries.ts) */
     if (g.thermal) { for (c = 0; c < 10; c++) D_THERM[c] = thermCol(d.fire ? 800 : (c === 6 || c === 2 ? 30 : 40)); pal = D_THERM; }
     else if (d.fire) { for (c = 0; c < 10; c++) D_THERM[c] = c === 1 ? pal[1] : P_FIRE[irnd(256)]; pal = D_THERM; }
     dBlit(g, spr, ox, oy, flip, pal, d.fire > 0);

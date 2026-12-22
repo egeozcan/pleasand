@@ -797,7 +797,9 @@ Harness.prototype.place = function (x, y, mat) {
 Harness.prototype._doPlace = function (a) {
   var g = this.g, x = Math.round(numArg(a.x, "x")), y = Math.round(numArg(a.y, "y"));
   if (x < 0 || y < 0 || x >= g.gw || y >= g.gh) return this;
-  this.game.sandPlace(g, y * g.gw + x, view.matId(this, a.mat));
+  var id = view.matId(this, a.mat);
+  this._inkStroke(id);
+  this.game.sandPlace(g, y * g.gw + x, id);
   return this;
 };
 
@@ -811,10 +813,15 @@ Harness.prototype._doFill = function (a) {
   var x0 = Math.max(0, Math.round(ax)), y0 = Math.max(0, Math.round(ay));
   var x1 = Math.min(g.gw - 1, Math.round(ax + aw - 1));
   var y1 = Math.min(g.gh - 1, Math.round(ay + ah - 1));
+  this._inkStroke(id);
   for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) this.game.sandPlace(g, y * g.gw + x, id);
   return this;
 };
 
+/* a stroke of ink is the next colour, as one in the game is (sundries.ts inkPress) */
+Harness.prototype._inkStroke = function (id) {
+  if (this._eval("typeof MAT !== 'undefined' && MAT.INK") === id && this._eval("typeof inkPress === 'function'")) this.game.inkPress(this.g);
+};
 Harness.prototype.paintLine = function (x0, y0, x1, y1, mat) {
   var a = { x0: x0, y0: y0, x1: x1, y1: y1, mat: mat };
   this._op("paintLine", a); return this._doPaintLine(a);
@@ -824,6 +831,7 @@ Harness.prototype._doPaintLine = function (a) {
   var ax = Math.round(numArg(a.x0, "x0")), ay = Math.round(numArg(a.y0, "y0"));
   var bx = Math.round(numArg(a.x1, "x1")), by = Math.round(numArg(a.y1, "y1"));
   var dx = Math.abs(bx - ax), dy = Math.abs(by - ay), sx = ax < bx ? 1 : -1, sy = ay < by ? 1 : -1, err = dx - dy, e2;
+  this._inkStroke(id);
   for (;;) {
     if (ax >= 0 && ay >= 0 && ax < g.gw && ay < g.gh) this.game.sandPlace(g, ay * g.gw + ax, id);
     if (ax === bx && ay === by) break;
@@ -841,6 +849,7 @@ Harness.prototype.paintDisc = function (cx, cy, r, mat) {
 Harness.prototype._doPaintDisc = function (a) {
   var g = this.g, id = view.matId(this, a.mat), r = Math.max(0, numArg(a.r, "r"));
   var ix = Math.round(numArg(a.cx, "cx")), iy = Math.round(numArg(a.cy, "cy"));
+  this._inkStroke(id);
   for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) {
     if (dx * dx + dy * dy > r * r + r) continue;
     var x = ix + dx, y = iy + dy;
@@ -1241,8 +1250,11 @@ Harness.prototype.scenario = function () {
   var switchBuildings = this.ops.find(o => o.op === "set" && o.args.path === "RAISED_BUILDINGS");
   var raised = switchBuildings ? switchBuildings.args.before : this._eval("typeof RAISED_BUILDINGS !== 'undefined' && RAISED_BUILDINGS");
   if (version === 24 && raised) version = 25;
+  var sundries = this._eval("typeof SUNDRIES !== 'undefined' && SUNDRIES");
+  if (version === 25 && sundries) version = 26;
   var sc = { version: version, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
   if (version < 25 && raised) sc.raisedBuildings = true;
+  if (version < 26 && sundries) sc.sundries = true;
   if (version < 24 && seasonal) sc.seasonalPlants = true;
   if (version >= 14 && version < 23 && mixed) sc.mixedSeeds = true;
   /* The historical grid hash cannot see a changed forecast until it affects
@@ -1313,7 +1325,7 @@ Harness.prototype.replay = function (sc, opts) {
   this._replaying = true;
   var wasPicks = this._scPicks, wasLayout = this._scLayout, wasVersion = this._scVersion;
   this._scVersion = sc.version || 1;
-  this._scPicks = sc.picks || this.pick.filter(this._eval("q => !q.more && (typeof meadowPlant === 'undefined' || !meadowPlant(q.m)) && (typeof curiosIs === 'undefined' || !curiosIs(q.m))")).map(function (q) { return q.name; }).filter(function (n) {
+  this._scPicks = sc.picks || this.pick.filter(this._eval("q => !q.more && (typeof meadowPlant === 'undefined' || !meadowPlant(q.m)) && (typeof curiosIs === 'undefined' || !curiosIs(q.m)) && (typeof sundriesIs === 'undefined' || !sundriesIs(q.m))")).map(function (q) { return q.name; }).filter(function (n) {
     return n !== "WET CONCRETE" && n !== "CURSOR" && n !== "HONEY" && n !== "FIZZ" && n !== "BLASTGUM" && n !== "POPSEED";
   });
   /* (a list recorded with MORE's brushes in it: the panel's rows are the ones before them, and MORE's row is under) */
@@ -1359,9 +1371,20 @@ Harness.prototype.replay = function (sc, opts) {
       var tab = tabs[gr.title] ?? gr.tab;
       if (tab === gr.tab && picks.length === gr.picks.length) continue;
       restoredGroups.push([index, gr]);
-      var height = gr.h - (gr.picks.length - picks.length) * gr.step;
-      groups[index] = { ...gr, picks, tab, h: height, top: Math.min(tab, this.game.PLAY_B - height),
-        rows: picks.map((k, i) => ({ k, y: gr.rows[i].y })) };
+      /* (a sub-header whose brushes were all left out goes with them) */
+      var rows = [], cut = 0;
+      for (var r = 0; r < gr.rows.length; r++) {
+        var R = gr.rows[r];
+        if (R.head) {
+          var under = [];
+          for (var u = r + 1; u < gr.rows.length && !gr.rows[u].head; u++) under.push(gr.rows[u].k);
+          if (!under.some(k => picks.includes(k))) { cut += gr.headH || 0; continue; }
+          rows.push({ head: R.head, y: R.y - cut });
+        } else if (picks.includes(R.k)) rows.push({ k: R.k, y: R.y - cut });
+        else cut += gr.step;
+      }
+      var height = gr.h - cut;
+      groups[index] = { ...gr, picks, tab, h: height, top: Math.min(tab, this.game.PLAY_B - height), rows };
     }
   }
   /* Pre-season recordings have neither winter nor room heaters. Both would
@@ -1401,6 +1424,8 @@ Harness.prototype.replay = function (sc, opts) {
   if (seasonal != null) this._eval("SEASONAL_PLANTS = " + (this._scVersion >= 24 || sc.seasonalPlants === true));
   var raised = this._eval("typeof RAISED_BUILDINGS !== 'undefined' ? RAISED_BUILDINGS : null");
   if (raised != null) this._eval("RAISED_BUILDINGS = " + (this._scVersion >= 25 || sc.raisedBuildings === true));
+  var sundriesOn = this._eval("typeof SUNDRIES !== 'undefined' ? SUNDRIES : null");
+  if (sundriesOn != null) this._eval("SUNDRIES = " + (this._scVersion >= 26 || sc.sundries === true));
   var oldRoad = this._scVersion < 10 && this._eval("typeof TRADER_VISITS !== 'undefined' && TRADER_VISITS");
   if (oldRoad) this._eval("TRADER_VISITS = false");
   try {
@@ -1427,6 +1452,7 @@ Harness.prototype.replay = function (sc, opts) {
     if (gardens != null) this._eval("GARDENS = " + gardens);
     if (hardy != null) this._eval("HARDY = " + hardy);
     if (curios != null) this._eval("CURIOS = " + curios);
+    if (sundriesOn != null) this._eval("SUNDRIES = " + sundriesOn);
     if (varied != null) this._eval("VARIED_SEASONS = " + varied);
     if (mixed != null) this._eval("MIXED_SEEDS = " + mixed);
     if (seasonal != null) this._eval("SEASONAL_PLANTS = " + seasonal);

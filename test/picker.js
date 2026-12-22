@@ -51,6 +51,12 @@ module.exports = function (test, check) {
       sections.at(-1).push(group.title + "(" + group.picks.map(k => h.pick[k].name).join() + ")");
       check(group.top >= h.PLAY_Y && group.top + group.h <= w.PLAY_B, "bad flyout for " + group.title);
       for (var r of group.rows) {
+        if (r.head) {   /* (a sub-header picks nothing) */
+          h.tapScreen(12, row.y + 2);
+          check(w.moreAt(g, w.MORE_X + 12, group.top + r.y + 4) === -1, "a brush under the " + r.head + " sub-header");
+          h.tapScreen(12, row.y + 2);
+          continue;
+        }
         var before = g.sel, name = h.pick[r.k].name;
         h.tapScreen(12, row.y + 2);
         check(g.moreOpen === row.group && g.sel === before, "opening " + group.title + " changed the brush");
@@ -64,10 +70,10 @@ module.exports = function (test, check) {
     var expected = [
       "TOOLS|CURSOR|HAND|ERASE",
       "LIFE|PEASANT|DUCK|PLANTS(PLANT,SEED,BREADBERRY,BALM,BRIAR,MATCHRUSH,FRAMECANE,HONEYBELL,RAINCUP,SPRINGMOSS,GLOWCAP,PUFFBALL,LEAPOD,SKIFF,DUET,SPLITCAP)",
-      "ELEMENTS|SAND|WATER|POWDERS(GUNPOWDER,BLASTGUM,POPSEED,ASH,SALT,SOAP,MUD)|FLUIDS(OIL,SALT WATER,HONEY,FIZZ,ACID,GAS,WET CONCRETE,QUICKSILVER)|" +
+      "ELEMENTS|SAND|WATER|POWDERS(GUNPOWDER,BLASTGUM,POPSEED,ASH,SALT,SOAP,MUD,SULFUR,THERMITE,FLOUR,SUGAR,PEPPER)|FLUIDS(OIL,SALT WATER,HONEY,FIZZ,ACID,GAS,WET CONCRETE,QUICKSILVER,INK,TAR)|" +
         "HEAT & COLD(HEAT,COOL,FIRE,LAVA,TORCH,ICE,SNOW)|DISASTERS(LIGHTNING,FIREWORK,NUKE)",
       "BUILD & MINE|WOOD|STONE|GLASS|METAL|ROCK & ORE(COAL,IRON ORE,GOLD,ROCK SALT,RUBBLE,RIMESTONE)|" +
-        "BUILDING(STONEWORK,CONCRETE,FIREBRICK,STAINED GLASS,TRESTLE,TURF,SAFETY VALVE)",
+        "BUILDING(STONEWORK,CONCRETE,FIREBRICK,STAINED GLASS,TRESTLE,TURF,SAFETY VALVE,ROAD)",
       "UTILITIES|FAUCET|DRAIN|CLONER|INERT"
     ];
     check(sections.length === expected.length, "wrong section count");
@@ -153,7 +159,7 @@ module.exports = function (test, check) {
     for (var wheel of [false, true]) {
       var h = H.open({ seed: 7, gw: 272 }), sc = h.scenario();
       delete sc.flyoutTabs;
-      sc.picks = sc.picks.filter(n => n !== "HONEY" && n !== "FIZZ" && n !== "QUICKSILVER");
+      sc.picks = sc.picks.filter(n => n !== "HONEY" && n !== "FIZZ" && n !== "QUICKSILVER" && n !== "INK" && n !== "TAR");
       sc.ops = [{ at: 0, op: "tap", args: { x: -38.5, y: 123, act: "group:FLUIDS" } }];
       if (wheel) sc.ops.push({ at: 0, op: "mouse", args: { x: 10, y: 172 } }, { at: 0, op: "wheel", args: { d: 1 } });
       else sc.ops.push({ at: 0, op: "tap", args: { x: 10, y: 164, act: "more:eat" } });
@@ -161,7 +167,7 @@ module.exports = function (test, check) {
       h.replay(sc);
       check(h.pick[h.g.sel].name === "SAND" && h.g.size === (wheel ? 4 : 5), "the taller flyout changed an old " + (wheel ? "wheel" : "tap"));
       var fluids = h.game.BRUSH_GROUPS.find(gr => gr && gr.title === "FLUIDS");
-      check(fluids.picks.length === 8 && fluids.rows.length === 8 && fluids.h === 131, "the current flyout wasn't restored");
+      check(fluids.picks.length === 10 && fluids.rows.length === 10 && fluids.h === 159, "the current flyout wasn't restored");
     }
   });
 

@@ -4,7 +4,8 @@ A falling sand game, with peasants in it. The valley is four screens wide, and y
 along it: swipe sideways, Shift-wheel, the arrow keys, or drag the strip of the whole
 valley under the field.
 
-Dozens of kinds of pixel (sand, water, salt water, oil, honey, fizz, quicksilver, soap, mud, wood, plant, fire,
+Dozens of kinds of pixel (sand, water, salt water, oil, honey, fizz, quicksilver, soap, mud, flour, sugar, pepper,
+ink, tar, road, sulfur, thermite, wood, plant, fire,
 lava, stone, metal, ice, snow, gunpowder, blastgum, popseed, ash, salt, seed, glass, acid, gas,
 torch, faucet, drain, cloner, wet concrete, and inert: a magic block that stays where you put
 it, carries no heat and ignores everything but the eraser), plus fireworks, a
@@ -171,6 +172,49 @@ puffball, never close to another.
 
 The first villager to meet each of these makes the news, and CURSOR shows
 how long muddy boots, a glow, the giggles or a woozy spell have left.
+
+**Powders** also has **Sulfur** and **Thermite**, and under the **Pantry** heading **Flour**, **Sugar**
+and **Pepper**. A new brush is marked with a yellow dot on its group, and the bottom bar suggests
+something to try with it until you have picked it once.
+
+- **Flour** heaps like sand. Pour it from high up past a flame and each falling grain goes up in a flash
+  that runs down the stream. A heap only scorches. Flour and fresh water make **dough**. Warm dough
+  (above 30) rises a few cells, and a torch bakes it into **bread** at 150. Left there, the bread chars
+  to coal past 400. A hungry villager walks to a loaf as to any food, and a full one pockets a
+  loaf for later. Ducks take three pecks to finish one. Raw dough gives an eater a tummy ache: they
+  stand still for four seconds and walk slowly for ten more. Flour on a villager's head turns them
+  white for twelve seconds, and a neighbour who sees them first jumps back and shouts "GHOST!".
+- **Sugar** melts into **caramel** at 160. The caramel runs like warm honey, is hot enough to scald,
+  and smells like toffee to anyone close by. Below 90 it sets into amber **candy**, which melts again
+  at 120. A hungry villager who finds sugar or candy gets a sugar rush: faster and hoppy for eight
+  seconds, then a slow crash. They lick the candy, which sometimes lasts a few licks.
+- **Pepper** is the lightest powder. It drifts down slowly and floats on water. A pinch at a
+  villager's face gives them "ah... ah..." and then an ACHOO that blows the light stuff in front of
+  them along and sends nearby ducks flapping. Pepper on a duck makes it sneeze and take off. In a
+  fire, one grain in four puffs into smoke and the rest catch.
+- **Ink** (in **Fluids**) is water with dye in it. Each stroke is the next colour: red, yellow, then
+  blue. It blooms through fresh water, a shade paler at each step. Two primaries that touch mix into
+  orange, green or purple. With no water beside it, ink fades back into plain water. A villager who
+  wades through it comes out with a dyed shirt, which stays until foam or a slip on wet soap washes it
+  out. A swimming duck is tinted for a minute. The eyedropper on ink takes up its colour for your
+  next stroke.
+- **Tar** (in **Fluids**) is thick when cold and runny when hot. Hot tar (80 to 300) on sand sets
+  both into **road**. Cold tar holds a villager by the boots for a second and a half. They pull free
+  and leave black footprints for a while. Tar catches fire past 480.
+- **Road** (in **Building**) has a yellow dash along the top. Villagers walk it a third faster.
+  Past 450 it softens back into tar.
+- **Sulfur** lights at 230 and burns down slowly with a low blue flame, lighting the next grain as it
+  goes, so a line of it is a fuse. Each grain breathes out heavy yellow **stink** twice before it is
+  gone. The stink creeps downhill into hollows, water soaks it up, and a villager who walks into it
+  says "PHEW!", holds their nose and backs off. Walking past a heap of sulfur is enough for a sniff.
+- **Thermite** ignores an ordinary flame. Hold a torch or lava to it, or heat it past 500, and it
+  burns white at 2500 degrees, throwing sparks. It melts the iron or glass it touches and ends as a
+  puddle of molten iron. Idle villagers nearby come to watch from a safe distance, and anyone too
+  close backs off.
+
+The first villager to meet each of these makes the news, and CURSOR shows each effect and how long it
+has left: floury, tummy ache, sugar rush or crash, sneezy, dyed, tarred, on the road, sniffing sulfur
+or holding their nose.
 
 Every pixel has a temperature. Heat flows from hot to cold, fast through metal
 and slowly through wood, ash and air; hot air and hot water rise, cold air sinks.
@@ -1078,13 +1122,14 @@ see `harness/README.md`) say whether the two still agree.
   Pick a brush or press **Esc** to close. Shortcuts work with the groups closed.
   - **Tools** has Cursor, Hand and Erase.
   - **Life** has Peasant, Duck and **Plants** (Plant, Seed, eleven meadow brushes, Springmoss, Glowcap and Puffball).
-  - **Elements** has Sand, Water, **Powders** (gunpowder, blastgum, popseed, ash, salt, soap and mud),
-    **Fluids** (oil, salt water, honey, fizz, acid, gas and wet concrete),
+  - **Elements** has Sand, Water, **Powders** (gunpowder, blastgum, popseed, ash, salt, soap, mud, sulfur
+    and thermite, and under **Pantry** flour, sugar and pepper),
+    **Fluids** (oil, salt water, honey, fizz, acid, gas, wet concrete, quicksilver, ink and tar),
     **Heat & Cold** (temperature tools, fire, lava, torches, ice and snow)
     and **Disasters** (lightning, fireworks and nukes).
   - **Build & Mine** has Wood, Stone, Glass and Metal. **Rock & Ore** holds coal, iron ore, gold,
     rock salt, rubble and rimestone. **Building** holds stonework, concrete, firebrick,
-    stained glass, trestle, turf and the safety valve.
+    stained glass, trestle, turf, the safety valve and road.
   - **Utilities** has Faucet, Drain, Cloner and Inert.
 - **Looking along the valley** (it is four screens wide): swipe sideways on a trackpad,
   **Shift-wheel**, or hold **←/→** (**Shift-←/→** a screen at a time, **Home**/**End**
@@ -1161,6 +1206,25 @@ already has that name. Blueprints store materials only. Water will start
 flowing and sand will start falling when time resumes.
 
 ## Things to try
+
+- **Light the fuse.** Lay a line of Sulfur along the ground, from open space up to a heap of
+  gunpowder by a woodpile. Hold a Torch (or a stroke of Fire) to the far end. Watch the blue flame crawl along the line and
+  the yellow stink roll downhill, and see who holds their nose.
+- **Bake for the village.** Fill a small stone tray with Flour and pour water over it. When it has
+  turned to dough, set a Torch at each end. Bread appears in a few seconds, and the first hungry
+  villager to find it makes the news. Leave it there too long and it chars to coal.
+- **Paint the pond.** Make three strokes of Ink into a still pond: red, yellow, blue. Watch them bloom
+  and mix where they meet. Then put a peasant on the far bank and see what colour shirt they come out
+  with.
+- **Pave the way.** Heat a few rows of Tar with the HEAT brush and pour it onto a sand path near the
+  houses. When it has set into road, watch the villagers hurry along it. Leave a strip of cold tar at
+  one end and look for the footprints.
+- **Cut the iron.** Lay a plate of Metal over a gap, heap Thermite on it and touch it with a Torch.
+  Watch the villagers gather to see it burn through.
+- **Sweets and a crash.** Heap Sugar beside a path and hold a Torch to it. It runs as caramel and sets
+  into candy. A peckish villager who licks it rushes about hopping, and then slows to a crawl.
+- **Bless you.** Sprinkle a pinch of Pepper over a villager's head. Wait for "ah... ah..." and the
+  ACHOO that blows the light stuff in front of them along and puts the ducks to flight.
 
 - **Return the favour.** Pause by an open pool about four peasants deep
   and level with the bank. With PEASANT, click just above the bank about

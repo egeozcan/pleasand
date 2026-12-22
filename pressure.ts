@@ -55,8 +55,10 @@ var PR_S = new Float32Array(NMAT).fill(Infinity);
   function s(v: number, list: number[]) { list.forEach(function (t) { PR_S[t] = v; }); }
   s(1, [...MEADOW, MAT.PIP, MAT.KINDLING, MAT.SAND, MAT.ASH, MAT.SALT, MAT.SNOW, MAT.SEED, MAT.GUNPOWDER, MAT.FIREWORK, MAT.NUKE, MAT.SOIL, MAT.MORTAR,
         MAT.PLANT, MAT.THATCH, MAT.LITTER, MAT.CROP, MAT.WHEAT, MAT.FLOWER, MAT.SAPLING, MAT.BED, MAT.EMBER,
-        MAT.SOAP, MAT.MUD, MAT.FOAM, MAT.SPRINGMOSS, MAT.GLOWCAP, MAT.PUFFBALL]);   /* (curios.ts) */
-  s(0.5, [MAT.LINEN]); s(1.5, [MAT.LAMP, MAT.TURF]); s(2, [MAT.ICE]); s(2.5, [MAT.RUBBLE, MAT.PACKSNOW, MAT.GLASS, MAT.STAINED]);
+        MAT.SOAP, MAT.MUD, MAT.FOAM, MAT.SPRINGMOSS, MAT.GLOWCAP, MAT.PUFFBALL,   /* (curios.ts) */
+        MAT.FLOUR, MAT.DOUGH, MAT.BREAD, MAT.SUGAR, MAT.PEPPER, MAT.SULFUR, MAT.THERMITE]);   /* (sundries.ts: as sand) */
+  s(0.5, [MAT.LINEN]); s(1.5, [MAT.LAMP, MAT.TURF]); s(2, [MAT.ICE]); s(2.5, [MAT.RUBBLE, MAT.PACKSNOW, MAT.GLASS, MAT.STAINED, MAT.CANDY]);
+  s(6, [MAT.ROAD]);   /* (candy breaks as glass does, road holds as stone: sundries.ts) */
   s(3, [MAT.WOOD, MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.TRESTLE, MAT.GRATE]);
   s(4, [MAT.GOLD]); s(5, [MAT.BRICK, MAT.FIREBRICK, MAT.MOONROCK]); s(6, [MAT.STONE, MAT.COAL, MAT.ORE, MAT.ROCKSALT]);
   s(9, [MAT.METAL, MAT.GIRDER, MAT.VALVE]);   /* (a valve with no air beyond it is only iron) */

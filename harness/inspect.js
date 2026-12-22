@@ -21,7 +21,9 @@ var GLYPH = {
   CROP: "p", WHEAT: "u", LAMP: "l", COAL: "c", ORE: "R", GOLD: "$", BRICK: "B", GIRDER: "E", TRESTLE: "X", TURF: "\"", VALVE: "&", RUBBLE: "r", LITTER: ",", RIMESTONE: "+", GRATE: "=", THATCH: "^",
   HONEY: "h", FIZZ: "!", BREADBERRY: "Y", BALM: "A", BRIAR: "x", MATCHRUSH: "j", FRAMECANE: "|",
   HONEYBELL: "O", RAINCUP: "U", PIP: ";", KINDLING: "/",
-  SOAP: "q", FOAM: "'", MUD: "m", QUICKSILVER: "Q", FUMES: "?", SPRINGMOSS: "V", GLOWCAP: "T", PUFFBALL: "P", SPORES: "0", BLASTGUM: "@", POPSEED: "Z"
+  SOAP: "q", FOAM: "'", MUD: "m", QUICKSILVER: "Q", FUMES: "?", SPRINGMOSS: "V", GLOWCAP: "T", PUFFBALL: "P", SPORES: "0", BLASTGUM: "@", POPSEED: "Z",
+  FLOUR: "1", DOUGH: "2", BREAD: "3", SUGAR: "4", CARAMEL: "5", CANDY: "6", PEPPER: "7", INK: "8", TAR: "9", ROAD: "-",
+  SULFUR: "J", STINK: "K", THERMITE: "d", BURNSULFUR: "<", BURNTHERMITE: ">"
 };
 var HEAT_RAMP = " .:-=+*#%@";
 

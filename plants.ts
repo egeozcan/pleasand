@@ -311,6 +311,7 @@ function plantStep(g: Game) {
   if (g.tick % MEADOW_BEAT === 0) {
     if (MEADOWS) meadowStep(g);
     if (CURIOS) curiosStep(g);
+    if (SUNDRIES) sundriesStep(g);
   }
   if (!PLANT_LIFE || g.tick % PLANT_EVERY !== 0) return;
   plantSupport(g);
