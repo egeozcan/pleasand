@@ -259,9 +259,20 @@ function bMarkedCol(g: Game, S, x: number, a, b) {
   }
   return mk[base + b + 1] !== mk[base + a];
 }
+var B_SITE_CACHE: { g: Game; len: number; sid: number; gen: number; first: Site; last: Site; map: Map<number, Site> } = { g: null, len: -1, sid: -1, gen: -1, first: null, last: null, map: new Map() };
 function bSite(g: Game, id: number) {
-  for (var k = 0; k < g.sites.length; k++) if (g.sites[k].id === id) return g.sites[k];
-  return null;
+  var sites = g.sites, len = sites.length;
+  if (len <= 8) {
+    for (var k = 0; k < len; k++) if (sites[k].id === id) return sites[k];
+    return null;
+  }
+  var c = B_SITE_CACHE, first = sites[0], last = sites[len - 1];
+  if (c.g !== g || c.len !== len || c.sid !== g.sid || c.gen !== SAVE_GEN || c.first !== first || c.last !== last) {
+    c.g = g; c.len = len; c.sid = g.sid; c.gen = SAVE_GEN; c.first = first; c.last = last;
+    var map = c.map; map.clear();
+    for (var j = 0; j < len; j++) map.set(sites[j].id, sites[j]);
+  }
+  return c.map.get(id) || null;
 }
 function bOwner(g: Game, s: Site) {
   if (!s.owner) return null;
@@ -340,6 +351,36 @@ function bReach(g: Game, p: Peasant, e) {
 }
 /* the next cell to do: the earliest phase with work left in it, and in that, the first cell that can go in now and is
    within reach of p; failing that, the nearest one to p. null when there is nothing left that can be done */
+var B_PLAN_IDX = new WeakMap<any[], {
+  len: number; f0: any; fn: any; ph0: number; phn: number;
+  buckets: { ph: number; entries: any[]; iArr: Int32Array; simple: boolean }[];
+}>();
+function bPlanIdx(P: any[]) {
+  var n = P.length, idx = B_PLAN_IDX.get(P);
+  if (idx && idx.len === n && idx.f0 === P[0] && idx.fn === P[n - 1] && idx.ph0 === P[0].ph && idx.phn === P[n - 1].ph) return idx;
+  var byPh = new Map<number, any[]>(), k, e, ph;
+  for (k = 0; k < n; k++) {
+    e = P[k]; ph = e.ph;
+    var arr = byPh.get(ph);
+    if (!arr) { arr = []; byPh.set(ph, arr); }
+    arr.push(e);
+  }
+  var phs = Array.from(byPh.keys()).sort(function (a, b) { return a - b; });
+  var buckets = new Array(phs.length);
+  for (k = 0; k < phs.length; k++) {
+    var entries = byPh.get(phs[k]), bn = entries.length;
+    var iArr = new Int32Array(bn), simple = true;
+    for (var j = 0; j < bn; j++) {
+      e = entries[j];
+      iArr[j] = e.i;
+      if (e.strip || e.v === MAT.EMPTY || e.v === MAT.CONCRETE) simple = false;
+    }
+    buckets[k] = { ph: phs[k], entries: entries, iArr: iArr, simple: simple };
+  }
+  idx = { len: n, f0: P[0], fn: P[n - 1], ph0: P[0].ph, phn: P[n - 1].ph, buckets: buckets };
+  B_PLAN_IDX.set(P, idx);
+  return idx;
+}
 function bNext(g: Game, s: Site, p: Peasant) {
   var P = s.plan, n = P.length, ph = 1e9, k, e, m = g.m, tick = g.tick, gw = g.gw, c;
   if (s.tower && hTowerDown(g, s)) return null;
@@ -351,6 +392,56 @@ function bNext(g: Game, s: Site, p: Peasant) {
   var reachPay = null, bestPay = null, bestPayD = 1e9;
   var reachAny = null, bestAny = null, bestAnyD = 1e9;
   var px = p ? p.x : 0, py = p ? p.y : 0, fy = p ? Math.floor(py) : 0;
+  if (n === P.length && n > 16) {
+    var buckets = bPlanIdx(P).buckets, nb = buckets.length, bi, j, bn, b, entries, iArr;
+    for (bi = 0; bi < nb; bi++) {
+      b = buckets[bi]; entries = b.entries; bn = entries.length;
+      j = 0;
+      if (b.simple) {
+        iArr = b.iArr;
+        for (; j < bn; j++) if (m[iArr[j]] !== entries[j].v) break;
+        if (j === bn) continue;
+      }
+      var foundFree = false;
+      for (; j < bn; j++) {
+        if (donePh) break;
+        e = entries[j];
+        if (e.wait > tick || e.off > tick) continue;
+        c = m[e.i];
+        if (!e.strip) {
+          if (e.v !== MAT.EMPTY) { if (c === e.v || (e.v === MAT.CONCRETE && c === MAT.MORTAR)) continue; }
+          else if (c === MAT.EMPTY || bOk(g, e)) continue;
+        } else if (e.gone) continue;
+        if (foundFree && !wantPay && bestAny !== null) {
+          var x0 = e.i % gw, y0 = (e.i / gw) | 0, adx = Math.abs(x0 + 0.5 - px);
+          if (adx + Math.abs(y0 - py) >= bestAnyD && !(adx <= (e.rx || B_REACH_X) && y0 >= fy - (e.ru || B_REACH_UP) && y0 <= fy + (e.rd || B_REACH_DOWN))) continue;
+        }
+        if (!bFree(g, e)) continue;
+        foundFree = true;
+        if (!bSupported(g, e)) continue;
+        if (!p) { bestAny = e; donePh = true; break; }
+        var x = e.i % gw, y = (e.i / gw) | 0;
+        if (wantPay && bCanPay(g, p, s, e)) {
+          hasPay = true;
+          if (Math.abs(x + 0.5 - px) <= (e.rx || B_REACH_X) && y >= fy - (e.ru || B_REACH_UP) && y <= fy + (e.rd || B_REACH_DOWN)) {
+            reachPay = e; donePh = true; break;
+          } else {
+            var dp = Math.abs(x + 0.5 - px) + Math.abs(y - py);
+            if (dp < bestPayD) { bestPayD = dp; bestPay = e; }
+          }
+        } else if (!hasPay && !reachAny) {
+          if (Math.abs(x + 0.5 - px) <= (e.rx || B_REACH_X) && y >= fy - (e.ru || B_REACH_UP) && y <= fy + (e.rd || B_REACH_DOWN)) {
+            reachAny = e; if (!wantPay) { donePh = true; break; }
+          } else {
+            var da = Math.abs(x + 0.5 - px) + Math.abs(y - py);
+            if (da < bestAnyD) { bestAnyD = da; bestAny = e; }
+          }
+        }
+      }
+      if (foundFree) return hasPay ? (reachPay || bestPay) : (reachAny || bestAny);
+    }
+    return null;
+  }
   for (k = 0; k < n; k++) {
     e = P[k];
     var eph = e.ph;
@@ -1449,9 +1540,16 @@ function bInspect(g: Game, s: Site, idx) {
   if ((s.platform && !plStanding(g, s)) || (s.tower && hTowerDown(g, s))) gone++;   /* includes missing footing below an otherwise intact frame */
   mSpotSilt(g, s);   /* (sand slid over the place to stand at a furnace, or a pump: mines.ts) */
   if (s.whole) { if (hlBurning(g, s)) return; }   /* (the hill: only fire on it, not a camp fire in its box. hill.ts) */
-  else for (y = s.y0; y <= s.y1; y++) for (x = s.x0; x <= s.x1; x++) {
-    var c = pCell(g, x, y);
-    if (c === MAT.FIRE || c === MAT.EMBER) return;   /* still burning: wait until it is out */
+  else {
+    var m0 = g.m, by0 = s.y0 < 0 ? 0 : s.y0, by1 = s.y1 >= g.gh ? g.gh - 1 : s.y1;
+    var bx0 = s.x0 < 0 ? 0 : s.x0, bx1 = s.x1 >= gw ? gw - 1 : s.x1;
+    for (y = by0; y <= by1; y++) {
+      var brow = y * gw;
+      for (x = bx0; x <= bx1; x++) {
+        var c = m0[brow + x];
+        if (c === MAT.FIRE || c === MAT.EMBER) return;   /* still burning: wait until it is out */
+      }
+    }
   }
   for (k = 0; k < s.plan.length; k++) {
     e = s.plan[k];

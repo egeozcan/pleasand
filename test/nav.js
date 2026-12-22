@@ -288,7 +288,40 @@ var COURSE = [
     fill(A, 90, 99, G - 60, G - 1, M.STONE);
     fill(A, 136, 145, G - 60, G - 1, M.STONE);
     A.p.x = 117.5; A.p.task = null; return null;
-  }, done: function (A) { return A.p.x < 88 || A.p.x > 147; } }
+  }, done: function (A) { return A.p.x < 88 || A.p.x > 147; } },
+  { name: "pReachFind evaluates its predicate at most once per cell", want: "ok", T: 1, build: function (A) {
+    var M = A.M, G = A.G;
+    fill(A, 60, 120, G - 1, G - 1, M.SAND);
+    return { tx: 90, ty: G - 1 };
+  }, run: function (A) {
+    var w = A.w, g = A.g, p = A.p;
+    p.x = 90.5; p.y = A.G - 1;
+    var counts = new Uint32Array(g.gw * g.gh), maxSeen = 0, total = 0;
+    w.pReachFind(g, p, null, 24, function (gg, x, y) {
+      var idx = y * gg.gw + x;
+      var c = ++counts[idx];
+      if (c > maxSeen) maxSeen = c;
+      total++;
+      return false;
+    }, 3, 2, 200);
+    return { how: (total > 0 && maxSeen === 1) ? "ok" : "dup", t: 0, x: maxSeen, y: total, note: "max=" + maxSeen + " total=" + total };
+  } },
+  { name: "tHeapSpot stops after one exhaustive unreachable search when walled in", want: "ok", T: 1, build: function (A) {
+    var M = A.M, G = A.G;
+    /* wall the peasant inside a small stone chamber so no heap spot outside is reachable */
+    fill(A, 118, 120, G - 40, G - 1, M.INERT);
+    fill(A, 150, 152, G - 40, G - 1, M.INERT);
+    fill(A, 118, 152, G - 42, G - 40, M.INERT);
+    return { tx: 134, ty: G - 1 };
+  }, run: function (A) {
+    var w = A.w, g = A.g, p = A.p;
+    p.x = 134.5; p.y = A.G - 1;
+    p.task = { kind: "tidy", lump: true };
+    w.eval("globalThis.__heapProbe = { n: 0 }; var _nfh = navFind1; navFind1 = function () { __heapProbe.n++; return _nfh.apply(null, arguments); };");
+    w.tHeapSpot(g, p, A.G - 1, false);
+    var calls = w.eval("__heapProbe.n");
+    return { how: calls <= 2 ? "ok" : "too_many", t: 0, x: calls, y: 0, note: calls + " searches" };
+  } }
 ];
 
 /* one bit of the course, from scratch */

@@ -192,23 +192,46 @@ function saveDecode(json) {
    no base64 until somebody saves */
 function saveClone(g: Game, recycle?: any) {
   var consts = saveConstMap(), memo = new Map();
+  function clFlatArr(a: any[]) {
+    var len = a.length, out = new Array(len);
+    memo.set(a, out);
+    for (var i = 0; i < len; i++) {
+      var e = a[i];
+      out[i] = (e !== null && typeof e === "object") ? Object.assign({}, e) : e;
+    }
+    return out;
+  }
   function cl(v: any) {
     if (v === null || typeof v !== "object" || consts.has(v)) return v;
-    if (memo.has(v)) return memo.get(v);
+    var hit = memo.get(v);
+    if (hit !== undefined) return hit;
     if (saveIsTyped(v)) { var a = v.slice(); memo.set(v, a); return a; }
     if (saveIsDrawing(v)) return null;
-    var c, i, ks;
-    if (Array.isArray(v)) { c = new Array(v.length); memo.set(v, c); for (i = 0; i < v.length; i++) c[i] = cl(v[i]); return c; }
-    c = {}; memo.set(v, c); ks = Object.keys(v);
-    for (i = 0; i < ks.length; i++) c[ks[i]] = cl(v[ks[i]]);
+    var c, i, k, x;
+    if (Array.isArray(v)) {
+      var len = v.length;
+      c = new Array(len); memo.set(v, c);
+      for (i = 0; i < len; i++) {
+        x = v[i];
+        c[i] = (x === null || typeof x !== "object") ? x : cl(x);
+      }
+      return c;
+    }
+    c = {}; memo.set(v, c);
+    for (k in v) {
+      x = v[k];
+      if (x === null || typeof x !== "object") c[k] = x;
+      else if ((k === "plan" || k === "path") && Array.isArray(x) && !memo.has(x)) c[k] = clFlatArr(x);
+      else c[k] = cl(x);
+    }
     return c;
   }
-  var out = {}, ks = Object.keys(g), i;
-  for (i = 0; i < ks.length; i++) {
-    var k = ks[i];
+  var out = {}, k;
+  for (k in g) {
     if (SAVE_SKIP_SET[k]) continue;
     var v = g[k];
-    if (recycle && v && typeof v === "object" && saveIsTyped(v) && !memo.has(v)) {
+    if (v === null || typeof v !== "object") { out[k] = v; continue; }
+    if (recycle && saveIsTyped(v) && !memo.has(v)) {
       var prev = recycle[k];
       if (prev && prev.constructor === v.constructor && prev.length === v.length) {
         prev.set(v); memo.set(v, prev); out[k] = prev;

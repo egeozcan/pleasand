@@ -497,38 +497,49 @@ function sFlightHot(g: Game, cx: number, F: number, fy: number) {
   }
   return false;
 }
-var S_HOT: { t: any; g: Game; v: any } = { t: -1, g: null, v: null };
+var S_HOT: { t: number; sid: number; n: number; g: Game; v: any } = { t: -1, sid: -1, n: -1, g: null, v: null };
 function sLadderHot(g: Game, cx: number, fy?: number) {
-  if (!sIsLadder(g, cx)) return false;
-  var key = g.tick + ":" + g.sid + ":" + g.sites.length;
-  if (S_HOT.t !== key || S_HOT.g !== g) { S_HOT.t = key; S_HOT.g = g; S_HOT.v = {}; }
+  var list = sLadderFlights(g, cx);
+  if (!list) return false;
+  if (S_HOT.t !== g.tick || S_HOT.sid !== g.sid || S_HOT.n !== g.sites.length || S_HOT.g !== g) {
+    S_HOT.t = g.tick; S_HOT.sid = g.sid; S_HOT.n = g.sites.length; S_HOT.g = g; S_HOT.v = Object.create(null);
+  }
   var L = S_HOT.v;
   /* A switchback uses the same column again two floors up. Smoke up
      there must not send a climber jumping off a safe lower flight. */
-  for (var k = 0; k < g.sites.length; k++) {
-    var site = g.sites[k], s = sFlight(site);
-    if (!s || s.lad !== cx) continue;
-    if (fy != null && (fy < s.F - 3 || fy > s.fy + 1)) continue;
-    if (L[site.id] == null) L[site.id] = sFlightHot(g, cx, s.F, s.fy);
-    if (L[site.id]) return true;
+  for (var k = 0; k < list.length; k++) {
+    var f = list[k];
+    if (fy != null && (fy < f.F - 3 || fy > f.fy + 1)) continue;
+    if (L[f.id] == null) L[f.id] = sFlightHot(g, cx, f.F, f.fy);
+    if (L[f.id]) return true;
   }
   return false;
 }
 /* (the middle columns of the flats' ladders, worked out once a tick: the pather asks for every step it looks at) */
-var S_LADS: { t: any; g: Game; on: any } = { t: -1, g: null, on: null };
+var S_LADS: { t: number; sid: number; n: number; g: Game; byCol: any } = { t: -1, sid: -1, n: -1, g: null, byCol: null };
 function sFlight(s: Site) { return s.platform || (s.kind === "storey" || s.kind === "deck" ? s : null); }
-function sIsLadder(g: Game, cx: number) {
-  var key = g.tick + ":" + g.sid + ":" + g.sites.length;
-  if (S_LADS.t !== key || S_LADS.g !== g) {
-    S_LADS.t = key; S_LADS.g = g; S_LADS.on = {};
-    for (var k = 0; k < g.sites.length; k++) { var s = sFlight(g.sites[k]); if (s) S_LADS.on[s.lad] = 1; }
+function sLadderFlights(g: Game, cx: number) {
+  if (S_LADS.t !== g.tick || S_LADS.sid !== g.sid || S_LADS.n !== g.sites.length || S_LADS.g !== g) {
+    S_LADS.t = g.tick; S_LADS.sid = g.sid; S_LADS.n = g.sites.length; S_LADS.g = g;
+    var byCol = S_LADS.byCol = Object.create(null), sites = g.sites;
+    for (var k = 0; k < sites.length; k++) {
+      var site = sites[k], s = sFlight(site);
+      if (!s) continue;
+      var col = s.lad, arr = byCol[col];
+      if (!arr) byCol[col] = arr = [];
+      arr.push({ id: site.id, F: s.F, fy: s.fy });
+    }
   }
-  return S_LADS.on[cx] === 1;
+  return S_LADS.byCol[cx] || null;
+}
+function sIsLadder(g: Game, cx: number) {
+  return sLadderFlights(g, cx) !== null;
 }
 /* is (cx, y) on a flat's ladder: its column, and within its rows (a mine's ladder in the same column is not) */
 function sOnLadder(g: Game, cx: number, y: number) {
-  if (!sIsLadder(g, cx)) return false;
-  for (var k = 0; k < g.sites.length; k++) { var s = sFlight(g.sites[k]); if (s && s.lad === cx && y >= s.F - 3 && y <= s.fy + 1) return true; }
+  var list = sLadderFlights(g, cx);
+  if (!list) return false;
+  for (var k = 0; k < list.length; k++) { var f = list[k]; if (y >= f.F - 3 && y <= f.fy + 1) return true; }
   return false;
 }
 /* about to climb down a flat's ladder with a fire at it: out past it instead, and down, and hope (build.ts bClimbStart).

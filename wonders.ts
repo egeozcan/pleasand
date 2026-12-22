@@ -503,12 +503,21 @@ function wHeatGuard(g: Game, p: Peasant) {
 /* a great work's own heat at (x, y), where somebody would stand: too hot underfoot or about the body, and inside (or
    right by) a great work's box */
 function wHotWork(g: Game, x: number, y: number, p: Peasant) {
-  if (x < 0 || x >= g.gw || y < 0 || y >= g.gh) return false;
+  var gw = g.gw, gh = g.gh;
+  if (x < 0 || x >= gw || y < 0 || y >= gh) return false;
   /* (underfoot a step up or a step down too: walking onto a casting that stands a cell proud of the ground, or into a
      mould of it running) */
-  var hot = false, dy, L = wLim(p);
-  for (dy = -2; dy <= 1 && !hot; dy++) { var fy = y + 1 + dy; if (fy >= 0 && fy < g.gh && g.m[fy * g.gw + x] !== MAT.EMPTY && g.T[fy * g.gw + x] > L.feet) hot = true; }
-  for (dy = 0; dy <= 8 && !hot; dy++) if (y - dy >= 0 && g.T[(y - dy) * g.gw + x] > L.body) hot = true;
+  var hot = false, L = wLim(p), Lf = L.feet, Lb = L.body, T = g.T, m = g.m;
+  if (y >= 8 && y + 2 < gh) {
+    var j = y * gw + x;
+    if ((m[j - gw] !== 0 && T[j - gw] > Lf) || (m[j] !== 0 && T[j] > Lf) ||
+        (m[j + gw] !== 0 && T[j + gw] > Lf) || (m[j + 2 * gw] !== 0 && T[j + 2 * gw] > Lf)) hot = true;
+    else if (T[j] > Lb || T[j - gw] > Lb || T[j - 2 * gw] > Lb || T[j - 3 * gw] > Lb ||
+             T[j - 4 * gw] > Lb || T[j - 5 * gw] > Lb || T[j - 6 * gw] > Lb || T[j - 7 * gw] > Lb || T[j - 8 * gw] > Lb) hot = true;
+  } else {
+    for (var dy = -2; dy <= 1 && !hot; dy++) { var fy = y + 1 + dy; if (fy >= 0 && fy < gh && m[fy * gw + x] !== MAT.EMPTY && T[fy * gw + x] > Lf) hot = true; }
+    for (var dy2 = 0; dy2 <= 8 && !hot; dy2++) if (y - dy2 >= 0 && T[(y - dy2) * gw + x] > Lb) hot = true;
+  }
   if (!hot) return false;
   for (var k = 0; k < g.sites.length; k++) { var s = g.sites[k]; if (s.wonder && x >= s.x0 - 12 && x <= s.x1 + 12 && y >= s.y0 - 4 && y <= s.y1 + 6) return true; }
   return false;
@@ -1142,10 +1151,53 @@ function wSalvageSpot(g: Game) {
   C.sort(function (u, v) { return u.c - v.c; });
   /* (and one that can be walked to from where the village lives, and back: not the top of a shelf of rock over it, nor
      the far side of a drop nobody can climb back up. heavens.ts hHome) */
-  var home = hHome(g);
-  for (k = 0; k < C.length && k < 200; k++) {
-    var c = C[k], there = function (x2: number, y2: number) { return Math.abs(x2 - c.x) <= 2 && Math.abs(y2 - c.y) <= 4; };
-    if (home.at(c.x, c.y) || (navFind(g, home.x, home.y, there, c.x, c.y, H_REACH) && navFind(g, c.x, c.y, home.at, home.x, home.y, H_REACH))) return { x: c.x, y: c.y };
+  var home = hHome(g), lim = Math.min(C.length, 200), dead = new Uint8Array(lim), gw = g.gw, gh = g.gh, n = gw * gh, j, o;
+  if (!NAV_DEAD_BUF || NAV_DEAD_BUF.length !== n) { NAV_DEAD_BUF = new Uint32Array(n); NAV_DEAD_SEQ = 0; }
+  if (++NAV_DEAD_SEQ >= 0x7fffffff) { NAV_DEAD_SEQ = 1; NAV_DEAD_BUF.fill(0); }
+  var dgen = NAV_DEAD_SEQ, hasDead = false;
+  function pruneFwd(fromK: number) {
+    if (!NAV_ALL || !g.navShut) return;
+    var shut = g.navShut, gen = g.navGen;
+    for (j = fromK + 1; j < lim; j++) {
+      if (dead[j]) continue;
+      o = C[j];
+      var hit = false, x0 = Math.max(0, o.x - 2), x1 = Math.min(gw - 1, o.x + 2), y0 = Math.max(0, o.y - 4), y1 = Math.min(gh - 1, o.y + 4);
+      for (var yy = y0; yy <= y1 && !hit; yy++) for (var xx = x0; xx <= x1; xx++) if (shut[yy * gw + xx] === gen) { hit = true; break; }
+      if (!hit) dead[j] = 1;
+    }
+  }
+  function backOk(cx: number, cy: number) {
+    var ok;
+    if (hasDead) {
+      NAV_DEAD = NAV_DEAD_BUF; NAV_DEAD_GEN = dgen;
+      try { ok = navFind(g, cx, cy, home.at, home.x, home.y, H_REACH); }
+      finally { NAV_DEAD = null; NAV_DEAD_GEN = 0; }
+      if (ok && NAV_DEAD_HIT) ok = navFind(g, cx, cy, home.at, home.x, home.y, H_REACH);
+    } else {
+      NAV_DEAD = NAV_DEAD_BUF; NAV_DEAD_GEN = 0;   /* (record NAV_POPPED without pruning) */
+      try { ok = navFind(g, cx, cy, home.at, home.x, home.y, H_REACH); }
+      finally { NAV_DEAD = null; NAV_DEAD_GEN = 0; }
+    }
+    if (ok) return true;
+    if (NAV_ALL && NAV_POPPED) {
+      for (var pi = 0; pi < NAV_POP_N; pi++) NAV_DEAD_BUF[NAV_POPPED[pi]] = dgen;
+      hasDead = true;
+    }
+    return false;
+  }
+  for (k = 0; k < lim; k++) {
+    var c = C[k];
+    if (home.at(c.x, c.y)) return { x: c.x, y: c.y };
+    if (dead[k] || (hasDead && NAV_DEAD_BUF[c.y * gw + c.x] === dgen)) continue;
+    var there = function (x2: number, y2: number) { return Math.abs(x2 - c.x) <= 2 && Math.abs(y2 - c.y) <= 4; };
+    if (k === 0) {
+      if (!navFind(g, home.x, home.y, there, c.x, c.y, H_REACH)) { pruneFwd(k); continue; }
+      if (backOk(c.x, c.y)) return { x: c.x, y: c.y };
+    } else {
+      if (!backOk(c.x, c.y)) continue;
+      if (navFind(g, home.x, home.y, there, c.x, c.y, H_REACH)) return { x: c.x, y: c.y };
+      pruneFwd(k);
+    }
   }
   return null;
 }
@@ -1169,7 +1221,7 @@ function wNinths(v: number) { return Math.round((v || 0) * 9); }
 /* Whole cells after pooling the loose metal. A purse has already been removed from its owner's loose gold. */
 function wCellsSure(g: Game, r: string, pile = 0) {
   var units = r === "gold" ? wGoldTwentieths : wTenths, n = units(pile);
-  for (var q of g.peasants) if (!q.dead && !wStranded(g, q, r)) n += units(q[r]);
+  for (var q of g.peasants) if (!q.dead && q[r] && !wStranded(g, q, r)) n += units(q[r]);
   return Math.floor(n / (r === "gold" ? 4 : 2));
 }
 /* up to n tenths of r into p's pocket from the pockets of the living who can get there: how many came (tenths, exactly) */
@@ -1186,7 +1238,7 @@ function wGatherTenths(g: Game, p: Peasant, r: string, n: number) {
 /* what of r is in the pockets of the living who are not stranded: to be counted on */
 function wPocketedSure(g: Game, r: string) {
   var n = 0;
-  for (var k = 0; k < g.peasants.length; k++) { var q = g.peasants[k]; if (!q.dead && !wStranded(g, q, r)) n += q[r] || 0; }
+  for (var k = 0; k < g.peasants.length; k++) { var q = g.peasants[k]; if (!q.dead && q[r] && !wStranded(g, q, r)) n += q[r]; }
   return n;
 }
 /* what of r there is in the salvage that can be got at (a spot to fetch it from that the village can walk to) */

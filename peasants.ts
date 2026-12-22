@@ -380,13 +380,13 @@ function pGround(g: Game, x: number, y: number) {
      order, and pGr asked of the same empty cells. P_FOOTM: 1 something to stand on, 2 something soft, which holds them up
      unless they are in it) */
   if (!P_SINK && x >= 1 && x < g.gw - 1 && y >= 0 && y < g.gh - 1) {
-    var m = g.m, gw = g.gw, j = (y + 1) * gw + x, wAny = !!g.wAny, c, f;
+    var m = g.m, gw = g.gw, j = (y + 1) * gw + x, checkGr = !!g.wAny && !((NAV_SG && NAV_SGG === g && NAV_NOGR) || pGrNone(g)), c, f;
     c = m[j]; f = P_FOOTM[c];
-    if (f === 1 || (f === 2 && pFootOut(m, j, gw)) || (c === MAT.EMPTY && wAny && pGr(g, x, y + 1))) return true;
+    if (f === 1 || (f === 2 && pFootOut(m, j, gw)) || (c === MAT.EMPTY && checkGr && pGr(g, x, y + 1))) return true;
     c = m[j - 1]; f = P_FOOTM[c];
-    if (f === 1 || (f === 2 && pFootOut(m, j - 1, gw)) || (c === MAT.EMPTY && wAny && pGr(g, x - 1, y + 1))) return true;
+    if (f === 1 || (f === 2 && pFootOut(m, j - 1, gw)) || (c === MAT.EMPTY && checkGr && pGr(g, x - 1, y + 1))) return true;
     c = m[j + 1]; f = P_FOOTM[c];
-    return f === 1 || (f === 2 && pFootOut(m, j + 1, gw)) || (c === MAT.EMPTY && wAny && pGr(g, x + 1, y + 1));
+    return f === 1 || (f === 2 && pFootOut(m, j + 1, gw)) || (c === MAT.EMPTY && checkGr && pGr(g, x + 1, y + 1));
   }
   return pFoot(g, x, y) || pFoot(g, x - 1, y) || pFoot(g, x + 1, y);
 }
@@ -438,7 +438,12 @@ function pRoom(g: Game, x: number, y: number) {
 function pBlocked(g: Game, x: number, y: number) {
   var fx = Math.floor(x), fy = Math.floor(y);
   if (!g.wAny) return pBody(g, fx, fy) || pBody(g, fx, fy - 4) || pBody(g, fx, fy - 7);
-  for (var k = 0; k <= 7; k++) if (pBody(g, fx, fy - k)) return true;
+  if (fx >= 0 && fx < g.gw && fy >= 7 && fy < g.gh && ((NAV_SG && NAV_SGG === g && NAV_NOGR) || pNoGrCol(g, fx))) {
+    var m = g.m, gw = g.gw, j = fy * gw + fx;
+    for (var k = 0; k <= 7; k++, j -= gw) if (P_BODYM[m[j]]) return true;
+    return false;
+  }
+  for (var k2 = 0; k2 <= 7; k2++) if (pBody(g, fx, fy - k2)) return true;
   return false;
 }
 
@@ -1339,7 +1344,12 @@ function pTryLeap(g: Game, p: Peasant, fx: number, fy: number) {
    with great works going on: a plain village leaps as it always has */
 function pLeapOver(g: Game, x: number, y: number) {
   if (!g.wAny) return true;
-  for (var k = 4; k <= 11; k++) if (pBody(g, x, y - k)) return false;
+  if (x >= 0 && x < g.gw && y >= 11 && y < g.gh && ((NAV_SG && NAV_SGG === g && NAV_NOGR) || pNoGrCol(g, x))) {
+    var m = g.m, gw = g.gw, j = (y - 4) * gw + x;
+    for (var k = 4; k <= 11; k++, j -= gw) if (P_BODYM[m[j]]) return false;
+    return true;
+  }
+  for (var k2 = 4; k2 <= 11; k2++) if (pBody(g, x, y - k2)) return false;
   return true;
 }
 /* -------------------------------------------------------------------
@@ -1354,11 +1364,38 @@ function pHands(p: Peasant) { return p.y - 6; }
 function pFloor(g: Game, x: number, y: number) {
   return pFoot(g, x, y) || (pFoot(g, x - 1, y) && !pSolid(g, x - 1, y)) || (pFoot(g, x + 1, y) && !pSolid(g, x + 1, y));
 }
+var P_SOLIDM = (function () {
+  var t = new Uint8Array(NMAT);
+  for (var c = 0; c < NMAT; c++) t[c] = SOLID[c] === 1 && !P_PASS[c] ? 1 : 0;
+  return t;
+})();
+var P_SWING_SIN = new Float64Array(11), P_SWING_COS = new Float64Array(11);
+(function () {
+  for (var i = 0; i < 11; i++) {
+    var rad = (15 + i * 5) * Math.PI / 180;
+    P_SWING_SIN[i] = Math.sin(rad);
+    P_SWING_COS[i] = -Math.cos(rad);
+  }
+})();
 /* along (dx, dy) from (x0, y0): the last free point before the first solid cell, or null */
 function pHookCast(g: Game, x0: number, y0: number, dx: number, dy: number, max: number) {
-  for (var s = 1; s <= max * 2; s++) {
-    var x = x0 + dx * s * 0.5, y = y0 + dy * s * 0.5, cx = Math.floor(x), cy = Math.floor(y);
-    if (cy < 0 || cx < 0 || cx >= g.gw) return null;
+  var gw = g.gw, gh = g.gh, steps = max * 2, s, x, y, cx, cy;
+  if ((NAV_SG && NAV_SGG === g && NAV_NOGR) || pNoGr(g)) {
+    var m = g.m, sm = P_SOLIDM, dxh = dx * 0.5, dyh = dy * 0.5;
+    for (s = 1; s <= steps; s++) {
+      x = x0 + dxh * s; y = y0 + dyh * s; cx = Math.floor(x); cy = Math.floor(y);
+      if (cy < 0 || cx < 0 || cx >= gw) return null;
+      var c = cy >= gh ? MAT.STONE : m[cy * gw + cx];
+      if (sm[c]) {
+        if (c === MAT.INERT) return null;
+        return { x: x0 + dxh * (s - 1), y: y0 + dyh * (s - 1), cx: cx, cy: cy };
+      }
+    }
+    return null;
+  }
+  for (s = 1; s <= steps; s++) {
+    x = x0 + dx * s * 0.5; y = y0 + dy * s * 0.5; cx = Math.floor(x); cy = Math.floor(y);
+    if (cy < 0 || cx < 0 || cx >= gw) return null;
     if (pSolid(g, cx, cy)) {
       if (pCell(g, cx, cy) === MAT.INERT) return null;   /* magic. the hook just slides off */
       return { x: x0 + dx * (s - 1) * 0.5, y: y0 + dy * (s - 1) * 0.5, cx: cx, cy: cy };
@@ -1411,16 +1448,16 @@ function pTryClimb(g: Game, p: Peasant, fx: number, fy: number) {
    up past the end of it, onto it. how a peasant gets onto a floating island. {top: its top solid row, stand: where their
    feet will be up there, h: how far up}, or null */
 function pHookGeom(g: Game, x: number, y: number, s: number, out?: { top: number; stand: number; h: number }) {
-  var cx = x + s, k, bottom = -1, top;
+  var cx = x + s, k, bottom = -1, top, inSearch = NAV_SG && NAV_SGG === g, noGrAll = inSearch && NAV_NOGR;
   if (cx < 1 || cx > g.gw - 2) return null;
   /* (no grates in columns cx and x (pNoGrCol), and their feet in the grid: the same looks, cell by cell off the grid. over
      the top of it is air) */
-  var noGrCx = y < g.gh && pNoGrCol(g, cx);
+  var noGrCx = y < g.gh && (noGrAll || pNoGrCol(g, cx));
   if (y >= 1 && noGrCx) { if (P_BODYM[g.m[y * g.gw + cx]] || P_BODYM[g.m[(y - 1) * g.gw + cx]]) return null; }
   else if (pBody(g, cx, y) || pBody(g, cx, y - 1)) return null;   /* a wall: that is pTryClimb's */
-  var fast = noGrCx && pNoGrCol(g, x), m = g.m, gw = g.gw, j;
+  var fast = noGrCx && (noGrAll || pNoGrCol(g, x)), m = g.m, gw = g.gw, j;
   if (fast) {
-    if (NAV_SG && NAV_SGG === g) {
+    if (inSearch) {
       if (NAV_CG[cx] !== NAV_SG) navColFill(g, cx);
       if (NAV_CB[cx] > y - 2) return null;
     }
@@ -1434,12 +1471,16 @@ function pHookGeom(g: Game, x: number, y: number, s: number, out?: { top: number
   if (h > P_ROPE || h < 5 || stand < 9) return null;
   /* the way up beside it clear for their whole body, all the way, and room to stand on top */
   if (fast) {
-    if (!(NAV_SG && NAV_SGG === g && NAV_CG[x] === NAV_SG && NAV_CB[x] > y - 9)) {
+    if (!(inSearch && NAV_CG[x] === NAV_SG && NAV_CB[x] > y - 9)) {
       for (k = y - 9, j = k * gw + x; k >= stand - 9; k--, j -= gw) if (P_BODYM[m[j]]) return null;
     }
+    var sj = stand * gw + cx;
+    if (P_BODYM[m[sj]] || P_BODYM[m[sj - 3 * gw]] || P_BODYM[m[sj - 6 * gw]] || P_BODYM[m[sj - 8 * gw]]) return null;
+    if (m[top * gw + cx] === MAT.INERT) return null;
+  } else {
+    for (k = y - 9; k >= stand - 9; k--) if (pBody(g, x, k)) return null;
+    if (!pRoom(g, cx, stand) || pCell(g, cx, top) === MAT.INERT) return null;
   }
-  else for (k = y - 9; k >= stand - 9; k--) if (pBody(g, x, k)) return null;
-  if (!pRoom(g, cx, stand) || pCell(g, cx, top) === MAT.INERT) return null;
   if (out) { out.top = top; out.stand = stand; out.h = h; return out; }
   return { top: top, stand: stand, h: h };
 }
@@ -1502,20 +1543,49 @@ function pTrySwing(g: Game, p: Peasant, fx: number, fy: number) {
    pHookCast has it), x, y: the first place over there to come down on}, or null. (out: somewhere to put it, for a route
    search, which wants no hook) */
 function pSwingAt(g: Game, px: number, fy: number, dir: number, out?: any) {
-  var hy = fy - 6, a, h = null, c, rad, d, dy, x, fx = Math.floor(px);
+  var hy = fy - 6, ai, h = null, c, d, dy, x, fx = Math.floor(px), gw = g.gw, gh = g.gh, m = g.m;
+  var noGr = (NAV_SG && NAV_SGG === g) ? NAV_NOGR : pNoGr(g);
   /* the farthest hook out over the gap swings the farthest */
-  for (a = 15; a <= 65; a += 5) {
-    rad = a * Math.PI / 180;
-    c = pHookCast(g, px, hy, dir * Math.sin(rad), -Math.cos(rad), P_ROPE);
-    if (c && (c.x - px) * dir >= 3 && (!h || (c.x - h.x) * dir > 0)) h = c;
+  if (noGr && out) {
+    var sm = P_SOLIDM, steps = P_ROPE * 2, hx = 0, hy2 = 0, hcx = 0, hcy = 0, got = false;
+    for (ai = 0; ai < 11; ai++) {
+      var dxh = dir * P_SWING_SIN[ai] * 0.5, dyh = P_SWING_COS[ai] * 0.5;
+      for (var s = 1; s <= steps; s++) {
+        var rx = px + dxh * s, ry = hy + dyh * s, rcx = Math.floor(rx), rcy = Math.floor(ry);
+        if (rcy < 0 || rcx < 0 || rcx >= gw) break;
+        var mv = rcy >= gh ? MAT.STONE : m[rcy * gw + rcx];
+        if (sm[mv]) {
+          if (mv !== MAT.INERT) {
+            var hitx = px + dxh * (s - 1);
+            if ((hitx - px) * dir >= 3 && (!got || (hitx - hx) * dir > 0)) {
+              hx = hitx; hy2 = hy + dyh * (s - 1); hcx = rcx; hcy = rcy; got = true;
+            }
+          }
+          break;
+        }
+      }
+    }
+    if (!got) return null;
+    h = { x: hx, y: hy2, cx: hcx, cy: hcy };
+  } else {
+    for (ai = 0; ai < 11; ai++) {
+      c = pHookCast(g, px, hy, dir * P_SWING_SIN[ai], P_SWING_COS[ai], P_ROPE);
+      if (c && (c.x - px) * dir >= 3 && (!h || (c.x - h.x) * dir > 0)) h = c;
+    }
+    if (!h) return null;
   }
-  if (!h) return null;
   /* the bottom of the swing: hands straight under the hook, a rope's length down. nothing may be in the way of the
      body there, not even water: a swing that dips into a pond stops dead in it, with them on the end */
   var R = Math.sqrt((h.x - px) * (h.x - px) + (h.y - hy) * (h.y - hy)), low = Math.ceil(h.y + R + 7);
-  for (var cx = Math.floor(h.x) - 2; cx <= Math.floor(h.x) + 2; cx++) {
-    if (pNasty(g, cx, Math.floor(h.y))) return null;
-    for (var cy = Math.floor(h.y) + 1; cy <= low; cy++) { var cc = pCell(g, cx, cy); if ((!AIRY[cc] && !LIQUID[cc]) || cy >= g.gh) return null; }
+  if (low >= gh) return null;
+  var fhx = Math.floor(h.x), fhy = Math.floor(h.y);
+  for (var cx = fhx - 2; cx <= fhx + 2; cx++) {
+    if (pNasty(g, cx, fhy)) return null;
+    if (cx >= 0 && cx < gw && fhy + 1 >= 0) {
+      for (var cy = fhy + 1, j = cy * gw + cx; cy <= low; cy++, j += gw) { var cc = m[j]; if (!AIRY[cc] && !LIQUID[cc]) return null; }
+    } else {
+      for (var cy2 = fhy + 1; cy2 <= low; cy2++) { var cc2 = pCell(g, cx, cy2); if ((!AIRY[cc2] && !LIQUID[cc2]) || cy2 >= gh) return null; }
+    }
   }
   /* a swing reaches about as far past the hook as it started short of it, and letting go adds a bit */
   var reach = Math.round((h.x - px) * dir * 2) + 10;
@@ -1760,13 +1830,30 @@ var P_CHUTE_COLS = ["#e84a4a", "#3a7ae0", "#f0c040", "#4ab84a", "#e070c8", "#f08
 var P_CHUTE_WHITE = hex32("#f4f4ec"), P_CHUTE_LINE = hex32("#c8c8c0");
 /* how far below their feet the first thing they would land on is */
 function pDropBelow(g: Game, x: number, y: number, max: number) {
-  for (var d = 1; d <= max; d++) if (!AIRY[pCell(g, x, y + d)]) return d;
+  var gw = g.gw, gh = g.gh;
+  if (x >= 0 && x < gw && y >= -1) {
+    var m = g.m, lim = y + max < gh ? max : gh - y - 1, j = (y + 1) * gw + x;
+    for (var d = 1; d <= lim; d++, j += gw) if (!AIRY[m[j]]) return d;
+    return lim < max ? lim + 1 : max;
+  }
+  for (var d2 = 1; d2 <= max; d2++) if (!AIRY[pCell(g, x, y + d2)]) return d2;
   return max;
 }
 /* is what is under column x, below row y, somewhere a peasant would rather not land. a pond counts, if there is
    acid or lava lying under the water close enough to the top to reach: you cannot see it from above, but they know */
 function pNasty(g: Game, x: number, y: number) {
-  var d, c, wet = 0;
+  var gw = g.gw, gh = g.gh, d, c, wet = 0;
+  if (x >= 0 && x < gw && y >= -1) {
+    var m = g.m, lim = y + 200 < gh ? 200 : gh - y - 1, j = (y + 1) * gw + x;
+    for (d = 1; d <= lim; d++, j += gw) {
+      c = m[j];
+      if (c === MAT.FIRE || HOT[c] || c === MAT.ACID || c === MAT.DRAIN) return true;
+      if (LIQUID[c]) { if (++wet > 12) return false; continue; }
+      if (!AIRY[c]) return false;
+      if (wet) return false;
+    }
+    return false;
+  }
   for (d = 1; d <= 200; d++) {
     c = pCell(g, x, y + d);
     if (c === MAT.FIRE) return true;
@@ -2510,14 +2597,24 @@ function pGoCut(g: Game, p: Peasant) {
 function pReachFood(g: Game, p: Peasant, R: number, edible) { return pReachFind(g, p, P_FOOD, R, edible, 3, 2, 90); }
 /* the nearest cell of set (and ok; or, set null, just ok) p can walk to within reach of (rx across, ten up, dn down: pTask's pathNear), no
    further than R columns off. null if there is none; pFind's answer (with far) when there is no telling */
+var P_RF_SEEN: Uint32Array = null, P_RF_GEN = 0;
 function pReachFind(g: Game, p: Peasant, set, R: number, ok, rx: number, dn: number, far: number) {
-  var h = navHere(g, p), fx = Math.floor(p.x), gw = g.gw, gh = g.gh, m = g.m, found = null;
+  var h = navHere(g, p), fx = Math.floor(p.x), gw = g.gw, gh = g.gh, m = g.m, n = gw * gh, found = null;
   if (!h) return set ? pFind(g, p, set, R, ok, far) : null;
+  if (!P_RF_SEEN || P_RF_SEEN.length !== n) { P_RF_SEEN = new Uint32Array(n); P_RF_GEN = 0; }
+  if (++P_RF_GEN >= 0xffffffff) { P_RF_SEEN.fill(0); P_RF_GEN = 1; }
+  var seen = P_RF_SEEN, gen = P_RF_GEN;
   var P = navFind(g, h.x, h.y, function (X: number, Y: number) {
     if (Math.abs(X - fx) > R) return false;
-    for (var x = Math.max(0, X - rx); x <= Math.min(gw - 1, X + rx); x++)
-      for (var y = Math.max(0, Y - 10); y <= Math.min(gh - 1, Y + dn); y++)
-        if ((!set || set[m[y * gw + x]]) && ok(g, x, y)) { found = { x: x, y: y }; return true; }
+    var x0 = X > rx ? X - rx : 0, x1 = X + rx < gw ? X + rx : gw - 1;
+    var y0 = Y > 10 ? Y - 10 : 0, y1 = Y + dn < gh ? Y + dn : gh - 1;
+    for (var x = x0; x <= x1; x++) {
+      for (var y = y0, j = y0 * gw + x; y <= y1; y++, j += gw) {
+        if (seen[j] === gen) continue;
+        seen[j] = gen;
+        if ((!set || set[m[j]]) && ok(g, x, y)) { found = { x: x, y: y }; return true; }
+      }
+    }
     return false;
   }, null, null);
   return P ? found : (NAV_ALL || !set ? null : pFind(g, p, set, R, ok, far));

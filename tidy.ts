@@ -304,12 +304,14 @@ function tVillage(g: Game, x: number) {
    it: a splash on the bank of the pond is the pond's. seen, if given, gets every cell looked at, so the rest of a pond
    is not looked at again; keep, if given, says which columns it may run on into */
 function tPuddleOf(g: Game, x: number, y: number, seen?, keep?, max?: number) {
-  var gw = g.gw, st = [y * gw + x], out = [], j, cx, cy, dx, dy, q;
+  var gw = g.gw, gh = g.gh, m = g.m, j0 = y * gw + x;
+  if (m[j0] !== MAT.WATER || (keep && !keep(x))) return null;
   var G = T_GOT = tMarks(g, T_GOT), got = G.a, gv = G.v, sa = seen ? seen.a : null, sv = seen ? seen.v : 0;
+  var st = [j0], out = [], j, cx, cy, dx, dy, q;
   max = max || TD_PUDDLE;
   while (st.length) {
     j = st.pop();
-    if (got[j] === gv || g.m[j] !== MAT.WATER || (keep && !keep(j % gw))) continue;
+    if (got[j] === gv) continue;
     got[j] = gv; out.push(j);
     if (seen) sa[j] = sv;
     if (out.length > max) {   /* (a pond: and the rest of it is a pond too) */
@@ -317,10 +319,15 @@ function tPuddleOf(g: Game, x: number, y: number, seen?, keep?, max?: number) {
       return null;
     }
     cx = j % gw; cy = (j / gw) | 0;
-    for (dy = -2; dy <= 2; dy++) for (dx = -2; dx <= 2; dx++) {
-      if ((!dx && !dy) || cx + dx < 0 || cx + dx >= gw || cy + dy < 0 || cy + dy >= g.gh) continue;
-      q = j + dy * gw + dx;
-      if (got[q] !== gv && g.m[q] === MAT.WATER) st.push(q);
+    var y0 = cy > 2 ? -2 : -cy, y1 = cy + 2 < gh ? 2 : gh - 1 - cy;
+    var x0 = cx > 2 ? -2 : -cx, x1 = cx + 2 < gw ? 2 : gw - 1 - cx;
+    for (dy = y0; dy <= y1; dy++) {
+      var rj = j + dy * gw;
+      for (dx = x0; dx <= x1; dx++) {
+        if (!dx && !dy) continue;
+        q = rj + dx;
+        if (got[q] !== gv && m[q] === MAT.WATER && (!keep || keep(cx + dx))) st.push(q);
+      }
     }
   }
   return out.length ? out : null;
@@ -494,26 +501,90 @@ function tTop(g: Game, cells, x: number, y?: number) {
   return best || { x: cells[0] % g.gw, y: (cells[0] / g.gw) | 0 };
 }
 /* the site, not one with water of its own, whose box (or a cell round it) one of these cells is in: the puddle is in its way */
+function tAnyHouseAt(g: Game, cells) {
+  var gw = g.gw, len = cells.length;
+  if (!len) return false;
+  var minX = 1e9, maxX = -1, minY = 1e9, maxY = -1, k, x, y;
+  for (k = 0; k < len; k++) {
+    x = cells[k] % gw; y = (cells[k] / gw) | 0;
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+  }
+  var sites = g.sites, rooms = null, q, s;
+  for (q = 0; q < sites.length; q++) {
+    s = sites[q];
+    if (!s.done || maxX < s.x0 || minX > s.x1 || maxY < s.y0 || minY > s.y1) continue;
+    var room = tRoom(s);
+    if (room && maxX >= room.left && minX <= room.right && maxY >= room.top && minY <= room.bottom) {
+      if (!rooms) rooms = [room]; else rooms.push(room);
+    }
+  }
+  if (!rooms) return false;
+  for (k = 0; k < len; k++) {
+    x = cells[k] % gw; y = (cells[k] / gw) | 0;
+    for (q = 0; q < rooms.length; q++) {
+      var r = rooms[q];
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
+    }
+  }
+  return false;
+}
 function tInTheWay(g: Game, cells) {
-  for (var k = 0; k < cells.length; k++) {
-    var x = cells[k] % g.gw, y = (cells[k] / g.gw) | 0;
-    for (var q = 0; q < g.sites.length; q++) {
-      var s = g.sites[q];
+  var gw = g.gw, len = cells.length;
+  if (!len) return null;
+  var minX = 1e9, maxX = -1, minY = 1e9, maxY = -1, k, x, y;
+  for (k = 0; k < len; k++) {
+    x = cells[k] % gw; y = (cells[k] / gw) | 0;
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+  }
+  var sites = g.sites, hit: Site[] = null, q, s;
+  for (q = 0; q < sites.length; q++) {
+    s = sites[q];
+    if (maxX < s.x0 - 1 || minX > s.x1 + 1 || maxY < s.y0 - 1 || minY > s.y1 + 1) continue;
+    if (!tOwnWater(s)) { if (!hit) hit = [s]; else hit.push(s); }
+  }
+  if (!hit) return null;
+  for (k = 0; k < len; k++) {
+    x = cells[k] % gw; y = (cells[k] / gw) | 0;
+    for (q = 0; q < hit.length; q++) {
+      s = hit[q];
       if (x < s.x0 - 1 || x > s.x1 + 1 || y < s.y0 - 1 || y > s.y1 + 1) continue;
       /* Water beside or under the boards is not in the way of the walk. */
-      if (!tOwnWater(s) && !(tWalkway(s) && y >= tFloor(g, s))) return s;
+      if (!(tWalkway(s) && y >= tFloor(g, s))) return s;
     }
   }
   return null;
 }
 /* is any of these cells in (or by) a site whose puddles are its own business */
 function tOwned(g: Game, cells) {
-  for (var k = 0; k < cells.length; k++) {
-    var x = cells[k] % g.gw, y = (cells[k] / g.gw) | 0;
-    if (mCryptAt(g, x, y)) return true;   /* (water in the crypt: the cathedral bails its own, up the ladder. monuments.ts) */
-    for (var q = 0; q < g.sites.length; q++) {
-      var s = g.sites[q];
-      if (tOwnWater(s) && x >= s.x0 - 2 && x <= s.x1 + 2 && y >= s.y0 - 3 && y <= s.y1 + 2) return true;
+  var gw = g.gw, len = cells.length;
+  if (!len) return false;
+  var minX = 1e9, maxX = -1, minY = 1e9, maxY = -1, k, x, y;
+  for (k = 0; k < len; k++) {
+    x = cells[k] % gw; y = (cells[k] / gw) | 0;
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+  }
+  var sites = g.sites, q, s, hit: Site[] = null, crypts: Site[] = null;
+  for (q = 0; q < sites.length; q++) {
+    s = sites[q];
+    if (s.kind === "cathedral" && maxX >= s.x0 + 2 && minX <= s.x0 + 14 && maxY > s.F && minY < s.F + 10) {
+      if (!crypts) crypts = [s]; else crypts.push(s);
+    }
+    if (maxX < s.x0 - 2 || minX > s.x1 + 2 || maxY < s.y0 - 3 || minY > s.y1 + 2) continue;
+    if (tOwnWater(s)) { if (!hit) hit = [s]; else hit.push(s); }
+  }
+  if (!hit && !crypts) return false;
+  for (k = 0; k < len; k++) {
+    x = cells[k] % gw; y = (cells[k] / gw) | 0;
+    if (crypts) for (q = 0; q < crypts.length; q++) {
+      s = crypts[q];
+      if (x >= s.x0 + 2 && x <= s.x0 + 14 && y > s.F && y < s.F + 10) return true;
+    }
+    if (hit) for (q = 0; q < hit.length; q++) {
+      s = hit[q];
+      if (x >= s.x0 - 2 && x <= s.x1 + 2 && y >= s.y0 - 3 && y <= s.y1 + 2) return true;
     }
   }
   return false;
@@ -786,10 +857,16 @@ function tGoBail(g: Game, p: Peasant) {
   /* (the whole village, top to bottom, looked over once in a while: not just what is in front of them. a puddle on the
      floor of the house below is still a puddle) */
   var seen = T_SEEN = tMarks(g, T_SEEN), sa = seen.a, sv = seen.v, cand = [], gw = g.gw, x, y, j, c, k;
+  var wet = tWetCols(g);
   /* Look at floors first, before an outdoor puddle search can mark
      water through a wall. A room full to the ceiling has no exposed surface. */
   for (var hs of g.sites) {
     if (!hs.done || !tBailFloor(hs) || Math.abs(hs.cx - p.x) > TD_LOOK) continue;
+    if (wet) {
+      var hasWet = false, wx0 = Math.max(0, hs.x0 - 1), wx1 = Math.min(gw - 1, hs.x1 + 1);
+      for (var wx = wx0; wx <= wx1; wx++) if (wet[wx]) { hasWet = true; break; }
+      if (!hasWet) continue;
+    }
     var hw = tHousePuddle(g, hs);
     if (!hw) continue;
     for (var cell of hw) sa[cell] = sv;
@@ -800,21 +877,30 @@ function tGoBail(g: Game, p: Peasant) {
   }
   /* (a column with no water in it at all is passed over: the look down it would find nothing, and nothing in here
      moves a cell. the same columns, in the same order, the same cells looked at in each) */
-  var wet = tWetCols(g);
+  if (!T_VIL || T_VIL.length !== gw) T_VIL = new Uint8Array(gw);
+  T_VIL.fill(0);
+  for (var vk = 0; vk < g.sites.length; vk++) {
+    var vs = g.sites[vk];
+    if (vs.kind === "house" || vs.kind === "farm") {
+      var vx0 = Math.max(0, Math.ceil(vs.cx - TD_VILLAGE)), vx1 = Math.min(gw - 1, Math.floor(vs.cx + TD_VILLAGE));
+      for (var vx = vx0; vx <= vx1; vx++) T_VIL[vx] = 1;
+    }
+  }
   for (x = 1; x < gw - 1; x++) {
-    if ((wet && !wet[x]) || tNo(g, x, true) || pAvoid(g, p, x) || !tVillage(g, x)) continue;
+    if ((wet && !wet[x]) || !T_VIL[x] || tNo(g, x, true) || pAvoid(g, p, x)) continue;
     for (y = 1; y < g.gh; y++) {
       j = y * gw + x;
       if (g.m[j] !== MAT.WATER || sa[j] === sv || !AIRY[g.m[j - gw]] || g.T[j] >= 60) continue;
       /* (a pool more than a puddle is a pond, and let be: unless it is lying against somebody's house, at the door,
          where water poured on the roof runs off and stands. that is in the way, pond or no pond, up to a lake) */
       c = tPuddleOf(g, x, y, seen, null, TD_LAKE);
-      if (!c || tOwned(g, c) || c.some(i => tHouseAt(g, i % gw, (i / gw) | 0))) continue;
-      if (c.length > TD_PUDDLE) { var by = tInTheWay(g, c); if (!by || by.kind !== "house") continue; }
+      if (!c || tOwned(g, c) || tAnyHouseAt(g, c)) continue;
+      var of0 = tInTheWay(g, c);
+      if (c.length > TD_PUDDLE && (!of0 || of0.kind !== "house")) continue;
       /* (a thin one on a floor is in bits, sloshing about: it is all of it in the house that counts, once. and a drop
          or two is left to dry: it is never still long enough to get a bucket under) */
       /* (on a roof, or a deck, or a stair, in its way: that puddle, by itself. a house's floor is seen to above) */
-      var of0 = tInTheWay(g, c), all = c;
+      var all = c;
       var loose = of0 && tBailFloor(of0);
       if (all.length < TD_PUDDLE_MIN || tBailing(g, x, y, loose ? null : of0) || (of0 && of0.bailRest > g.tick)) continue;
       cand.push({ d: Math.abs(x - p.x) + Math.abs(y - p.y), cells: all, of: of0, loose: loose });
@@ -974,19 +1060,27 @@ function tDrainWorkSafe(g: Game, s: Site) {
    looked over a row at a time, four cells to a word (a word with no water in it: none in its four columns, that
    row). null when a row is not a whole number of words (mines.ts mWords): then every column is looked down */
 var T_WET = null;
+var T_VIL: Uint8Array = null;
 function tWetCols(g: Game) {
   var m32 = mWords(g);
   if (!m32) return null;
   var gw = g.gw, W = gw >> 2, m = g.m, w = MAT.WATER * 0x01010101, i, v, b, x, n = W * g.gh;
   if (!T_WET || T_WET.length !== gw) T_WET = new Uint8Array(gw);
   T_WET.fill(0);
-  for (i = W, x = 0; i < n; i++, x += 4) {
-    if (x === gw) x = 0;
-    v = m32[i] ^ w;
-    /* (a byte of it that is water is a zero byte here: and a word with a zero byte in it, and only such a word, has
-       one of these bits left. which of its four it is, is looked at one by one) */
-    if (((v - 0x01010101) & ~v & 0x80808080) === 0) continue;
-    for (b = 0; b < 4; b++) if (m[(i << 2) + b] === MAT.WATER) T_WET[x + b] = 1;
+  for (var row = W; row < n; row += W) {
+    for (i = row, x = 0; x + 16 <= gw; i += 4, x += 16) {
+      var a = m32[i], a1 = m32[i + 1], a2 = m32[i + 2], a3 = m32[i + 3];
+      if ((a | a1 | a2 | a3) === 0) continue;
+      v = a ^ w; if (((v - 0x01010101) & ~v & 0x80808080) !== 0) for (b = 0; b < 4; b++) if (m[(i << 2) + b] === MAT.WATER) T_WET[x + b] = 1;
+      v = a1 ^ w; if (((v - 0x01010101) & ~v & 0x80808080) !== 0) for (b = 0; b < 4; b++) if (m[((i + 1) << 2) + b] === MAT.WATER) T_WET[x + 4 + b] = 1;
+      v = a2 ^ w; if (((v - 0x01010101) & ~v & 0x80808080) !== 0) for (b = 0; b < 4; b++) if (m[((i + 2) << 2) + b] === MAT.WATER) T_WET[x + 8 + b] = 1;
+      v = a3 ^ w; if (((v - 0x01010101) & ~v & 0x80808080) !== 0) for (b = 0; b < 4; b++) if (m[((i + 3) << 2) + b] === MAT.WATER) T_WET[x + 12 + b] = 1;
+    }
+    for (; x < gw; i++, x += 4) {
+      v = m32[i] ^ w;
+      if (((v - 0x01010101) & ~v & 0x80808080) === 0) continue;
+      for (b = 0; b < 4; b++) if (m[(i << 2) + b] === MAT.WATER) T_WET[x + b] = 1;
+    }
   }
   return T_WET;
 }
@@ -1871,17 +1965,93 @@ function tSweep(g: Game, p: Peasant, k: Task, x: number, y: number) {
    that they can see a way to, which is the village's heap from now on (if there is none, or it is full, or a few in a
    row could not get to it; p.task.noTip: this one could not, and goes somewhere else). loose: in a village built up all round,
    anywhere off the roof, just this once. {x, y (the ground), dip, tip (the heap)} or null */
+var T_HEAP_HAS: Uint8Array = null, T_HEAP_HOUSE: Uint8Array = null;
 function tHeapSpot(g: Game, p: Peasant, fy: number, loose?: boolean) {
   var flat = null, d, sd, x, G, c, k, lvl, gy = {}, pad = loose ? 5 : TD_HEAP_PAD, L = p.task && p.task.lump, tries = 0;
   /* (a new heap for the village, if this is to be it: somewhere they can get to from here, by the look of it) */
   var noTip = !!(p.task && p.task.noTip), anew = !loose && (tTipTop(g) < 0 || g.tip.fail >= TD_HEAP_FAILS);
+  var gw = g.gw, px0 = Math.floor(p.x);
+  /* Precompute per-column site presence and house proximity masks once (O(sites)) instead of scanning all sites per column. */
+  if (!T_HEAP_HAS || T_HEAP_HAS.length !== gw) {
+    T_HEAP_HAS = new Uint8Array(gw);
+    T_HEAP_HOUSE = new Uint8Array(gw);
+  } else {
+    T_HEAP_HAS.fill(0);
+    T_HEAP_HOUSE.fill(0);
+  }
+  var hasS = T_HEAP_HAS, hasH = T_HEAP_HOUSE, sites = g.sites, nSites = sites.length;
+  var nearSites = [];
+  var loX = Math.max(10, px0 - TD_TIP_FAR), hiX = Math.min(gw - 11, px0 + TD_TIP_FAR);
+  for (k = 0; k < nSites; k++) {
+    var s = sites[k];
+    var sx0 = s.x0 - pad, sx1 = s.x1 + pad;
+    if (sx1 >= loX && sx0 <= hiX) {
+      nearSites.push(s);
+      var a0 = sx0 < loX ? loX : sx0, a1 = sx1 > hiX ? hiX : sx1;
+      for (var xx = a0; xx <= a1; xx++) hasS[xx] = 1;
+    }
+    if (!loose && s.kind === "house") {
+      var hx0 = s.x0 - TD_HEAP_HOUSE, hx1 = s.x1 + TD_HEAP_HOUSE;
+      if (hx1 >= loX && hx0 <= hiX) {
+        var b0 = hx0 < loX ? loX : hx0, b1 = hx1 > hiX ? hiX : hx1;
+        for (var xx2 = b0; xx2 <= b1; xx2++) hasH[xx2] = 1;
+      }
+    }
+  }
+  var m = g.m, bmark = g.bmark;
+  function heapOkFast(cx: number, cy: number) {
+    for (var yy = cy - 8; yy < cy; yy++) {
+      var cv = pCell(g, cx, yy);
+      if (!AIRY[cv] || P_LEAF[cv]) return false;
+    }
+    if (hasS[cx]) {
+      for (var si = 0; si < nearSites.length; si++) {
+        var ns = nearSites[si];
+        if (cx >= ns.x0 - pad && cx <= ns.x1 + pad && cy <= ns.y1 + pad && (cy >= ns.y0 - pad || ns.kind !== "tunnel")) return false;
+      }
+    }
+    for (var y = cy - 3; y <= cy + 1; y++) {
+      if (y < 0 || y >= g.gh) {
+        for (var xx3 = cx - 2; xx3 <= cx + 2; xx3++) {
+          var cc0 = pCell(g, xx3, y);
+          if (LIQUID[cc0] || HOT[cc0] || bMarked(g, xx3, y) || cc0 === MAT.DRAIN) return false;
+        }
+      } else {
+        var row = y * gw;
+        for (var xx4 = cx - 2; xx4 <= cx + 2; xx4++) {
+          var idx = row + xx4, cc = m[idx];
+          if (LIQUID[cc] || HOT[cc] || (bmark && bmark[idx]) || cc === MAT.DRAIN) return false;
+        }
+      }
+    }
+    return true;
+  }
+  var reachHere = undefined, reachFailGen = 0;
+  function reachFast(cx: number, cy: number) {
+    if (reachHere === undefined) reachHere = navHere(g, p);
+    if (!reachHere) return false;
+    if (reachFailGen && g.navShut && g.navGen === reachFailGen) {
+      var shut = g.navShut, any = false;
+      var ry0 = Math.max(0, cy - 6), ry1 = Math.min(g.gh - 1, cy + 6);
+      for (var ry = ry0; ry <= ry1 && !any; ry++) {
+        var rrow = ry * gw;
+        for (var dx = 1; dx <= 3; dx++) {
+          if ((cx - dx >= 0 && shut[rrow + cx - dx] === reachFailGen) || (cx + dx < gw && shut[rrow + cx + dx] === reachFailGen)) { any = true; break; }
+        }
+      }
+      if (!any) return false;
+    }
+    var ok = !!navFind(g, reachHere.x, reachHere.y, function (X, Y) { return Math.abs(X - cx) >= 1 && Math.abs(X - cx) <= 3 && Math.abs(Y - cy) <= 6 && navStand(g, X, Y) === 1; }, cx, cy - 1);
+    if (!ok && NAV_ALL) reachFailGen = g.navGen;
+    return ok;
+  }
   /* (loose: the ground from the sky down, wherever it is: a village built up all round has its ground at all heights) */
   function ground(x: number) { return gy[x] != null ? gy[x] : (gy[x] = loose ? mGround(g, x) : bGround(g, x, fy)); }
   for (d = 4; d <= TD_TIP_FAR; d++) for (sd = -1; sd <= 1; sd += 2) {
-    x = Math.floor(p.x) + d * sd;
-    if (x < 10 || x > g.gw - 11 || tNo(g, x) || hlOn(g, x)) continue;   /* (not on the hill, nor the rubble: hill.ts) */
+    x = px0 + d * sd;
+    if (x < 10 || x > gw - 11 || tNo(g, x) || hlOn(g, x)) continue;   /* (not on the hill, nor the rubble: hill.ts) */
     G = ground(x);
-    if (G < 0 || G >= g.gh - 1 || !tHeapOk(g, x, G, pad)) continue;
+    if (G < 0 || G >= g.gh - 1 || !heapOkFast(x, G)) continue;
     c = pCell(g, x, G);
     if (c !== MAT.SAND && c !== MAT.STONE && c !== MAT.ASH && c !== MAT.SALT) continue;
     /* (a village built up all round: anywhere off the roof will do, and that is the heap now, if there is none) */
@@ -1899,9 +2069,9 @@ function tHeapSpot(g: Game, p: Peasant, fy: number, loose?: boolean) {
     if (ok && G - Math.max(lr, rr) >= 2 && G - Math.max(lr, rr) <= 12 && (d <= TD_DIP_NEAR || !g.tip)) return { x: x, y: G, dip: true };
     /* (the village's heap is somewhere out of the way: not by anybody's door, and not where a pile is lying, which
        would only be heaped up the higher) */
-    if (flat || tries > 8 || tByHouse(g, x, TD_HEAP_HOUSE) || tByLump(g, x, L)) continue;
+    if (flat || tries > 8 || hasH[x] || tByLump(g, x, L)) continue;
     for (k = -3, lvl = true; k <= 3 && lvl; k++) { var gk = ground(x + k); if (gk < 0 || Math.abs(gk - G) > 2) lvl = false; }
-    if (lvl && anew && (tries++, !tReach(g, p, x, G))) lvl = false;
+    if (lvl && anew && (tries++, !reachFast(x, G))) lvl = false;
     if (lvl) flat = { x: x, y: G, dip: false };
   }
   var heap = !loose && !noTip && tTipSpot(g, p);

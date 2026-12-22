@@ -1291,4 +1291,52 @@ module.exports = function (test, check, sim) {
     });
   });
 
+  test("wonders: wSalvageSpot does not repeat exhaustive searches across the same unreachable or one-way shelf", function () {
+    var H = require("../harness"), h = H.open({ seed: 1 }), g = h.g, M = h._eval("MAT");
+    var place = function (x, y, v) { h._eval("sandPlace")(g, y * g.gw + x, v); };
+    var fill = function (x0, x1, y0, y1, v) { for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) place(x, y, v); };
+    /* Case 1: salvage sealed inside an INERT box (home cannot reach any candidate) */
+    var p = g.peasants[0];
+    h._eval("sandClear")(g);
+    g.peasants.length = 0; g.sites.length = 0;
+    fill(0, g.gw - 1, 150, 155, M.STONE);
+    p.x = 60.5; p.y = 149; p.dead = false;
+    g.peasants.push(p);
+    /* a house at x=60 so hHome is at (60, 149) */
+    h._eval("bNew")(g, "house", p, [], [56, 138, 64, 149], { done: true, cx: 60, F: 149 });
+    /* sealed box at x=188..222 with salvage at (205, 149) */
+    fill(188, 222, 130, 150, M.INERT);
+    fill(191, 219, 133, 149, M.EMPTY);
+    g.salvage = { x: 205, y: 149, iron: 2 };
+    h._eval("globalThis.__salvProbe = { n: 0 }; var _nf = navFind1; navFind1 = function () { __salvProbe.n++; return _nf.apply(null, arguments); };");
+    var spot1 = h._eval("wSalvageSpot(g)");
+    var calls1 = h._eval("__salvProbe.n");
+    check(spot1 === null, "sealed salvage must be unreachable");
+    check(calls1 <= 2, "sealed salvage ran " + calls1 + " navFind1 calls (expected <= 2)");
+
+    /* Case 2: one-way pit — home can drop in from a high ledge, but nobody can climb back out (all candidates in the same pit) */
+    fill(0, g.gw - 1, 0, g.gh - 1, M.EMPTY);
+    fill(0, 185, 80, 155, M.INERT);
+    fill(186, 230, 150, 155, M.INERT);
+    fill(231, g.gw - 1, 80, 155, M.INERT);
+    p.x = 60.5; p.y = 79;
+    g.sites[0].F = 79; g.sites[0].y0 = 68; g.sites[0].y1 = 79;
+    g.salvage = { x: 205, y: 149, iron: 2 };
+    h._eval("__salvProbe.n = 0;");
+    var spot2 = h._eval("wSalvageSpot(g)");
+    var calls2 = h._eval("__salvProbe.n");
+    check(spot2 === null, "one-way pit salvage must return null");
+    check(calls2 <= 4, "one-way pit salvage ran " + calls2 + " navFind1 calls (expected <= 4)");
+
+    /* Case 3: reachable salvage on flat ground — first backOk call (deadGen = 0) must not prune zero-initialized cells */
+    fill(0, g.gw - 1, 0, g.gh - 1, M.EMPTY);
+    fill(0, g.gw - 1, 150, 155, M.STONE);
+    p.x = 60.5; p.y = 149;
+    g.sites[0].F = 149; g.sites[0].y0 = 138; g.sites[0].y1 = 149;
+    g.salvage = { x: 205, y: 149, iron: 2 };
+    h._eval("NAV_DEAD_BUF = null; NAV_DEAD_SEQ = 0;");
+    var spot3 = h._eval("wSalvageSpot(g)");
+    check(spot3 && spot3.x === 205 && spot3.y === 149, "reachable flat salvage must return exact nearest (205,149), got " + JSON.stringify(spot3));
+  });
+
 };

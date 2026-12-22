@@ -375,6 +375,11 @@ function evaporationReadout(g: Game, j: number) {
 }
 
 var INDOOR_SET = new WeakMap<Uint8Array, { buf: Int32Array; n: number }>();
+var SEASON_COL_Y = new Int16Array(64);
+var SEASON_ROOM_KIND: Record<string, number> = {
+  house: 1, storey: 1, tower: 2, hill: 3, tunnel: 4, baths: 5, observatory: 6,
+  lighthouse: 7, theatre: 8, icepalace: 9, pyramid: 9, duckpalace: 10, glasshouse: 11, cathedral: 12
+};
 function seasonRooms(g: Game, heat = true) {
   if (!SEASON_ROOM_CELL) seasonInitTables();
   var prev: { buf: Int32Array; n: number } | undefined;
@@ -400,76 +405,164 @@ function seasonRooms(g: Game, heat = true) {
   var pbuf2 = prev.buf, pn2 = 0, sites = g.sites;
   for (var si = 0; si < sites.length; si++) {
     var s = sites[si];
-    if (!(s.done || s.hut || s.repair) || (s.handH && handAway(g, s))) continue;
+    var rk = SEASON_ROOM_KIND[s.kind];
+    if (!rk || !(s.done || s.hut || s.repair) || (s.handH && handAway(g, s))) continue;
     var left = s.x0 + 1, right = s.x1 - 1, top = s.y0, bottom = s.y1;
-    var dwelling = sDwelling(s), lastRoof = bottom;
+    var dwelling = rk === 1, lastRoof = bottom;
     if (dwelling) {
       left = s.ix0; right = s.ix1; lastRoof = s.iy0 - 1; bottom = s.F - 1;
-    } else if (s.kind === "tower") {
+    } else if (rk === 2) {
       left = s.x0 + 1; right = s.x0 + 5; lastRoof = top = s.T; bottom = s.F - 1;
-    } else if (s.kind === "hill" && s.whole && g.hill) {
+    } else if (rk === 3) {
+      if (!s.whole || !g.hill) continue;
       var a = hlX(g.hill, 4), b = hlX(g.hill, 21);
       left = Math.min(a, b); right = Math.max(a, b); bottom = g.hill.Y1 - 1; top = bottom - 11;
-    } else if (s.kind === "tunnel") {
+    } else if (rk === 4) {
       left = s.x0; right = s.x1; lastRoof = top = s.B - M_ROOF; bottom = s.B;
-    } else if (s.kind === "baths") {
+    } else if (rk === 5) {
       /* The colonnade is drawn behind the bathers. Its pediment is at G-11. */
       left = s.x0 + 2; right = s.x0 + 13; top = s.G - 10; bottom = s.G - 1;
-    } else if (s.kind === "observatory") bottom = s.F - 1;
-    else if (s.kind === "lighthouse") bottom = s.Fr - 1;
-    else if (s.kind === "theatre") {
+    } else if (rk === 6) bottom = s.F - 1;
+    else if (rk === 7) bottom = s.Fr - 1;
+    else if (rk === 8) {
       left = Math.min(mU(s, 1), mU(s, 6)); right = left + 5;
       lastRoof = top = s.G - 12; bottom = s.G - 3;
-    } else if (s.kind === "icepalace" || s.kind === "pyramid") bottom = s.G - 1;
-    else if (s.kind === "duckpalace") bottom = s.Y - 1;
-    else if (s.kind === "glasshouse") {
+    } else if (rk === 9) bottom = s.G - 1;
+    else if (rk === 10) bottom = s.Y - 1;
+    else if (rk === 11) {
       lastRoof = s.R;
       var field = bSite(g, s.farm);
       if (field) bottom = field.y1 - 1;
-    } else if (s.kind !== "cathedral") continue;
+    }
 
     /* Only the part under a standing roof counts. This follows a dome, a
        partly melted vault, or a hole the player has just made in a hut. */
     var safety = s.burning ? 1 : 2;
     var x0 = left < 0 ? 0 : left, x1 = right < gw ? right : gw - 1;
     var y0 = top < 0 ? 0 : top, y1 = bottom < gh ? bottom : gh - 1;
+    if (x0 > x1 || y0 > y1) continue;
     var roofed = s.kind === "baths" && s.done, structure = !!(s.dug || s.whole || s.kind === "tunnel");
     var roofTab = (dwelling && !s.dug) ? roofWood : roofSolid;
     var interior = dwelling ? s.iy0 : y0;
     var roofEnd = lastRoof < y1 ? lastRoof : y1;
     var needMarks = !structure;
     if (needMarks && !marks && !roofed) continue;
-    for (var x = x0; x <= x1; x++) {
-      var y = y0, j = y0 * gw + x;
-      if (!roofed) {
-        var found = false;
-        if (needMarks) {
-          for (; y <= roofEnd; y++, j += gw) {
-            if (marks[j] && roofTab[m[j]]) { found = true; break; }
-          }
-        } else {
-          for (; y <= roofEnd; y++, j += gw) {
-            if (roofTab[m[j]]) { found = true; break; }
+    var w = x1 - x0 + 1;
+    if (SEASON_COL_Y.length < w) SEASON_COL_Y = new Int16Array(Math.max(w, 64));
+    var colY = SEASON_COL_Y, minY = y1 + 1, maxY = -1, anyCol = false, foundCnt = 0;
+    if (roofed) {
+      minY = y0 < interior ? interior : y0;
+      if (minY <= y1) {
+        anyCol = true;
+        maxY = minY;
+        foundCnt = w;
+      }
+    } else if (needMarks) {
+      for (var cx = 0; cx < w; cx++) colY[cx] = 32000;
+      var rem = w;
+      for (var y = y0, row = y0 * gw + x0; y <= roofEnd && rem > 0; y++, row += gw) {
+        var ny = y + 1;
+        if (ny < interior) ny = interior;
+        for (var cx = 0; cx < w; cx++) {
+          if (colY[cx] !== 32000) continue;
+          var j = row + cx;
+          if (marks[j] && roofTab[m[j]]) {
+            rem--;
+            if (ny <= y1) {
+              colY[cx] = ny;
+              if (ny < minY) minY = ny;
+              if (ny > maxY) maxY = ny;
+              anyCol = true;
+              foundCnt++;
+            } else {
+              colY[cx] = 32001;
+            }
           }
         }
-        if (!found) continue;
-        y++; j += gw;
       }
-      if (y < interior) { j += (interior - y) * gw; y = interior; }
-      for (; y <= y1; y++, j += gw) {
-        var rc = roomCell[m[j]];
-        if (rc !== 0) {
-          var cur = indoor[j];
-          if (cur === 0) {
-            if (pn2 >= pbuf2.length) {
-              var nb2 = new Int32Array(pbuf2.length * 2);
-              nb2.set(pbuf2);
-              pbuf2 = prev.buf = nb2;
+    } else {
+      for (var cx = 0; cx < w; cx++) colY[cx] = 32000;
+      var rem = w;
+      for (var y = y0, row = y0 * gw + x0; y <= roofEnd && rem > 0; y++, row += gw) {
+        var ny = y + 1;
+        if (ny < interior) ny = interior;
+        for (var cx = 0; cx < w; cx++) {
+          if (colY[cx] !== 32000) continue;
+          var j = row + cx;
+          if (roofTab[m[j]]) {
+            rem--;
+            if (ny <= y1) {
+              colY[cx] = ny;
+              if (ny < minY) minY = ny;
+              if (ny > maxY) maxY = ny;
+              anyCol = true;
+              foundCnt++;
+            } else {
+              colY[cx] = 32001;
             }
-            pbuf2[pn2++] = j;
-            indoor[j] = safety;
-          } else if (safety > cur) indoor[j] = safety;
-          if (heat && rc === 2 && temps[j] < ROOM_TEMP) temps[j] = ROOM_TEMP;
+          }
+        }
+      }
+    }
+    if (!anyCol) continue;
+    var maxAdd = w * (y1 - minY + 1);
+    if (pn2 + maxAdd > pbuf2.length) {
+      var nlen2 = pbuf2.length;
+      while (nlen2 < pn2 + maxAdd) nlen2 *= 2;
+      var nb2 = new Int32Array(nlen2);
+      nb2.set(pbuf2);
+      pbuf2 = prev.buf = nb2;
+    }
+    var allFlat = foundCnt === w && minY === maxY;
+    if (heat) {
+      if (allFlat) {
+        for (var y = minY, row = minY * gw + x0; y <= y1; y++, row += gw) {
+          for (var j = row, end = row + w; j < end; j++) {
+            var rc = roomCell[m[j]];
+            if (rc !== 0) {
+              var cur = indoor[j];
+              if (cur === 0) { pbuf2[pn2++] = j; indoor[j] = safety; }
+              else if (safety > cur) indoor[j] = safety;
+              if (rc === 2 && temps[j] < ROOM_TEMP) temps[j] = ROOM_TEMP;
+            }
+          }
+        }
+      } else {
+        for (var y = minY, row = minY * gw + x0; y <= y1; y++, row += gw) {
+          for (var cx = 0; cx < w; cx++) {
+            if (y < colY[cx]) continue;
+            var j = row + cx, rc = roomCell[m[j]];
+            if (rc !== 0) {
+              var cur = indoor[j];
+              if (cur === 0) { pbuf2[pn2++] = j; indoor[j] = safety; }
+              else if (safety > cur) indoor[j] = safety;
+              if (rc === 2 && temps[j] < ROOM_TEMP) temps[j] = ROOM_TEMP;
+            }
+          }
+        }
+      }
+    } else {
+      if (allFlat) {
+        for (var y = minY, row = minY * gw + x0; y <= y1; y++, row += gw) {
+          for (var j = row, end = row + w; j < end; j++) {
+            if (roomCell[m[j]] !== 0) {
+              var cur = indoor[j];
+              if (cur === 0) { pbuf2[pn2++] = j; indoor[j] = safety; }
+              else if (safety > cur) indoor[j] = safety;
+            }
+          }
+        }
+      } else {
+        for (var y = minY, row = minY * gw + x0; y <= y1; y++, row += gw) {
+          for (var cx = 0; cx < w; cx++) {
+            if (y < colY[cx]) continue;
+            var j = row + cx;
+            if (roomCell[m[j]] !== 0) {
+              var cur = indoor[j];
+              if (cur === 0) { pbuf2[pn2++] = j; indoor[j] = safety; }
+              else if (safety > cur) indoor[j] = safety;
+            }
+          }
         }
       }
     }
@@ -495,11 +588,15 @@ function seasonFireClear(g: Game, x: number, y: number, fireX: number, fireY: nu
 }
 
 function seasonFireAt(g: Game, x: number, y: number, standBack: boolean) {
-  for (var fy = Math.max(0, y - 12); fy <= Math.min(g.gh - 1, y + 4); fy++)
-    for (var fx = Math.max(0, x - 8); fx <= Math.min(g.gw - 1, x + 8); fx++) {
-      var j = fy * g.gw + fx, v = g.m[j];
-      if ((v === MAT.EMBER || v === MAT.FIRE) && (!standBack || Math.abs(fx - x) >= 7) && seasonFireClear(g, x, y, fx, fy)) return j;
+  var gw = g.gw, m = g.m, fy0 = y > 12 ? y - 12 : 0, fy1 = y + 4 < g.gh ? y + 4 : g.gh - 1;
+  var fx0 = x > 8 ? x - 8 : 0, fx1 = x + 8 < gw ? x + 8 : gw - 1, EM = MAT.EMBER, FI = MAT.FIRE;
+  for (var fy = fy0; fy <= fy1; fy++) {
+    var row = fy * gw;
+    for (var fx = fx0; fx <= fx1; fx++) {
+      var v = m[row + fx];
+      if ((v === EM || v === FI) && (!standBack || Math.abs(fx - x) >= 7) && seasonFireClear(g, x, y, fx, fy)) return row + fx;
     }
+  }
   return -1;
 }
 
