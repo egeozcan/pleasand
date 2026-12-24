@@ -1865,7 +1865,7 @@ function drawPanel(g: Game, c) {
   var hd = inPlay(g) && !hp ? duckAt(g, g.cx, g.cy, 1) : null, cl;
   var cart = inPlay(g) && traderAt(g, g.cx, g.cy);
   if (tui && TUI.open) line = TUI.group ? "BRUSHES  pick one or tap BACK" : "BRUSHES  tap a brush or open a group";
-  else if (hot === "plans") line = "BLUEPRINTS  draw a design, save it and stamp copies";
+  else if (hot === "plans") line = "PLANS  try a steam relay or stamp a row of your own design";
   else if (tb && tpHint(tb.id)) line = tpHint(tb.id);
   else if (tui && TUI.pan && !tpIn(g.mx, g.my)) line = "PAN  drag to look along the valley. DRAW to paint again";
   else if (tui && tpIn(g.mx, g.my)) line = info.name + "  " + info.desc;

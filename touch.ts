@@ -245,6 +245,8 @@ function drawTouchPanel(g: Game, c) {
                  (id === "sound" && !MUTED) || (id === "full" && fsOn());
         var warn = TUI.sure === id;
         tpButton(c, b, warn ? "SURE?" : lab, on, hot, warn);
+        if (id === "plans") for (var i = 0; i < 3; i++)
+          rct(c, b.x + b.w / 2 - 5 + i * 4, b.y + 2, 3, 2, i ? "#75bfff" : "#ff9950");
       }
     }
   });
@@ -255,7 +257,7 @@ function tpHint(id: string) {
             pan: "PAN  a finger on the field looks along the valley. flick it to glide", home: "VILLAGE  back to where they live", pause: "PAUSE  stop time. STEP moves it one tick",
             step: "STEP  one tick of the world at a time (it pauses first)", thermal: "THERMAL  how hot everything is. peasants are 37 degrees. mostly",
             bubbles: "BUBBLES  what they are saying, or a quieter village", sound: "SOUND  on or off", full: "FULL SCREEN  the whole screen, no browser",
-            plans: "BLUEPRINTS  draw and stamp a design", save: "SAVE  the village, in a file to keep", load: "LOAD  a village from a file", clear: "CLEAR  everything goes. tap twice",
+            plans: "PLANS  try a steam relay or stamp a row", save: "SAVE  the village, in a file to keep", load: "LOAD  a village from a file", clear: "CLEAR  everything goes. tap twice",
             new: "NEW  a new valley, and a new village. tap twice", "size-": "SIZE  a smaller brush", "size+": "SIZE  a bigger brush",
             slower: "SPEED  time goes slower", faster: "SPEED  time goes faster" })[id] || "";
 }

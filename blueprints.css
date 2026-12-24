@@ -85,7 +85,12 @@
 #bp-palette button:last-child::before { background: linear-gradient(135deg, transparent 44%, #f9afa2 45% 55%, transparent 56%); }
 #bp-editor #bp-short { display: none; }
 /* The palette is long now: the way out stays in sight at the foot of the side panel while it scrolls. */
-#bp-editor aside > #bp-place { position: sticky; bottom: 0; margin-top: auto; box-shadow: 0 -12px 12px #101927; }
+#bp-editor aside > #bp-launch {
+  position: sticky; bottom: 0; margin-top: auto; background: #101927;
+  box-shadow: 0 -10px 8px #101927; grid-column: 1 / -1;
+}
+#blueprints #bp-launch button { flex: 1; padding: 0 2px; min-height: 36px; font-size: 12px; }
+#blueprints #bp-relay { color: #a6e2ff; border-color: #487da5; }
 #bp-status { font-size: 13px; color: #b7cde5; }
 #blueprints.placing { width: 100%; height: 100%; background: transparent; border: 0; }
 #blueprints.placing::backdrop { background: transparent; }
@@ -94,12 +99,15 @@
   justify-content: center;
   position: fixed;
   inset: auto 0 env(safe-area-inset-bottom);
-  height: 76px;
+  padding: 7px max(5px, env(safe-area-inset-right)) 7px max(5px, env(safe-area-inset-left));
   background: #101927;
   flex-wrap: wrap;
   align-content: center;
 }
-#bp-message { flex-basis: 100%; text-align: center; font-size: 12px; }
+#bp-actions div, #bp-actions label { display: flex; align-items: center; gap: 5px; }
+#blueprints #bp-actions select { width: auto; }
+#blueprints :is(#bp-actions, #bp-launch) :is(button, select) { height: 36px; }
+#bp-message { flex-basis: 100%; text-align: center; font-size: 12px; line-height: 1.4; white-space: pre-line; }
 @media (max-width: 750px), (max-height: 630px) {
   #blueprints { width: 100%; height: 100%; border: 0; border-radius: 0; font-size: 12px; }
   #bp-editor { grid-template-columns: minmax(0, 1fr) 220px; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }

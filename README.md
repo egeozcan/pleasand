@@ -1176,6 +1176,18 @@ see `harness/README.md`) say whether the two still agree.
 
 ## Blueprints
 
+Open **PLANS → Try steam relay** and aim in clear sky, away from the village.
+Choose **Stamp**, then **Done**. Watch six stone cups blow their bottoms out,
+one by one. Try it again with **Gap** set to 9. How far does the blast get?
+For a backwards run, keep the gap at 1, turn **Spark** off and light the red
+dot under the rightmost cup with Fire. **Edit copy** puts one cup in your
+library so you can change the recipe.
+
+On any design, **Copies** repeats the painted area up to eight times.
+**Gap** leaves 0–12 cells between copies. **Spark** adds a single cell of
+fire just below the middle of the first copy. Check the preview before
+stamping. One blocked square stops the entire row.
+
 Open **PLANS** beside **SAVE** on the header or touch panel. Time stops while you
 work. Draw on the grid to start your first design. Give it a name, pick a
 material and tap one square or drag a line. Each square is one pixel of the

@@ -121,7 +121,10 @@ body { position:fixed; inset:0; box-sizing:border-box; display:flex; align-items
       <label for="bp-material">Materials</label>
       <div id="bp-palette"></div>
       <div id="bp-short"><select id="bp-material" aria-label="Material"></select><button id="bp-erase">Erase</button></div>
-      <button id="bp-place" class="bp-gold">Place in valley →</button>
+      <div id="bp-launch">
+        <button id="bp-relay">Try steam relay</button>
+        <button id="bp-place" class="bp-gold">Place in valley →</button>
+      </div>
     </aside>
     <footer id="bp-status" role="status"></footer>
   </section>
@@ -129,9 +132,16 @@ body { position:fixed; inset:0; box-sizing:border-box; display:flex; align-items
     <canvas id="bp-ghost" aria-label="Position blueprint in valley"></canvas>
     <div id="bp-actions">
       <span role="status" id="bp-message"></span>
-      <button id="bp-back">Edit</button>
-      <button id="bp-stamp" class="bp-gold">Stamp</button>
-      <button id="bp-finish">Done</button>
+      <div>
+        <label>Copies <select id="bp-copies"></select></label>
+        <label>Gap <select id="bp-gap"></select></label>
+        <button id="bp-spark" aria-pressed="false">Spark</button>
+      </div>
+      <div>
+        <button id="bp-back">Edit</button>
+        <button id="bp-stamp" class="bp-gold">Stamp</button>
+        <button id="bp-finish">Done</button>
+      </div>
     </div>
   </section>
 </dialog>

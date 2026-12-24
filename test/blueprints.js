@@ -51,6 +51,47 @@ module.exports = function (test, check) {
     check(g.m.every((v, i) => v === before[i]), "partial stamp");
   });
 
+  test("blueprints: a chain centers its ink and validates all links and the spark before stamping", function () {
+    var h = H.open({ seed: 3, gw: 1088 }), w = h.game, g = h.g, p = w.blueprintNew("Two posts");
+    check(!w.blueprintChain(p, 8, 12, true).ink.length, "empty plan made fire");
+    p.cells[0] = p.cells[3] = w.MAT.GLASS;
+    check(JSON.stringify(w.blueprintChain(p, 1, 10, false).ink) === JSON.stringify(w.blueprintInk(p)), "single moved");
+    var at = { x: g.camI + 30, y: 30 }, j = at.y * g.gw + at.x;
+    var { ink, width } = w.blueprintChain(p, 2, 3, true);
+    check(width === 11 && ink.map(p => p.x).join() === "-5,-2,2,5,-4" && ink[4].y === 1, "wrong stride or spark");
+    w.sandPlace(g, j, w.MAT.INERT);
+    for (var block of [j + 5, j - 4 + g.gw]) {
+      w.sandPlace(g, block, w.MAT.INERT);
+      var before = h.hash(), details = { occupied: 0, blocked: [] };
+      check(w.blueprintStamp(g, ink, at, false, details) && details.blocked.length === 1, "missing blocked mark");
+      check(w.blueprintStamp(g, ink, at, true) && h.hash() === before, "partial chain");
+      w.sandPlace(g, block, w.MAT.EMPTY);
+    }
+    check(w.blueprintStamp(g, ink, { ...at, x: g.camI + 4 }, true), "stamp crossed camera");
+    check(w.blueprintStamp(g, ink, { ...at, y: g.gh - 1 }, true), "lost spark below valley");
+    var rng = h.snapshot().rng;
+    check(!w.blueprintStamp(g, ink, at, false) && rng === h.snapshot().rng, "preview rolled the dice");
+    check(!w.blueprintStamp(g, ink, at, true) && g.m[j] === w.MAT.INERT && g.m[j - 4 + g.gw] === w.MAT.FIRE, "gap filled or spark missing");
+    p.cells[31] = w.MAT.WOOD;
+    check(w.blueprintStamp(g, w.blueprintChain(p, 8, 12, false).ink, at, true), "oversized chain stamped");
+  });
+
+  test("blueprints: the steam relay crosses a small gap, stops at a wide one and survives a mid-fuse load", function () {
+    for (var gap of [1, 9]) {
+      var h = H.open({ seed: 3, gw: 272 }), w = h.game, g = h.g;
+      h.key("c");
+      var chain = w.blueprintChain(w.blueprintRelay(), 6, gap, true);
+      check(!w.blueprintStamp(g, chain.ink, { x: 136, y: 36 }, true), "relay refused");
+      h.step(105);
+      check(g.m.includes(w.MAT.STEAM) && g.m.includes(w.MAT.BLASTGUM), "missing steam or fuses");
+      var again = H.open({ seed: 3, gw: 272 });
+      again.load(h.saveDoc());
+      h.step(125); again.step(125);
+      check(h.hash() === again.hash(), "changed after load");
+      check(g.m.filter(v => v === w.MAT.BLASTGUM).length === (gap === 1 ? 0 : 5), "wrong chain at gap " + gap);
+    }
+  });
+
   test("blueprints: saves, keyframes, legacy villages and reset", function () {
     var h = H.open({ seed: 4 }), w = h.game, g = h.g, old = h.saveDoc();
     g.blueprints = [w.blueprintNew("Arch"), w.blueprintNew("Arch")];
