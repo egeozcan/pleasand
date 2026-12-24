@@ -1174,6 +1174,24 @@ see `harness/README.md`) say whether the two still agree.
   of where everybody was, and a few older copies of the world) so a bug can be chased
   from it: `node harness/cli.js save-info FILE`, and see `harness/README.md`
 
+## Duck Derby
+
+Pick a grown duck with **Cursor** and choose **Race ←** or **Race →**.
+You can also find one under **Ducks → Adult ducks** and switch to Cursor.
+The three nearest grown ducks within 12 cells can join. To add rivals,
+keep the bird selected and switch to **Duck**. Look for a gold + in the
+circle. A lone duck races the clock and keeps a personal best.
+
+The flag is 60 cells away. Blue paddlers do best on water and gold runners
+on land. Try flooding the course after the start. **Feed** scatters real
+seeds. Whoever eats one gets a short burst of speed. A **!** means trouble.
+Cut through a wall or clear the hazard before the 15 seconds run out.
+Grabbing a racer or scaring it into flight takes it out of the running.
+
+Pick a finalist and choose **Rematch**. Give the flock a clear path to
+the flag. Once everyone lines up there, they race back to the start.
+**Stop** calls off a race and **New race** lets you choose fresh rivals.
+
 ## Blueprints
 
 Open **PLANS → Try steam relay** and aim in clear sky, away from the village.

@@ -598,6 +598,7 @@ function saveHutRoofs(st: Game) {
 function saveDecodeWorld(src, version: number) {
   var st = saveDecode(src);
   if (st && "blueprints" in st) st.blueprints = blueprintLibrary(st.blueprints);
+  if (st && "derby" in st) derbyValidate(st);
   if (!st || !st.m) return st;
   if (version < 3 && HUT_THATCH) saveHutRoofs(st);
   if (version !== 1) return st;

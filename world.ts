@@ -116,9 +116,9 @@ function meadowPlant(v: number) { return (v >= MAT.BREADBERRY && v <= MAT.RAINCU
 /* the picker's keyboard order. the fun ones first, then the classics with their digit
    keys. STEAM, SMOKE, EMBER and FLOWER are not in it: you do not pour those, you earn them. */
 var PICK = [
-  { tool: "cursor",    name: "CURSOR",    key: "Q", desc: "click anybody or anything to see how they are doing. pick a hut for PLATFORM, then build upstairs. drag to look along the valley." },
+  { tool: "cursor",    name: "CURSOR",    key: "Q", desc: "pick a duck to race, a hut for PLATFORM or a peasant to see how they are doing. drag to look along the valley." },
   { tool: "peasant",   name: "PEASANT",   key: "V", desc: "click to make one, or grab one. drag and let go to throw. they have names. and feelings." },
-  { tool: "duck",      name: "DUCK",      key: "D", desc: "click to make a duck, or grab one and throw it. they love water and seeds. some bring ducklings." },
+  { tool: "duck",      name: "DUCK",      key: "D", desc: "race ducks with CURSOR. tap to add a duck, or grab one and throw it. they love water and seeds." },
   { m: MAT.FIREWORK,   name: "FIREWORK",  key: "F", desc: "a rocket with a short fuse. goes up, goes bang, peasants go ooooh." },
   { m: MAT.NUKE,       name: "NUKE",      key: "N", desc: "one per click. lands, ticks, and ends the afternoon. the peasants will not be pleased." },
   { tool: "lightning", name: "LIGHTNING", key: "L", desc: "strikes whatever is under it. sand turns to glass. water and metal conduct. peasants get crispy." },
@@ -2056,6 +2056,7 @@ function turfRow(g: Game, y: number) {
       the people who live in them
    ------------------------------------------------------------------- */
 function sandClear(g: Game) {
+  if (g.derby) derbyStop(g, "");
   traderReset(g);
   delete g.nextCamp;
   delete g.airMoisture; delete g.shower; delete g.bootFizz;

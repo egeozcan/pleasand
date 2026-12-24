@@ -141,6 +141,7 @@ function dFeathers(g: Game, d: Duck, n: number) {
 }
 function dDie(g: Game, d: Duck, cause: string) {
   if (d.dead) return;
+  if (g.derby) derbyOut(g, d, cause);
   d.dead = 1;
   g.duckRip = (g.duckRip || 0) + 1;
   annalsLoss(g, "d");
@@ -260,6 +261,7 @@ function ducksZapMarked(g: Game) {
   }
 }
 function duckGrab(g: Game, d: Duck) {
+  if (g.derby) derbyOut(g, d, "picked up");
   if (d.ride) delete d.ride;   /* (hand.ts) */
   d.state = "held"; g.heldDuck = d;
   dSay(g, d, "quack", true);
@@ -299,6 +301,7 @@ function ducksStep(g: Game) {
       }
     }
   }
+  if (derbyActive(g)) derbySettle(g);
   /* peasants have opinions about ducks */
   if ((g.tick & 31) === 0 && D.length) {
     d = D[irnd(D.length)];
@@ -365,14 +368,17 @@ function dStep(g: Game, d: Duck) {
 }
 
 /* a step sideways: up a step or two, down a step or two, turn at walls (or, now and then, fly over them) */
-function dStepX(g: Game, d: Duck, sp: number) {
+function dStepX(g: Game, d: Duck, sp: number, racer?: DerbyEntry) {
   var nx = d.x + d.dir * sp, nfx = Math.floor(nx), fx = Math.floor(d.x), fy = Math.floor(d.y), k;
   if (nx < 1 || nx > g.gw - 2) { d.dir = -d.dir; return false; }
   if (nfx !== fx) {
     for (k = 0; k <= 2; k++) if (!dBlocked(g, nfx, fy - k)) break;
+    if (k > 2 && racer) { racer.blocked = "wall · erase a gap"; return false; }
     if (k > 2) { if (!d.baby && Math.random() < 0.3) dTakeOff(g, d); else d.dir = -d.dir; return false; }
     fy -= k;
     if (!dGround(g, nfx, fy) && !LIQUID[pCell(g, nfx, fy)]) for (k = 1; k <= 2; k++) if (dGround(g, nfx, fy + k) && !dBlocked(g, nfx, fy + k)) { fy += k; break; }
+    if (racer && derbyDanger(g, nfx, fy)) { racer.blocked = "unsafe · clear the path"; return false; }
+    if (racer && iScarecrowNear(g, nfx, fy)) { racer.blocked = "scarecrow ahead"; return false; }
     d.y = fy;
   }
   d.x = nx;
@@ -447,9 +453,11 @@ function dPeck(g: Game, d: Duck) {
   for (x = fx - 1; x <= fx + 2; x++) for (y = fy - 1; y <= fy + 1; y++) {
     if (dTasty(g, x, y) && Math.random() < 0.08) {
       j = y * g.gw + x;
+      var racer = g.m[j] === MAT.SEED && derbyActive(g) && derbyEntry(g, d);
       if (g.m[j] === MAT.WHEAT) iRaided(g, d, x, y);
       if (!sundriesPeck(g, j)) heatVacate(g, j);   /* (a loaf takes three pecks: sundries.ts) */
-      d.idle = 20;
+      if (racer) racer.boost = g.tick + 75;
+      else d.idle = 20;
       if (Math.random() < 0.4) dSay(g, d, "quack");
       return;
     }
@@ -468,6 +476,7 @@ function dWalk(g: Game, d: Duck) {
     return;
   }
   d.vy = 0;
+  if (derbyActive(g) && derbyMove(g, d)) return;
   dPeck(g, d);
   if (d.idle > 0) { d.idle--; return; }
   var sp = dHeading(g, d);
@@ -492,6 +501,7 @@ function dSwim(g: Game, d: Duck) {
     if (LIQUID[pCell(g, fx, fy + 1)]) d.y = Math.min(fy + 0.99, d.y + 0.25);
     else { d.state = "walk"; return; }
   } else d.y = fy + 0.5 + Math.sin(d.anim * 0.1) * 0.15;   /* a little bob */
+  if (derbyActive(g) && derbyMove(g, d)) return;
   /* dabbling: tail up, head under, for a moment */
   if (d.dab > 0) { d.dab--; return; }
   if (!d.baby && Math.random() < 0.003) { d.dab = 40 + irnd(40); return; }
@@ -574,6 +584,7 @@ function dThrown(g: Game, d: Duck) {
 
 /* a new village gets a couple of ducks on its pond, if it has one */
 function duckPond(g: Game, pond: number[]) {
+  delete g.derby;
   g.ducks.length = 0; g.heldDuck = null;
   if (!pond) return;
   var x0 = pond[0], x1 = pond[1], y = pond[2], n = Math.min(3, Math.max(1, Math.floor((x1 - x0) / 12)));

@@ -3914,6 +3914,7 @@ require("./blueprints.js")(test, check);
 /* and the hand, under MORE: a lump of the valley lifted, carried and put down (hand.ts) */
 require("./hand.js")(test, check, sim);
 require("./cursor.js")(test, check, sim);
+require("./derby.js")(test, check);
 require("./traders.js")(test, check, sim);
 require("./pastimes.js")(test, check, sim);
 require("./minerals.js")(test, check, sim);

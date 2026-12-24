@@ -175,6 +175,7 @@ function handLift(g: Game) {
     if (d.dead || (d.state !== "walk" && d.state !== "swim") || d === g.heldDuck) continue;
     x = Math.floor(d.x); y = Math.floor(d.y);
     if (x < 0 || x >= gw || y < 0 || y >= g.gh || !(took[y * gw + x] || (y + 1 < g.gh && took[(y + 1) * gw + x]))) continue;
+    if (g.derby) derbyOut(g, d, "lifted");
     d.state = "held"; d.ride = { dx: d.x - ax, dy: d.y - ay }; show = true;
   }
   /* and up it comes, each cell as a bang takes one (world.ts sandFling): its heat with it, and room air behind it */

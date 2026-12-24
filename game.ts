@@ -1476,6 +1476,7 @@ function gameDraw(g: Game, c) {
   if (!R) gameDrawField(g, c, C, cam, hot);
   peasantsBubbles(g, c, 0, 0);
   ducksBubbles(g, c);
+  if (!blueprintActive() && (g.derby || g.cur?.k === "d")) drawDerby(g, c);
   c.restore();
 
   /* the flash of a big bang, over the play area only */

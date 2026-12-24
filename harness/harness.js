@@ -179,7 +179,10 @@ Harness.prototype.hash = function () {
   });
   (g.ducks || []).forEach(function (d) {
     mix(d.id); mix(d.dead ? -1 : 1); mix(Math.round(d.x * 4096)); mix(Math.round(d.y * 4096)); mixStr(String(d.state));
+    if (d.derbyBest) mixStr(String(d.derbyBest));
+    if (d.derbyLast) mixStr(d.derbyLast);
   });
+  if (g.derby) mixStr(JSON.stringify(g.derby));
   (g.sites || []).forEach(function (s) {
     mix(s.id); mix(s.done ? 1 : 0); mix(s.repair ? 1 : 0);
     if (s.platform) { mixStr(s.kind); mixStr(JSON.stringify(s.platform)); }
