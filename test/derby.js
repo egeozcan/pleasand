@@ -54,6 +54,9 @@ module.exports = function (test, check) {
     var h = course(1), g = h.g, w = h.game;
     h.fill(105, 90, 1, 10, "STONE"); press(h, "raceR"); h.key("p"); h.step(90);
     check(g.derby.entries[0].blocked.includes("wall") && g.ducks[0].x < 105, "flew through the wall");
+    var lines = [];
+    w.derbyLines(g, g.ducks[0], s => lines.push(s));
+    check(lines.filter(s => s.includes("wall")).length === 1, "wall hint missing or repeated");
     h.fill(105, 90, 1, 8, "EMPTY"); h.place(105, 98, "TORCH");
     w.derbyMove(g, g.ducks[0]);
     check(g.derby.entries[0].blocked.includes("unsafe"), "missed heat on the step");
@@ -88,6 +91,29 @@ module.exports = function (test, check) {
     check(rejected && g.derby.winner === 1, "bad race displaced the world");
     w.curDo(g, "cur:rematch:d:2"); h.fill(145, 90, 2, 10, "STONE"); h.step(600);
     check(!g.derby && g.feed.some(f => f.text.includes("Regroup failed")), "stuck regroup never released");
+  });
+  test("derby: tapping either side of a + while paused adds a ready rival and replays the invitation", function () {
+    for (var offset of [-1, 2]) {
+      var h = course(1), g = h.g, w = h.game;
+      h.select("DUCK"); h.step(1);
+      h.tap(109, 96.5 + offset / h.CELL);
+      check(g.ducks[1].y === 99 && !w.derbyWait(g, g.ducks[1]), "tap missed the bank");
+      h.select("CURSOR"); h.step(1); press(h, "raceR");
+      check(g.derby.entries.length === 2, "rival left behind");
+      var sc = h.scenario();
+      check(sc.ops.some(o => o.args.act === "cur:rival:d:1:109") && H.open().replay(sc).matches, "invitation did not replay");
+    }
+  });
+  test("derby: bibs and the winner stay in view when the track is near the ceiling", function () {
+    var h = course(), w = h.game, g = h.g, seen = [];
+    h.fill(0, 7, 272, 2, "STONE");
+    for (var d of g.ducks) d.y = 6;
+    press(h, "raceR");
+    w.ctx.fillText = (s, x, y) => { if ([1, 2, "★"].includes(s)) seen.push(y); };
+    w.drawDerby(g, w.ctx);
+    check(seen.length === 2 && Math.abs(seen[0] - seen[1]) >= 10, "bibs overlapped");
+    h.key("p"); h.step(286); w.drawDerby(g, w.ctx);
+    check(seen.length === 3 && seen.every(y => y >= w.PLAY_Y + 7 && y < w.PLAY_B), "clipped label");
   });
   test("derby: an edge swimmer cannot start an invalid course or join another duck", function () {
     var h = course(1, 3), w = h.game, g = h.g;

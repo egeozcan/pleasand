@@ -137,7 +137,7 @@ module.exports = function (test, check) {
       var before = h.hash(), captions = [];
       w.ctx.fillText = function (s, x, y) {
         if (this.fillStyle !== "#ffda69" || !this.font.includes("9px")) return;
-        check(x >= w.PANEL && x + s.length * 5.5 <= w.VW && y < w.PLAY_B, "caption clipped");
+        check(x >= w.PANEL && x + s.length * 5.5 <= w.VW && y < w.PLAY_B - (g.thermal ? 19 : 0), "caption clipped");
         captions.push(s);
       };
       w.gameDrawSide(g, w.ctx);
@@ -149,6 +149,7 @@ module.exports = function (test, check) {
     checkCaption();
     touch("pointerdown", 1, 90); touch("pointerup", 1, 90);
     check(g.pumpDraft && w.pumpPrompt(g).includes("spout"), "no prompt on lift");
+    h.key("t");
     checkCaption();
     pan(20);
     touch("pointerdown", 1, 20); touch("pointercancel", 1, 20);
@@ -158,5 +159,7 @@ module.exports = function (test, check) {
     touch("pointerdown", 1, 20); events.blur();
     check(g.pumps?.length === 1 && !g.pumpPress, "pan or blur deleted the pair");
     checkCaption();
+    touch("pointerdown", 3, 20); touch("pointerup", 3, 20);
+    check(!g.pumps, "the lost touch swallowed the first tap after focus returned");
   });
 };

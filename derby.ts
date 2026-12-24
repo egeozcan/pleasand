@@ -154,8 +154,7 @@ function derbySettle(g: Game) {
   } else if (age >= 900) derbyStop(g, "Time up! Clear a gap or try another course.");
 }
 
-/* The course can change under the ducks. These are suggestions for the
-   ordinary Duck brush, so never put a + where it would grab another bird. */
+/* Never put a + where a tap would grab another bird. */
 function derbySpots(g: Game, d: Duck, count: number) {
   var spots: number[] = [];
   if (count >= 4 || g.ducks.length >= D_MAX || derbyWait(g, d)) return spots;
@@ -167,6 +166,23 @@ function derbySpots(g: Game, d: Duck, count: number) {
         (dGround(g, x, y) || LIQUID[pCell(g, x, y)] || LIQUID[pCell(g, x, y + 1)])) spots.push(x);
   }
   return spots;
+}
+/* A tap anywhere on the + puts the new duck's feet on the checked cell.
+   Even half a cell too high would leave it ineligible while paused. */
+function derbyRivalAct(g: Game, x: number, y: number) {
+  if (g.cur?.k !== "d" || curPick(g).tool !== "duck" || derbyActive(g) || g.keys.alt ||
+      x < PANEL || x >= VW || y < PLAY_Y || y >= PLAY_B || moreIn(g, x, y) || feedTabAt(g, x, y) ||
+      (tuiOn() && (TUI.open || TUI.pan))) return null;
+  var d = curGet(g);
+  if (!d || Math.abs(y - scrY(Math.floor(d.y) - 2)) > 4.5) return null;
+  for (var spot of derbySpots(g, d, derbyGuests(g, d).length))
+    if (Math.abs(x - scrX(spot)) <= 4.5) return "cur:rival:d:" + d.id + ":" + spot;
+  return null;
+}
+function derbyAddRival(g: Game, d: Duck, spot: number) {
+  if (derbyActive(g) || !derbySpots(g, d, derbyGuests(g, d).length).includes(spot)) return;
+  duckPlace(g, spot, Math.floor(d.y));
+  g.curCard = null;
 }
 function derbyFold(g: Game, d: Duck) {
   if (d.baby) return dMood(d, g);
@@ -191,7 +207,8 @@ function derbyLines(g: Game, d: Duck, text) {
   if (derbyActive(g)) {
     text(derbyStatus(g, d), gold);
     if (e?.boost > g.tick) text("Boost " + ((e.boost - g.tick) / 60).toFixed(1) + "s", "#7dffd0");
-    else if (e) text(e.blocked || "FEED · a seed can boost speed");
+    else if (e?.blocked && r.phase === "gathering") text(e.blocked);
+    else if (e && !e.blocked) text("FEED · a seed can boost speed");
   } else if (e) {
     text(d.derbyLast, gold);
     text("Regroup at flag · race back " + (r.flag > r.start ? "←" : "→"));
@@ -252,14 +269,16 @@ function drawDerby(g: Game, c: CanvasRenderingContext2D) {
   for (var e of r.entries) {
     var d = derbyDuck(g, e);
     if (!d || d.x < g.camI - 5 || d.x > g.camI + SCR_GW + 5) continue;
-    let x = Math.round(scrX(d.x)), y = Math.round(scrY(d.y)) - 21;
+    let x = clamp(Math.round(scrX(d.x)), PANEL + 6, VW - 7), feet = Math.round(scrY(d.y));
+    var below = feet < PLAY_Y + 52;
+    let y = below ? feet + 5 : feet - 21;
     if (r.phase === "result") {
       if (e.bib !== r.winner) continue;
       rct(c, x - 5, y - 1, 11, 11, "#302116");
       txt(c, "★", x, y + 8, 10, gold, "center", true);
       continue;
     }
-    while (labels.some(p => Math.abs(x - p.x) < 14 && Math.abs(y - p.y) < 10)) y -= 10;
+    while (labels.some(p => Math.abs(x - p.x) < 14 && Math.abs(y - p.y) < 10)) y += below ? 10 : -10;
     labels.push({ x, y });
     var paddle = derbySkill(d) === "paddler", col = e.blocked ? "#ff8e79" : paddle ? "#82daff" : gold;
     rct(c, x - 6, y, 13, 9, "#081222");

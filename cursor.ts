@@ -227,6 +227,7 @@ function curDo(g: Game, act: string) {
     if (what === "smite") { curBolt(g, t.x + 0.5, t.y - 2); dDie(g, t, "smite"); curBook(g, "smote", curWitnesses(g, t.x, t.y), -1); }
     else if (what === "burn") { t.fire = 1; dSay(g, t, "quack", true); curBook(g, "burned", [], 0); }
     else if (what === "feed") curFeedDuck(g, t);
+    else if (what === "rival") derbyAddRival(g, t, +a[4]);
     else DERBY_ACTIONS.get(what)?.(g, t, what);
   } else if (c.k === "s") {
     if (curWhyNot(g, c, t, what)) return;

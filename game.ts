@@ -1908,7 +1908,9 @@ function drawPanel(g: Game, c) {
       if (c.measureText(line + rd).width + 8 > space) rd = "";
     } else {
       var lines = curWrap(prompt, Math.floor((VW - PANEL - 20) / 5.5), 2);
-      var y = PLAY_B - lines.length * 12 - 6;
+      var captionEnd = PLAY_B - (g.thermal ? 19 : g.debug ? 12 : 0);
+      if (g.curCard?.y > PLAY_B - 100) captionEnd = Math.min(captionEnd, g.curCard.y);
+      var y = captionEnd - lines.length * 12 - 6;
       rct(c, PANEL + 4, y, VW - PANEL - 8, lines.length * 12 + 3, "#080f1cee");
       for (var s of lines) { txt(c, s, PANEL + 9, y + 11, 9, "#ffda69", "left", true); y += 12; }
       line = "PUMP";
@@ -2223,6 +2225,7 @@ function gameTap(g: Game, x: number, y: number, act?) {
   /* (a press on CURSOR's card is what it does there, an act, worked out now and journalled with it: cursor.ts) */
   if (act == null && g.pop && x >= PANEL && y >= PLAY_Y && y < PLAY_B) act = "pop:eat";
   if (act == null && x >= PANEL && curIn(g, x, y)) act = g.btn === 0 && !g.keys.alt ? curActAt(g, x, y) : "cur:eat";   /* (Alt: the eyedropper's, used up) */
+  if (act == null && g.btn === 0 && g.cur?.k === "d") act = derbyRivalAct(g, x, y);
   var cact = act != null && act.slice(0, 4) === "cur:" ? act : undefined;
   saveInput(g, "tap", { x: saveR(x), y: saveR(y), cell: x >= PANEL && y >= PLAY_Y ? [Math.round(g.cx), Math.round(g.cy)] : null, btn: g.btn, pick: curPick(g).name, act: cact || (act === "pop:eat" ? act : undefined) });
   if (cact) { moreClose(g); g.eaten = 1; curDo(g, cact); return; }
@@ -2295,9 +2298,7 @@ function gameTap(g: Game, x: number, y: number, act?) {
     } else if (pk.tool === "duck") {
       var d = duckAt(g, g.cx, g.cy, 2);
       if (d) duckGrab(g, d);
-      /* a new duck where you click. now and then a mother, with ducklings in tow */
-      else if (Math.random() < 0.2) duckFamily(g, clamp(g.cx, 3, g.gw - 4), clamp(g.cy + 2, 4, g.gh - 1));
-      else duckSpawn(g, clamp(g.cx, 3, g.gw - 4), clamp(g.cy + 2, 4, g.gh - 1));
+      else duckPlace(g, clamp(g.cx, 3, g.gw - 4), clamp(g.cy + 2, 4, g.gh - 1));
     } else if (pk.tool === "pump") pumpBegin(g);
     else if (pk.tool === "lightning") g.toolT = 0;
     else if (pk.tool === "hand") handLift(g);
@@ -2654,7 +2655,12 @@ function initInput() {
     g.keys.shift = e.shiftKey ? 1 : 0;
     g.keys.alt = e.altKey ? 1 : 0;
   });
-  window.addEventListener("blur", function () { g.keys = {}; g.ptr = null; TUI.drag = null; TUI.deferred = null; CAM_HELD = false; if (g.down) { g.down = 0; sandRelease(g, g.pumpPress ? "pump:cancel" : undefined); g.btn = 0; } });
+  window.addEventListener("blur", function () {
+    /* A lost touch may never send its up event. Let the next finger start fresh. */
+    touches = {}; nTouch = 0; PAN = null;
+    g.keys = {}; g.ptr = null; TUI.drag = null; TUI.deferred = null; CAM_HELD = false;
+    if (g.down) { g.down = 0; sandRelease(g, g.pumpPress ? "pump:cancel" : undefined); g.btn = 0; }
+  });
   window.addEventListener("resize", resize);
   /* (a phone turned round, its address bar coming and going, fullscreen: all of them a new shape) */
   if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);

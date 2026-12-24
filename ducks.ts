@@ -118,6 +118,11 @@ function duckFamily(g: Game, x: number, y: number) {
   achieve(g, "ducklings");
   return mom;
 }
+/* The Duck brush can bring a whole family, including at a derby invitation. */
+function duckPlace(g: Game, x: number, y: number) {
+  if (Math.random() < 0.2) duckFamily(g, x, y);
+  else duckSpawn(g, x, y);
+}
 function duckAt(g: Game, x: number, y: number, pad?: number) {
   pad = pad || 0;
   var best = null, bd = 1e9;

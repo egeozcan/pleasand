@@ -1129,10 +1129,15 @@ Harness.prototype._release = function (act) {
 };
 /* (a press on the field, in a checkout with CURSOR: kept as "" (the field's), so that a replay never finds CURSOR's card,
    or a popup, under it where it was not) */
-Harness.prototype._fieldAct = function (mx) { return mx >= this.PANEL && this._hasCur() ? "" : undefined; };
+Harness.prototype._fieldAct = function (mx, my, btn) {
+  if (mx < this.PANEL || !this._hasCur()) return undefined;
+  if (!btn && this.g.cur?.k === "d" && this._eval("typeof derbyRivalAct === 'function'"))
+    return this.game.derbyRivalAct(this.g, mx, my) || "";
+  return "";
+};
 Harness.prototype.down = function (btn) {
   var a = { btn: btn }, act = this._panelAct(btn);
-  if (act == null) act = this._fieldAct(this.g.mx);
+  if (act == null) act = this._fieldAct(this.g.mx, this.g.my, btn);
   if (act != null) a.act = act;
   this._op("down", a); return this._doDown(btn, a.act);
 };
@@ -1154,7 +1159,10 @@ Harness.prototype.tap = function (x, y) {
     g.mx = s.mx; g.my = s.my; a.act = this._panelAct(); g.mx = mx; g.my = my;
     if (a.act == null) delete a.act;
   }
-  if (a.act == null && this._fieldAct(s.mx) != null) a.act = "";
+  if (a.act == null) {
+    var act = this._fieldAct(s.mx, s.my);
+    if (act != null) a.act = act;
+  }
   this._op("tap", a); return this._doTap(x, y, a.act);
 };
 Harness.prototype._doTap = function (x, y, act) {
@@ -1174,7 +1182,10 @@ Harness.prototype.drag = function (x0, y0, x1, y1, opts) {
     g.mx = s.mx; g.my = s.my; a.act = this._panelAct(a.btn); g.mx = mx; g.my = my;
     if (a.act == null) delete a.act;
   }
-  if (a.act == null && this._fieldAct(s.mx) != null) a.act = "";
+  if (a.act == null) {
+    var act = this._fieldAct(s.mx, s.my, a.btn);
+    if (act != null) a.act = act;
+  }
   this._op("drag", a); return this._doDrag(a);
 };
 Harness.prototype._doDrag = function (a) {
