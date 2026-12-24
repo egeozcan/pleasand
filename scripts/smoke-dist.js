@@ -175,7 +175,7 @@ async function checkVillageMenus() {
 
 /* Exercise the actual canvas hit area, pointer capture and a zoomed one-cell
    edit in the production bundle. The game exposes its state but no editor API. */
-async function checkBlueprints(cdp, sid) {
+async function checkBlueprints(cdp, sid, relayOnly) {
   async function run(fn) {
     var r = await cdp.send("Runtime.evaluate", {
       expression: "(" + fn + ")()", awaitPromise: true, returnByValue: true
@@ -186,6 +186,59 @@ async function checkBlueprints(cdp, sid) {
   async function click({ x, y }) {
     for (var type of ["mousePressed", "mouseReleased"])
       await cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }, sid);
+  }
+  if (relayOnly) {
+    await click(await run(() => {
+      var g = PLEASAND.game(), r = document.getElementById("cv").getBoundingClientRect();
+      var hit = g.hdrHit.find(h => h.key === "plans");
+      if (hit) return { x: r.left + (hit.x0 + hit.x1) / 2 * r.height / 410, y: r.top + 7 * r.height / 410 };
+      /* PLANS is third in the last row upright, or just above Save/Load sideways. */
+      return r.width < r.height ? { x: r.left + r.width * 2.5 / 7, y: r.bottom - r.height * .035 } :
+        { x: r.left + r.height * 56 / 410, y: r.top + r.height * .8 };
+    }));
+    var preview = await run(async () => {
+      var el = id => document.getElementById("bp-" + id), g = PLEASAND.game(), tick = g.tick;
+      function visible(id) {
+        var b = el(id), r = b.getBoundingClientRect();
+        if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight ||
+            !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) throw Error("unreachable " + id);
+      }
+      var count = g.blueprints?.length || 0;
+      visible("relay"); el("relay").click();
+      el("gap").value = "9"; el("gap").dispatchEvent(new Event("change"));
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      ["copies", "gap", "spark", "back", "stamp", "finish"].forEach(visible);
+      if (tick !== g.tick || (g.blueprints?.length || 0) !== count || !el("message").textContent.includes("75 wide") ||
+          el("ghost").getBoundingClientRect().bottom > el("actions").getBoundingClientRect().top + 1)
+        throw Error("relay preview changed the village or covered the field");
+      var r = el("ghost").getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 10, left: r.left, count };
+    });
+    await click({ x: preview.left + 4, y: preview.y });
+    await run(() => {
+      if (!document.getElementById("bp-stamp").disabled) throw Error("offscreen chain allowed");
+    });
+    await click(preview);
+    var count = await run(() => {
+      var el = id => document.getElementById("bp-" + id), g = PLEASAND.game();
+      el("stamp").click();
+      if (!el("message").textContent.includes("Stamped")) throw Error("relay did not stamp");
+      el("back").click();
+      if (el("name").value !== "Steam relay") throw Error("no editable copy");
+      el("place").click();
+      if (el("gap").value !== "9" || el("copies").value !== "6") throw Error("lost relay settings");
+      return g.blueprints.length;
+    });
+    if (count !== preview.count + 1) throw Error("wrong number of relay copies");
+    for (var type of ["keyDown", "keyUp"])
+      await cdp.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, sid);
+    await run(async () => {
+      var g = PLEASAND.game(), tick = g.tick;
+      for (var i = 0; i < 30 && g.tick === tick; i++) await new Promise(requestAnimationFrame);
+      if (g.down || document.getElementById("blueprints").open) throw Error("relay captured input");
+      if (g.tick === tick) throw Error("village did not resume after cancelling placement");
+    });
+    return;
   }
   await click(await run(() => {
     /* Start a slow village drop. Its reader must be discarded even if
@@ -301,6 +354,7 @@ async function runMode(cdp, url, modeName, expect) {
     var menus = await cdp.send("Runtime.evaluate", { expression: "(" + checkVillageMenus + ")()", awaitPromise: true }, sid);
     if (menus.exceptionDetails) throw Error("village menus " + width + "x" + height + ": " + menus.exceptionDetails.exception.description);
     if (expect.blueprints && width === expect.sizes[0][0]) await checkBlueprints(cdp, sid);
+    if (expect.blueprints || modeName === "offline load") await checkBlueprints(cdp, sid, true);
   }
   await cdp.send("Target.closeTarget", { targetId: t.targetId });
   if (errors.length) throw new Error(modeName + ": browser errors: " + errors.join("; "));

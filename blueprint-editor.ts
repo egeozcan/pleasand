@@ -39,9 +39,10 @@ function blueprintInit() {
   }
   dialog.oncancel = e => { e.preventDefault(); close(); };
   button("done").onclick = button("finish").onclick = close;
-  function choose(next: Blueprint) {
+  function choose(next: Blueprint, options: BlueprintChainSettings = { copies: 1, gap: 0, spark: false }) {
     endStroke();
     plan = next;
+    settings(options);
     history = new BlueprintHistory();
     library.replaceChildren();
     (g.blueprints || []).forEach((item, i) => library.add(new Option((i + 1) + " · " + item.name, String(i))));
@@ -54,10 +55,10 @@ function blueprintInit() {
       "Draw to start a blueprint, or import one from a file.";
     draw();
   }
-  function add(next: Blueprint) {
+  function add(next: Blueprint, options?: BlueprintChainSettings) {
     if ((g.blueprints?.length || 0) >= BP_LIMIT) throw Error("Library full. Delete a blueprint to make room.");
     (g.blueprints ||= []).push(next);
-    choose(next);
+    choose(next, options);
   }
   function create() {
     try { add(blueprintNew("Blueprint " + ((g.blueprints?.length || 0) + 1))); }
@@ -275,11 +276,35 @@ function blueprintInit() {
   /* A transparent modal covers the controls while placing. Only the field
      accepts a target. The separate Stamp button keeps fingers off the preview. */
   var ghost = el("ghost") as HTMLCanvasElement, message = el("message");
-  var ink: ReturnType<typeof blueprintInk>, target: BlueprintPoint;
+  var copies = el("copies") as HTMLSelectElement, gap = el("gap") as HTMLSelectElement;
+  var sample: Blueprint, chain: ReturnType<typeof blueprintChain>, target: BlueprintPoint;
+  var chainOptions: BlueprintChainSettings, stamped = false;
+  for (var i = 1; i <= 8; i++) copies.add(new Option(String(i)));
+  for (var i = 0; i <= 12; i++) gap.add(new Option(String(i)));
+  function settings(next: BlueprintChainSettings) {
+    chainOptions = next;
+    copies.value = String(chainOptions.copies); gap.value = String(chainOptions.gap);
+    gap.disabled = chainOptions.copies === 1;
+    button("spark").setAttribute("aria-pressed", String(chainOptions.spark));
+  }
+  function arrange() {
+    stamped = false;
+    chain = blueprintChain(sample || plan, chainOptions);
+    preview();
+  }
+  copies.onchange = gap.onchange = () => { settings({ ...chainOptions, copies: +copies.value, gap: +gap.value }); arrange(); };
+  button("spark").onclick = () => { settings({ ...chainOptions, spark: !chainOptions.spark }); arrange(); };
   function preview() {
-    var reason = blueprintStamp(g, ink, target, false);
+    var ink = chain.ink, details = { occupied: 0, blocked: [] as BlueprintPoint[] };
+    var reason = blueprintStamp(g, ink, target, false, details);
+    if (chain.width > SCR_GW) reason = "Too wide. Reduce copies or gap.";
     button("stamp").disabled = !!reason;
-    message.textContent = reason || "Tap to aim. Stamp replaces painted cells only.";
+    var summary = chain.width + " wide · " + (reason || "Replaces " + details.occupied + " cells");
+    if (chainOptions.spark) summary += " · Fire below first copy";
+    var hint = sample ? "Explodes! Aim in clear sky. Gap 9 breaks the chain." : "Tap or drag to aim.";
+    if (stamped) hint = "Stamped. " + (g.paused ? "Done, then PLAY to run." : "Done to run, or aim again.");
+    if (button("back").disabled) hint += " Library full.";
+    message.textContent = summary + "\n" + hint;
     var c = ghost.getContext("2d");
     c.clearRect(0, 0, ghost.width, ghost.height);
     var x = target.x - g.camI, y = target.y;
@@ -288,6 +313,17 @@ function blueprintInit() {
     for (var p of ink) {
       c.fillStyle = SAND_SHADES[p.v][0];
       c.fillRect(x + p.x, y + p.y, 1, 1);
+    }
+    if (chainOptions.spark) {
+      var fire = ink[ink.length - 1];
+      c.fillStyle = "#ff7319";
+      c.fillRect(x + fire.x - 1, y + fire.y, 3, 1);
+      c.fillRect(x + fire.x, y + fire.y, 1, 3);
+    }
+    c.fillStyle = "#ff1e44";
+    for (var blocked of details.blocked) for (var i = -1; i <= 1; i++) {
+      c.fillRect(x + blocked.x + i, y + blocked.y + i, 1, 1);
+      c.fillRect(x + blocked.x + i, y + blocked.y - i, 1, 1);
     }
   }
   function align() {
@@ -300,19 +336,27 @@ function blueprintInit() {
     ghost.style.height = PLAY_H * r.height / VH + "px";
     preview();
   }
-  function placement(on: boolean) {
+  function placement(on: boolean, demo = false) {
     endStroke();
     session++;
+    sample = demo ? blueprintRelay() : null;
+    if (demo) settings({ copies: 6, gap: 1, spark: true });
     el("editor").hidden = on;
     el("placement").hidden = !on;
     dialog.classList.toggle("placing", on);
-    resize();
     if (on) {
-      ink = blueprintInk(plan);
-      target = { x: g.camI + Math.floor(SCR_GW / 2), y: Math.floor(g.gh / 2) };
+      button("back").textContent = demo ? "Edit copy" : "Edit";
+      button("back").disabled = demo && g.blueprints?.length >= BP_LIMIT;
+      target = { x: g.camI + Math.floor(SCR_GW / 2), y: Math.floor(g.gh / (demo ? 5 : 2)) };
+      arrange();
+      resize();
       align();
-    } else fit();
+      copies.focus();
+    } else { resize(); fit(); button("place").focus(); }
   }
+  new ResizeObserver(() => {
+    if (dialog.classList.contains("placing")) { resize(); align(); }
+  }).observe(el("actions"));
   new ResizeObserver(align).observe(cv);
   window.addEventListener("resize", () => {
     if (!dialog.open) return;
@@ -321,6 +365,7 @@ function blueprintInit() {
   });
   function aim(e: PointerEvent) {
     var r = ghost.getBoundingClientRect();
+    stamped = false;
     target.x = g.camI + Math.floor((e.clientX - r.left) * ghost.width / r.width);
     target.y = Math.floor((e.clientY - r.top) * ghost.height / r.height);
     preview();
@@ -332,10 +377,13 @@ function blueprintInit() {
   };
   ghost.onpointermove = e => { if (ghost.hasPointerCapture(e.pointerId)) aim(e); };
   button("place").onclick = () => placement(true);
-  button("back").onclick = () => placement(false);
+  button("relay").onclick = () => placement(true, true);
+  button("back").onclick = () => {
+    if (sample) add(sample, chainOptions);
+    placement(false);
+  };
   button("stamp").onclick = () => {
-    var reason = blueprintStamp(g, ink, target, true);
+    stamped = !blueprintStamp(g, chain.ink, target, true);
     preview();
-    if (!reason) message.textContent = "Stamped. Tap another spot to place a copy.";
   };
 }

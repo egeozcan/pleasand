@@ -27,7 +27,7 @@ module.exports = function (test, check) {
     };
     return h;
   }
-  var NEW = ["COAL", "IRON ORE", "GOLD", "ROCK SALT", "STONEWORK", "CONCRETE", "FIREBRICK", "STAINED GLASS", "TRESTLE", "TURF", "SAFETY VALVE", "RUBBLE", "RIMESTONE", "HAND"];
+  var NEW = ["COAL", "IRON ORE", "GOLD", "ROCK SALT", "STONEWORK", "CONCRETE", "FIREBRICK", "STAINED GLASS", "TRESTLE", "TURF", "SAFETY VALVE", "RUBBLE", "RIMESTONE", "PUMP", "HAND"];
 
   test("picker: each brush has one home and takes at most two clicks, above the fixed controls", function () {
     var h = open(), w = h.game, g = h.g, seen = [], bottom = w.ROW0, sections = [];
@@ -74,7 +74,7 @@ module.exports = function (test, check) {
         "HEAT & COLD(HEAT,COOL,FIRE,LAVA,TORCH,ICE,SNOW)|DISASTERS(LIGHTNING,FIREWORK,NUKE)",
       "BUILD & MINE|WOOD|STONE|GLASS|METAL|ROCK & ORE(COAL,IRON ORE,GOLD,ROCK SALT,RUBBLE,RIMESTONE)|" +
         "BUILDING(STONEWORK,CONCRETE,FIREBRICK,STAINED GLASS,TRESTLE,TURF,SAFETY VALVE,ROAD)",
-      "UTILITIES|FAUCET|DRAIN|CLONER|INERT"
+      "UTILITIES|FAUCET|DRAIN|CLONER|INERT|PUMP"
     ];
     check(sections.length === expected.length, "wrong section count");
     sections.forEach((section, i) => check(section.join("|") === expected[i], "wrong brushes in " + section.join("|")));
@@ -427,7 +427,9 @@ module.exports = function (test, check) {
     h.key("arrowdown");
     check(h.pick[g.sel].name === "RIMESTONE", "down from RUBBLE is " + h.pick[g.sel].name);
     h.key("arrowdown");
-    check(h.pick[g.sel].name === "HAND", "down from RIMESTONE is " + h.pick[g.sel].name);
+    check(h.pick[g.sel].name === "PUMP", "down from RIMESTONE is " + h.pick[g.sel].name);
+    h.key("arrowdown");
+    check(h.pick[g.sel].name === "HAND", "down from PUMP is " + h.pick[g.sel].name);
     h.key("arrowdown");
     check(h.pick[g.sel].name === "CURSOR", "down from HAND (round to the top of the list) is " + h.pick[g.sel].name);
   });

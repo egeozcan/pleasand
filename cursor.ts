@@ -227,6 +227,8 @@ function curDo(g: Game, act: string) {
     if (what === "smite") { curBolt(g, t.x + 0.5, t.y - 2); dDie(g, t, "smite"); curBook(g, "smote", curWitnesses(g, t.x, t.y), -1); }
     else if (what === "burn") { t.fire = 1; dSay(g, t, "quack", true); curBook(g, "burned", [], 0); }
     else if (what === "feed") curFeedDuck(g, t);
+    else if (what === "rival") derbyAddRival(g, t, +a[4]);
+    else DERBY_ACTIONS.get(what)?.(g, t, what);
   } else if (c.k === "s") {
     if (curWhyNot(g, c, t, what)) return;
     if (what === "raise") curRaise(g, t);
@@ -270,6 +272,7 @@ function curWhyNot(g: Game, c, t, what: string) {
     return null;
   }
   if (c.k === "d") {
+    if (DERBY_ACTIONS.has(what)) return derbyWhy(g, t, what);
     if (t === g.heldDuck || t.state === "held") return "in hand";
     if (what === "burn") return t.fire ? "already burning" : (t.state === "swim" ? "on the water" : null);
     return null;
@@ -701,17 +704,18 @@ function curLayout(g: Game, t) {
   var c = g.cur;
   if (!t && !g.curGone) { g.curCard = null; return; }
   var fold = !curOn(g) && !g.curGone, W = Math.min(CUR_W, VW - PANEL - 8), chars = Math.floor((W - CUR_PAD * 2) / CUR_CH);
+  var buttonH = tuiOn() && c?.k === "d" ? 22 : CUR_BH;
   var C = g.curCard && g.curCard.k === (c ? c.k : "") && g.curCard.id === (c ? c.id : -1) && g.curCard.t0 > g.t - 1 / 6 && g.curCard.fold === fold && g.curCard.w === W ? g.curCard : null;
   if (!C) {
     C = { k: c ? c.k : "", id: c ? c.id : -1, t0: g.t, fold: fold, w: W, x: 0, y: 0, h: 0, btns: [], lines: [], title: "", pname: "" };
     if (g.curGone) { C.title = g.curGone.title; C.lines = curWrap(g.curGone.text, chars, 3).map(function (s) { return { t: s, col: "#c8d0dc" }; }); }
     else {
       C.title = curName(g, c, t); if (c.k === "p") C.pname = t.name;
-      C.lines = fold ? curWrap(curMood(g, c, t), chars, 1).map(function (s) { return { t: s, col: "#c8d0dc" }; }) : curLines(g, c, t, chars);
+      C.lines = fold ? curWrap(c.k === "d" ? derbyFold(g, t) : curMood(g, c, t), chars, 1).map(function (s) { return { t: s, col: "#c8d0dc" }; }) : curLines(g, c, t, chars);
     }
     C.h = CUR_PAD + CUR_TITLE + C.lines.length * CUR_LH + CUR_PAD;
     if (!fold && !g.curGone) C.acts = curActs(g, c, t);
-    if (C.acts) C.h += Math.ceil(C.acts.length / 3) * (CUR_BH + CUR_BGAP) + 2;
+    if (C.acts) C.h += Math.ceil(C.acts.length / 3) * (buttonH + CUR_BGAP) + 2;
     if (g.curCard) { C.x = g.curCard.x; C.y = g.curCard.y; }
   }
   /* where: the corner it is in, unless the one selected is behind it, or another is a good deal clearer (every half
@@ -741,14 +745,14 @@ function curLayout(g: Game, t) {
     if (t && !fold) C.btns.push({ act: "cur:go", label: "", x: C.x, y: by, w: Math.min(C.w - 30, C.title.length * 4.3 + 8), h: 10, full: "GO THERE" });
   }
   if (C.acts) {
-    var y0 = C.y + C.h - CUR_PAD - Math.ceil(C.acts.length / 3) * (CUR_BH + CUR_BGAP) + CUR_BGAP, bw = (C.w - CUR_PAD * 2 - CUR_BGAP * 2) / 3;
+    var y0 = C.y + C.h - CUR_PAD - Math.ceil(C.acts.length / 3) * (buttonH + CUR_BGAP) + CUR_BGAP, bw = (C.w - CUR_PAD * 2 - CUR_BGAP * 2) / 3;
     for (var a = 0; a < C.acts.length; a++) {
       var A = C.acts[a], col = a % 3, row = (a / 3) | 0, why = curWhyNot(g, c, t, A.what);
       var armed = g.curArm && A.what === "raze" && g.curArm.k === c.k && g.curArm.id === c.id;
       var act = "cur:" + A.what + ":" + c.k + ":" + c.id;
       if (A.what === "raze" && !armed && curAsks(g, t)) act = "cur:arm:" + c.k + ":" + c.id;
       if (A.what === "follow") act = "cur:follow";
-      C.btns.push({ act: act, label: armed ? "AGAIN?" : A.label, x: C.x + CUR_PAD + col * (bw + CUR_BGAP), y: y0 + row * (CUR_BH + CUR_BGAP), w: bw, h: CUR_BH,
+      C.btns.push({ act: act, label: armed ? "AGAIN?" : A.label, x: C.x + CUR_PAD + col * (bw + CUR_BGAP), y: y0 + row * (buttonH + CUR_BGAP), w: bw, h: buttonH,
                     dim: why, full: A.full + (why ? "  (" + why + ")" : ""), on: (A.what === "follow" && g.curFollow) || (A.what === "prio" && !!t.prio), bad: A.bad, armed: armed });
     }
   }
@@ -771,7 +775,8 @@ function curActs(g: Game, c, t) {
   return [{ what: "feed", label: "FEED", full: c.k === "p" ? "FEED & HEAL  fed, warmed, put out, mended" : "FEED  a handful of seeds" },
           { what: "burn", label: "BURN", full: "SET ON FIRE", bad: 1 },
           { what: "smite", label: "SMITE", full: "SMITE  struck down from above", bad: 1 },
-          { what: "follow", label: "FOLLOW", full: "FOLLOW  the view keeps up with them" }];
+          { what: "follow", label: "FOLLOW", full: "FOLLOW  the view keeps up with them" },
+          ...(c.k === "d" ? derbyActs(g, t) : [])];
 }
 /* (how busy a corner of the field is: peasants, and solid cells, a sample of them) */
 function curClutter(g: Game, r) {
@@ -855,6 +860,7 @@ function curLines(g: Game, c, t, n: number) {
     for (k = 0; k < g.ducks.length; k++) if (!g.ducks[k].dead && g.ducks[k].lead === d) kids++;
     if (d.baby) lab("WITH", d.lead ? "its mother" : "nobody. a duckling alone");
     else if (kids) lab("WITH", kids + (kids > 1 ? " ducklings" : " duckling") + " in tow");
+    derbyLines(g, d, text);
   } else if (c.k === "t") {
     text(traderMood(t));
     lab("FOR SALE", TRADE_WARES.filter(r => t.stock[r] > 0).map(r => tradeAmount(t.stock[r], r)).join(", ") || "sold out");
@@ -1044,6 +1050,6 @@ function drawCurCard(g: Game, c, C, hot) {
     var h = b === hot && !b.dim;
     rct(c, b.x, b.y, b.w, b.h, b.armed ? "#7a1a12" : b.on ? "#6a3d12" : h ? (b.bad ? "#4a1e1a" : "#26385a") : "#141c2e");
     box(c, b.x, b.y, b.w, b.h, b.dim ? "#1d2a42" : b.armed ? "#ff7a5a" : b.on ? "#c87a2a" : b.bad ? "#7a3a32" : "#3a4e72");
-    txt(c, b.label, b.x + b.w / 2, b.y + b.h - 2.5, b.h < 10 ? 6 : 6.5, b.dim ? "#3a4a66" : (b.bad ? "#ffb0a0" : "#ffffff"), "center", true);
+    txt(c, b.label, b.x + b.w / 2, b.y + Math.min(b.h - 2.5, b.h / 2 + 2.5), b.h < 10 ? 6 : 6.5, b.dim ? "#3a4a66" : (b.bad ? "#ffb0a0" : "#ffffff"), "center", true);
   }
 }

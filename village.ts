@@ -134,12 +134,13 @@ function needsRows(g: Game): VillageRow[] {
 function duckRows(g: Game): VillageRow[] {
   var birds = g.ducks.filter(d => !d.dead), n = birds.length, rows: VillageRow[] = [];
   function group(key: string, label: string, match: (d: Duck) => boolean, detail: string, share = false) {
-    var found = birds.filter(match), target = villageTarget("d", found[0]);
+    var found = birds.filter(match), ready = key === "adult" && found.find(d => !derbyWait(g, d));
+    var target = villageTarget("d", ready || found[0]);
     var row = share ? villageShare(key, label, found.length, n, detail, target) : villageRow(key, label, found.length, detail, target);
     rows.push(row);
     return row;
   }
-  villageTrend(group("adult", "Adult ducks", d => !d.baby, "Adult ducks paddle on ponds and help themselves to seeds and wheat. Use the Duck brush to add one."), "gauge", "adults");
+  villageTrend(group("adult", "Adult ducks", d => !d.baby, "Show a duck in the valley, then choose Cursor to race. Use Duck to add birds nearby. Feed them seeds for a burst of speed."), "gauge", "adults");
   villageTrend(group("baby", "Ducklings", d => !!d.baby, "Ducklings trail their mother across the pond."), "gauge", "babies");
   if (n) {
     rows.push(villageSection("What they're doing"));

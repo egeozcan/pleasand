@@ -92,14 +92,47 @@ function blueprintInk(plan: Blueprint) {
   }
   return ink;
 }
-function blueprintStamp(g: Game, ink: ReturnType<typeof blueprintInk>, at: BlueprintPoint, commit: boolean) {
+
+/* The example is an ordinary, editable link. The blast travels only as far
+   as the next fuse it can reach, just as if the player painted the cups. */
+function blueprintRelay() {
+  var plan = blueprintNew("Steam relay");
+  for (var y = 10; y < 15; y++) for (var x = 14; x <= 18; x++)
+    plan.cells[y * BP_SIDE + x] = y === 14 || x === 14 || x === 18 ? MAT.STONE : MAT.WATER;
+  plan.cells[15 * BP_SIDE + 16] = MAT.BLASTGUM;
+  return plan;
+}
+
+interface BlueprintChainSettings { copies: number; gap: number; spark: boolean }
+function blueprintChain(plan: Blueprint, { copies, gap, spark }: BlueprintChainSettings) {
+  var link = blueprintInk(plan), ink: typeof link = [];
+  var left = 0, right = 0, bottom = 0;
+  for (var p of link) {
+    left = Math.min(left, p.x); right = Math.max(right, p.x); bottom = Math.max(bottom, p.y);
+  }
+  var stride = right - left + 1 + gap, span = (copies - 1) * stride;
+  var first = -Math.floor((left + right + span) / 2);
+  for (var i = 0; i < copies; i++) {
+    for (var p of link) ink.push({ ...p, x: p.x + first + i * stride });
+  }
+  if (spark && link.length) ink.push({ x: first, y: bottom + 1, v: MAT.FIRE });
+  return { ink, width: link.length ? right - left + 1 + span : 0 };
+}
+
+function blueprintStamp(g: Game, ink: ReturnType<typeof blueprintInk>, at: BlueprintPoint, commit: boolean,
+                        preview?: { occupied: number; blocked: BlueprintPoint[] }) {
   if (!ink.length) return "Draw something first.";
+  var reason = "";
   for (var p of ink) {
     var x = at.x + p.x, y = at.y + p.y;
-    if (x < g.camI || x >= g.camI + SCR_GW || x < 0 || x >= g.gw || y < 0 || y >= g.gh)
-      return "Move the whole design into view.";
-    if (g.m[y * g.gw + x] === MAT.INERT) return "Inert blocks the stamp.";
+    var outside = x < g.camI || x >= g.camI + SCR_GW || x < 0 || x >= g.gw || y < 0 || y >= g.gh;
+    if (outside || g.m[y * g.gw + x] === MAT.INERT) {
+      reason = outside ? "Move the whole design into view." : "Inert blocks the stamp.";
+      if (!preview) return reason;
+      preview.blocked.push(p);
+    } else if (preview && g.m[y * g.gw + x]) preview.occupied++;
   }
+  if (reason) return reason;
   if (commit) {
     for (var p of ink) {
       var j = (at.y + p.y) * g.gw + at.x + p.x;

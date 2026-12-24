@@ -179,7 +179,12 @@ Harness.prototype.hash = function () {
   });
   (g.ducks || []).forEach(function (d) {
     mix(d.id); mix(d.dead ? -1 : 1); mix(Math.round(d.x * 4096)); mix(Math.round(d.y * 4096)); mixStr(String(d.state));
+    if (d.derbyBest) mixStr(String(d.derbyBest));
+    if (d.derbyLast) mixStr(d.derbyLast);
   });
+  if (g.derby) mixStr(JSON.stringify(g.derby));
+  if (g.pumps) mixStr(JSON.stringify(g.pumps));
+  if (g.pumpDraft) mixStr(JSON.stringify(g.pumpDraft));
   (g.sites || []).forEach(function (s) {
     mix(s.id); mix(s.done ? 1 : 0); mix(s.repair ? 1 : 0);
     if (s.platform) { mixStr(s.kind); mixStr(JSON.stringify(s.platform)); }
@@ -1028,7 +1033,7 @@ Harness.prototype.key = function (k) {
 Harness.prototype._escWhat = function () {
   var g = this.g, tui = false;
   try { tui = !!this._eval("TUI").open; } catch (e) {}
-  return g.moreOpen || g.pop || tui ? "ui" : g.cur ? "cur" : "";
+  return g.moreOpen || g.pop || tui ? "ui" : g.pumpDraft || g.pumpPress ? "pump" : g.cur ? "cur" : "";
 };
 Harness.prototype._doKey = function (k, sel, esc) {
   var g = this.g, kk = String(k).toLowerCase();
@@ -1036,6 +1041,7 @@ Harness.prototype._doKey = function (k, sel, esc) {
     this.game.moreNote(g);
     if (esc === "ui") { this.game.moreClose(g); g.pop = null; try { this._eval("TUI").open = false; } catch (e) {} }
     else if (esc === "cur") this.game.curDo(g, "cur:close");
+    else if (esc === "pump") this.game.pumpCancel(g);
     return this;
   }
   this.game.moreNote(g);   /* (as gameKey does first: what was picked since the last tick is remembered) */
@@ -1123,10 +1129,15 @@ Harness.prototype._release = function (act) {
 };
 /* (a press on the field, in a checkout with CURSOR: kept as "" (the field's), so that a replay never finds CURSOR's card,
    or a popup, under it where it was not) */
-Harness.prototype._fieldAct = function (mx) { return mx >= this.PANEL && this._hasCur() ? "" : undefined; };
+Harness.prototype._fieldAct = function (mx, my, btn) {
+  if (mx < this.PANEL || !this._hasCur()) return undefined;
+  if (!btn && this.g.cur?.k === "d" && this._eval("typeof derbyRivalAct === 'function'"))
+    return this.game.derbyRivalAct(this.g, mx, my) || "";
+  return "";
+};
 Harness.prototype.down = function (btn) {
   var a = { btn: btn }, act = this._panelAct(btn);
-  if (act == null) act = this._fieldAct(this.g.mx);
+  if (act == null) act = this._fieldAct(this.g.mx, this.g.my, btn);
   if (act != null) a.act = act;
   this._op("down", a); return this._doDown(btn, a.act);
 };
@@ -1134,6 +1145,7 @@ Harness.prototype._doDown = function (btn, act) { this._press(btn, act); return 
 /* (what CURSOR's press comes to, let go, kept with it as an act: a pick replays as that pick. cursor.ts) */
 Harness.prototype.up = function () {
   var a = {}, act = this.g.curGrab && this._hasCur() ? this.game.curReleaseAct(this.g) : "";
+  if (this.g.pumpPress) act = this.game.pumpReleaseAct(this.g);
   if (act) a.act = act;
   this._op("up", a); return this._doUp(a.act);
 };
@@ -1147,7 +1159,10 @@ Harness.prototype.tap = function (x, y) {
     g.mx = s.mx; g.my = s.my; a.act = this._panelAct(); g.mx = mx; g.my = my;
     if (a.act == null) delete a.act;
   }
-  if (a.act == null && this._fieldAct(s.mx) != null) a.act = "";
+  if (a.act == null) {
+    var act = this._fieldAct(s.mx, s.my);
+    if (act != null) a.act = act;
+  }
   this._op("tap", a); return this._doTap(x, y, a.act);
 };
 Harness.prototype._doTap = function (x, y, act) {
@@ -1167,7 +1182,10 @@ Harness.prototype.drag = function (x0, y0, x1, y1, opts) {
     g.mx = s.mx; g.my = s.my; a.act = this._panelAct(a.btn); g.mx = mx; g.my = my;
     if (a.act == null) delete a.act;
   }
-  if (a.act == null && this._fieldAct(s.mx) != null) a.act = "";
+  if (a.act == null) {
+    var act = this._fieldAct(s.mx, s.my, a.btn);
+    if (act != null) a.act = act;
+  }
   this._op("drag", a); return this._doDrag(a);
 };
 Harness.prototype._doDrag = function (a) {

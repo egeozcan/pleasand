@@ -1130,7 +1130,7 @@ see `harness/README.md`) say whether the two still agree.
   - **Build & Mine** has Wood, Stone, Glass and Metal. **Rock & Ore** holds coal, iron ore, gold,
     rock salt, rubble and rimestone. **Building** holds stonework, concrete, firebrick,
     stained glass, trestle, turf, the safety valve and road.
-  - **Utilities** has Faucet, Drain, Cloner and Inert.
+  - **Utilities** has Faucet, Drain, Cloner, Inert and Pump.
 - **Looking along the valley** (it is four screens wide): swipe sideways on a trackpad,
   **Shift-wheel**, or hold **←/→** (**Shift-←/→** a screen at a time, **Home**/**End**
   the ends, **G** back to the village). The strip under the field is the whole valley,
@@ -1174,7 +1174,49 @@ see `harness/README.md`) say whether the two still agree.
   of where everybody was, and a few older copies of the world) so a bug can be chased
   from it: `node harness/cli.js save-info FILE`, and see `harness/README.md`
 
+## Loop pumps
+
+Choose **Pump** in Utilities. Tap deep in a pond, then tap empty sky above it.
+Watch the water pour back in. Paint Glass right over the arrow to stop the
+waterfall. Erase the glass to start it up again. Tap either end with Pump
+to remove the hose, or tap the first end again to cancel a half-built pump.
+
+Each strainer takes just the liquid you picked, one drop at a time. Try
+skimming oil into a glass tank while pumping water from below the slick.
+A dry or frozen intake waits for its liquid to come back. You can run four
+hoses at once. Leave at least 12 cells between any two ends.
+
+## Duck Derby
+
+Pick a grown duck with **Cursor** and choose **Race ←** or **Race →**.
+You can also find one under **Ducks → Adult ducks** and switch to Cursor.
+The three nearest grown ducks within 12 cells can join. To add rivals,
+keep the bird selected and switch to **Duck**. Look for a gold + in the
+circle. A lone duck races the clock and keeps a personal best.
+
+The flag is 60 cells away. Blue paddlers do best on water and gold runners
+on land. Try flooding the course after the start. **Feed** scatters real
+seeds. Whoever eats one gets a short burst of speed. A **!** means trouble.
+Cut through a wall or clear the hazard before the 15 seconds run out.
+Grabbing a racer or scaring it into flight takes it out of the running.
+
+Pick a finalist and choose **Rematch**. Give the flock a clear path to
+the flag. Once everyone lines up there, they race back to the start.
+**Stop** calls off a race and **New race** lets you choose fresh rivals.
+
 ## Blueprints
+
+Open **PLANS → Try steam relay** and aim in clear sky, away from the village.
+Choose **Stamp**, then **Done**. Watch six stone cups blow their bottoms out,
+one by one. Try it again with **Gap** set to 9. How far does the blast get?
+For a backwards run, keep the gap at 1, turn **Spark** off and light the red
+dot under the rightmost cup with Fire. **Edit copy** puts one cup in your
+library so you can change the recipe.
+
+On any design, **Copies** repeats the painted area up to eight times.
+**Gap** leaves 0–12 cells between copies. **Spark** adds a single cell of
+fire just below the middle of the first copy. Check the preview before
+stamping. One blocked square stops the entire row.
 
 Open **PLANS** beside **SAVE** on the header or touch panel. Time stops while you
 work. Draw on the grid to start your first design. Give it a name, pick a

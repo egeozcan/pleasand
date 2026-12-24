@@ -376,11 +376,11 @@ module.exports = function (test, check, sim) {
     check(g.camX === c2, "let go at the edge, the view went on: " + c2 + " to " + g.camX);
   });
 
-  test("hand: the arrows reach HAND after RIMESTONE, and a scenario recorded before HAND replays to the brushes it did", function () {
+  test("hand: the arrows reach HAND after PUMP, and a scenario recorded before HAND replays to the brushes it did", function () {
     var h = H.open({ seed: 5 }), g = h.g;
-    h.select("RIMESTONE");
+    h.select("PUMP");
     h.key("arrowdown");
-    check(h.pick[g.sel].name === "HAND", "down from RIMESTONE is " + h.pick[g.sel].name);
+    check(h.pick[g.sel].name === "HAND", "down from PUMP is " + h.pick[g.sel].name);
     h.select("CURSOR"); h.key("arrowup");
     check(h.pick[g.sel].name === "HAND", "up from CURSOR, the top of the list, is " + h.pick[g.sel].name);
     /* The original recording used positions, before the arrows kept their brush's name. */
@@ -392,7 +392,7 @@ module.exports = function (test, check, sim) {
     var sc = { version: 2, seed: 5, gw: 272, ticks: 2, picks: picks, ops: [{ at: 0, op: "select", args: { sel: "TRESTLE" } }, { at: 1, op: "key", args: { k: "arrowdown" } }] };
     var r = H.open({ seed: 5 }); r.replay(sc);
     check(r.pick[r.g.sel].name === "PEASANT", "a scenario from before HAND replayed down from TRESTLE to " + r.pick[r.g.sel].name);
-    var n = H.open({ seed: 5 }); n.select("RIMESTONE"); n.step(1); n.key("arrowdown"); n.step(1);
+    var n = H.open({ seed: 5 }); n.select("PUMP"); n.step(1); n.key("arrowdown"); n.step(1);
     var sc2 = n.scenario(), r2 = H.open({ seed: 5 }); r2.replay(sc2);
     check(r2.pick[r2.g.sel].name === "HAND", "one recorded now replayed to " + r2.pick[r2.g.sel].name);
   });
