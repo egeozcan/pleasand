@@ -183,6 +183,8 @@ Harness.prototype.hash = function () {
     if (d.derbyLast) mixStr(d.derbyLast);
   });
   if (g.derby) mixStr(JSON.stringify(g.derby));
+  if (g.pumps) mixStr(JSON.stringify(g.pumps));
+  if (g.pumpDraft) mixStr(JSON.stringify(g.pumpDraft));
   (g.sites || []).forEach(function (s) {
     mix(s.id); mix(s.done ? 1 : 0); mix(s.repair ? 1 : 0);
     if (s.platform) { mixStr(s.kind); mixStr(JSON.stringify(s.platform)); }
@@ -1031,7 +1033,7 @@ Harness.prototype.key = function (k) {
 Harness.prototype._escWhat = function () {
   var g = this.g, tui = false;
   try { tui = !!this._eval("TUI").open; } catch (e) {}
-  return g.moreOpen || g.pop || tui ? "ui" : g.cur ? "cur" : "";
+  return g.moreOpen || g.pop || tui ? "ui" : g.pumpDraft || g.pumpPress ? "pump" : g.cur ? "cur" : "";
 };
 Harness.prototype._doKey = function (k, sel, esc) {
   var g = this.g, kk = String(k).toLowerCase();
@@ -1039,6 +1041,7 @@ Harness.prototype._doKey = function (k, sel, esc) {
     this.game.moreNote(g);
     if (esc === "ui") { this.game.moreClose(g); g.pop = null; try { this._eval("TUI").open = false; } catch (e) {} }
     else if (esc === "cur") this.game.curDo(g, "cur:close");
+    else if (esc === "pump") this.game.pumpCancel(g);
     return this;
   }
   this.game.moreNote(g);   /* (as gameKey does first: what was picked since the last tick is remembered) */
@@ -1137,6 +1140,7 @@ Harness.prototype._doDown = function (btn, act) { this._press(btn, act); return 
 /* (what CURSOR's press comes to, let go, kept with it as an act: a pick replays as that pick. cursor.ts) */
 Harness.prototype.up = function () {
   var a = {}, act = this.g.curGrab && this._hasCur() ? this.game.curReleaseAct(this.g) : "";
+  if (this.g.pumpPress) act = this.game.pumpReleaseAct(this.g);
   if (act) a.act = act;
   this._op("up", a); return this._doUp(a.act);
 };

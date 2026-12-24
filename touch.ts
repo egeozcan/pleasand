@@ -313,7 +313,7 @@ function drawPalette(g: Game, c) {
   if (!TUI.open) return;
   var P = palLayout(), hov = g.down ? palAt(g.mx, g.my) : null;
   rct(c, PANEL, PLAY_Y, VW - PANEL, PLAY_H, "rgba(4,6,10,0.55)");
-  uiCached(c, "palette", [P.key, g.sel, hov && hov.k].join(","), P.x, P.y, P.w, P.h,
+  uiCached(c, "palette", [P.key, g.sel, hov && hov.k, sundriesSeen().PUMP].join(","), P.x, P.y, P.w, P.h,
     function (c) { drawBrushTiles(g, c, P, hov); });
 }
 function drawBrushTiles(g: Game, c, P: typeof PAL, hov: BrushTile) {
@@ -332,6 +332,7 @@ function drawBrushTiles(g: Game, c, P: typeof PAL, hov: BrushTile) {
     var mid = x0 + tw / 2, icon = wide ? 18 : 14, label = wide ? 12 : 10;
     tpSwatch(c, pk, Math.round(mid - icon / 2), y0 + Math.floor((th - icon - label - 2) / 2), icon);
     if (tile.group) txt(c, "▶", x0 + tw - 5, y0 + label + 3, label - 1, "#adc2df", "right");
+    if (pk.tool === "pump" && !sundriesSeen().PUMP) rct(c, x0 + tw - 7, y0 + 4, 3, 3, "#ffd94a");
     tpLabel(c, tile.group ? BRUSH_GROUPS[tile.group].title : pk.name, mid, y0 + th - label + 1, tw - 5, label,
       sel ? "#ffffff" : (fun ? "#f0c060" : "#c8d0dc"));
   }

@@ -155,6 +155,8 @@ function seasonStatus(g: Game) {
   return { name, color: status.color, icon: status.icon };
 }
 var ICONS = {
+  pump: iconCanvas([".ggggg..", ".gdddg..", ".gd.gg..", ".gd....b", ".gd..b..", "gggg.bb.", ".g.g.bb.", "........"],
+                   { g: "#ffda69", d: "#aa7030", b: "#72d9ff" }),
   /* an arrow, the pointer of any screen: the one tool that looks, and touches nothing it is not asked to (cursor.ts) */
   cursor: iconCanvas(["w.......", "ww......", "wkw.....", "wkkw....", "wkkkw...", "wkkww...", "ww.kw...", "....w..."],
                      { w: "#f4f4f4", k: "#5a6a8a" }),
@@ -698,10 +700,12 @@ function sandRelease(g: Game, act?: string) {
   if (camMax(g) > 0) { g.cx = (g.mx - PANEL) / CELL + (g.camI || 0); g.cy = (g.my - PLAY_Y) / CELL; g.lx = null; }
   g.stripDrag = null; g.eaten = 0;
   /* (what CURSOR's press comes to, let go: a pick, as an act, journalled with it. cursor.ts) */
-  var cact = act != null ? act : g.curGrab ? curReleaseAct(g) : "";   /* ("": nothing, as a second finger has it) */
+  var cact = act != null ? act : g.curGrab ? curReleaseAct(g) : g.pumpPress ? pumpReleaseAct(g) : "";
   camJournal(g);
   saveInput(g, "up", { x: saveR(g.cx), y: saveR(g.cy), pick: curPick(g).name, held: g.held ? g.held.name : undefined, act: cact || undefined });
-  if (g.curGrab) curRelease(g, cact);
+  if (g.pumpPress) delete g.pumpPress;
+  if (cact.startsWith("pump:")) pumpTap(g, cact);
+  else if (g.curGrab) curRelease(g, cact);
   else if (cact) curDo(g, cact);   /* (a replay from a keyframe taken while it was held: the press is gone, its pick is not) */
   if (g.held) peasantThrow(g, g.held);
   if (g.heldDuck) duckThrow(g, g.heldDuck);
@@ -730,8 +734,8 @@ function toolHold(g: Game) {
 }
 /* middle-click (or alt-click) picks up whatever is under the cursor */
 function sandEyedrop(g: Game) {
-  if (peasantAt(g, g.cx, g.cy)) { g.sel = pickIdx("PEASANT"); return; }
-  if (duckAt(g, g.cx, g.cy)) { g.sel = pickIdx("DUCK"); return; }
+  if (peasantAt(g, g.cx, g.cy)) { g.sel = pickIdx("PEASANT"); moreNote(g); return; }
+  if (duckAt(g, g.cx, g.cy)) { g.sel = pickIdx("DUCK"); moreNote(g); return; }
   var p = sandCell(g), v = g.m[Math.round(p.y) * g.gw + Math.round(p.x)];
   if (v === MAT.STEAM) v = MAT.WATER;
   else if (v === MAT.SMOKE) v = MAT.FIRE;
@@ -789,7 +793,7 @@ var BRUSH_GROUPS: BrushGroup[] = [null, {
   get top() { return MORE_TOP; }, get h() { return MORE_H; }, step: ROWH, get tab() { return MORE_Y; }, tabH: ROWH
 }];
 var BRUSH_MENU: BrushRow[] = (function () {
-  var menu: BrushRow[] = [], section = "", y = ROW0, groupHeight = 16;
+  var menu: BrushRow[] = [], section = "", y = ROW0, groupHeight = 14;
   function heading(name: string) { section = name; y += 12; }
   function row(k: number, group = 0) {
     var h = group ? groupHeight : 12;
@@ -831,7 +835,7 @@ var BRUSH_MENU: BrushRow[] = (function () {
   group(8, "BUILDING", ["STONEWORK", "CONCRETE", "FIREBRICK", "STAINED GLASS", "TRESTLE", "TURF", "SAFETY VALVE", "ROAD"],
         "road, stonework, concrete, firebrick, stained glass, trestle, turf, safety valve");
   heading("UTILITIES");
-  brush("FAUCET"); brush("DRAIN"); brush("CLONER"); brush("INERT");
+  brush("FAUCET"); brush("DRAIN"); brush("CLONER"); brush("INERT"); brush("PUMP");
   return menu;
 })();
 function brushRowAt(x: number, y: number) {
@@ -849,7 +853,10 @@ function isMore(k: number) { return k >= PICK_N && k < PICK.length; }
 /* the brush a recorded MORE action restores: the one picked, if it is one of MORE's, or the last of them that was (-1: none yet).
    (moreNote keeps the last: once an update, and before every tap, wheel and key, whatever changed the brush since. never
    in the drawing, so a village played headless remembers what one played on the screen does) */
-function moreNote(g: Game) { if (isMore(g.sel)) g.moreLast = g.sel; }
+function moreNote(g: Game) {
+  if (isMore(g.sel)) g.moreLast = g.sel;
+  if ((g.pumpPress || g.pumpDraft || g.pumpNote) && curPick(g).tool !== "pump") pumpCancel(g);
+}
 function moreSlot(g: Game) { return isMore(g.sel) ? g.sel : (isMore(g.moreLast) ? g.moreLast : -1); }
 /* is (x, y) on the flyout, open? (from the panel's edge, the tab's, out to its right border) */
 function moreIn(g: Game, x: number, y: number) {
@@ -928,6 +935,7 @@ function gameUpdate(g: Game, dt: number) {
 }
 function gameTick(g: Game) {
   sandStep(g);
+  if (g.pumps) pumpStep(g);
   partStep(g);
   turfStep(g);
   plantStep(g);
@@ -1474,6 +1482,7 @@ function gameDraw(g: Game, c) {
   c.beginPath(); c.rect(PANEL, PLAY_Y, PW, PH); c.clip();
   c.translate(sx, sy);
   if (!R) gameDrawField(g, c, C, cam, hot);
+  if (!blueprintActive() && (g.pumps || g.pumpDraft)) drawPumps(g, c);
   peasantsBubbles(g, c, 0, 0);
   ducksBubbles(g, c);
   if (!blueprintActive() && (g.derby || g.cur?.k === "d")) drawDerby(g, c);
@@ -1671,6 +1680,11 @@ function drawCursor(g: Game, c) {
       c.beginPath(); c.moveTo(cx - 3, cy); c.lineTo(cx + 3, cy); c.moveTo(cx, cy - 3); c.lineTo(cx, cy + 3); c.stroke();
       c.globalAlpha = 1;
     }
+  } else if (pk.tool === "pump" && g.btn !== 2) {
+    var p = sandCell(g);
+    box(c, scrX(Math.floor(p.x)) - 2, scrY(Math.floor(p.y)) - 1, 4, 4, "#ffda69");
+    c.strokeStyle = "#8de1ff99";
+    c.beginPath(); c.arc(cx, cy, (g.pumpDraft ? PUMP_SPACE : PUMP_SNAP) * CELL, 0, Math.PI * 2); c.stroke();
   } else if (pk.tool === "hand") {
     /* the brush's ring, and the palm: open, or shut on what it is holding */
     var hh2 = !!(g.hand && g.hand.held);
@@ -1741,7 +1755,7 @@ function drawSwatch(c, pk, x: number, y: number) {
   }
 }
 /* The picker and touch palette share the heading rule and the warm colour of the tools. */
-function brushTool(k: number) { return k < FUN_N || PICK[k].tool === "hand" || PICK[k].m === MAT.EMPTY; }
+function brushTool(k: number) { return k < FUN_N || !!PICK[k].tool || PICK[k].m === MAT.EMPTY; }
 function brushHeading(c, label: string, x: number, y: number, right: number, size = 6) {
   txt(c, label, x, y, size, "#96adce", "left", true);
   var left = x + c.measureText(label).width + 5;
@@ -1827,9 +1841,9 @@ function drawPanel(g: Game, c) {
   var btns = g.mx >= 0 && g.mx < PANEL && g.my >= SIZE_Y ? g.mx + ":" + g.my : "";
   var psig = [g.sel, row && row.y, g.moreOpen, g.size, g.paused ? 1 : 0, g.speed, g.thermal ? 1 : 0,
               g.hush ? 1 : 0, btns].join(",");
+  sundriesUiTick(g, g.t);
   if (tui) drawTouchPanel(g, c);
   else {
-    sundriesUiTick(g, g.t);   /* (a new brush, picked: seen. sundries.ts) */
     uiCached(c, "panel", psig + (sundriesNewAmong(SUN_PICKS.map(pickIdx)) ? "n" : ""), 0, PLAY_Y, PANEL, VH - PLAY_Y, function (c) { drawPanelPicker(g, c, row); });
   }
 
@@ -1885,6 +1899,21 @@ function drawPanel(g: Game, c) {
   /* what is under the cursor, and how hot it is, on the right (over the strip: what is along there) */
   var rd = TUI.open && tui ? "" : inPlay(g) && !hp && !hd && !cart ? cellReadout(g, cellAt(g)) : (g.mx >= PANEL && g.my >= MAP_Y && g.my < BAR_Y ? stripReadout(g, stripCol(g, g.mx)) : "");
   var season = seasonStatus(g);
+  if (info.tool === "pump" && pumpGuides(g) && !tb && !row && !hot && !handle && !blueprintActive()) {
+    var prompt = pumpPrompt(g);
+    c.font = "bold 7px " + UI_FONT;
+    var space = VW - PANEL - c.measureText(season.name).width - season.icon.width - 30;
+    if (c.measureText(prompt).width <= space) {
+      line = prompt;
+      if (c.measureText(line + rd).width + 8 > space) rd = "";
+    } else {
+      var lines = curWrap(prompt, Math.floor((VW - PANEL - 20) / 4.3), 2);
+      var y = PLAY_B - lines.length * 10 - 6;
+      rct(c, PANEL + 4, y, VW - PANEL - 8, lines.length * 10 + 3, "#080f1cee");
+      for (var s of lines) { txt(c, s, PANEL + 9, y + 9, 7, "#ffda69", "left", true); y += 10; }
+      line = "PUMP";
+    }
+  }
   uiCached(c, "bar", line + "\u0001" + rd + "\u0001" + season.name + VW, PANEL, BAR_Y, VW - PANEL, BAR_H, function (c) { drawBar(c, line, rd, season); });
 }
 function drawPanelPicker(g: Game, c, hovered: BrushRow) {
@@ -1910,6 +1939,7 @@ function drawPanelPicker(g: Game, c, hovered: BrushRow) {
       if (sundriesNewAmong(BRUSH_GROUPS[row.group].picks)) rct(c, 13, ry + 1, 2, 2, "#ffd94a");   /* (a new one in it: sundries.ts) */
     } else {
       drawPickRow(c, pk, 0, ry, sel, fun);
+      if (pk.tool === "pump" && !sundriesSeen().PUMP) rct(c, PANEL - 11, ry + 3, 3, 3, "#ffd94a");
       if (pk.key) txt(c, pk.key, PANEL - 7, ry + 7.5, 7, "#8397b8", "right");
     }
   }
@@ -2268,7 +2298,8 @@ function gameTap(g: Game, x: number, y: number, act?) {
       /* a new duck where you click. now and then a mother, with ducklings in tow */
       else if (Math.random() < 0.2) duckFamily(g, clamp(g.cx, 3, g.gw - 4), clamp(g.cy + 2, 4, g.gh - 1));
       else duckSpawn(g, clamp(g.cx, 3, g.gw - 4), clamp(g.cy + 2, 4, g.gh - 1));
-    } else if (pk.tool === "lightning") g.toolT = 0;
+    } else if (pk.tool === "pump") pumpBegin(g);
+    else if (pk.tool === "lightning") g.toolT = 0;
     else if (pk.tool === "hand") handLift(g);
     else if (pk.m === MAT.NUKE) {
       var c = sandCell(g), j = Math.round(c.y) * g.gw + Math.round(c.x);
@@ -2455,6 +2486,7 @@ function gameKey(g: Game, k: string) {
   var n = PICK.length, i;
   for (i = 0; i < n; i++) if (PICK[i].key && PICK[i].key.toLowerCase() === k) {
     g.sel = i;
+    if (g.pumpDraft || g.pumpPress || g.pumpNote) pumpCancel(g);
     if (g.moreOpen > 1) moreClose(g);
     TUI.open = false;
     return;
@@ -2478,7 +2510,11 @@ function gameKey(g: Game, k: string) {
   else if (k === "`") g.debug = !g.debug;
   else if (k === "t") g.thermal = !g.thermal;
   else if (k === "b") g.hush = !g.hush;   /* speech bubbles off (and on again) */
-  else if (k === "escape") { if (g.moreOpen || g.pop || TUI.open) { moreClose(g); g.pop = null; TUI.open = false; } else if (g.cur) curDo(g, "cur:close"); }   /* close the menu before the cursor card */
+  else if (k === "escape") {
+    if (g.moreOpen || g.pop || TUI.open) { moreClose(g); g.pop = null; TUI.open = false; }
+    else if (g.pumpDraft || g.pumpPress) pumpCancel(g);
+    else if (g.cur) curDo(g, "cur:close");
+  }
 }
 
 /* -------------------------------------------------------------------
@@ -2618,7 +2654,7 @@ function initInput() {
     g.keys.shift = e.shiftKey ? 1 : 0;
     g.keys.alt = e.altKey ? 1 : 0;
   });
-  window.addEventListener("blur", function () { g.keys = {}; g.ptr = null; TUI.drag = null; TUI.deferred = null; CAM_HELD = false; if (g.down) { g.down = 0; sandRelease(g); g.btn = 0; } });
+  window.addEventListener("blur", function () { g.keys = {}; g.ptr = null; TUI.drag = null; TUI.deferred = null; CAM_HELD = false; if (g.down) { g.down = 0; sandRelease(g, g.pumpPress ? "pump:cancel" : undefined); g.btn = 0; } });
   window.addEventListener("resize", resize);
   /* (a phone turned round, its address bar coming and going, fullscreen: all of them a new shape) */
   if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
@@ -2636,7 +2672,7 @@ function initInput() {
     /* (the first finger's press is over: whatever it was doing ends, as if it had let go) */
     g.ptr = null; TUI.deferred = null; TUI.drag = null;
     /* (CURSOR's first finger was no click: a second came down. nothing picked: cursor.ts) */
-    if (g.down) { g.down = 0; sandRelease(g, g.curGrab ? "" : undefined); g.btn = 0; }
+    if (g.down) { g.down = 0; sandRelease(g, g.pumpPress ? "pump:cancel" : g.curGrab ? "" : undefined); g.btn = 0; }
     try { cv.setPointerCapture(e.pointerId); } catch (err) {}
     PAN = { x: touchMid(), n: nTouch }; CAM_HELD = true;
   }
@@ -2676,7 +2712,7 @@ function initInput() {
     if (!g.down) return;
     g.down = 0;
     tpDragEnd(g);
-    sandRelease(g);
+    sandRelease(g, g.pumpPress && e.type === "pointercancel" ? "pump:cancel" : undefined);
     g.btn = 0;
     tpLetGo(g);
     /* (a finger lifted is not a mouse left hovering: no brush ring left behind where it was) */
@@ -2721,6 +2757,7 @@ function cursorSample(g: Game) {
   s.push([t, (g.mx - PANEL) / CELL, (g.my - PLAY_Y) / CELL]);
   while (s.length > 12 || (s.length > 2 && t - s[0][0] > 150)) s.shift();
   if (g.curGrab) curMoved(g, g.curGrab);   /* (out and back between updates: a drag, still. cursor.ts) */
+  if (g.pumpPress && Math.hypot(g.mx - g.pumpPress.mx, g.my - g.pumpPress.my) > 4 * CELL) g.pumpPress.moved = true;
 }
 /* cursor speed in cells per tick, measured over the last ~80ms */
 function cursorVel(g: Game) {

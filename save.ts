@@ -557,6 +557,8 @@ function saveApplyState(g: Game, state, keepPointer: boolean) {
      is the screen's, not the village's. cursor.ts. the harness, going on from a keyframe as the browser went on, keeps
      what was selected and followed: FOLLOW moves the view) */
   g.curGrab = null; g.curArm = null;
+  delete g.pumpPress; delete g.pumpNote;
+  if (keepPointer) delete g.pumpDraft;
   if (keepPointer) { g.cur = null; g.curGone = null; g.curCard = null; g.curFollow = false; }
   seasonRooms(g, false);  /* rebuild the shelter map at the saved temperatures */
   return g;
@@ -599,6 +601,7 @@ function saveDecodeWorld(src, version: number) {
   var st = saveDecode(src);
   if (st && "blueprints" in st) st.blueprints = blueprintLibrary(st.blueprints);
   if (st && "derby" in st) derbyValidate(st);
+  if (st && ("pumps" in st || "pumpDraft" in st)) pumpValidate(st);
   if (!st || !st.m) return st;
   if (version < 3 && HUT_THATCH) saveHutRoofs(st);
   if (version !== 1) return st;

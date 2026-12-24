@@ -742,8 +742,9 @@ function sundriesDuckPal(g: Game, d: Duck, pal: Uint32Array) {
    been picked is remembered in the browser (never in the village: none of this is in g, so it cannot change it). where
    there is nowhere to remember it, as under the harness, they count as seen
    ===================================================================== */
-var SUN_PICKS = ["SULFUR", "THERMITE", "FLOUR", "SUGAR", "PEPPER", "INK", "TAR", "ROAD"];
+var SUN_PICKS = ["PUMP", "SULFUR", "THERMITE", "FLOUR", "SUGAR", "PEPPER", "INK", "TAR", "ROAD"];
 var SUN_TRY: Record<string, string> = {
+  PUMP: "PUMP (in UTILITIES)  tap a pond, then sky to make a waterfall",
   SULFUR: "SULFUR (in POWDERS): lay a line, hold a TORCH to one end. it burns blue, and stinks",
   THERMITE: "THERMITE (in POWDERS): heap it on METAL and hold a TORCH to it",
   FLOUR: "FLOUR (POWDERS, PANTRY): pour it from high past a flame. or add WATER, then bake",

@@ -1130,7 +1130,7 @@ see `harness/README.md`) say whether the two still agree.
   - **Build & Mine** has Wood, Stone, Glass and Metal. **Rock & Ore** holds coal, iron ore, gold,
     rock salt, rubble and rimestone. **Building** holds stonework, concrete, firebrick,
     stained glass, trestle, turf, the safety valve and road.
-  - **Utilities** has Faucet, Drain, Cloner and Inert.
+  - **Utilities** has Faucet, Drain, Cloner, Inert and Pump.
 - **Looking along the valley** (it is four screens wide): swipe sideways on a trackpad,
   **Shift-wheel**, or hold **←/→** (**Shift-←/→** a screen at a time, **Home**/**End**
   the ends, **G** back to the village). The strip under the field is the whole valley,
@@ -1173,6 +1173,18 @@ see `harness/README.md`) say whether the two still agree.
   carries what happened lately (events, deaths, your clicks and keys, any errors, a trail
   of where everybody was, and a few older copies of the world) so a bug can be chased
   from it: `node harness/cli.js save-info FILE`, and see `harness/README.md`
+
+## Loop pumps
+
+Choose **Pump** in Utilities. Tap deep in a pond, then tap empty sky above it.
+Watch the water pour back in. Paint Glass right over the arrow to stop the
+waterfall. Erase the glass to start it up again. Tap either end with Pump
+to remove the hose, or tap the first end again to cancel a half-built pump.
+
+Each strainer takes just the liquid you picked, one drop at a time. Try
+skimming oil into a glass tank while pumping water from below the slick.
+A dry or frozen intake waits for its liquid to come back. You can run four
+hoses at once. Leave at least 12 cells between any two ends.
 
 ## Duck Derby
 

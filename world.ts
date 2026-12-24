@@ -195,7 +195,8 @@ var PICK = [
   { m: MAT.VALVE,      name: "SAFETY VALVE", key: "", more: "build", desc: "iron that holds steam in until it cannot, then lets it out, whistling. a big pot hoots, a small one shrieks." },
   { m: MAT.RUBBLE,     name: "RUBBLE",    key: "", more: "rock",  desc: "loose chunks of stone. they fall when their support gives way and sink through water. haulers collect them at the mine heap." },
   { m: MAT.RIMESTONE,  name: "RIMESTONE", key: "", more: "rock",  desc: "set it in a shallow pond bank. ice creeps out. try a torch on the far bank." },
-  /* (and a tool, last of all, so that every brush above keeps its place: hand.ts) */
+  { tool: "pump",      name: "PUMP",      key: "", more: "build", desc: "tap a pond, then sky to make a waterfall. tap either end to remove the pump." },
+  /* (the hand is still a step up from Cursor) */
   { tool: "hand",      name: "HAND",      key: "Y", more: "hand", desc: "lifts what is under it, ground, people and all. let go to set it down. flick it, and it flies." }
 ];
 /* the first brush in MORE, also the length of the original flat panel in recordings */
@@ -2056,6 +2057,7 @@ function turfRow(g: Game, y: number) {
       the people who live in them
    ------------------------------------------------------------------- */
 function sandClear(g: Game) {
+  delete g.pumps; pumpCancel(g);
   if (g.derby) derbyStop(g, "");
   traderReset(g);
   delete g.nextCamp;
