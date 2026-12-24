@@ -39,6 +39,7 @@ function derbyWait(g: Game, d: Duck) {
   if (!d || d.dead) return "gone";
   if (d.baby) return "ducklings follow";
   if (d.ride || d.state === "held") return "in hand";
+  if (d.x < 1 || d.x > g.gw - 2) return "move away from valley edge";
   if (d.fire) return "on fire";
   if (d.stuck || dBlocked(g, d.x, d.y)) return "buried";
   if (d.state !== "walk" && d.state !== "swim") return "wait for landing";
@@ -47,12 +48,17 @@ function derbyWait(g: Game, d: Duck) {
   if (!dGround(g, x, y) && !LIQUID[pCell(g, x, y)] && !LIQUID[pCell(g, x, y + 1)]) return "wait for landing";
   return "";
 }
+function derbyAtFlag(g: Game, d: Duck) { return d?.x === g.derby.flag && !derbyWait(g, d); }
 function derbyGuests(g: Game, d: Duck) {
   function distance(q: Duck) { return (d.x - q.x) ** 2 + (d.y - q.y) ** 2; }
   var others = g.ducks.filter(q => q !== d && distance(q) <= DERBY_RADIUS ** 2 && !derbyWait(g, q));
   others.sort((a, b) => distance(a) - distance(b) || a.id - b.id);
   return [d, ...others.slice(0, 3)];
 }
+var DERBY_ACTIONS = new Map<string, (g: Game, d: Duck, what: string) => void>([
+  ["raceL", derbyStart], ["raceR", derbyStart], ["rematch", derbyStart],
+  ["newRace", g => derbyStop(g, "")], ["stopRace", g => derbyStop(g, "Race stopped.")]
+]);
 function derbyWhy(g: Game, d: Duck, what: string) {
   if (what === "stopRace") return derbyActive(g) ? null : "no race";
   if (what === "rematch" || what === "newRace")
@@ -121,7 +127,10 @@ function derbySettle(g: Game) {
     var why = d.fire ? "on fire" : d.stuck ? "buried" : d.state === "fly" ? "flew away" :
       d.state === "thrown" ? "thrown" : d.state === "held" || d.ride ? "in hand" : "";
     if (why) { derbyOut(g, d, why); if (!g.derby) return; continue; }
-    if (d.x === r.flag && !derbyWait(g, d)) ready++;
+    if (r.phase === "gathering") {
+      if (derbyDanger(g, Math.floor(d.x), Math.floor(d.y))) return derbyStop(g, "Regroup failed. Move the ducks to safety.");
+      if (derbyAtFlag(g, d)) ready++;
+    }
     if (e.crossing != null && (!first || e.crossing <= first.crossing)) first = e;
   }
   var age = g.tick - r.since;
@@ -152,7 +161,8 @@ function derbySpots(g: Game, d: Duck, count: number) {
   if (count >= 4 || g.ducks.length >= D_MAX || derbyWait(g, d)) return spots;
   var y = Math.floor(d.y);
   for (var x of [Math.floor(d.x) - 9, Math.floor(d.x) + 9]) {
-    if (x < 3 || x > g.gw - 4 || y < 4 || duckAt(g, x, y - 2, 2)) continue;
+    /* Include the four pixels on each side of the marker's centre. */
+    if (x < 3 || x > g.gw - 4 || y < 4 || duckAt(g, x + .5, y - 2, 2 + 4 / CELL)) continue;
     if (!dBlocked(g, x, y) && !derbyDanger(g, x, y) &&
         (dGround(g, x, y) || LIQUID[pCell(g, x, y)] || LIQUID[pCell(g, x, y + 1)])) spots.push(x);
   }
@@ -170,7 +180,7 @@ function derbyFold(g: Game, d: Duck) {
 function derbyStatus(g: Game, d: Duck) {
   var r = g.derby, e = derbyEntry(g, d);
   if (r.phase === "gathering") {
-    var n = r.entries.filter(q => derbyDuck(g, q)?.x === r.flag).length;
+    var n = r.entries.filter(q => derbyAtFlag(g, derbyDuck(g, q))).length;
     return "At flag " + n + "/" + r.entries.length + " · clear the way";
   }
   if (!e) return "Race underway · " + r.entries.length + " racing";

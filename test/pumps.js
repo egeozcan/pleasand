@@ -1,6 +1,12 @@
 "use strict";
 var H = require("../harness");
 module.exports = function (test, check) {
+  /* The harness adds half a cell to pointer positions. Target the coordinates
+     that the brushes and material readout round to. */
+  function tap(h, x, y) {
+    if (x === 0) h.cam(0);
+    h.tap(x - .5, y - .5);
+  }
   function empty(gw = 272) {
     var h = H.open({ seed: 6, gw });
     h.key("c"); h.set("g.ducks", []); h.set("g.peasants", []); h.set("g.popGoal", 0);
@@ -14,7 +20,7 @@ module.exports = function (test, check) {
       if (!wasm) h.eval("SIM_WASM = false");
       h.fill(40, 100, 80, 2, "GLASS"); h.fill(40, 70, 2, 30, "GLASS"); h.fill(118, 70, 2, 30, "GLASS");
       h.fill(42, 89, 76, 11, "WATER");
-      h.key("p"); h.tap(80, 98); h.tap(80, 34);
+      h.key("p"); tap(h, 80, 98); tap(h, 80, 34);
       var p = g.pumps[0], count = () => g.m.filter(m => m === w.MAT.WATER).length;
       h.step(5); check(g.m[p.inlet] && !g.m[p.outlet], "pumped while paused");
       h.key("."); check(!g.m[p.inlet] && g.m[p.outlet] === w.MAT.WATER, "no single step");
@@ -33,15 +39,15 @@ module.exports = function (test, check) {
   });
   test("pumps: an intake filters the actual liquid, respects occupied and busy cells and carries the whole drop", function () {
     var h = empty(), w = h.game, g = h.g, M = w.MAT;
-    h.place(80, 70, "OIL"); h.place(80, 71, "WATER"); h.tap(80, 70); h.tap(92, 70);
+    h.place(80, 70, "OIL"); h.place(80, 71, "WATER"); tap(h, 80, 70); tap(h, 92, 70);
     var p = g.pumps[0];
     h.place(80, 70, "WATER"); w.pumpStep(g);
     check(!g.m[p.outlet], "pumped through a different layer");
     h.place(80, 70, "OIL"); w.pumpStep(g);
     check(g.m[p.outlet] === M.OIL && g.m[p.inlet + g.gw] === M.WATER, "skimmer failed");
     for (var v of [M.INK, M.MORTAR, M.FIZZ, M.WATER]) {
-      h.tap(92, 70); w.sandPlace(g, p.inlet, v); w.sandPlace(g, p.outlet, M.EMPTY);
-      h.tap(80, 70); h.tap(92, 70);
+      tap(h, 92, 70); w.sandPlace(g, p.inlet, v); w.sandPlace(g, p.outlet, M.EMPTY);
+      tap(h, 80, 70); tap(h, 92, 70);
       if (v === M.MORTAR || v === M.FIZZ) {
         g.aux[p.inlet] = v === M.MORTAR ? 128 : 1; w.pumpStep(g);
         check(!g.m[p.outlet], "lifted a held or rising cell");
@@ -59,17 +65,30 @@ module.exports = function (test, check) {
       check(!g.m[p.inlet] && keys.every((k, i) => g[k][p.outlet] === values[i]) && h.rng() === dice, "drop changed in the pipe");
     }
   });
+  test("pumps: the readout and intake agree at the boundary between two liquids", function () {
+    var h = empty(), w = h.game, g = h.g;
+    h.place(80, 60, "OIL"); h.place(81, 61, "WATER");
+    h.mouse(80.25, 60.25);
+    var j = w.cellAt(g);
+    h.down(0); h.up();
+    check(g.pumpDraft.inlet === j && g.pumpDraft.liquid === g.m[j], "sampled a neighbour");
+    tap(h, 81, 0); h.select("GLASS");
+    var arrows = [];
+    w.ctx.fillRect = function (x, y) { if (this.fillStyle === "#ffda69") arrows.push(y); };
+    w.drawPumps(g, w.ctx);
+    check(arrows.length === 4 && arrows.every(y => y >= w.PLAY_Y), "top outlet hidden by field clip");
+  });
   test("pumps: snapping, spacing, removal, camera edges, validation, capacity and reset", function () {
     var h = empty(1088), w = h.game, g = h.g;
-    h.place(0, 40, "WATER"); h.place(1087, 39, "OIL"); h.tap(0, 37);
+    h.place(0, 40, "WATER"); h.place(1087, 39, "OIL"); tap(h, 0, 37);
     check(g.pumpDraft.inlet === 40 * g.gw, "snap wrapped around the edge");
-    h.tap(11, 40); check(!g.pumps && g.pumpDraft, "ends too near");
-    h.tap(1087, 39); check(!g.pumps && g.pumpDraft, "occupied spout");
-    h.tap(1087, 10); check(g.pumps[0].outlet === 11 * g.gw - 1, "wrong world column");
+    tap(h, 11, 40); check(!g.pumps && g.pumpDraft, "ends too near");
+    tap(h, 1087, 39); check(!g.pumps && g.pumpDraft, "occupied spout");
+    tap(h, 1087, 10); check(g.pumps[0].outlet === 11 * g.gw - 1, "wrong world column");
     for (var x of [30, 60, 90, 120]) {
-      h.place(x, 40, "WATER"); h.tap(x, 40);
-      if (x === 30) { h.tap(0, 40); check(g.pumps.length === 1 && g.pumpDraft, "draft removed a pair"); }
-      h.tap(x, 10);
+      h.place(x, 40, "WATER"); tap(h, x, 40);
+      if (x === 30) { tap(h, 0, 40); check(g.pumps.length === 1 && g.pumpDraft, "draft removed a pair"); }
+      tap(h, x, 10);
     }
     check(g.pumps.length === 4 && !g.pumpDraft, "limit ignored");
     var bad = h.saveDoc();
@@ -77,18 +96,18 @@ module.exports = function (test, check) {
     var rejected = false;
     try { h.load(bad); } catch { rejected = true; }
     check(rejected && g.pumps.length === 4, "overlap accepted");
-    h.tap(33, 40); check(g.pumps.length === 3 && !g.pumps.some(p => p.number === 2), "wrong pair removed");
-    h.tap(60, 10); check(g.pumps.length === 2, "outlet did not disconnect");
+    tap(h, 33, 40); check(g.pumps.length === 3 && !g.pumps.some(p => p.number === 2), "wrong pair removed");
+    tap(h, 60, 10); check(g.pumps.length === 2, "outlet did not disconnect");
     h.key("c"); check(!g.pumps, "clear kept hoses");
-    h.place(50, 40, "WATER"); h.tap(50, 40); h.tap(50, 10);
+    h.place(50, 40, "WATER"); tap(h, 50, 40); tap(h, 50, 10);
     h.key("r"); check(!g.pumps && !g.pumpDraft, "new kept hoses");
   });
   test("pumps: drag, gesture cancellation, Escape, switch, keyframe and explicit release replay", function () {
     var h = empty(), w = h.game, g = h.g;
-    h.place(80, 60, "WATER"); h.tap(80, 60); h.key("escape");
+    h.place(80, 60, "WATER"); tap(h, 80, 60); h.key("escape");
     check(!g.pumpDraft, "escape left draft");
-    h.tap(80, 60); h.key("1"); h.select("PUMP"); check(!g.pumpDraft, "switch left draft");
-    h.tap(80, 60); h.mouse(80, 20); h.down(0); h.mouse(130, 20); h.mouse(80, 20); h.up();
+    tap(h, 80, 60); h.key("1"); h.select("PUMP"); check(!g.pumpDraft, "switch left draft");
+    tap(h, 80, 60); h.mouse(79.5, 19.5); h.down(0); h.mouse(130, 20); h.mouse(79.5, 19.5); h.up();
     check(g.pumpDraft && !g.pumps, "out-and-back drag placed an outlet");
     h.down(0); var doc = h.saveDoc();
     check(!g.pumps, "committed on down");
@@ -114,9 +133,23 @@ module.exports = function (test, check) {
       touch("pointerdown", 1, y); touch("pointerdown", 2, y + 1);
       touch("pointerup", 2, y + 1); touch("pointerup", 1, y);
     }
-    h.place(g.camI + 51, 90, "WATER");
+    function checkCaption() {
+      var before = h.hash(), captions = [];
+      w.ctx.fillText = function (s, x, y) {
+        if (this.fillStyle !== "#ffda69" || !this.font.includes("9px")) return;
+        check(x >= w.PANEL && x + s.length * 5.5 <= w.VW && y < w.PLAY_B, "caption clipped");
+        captions.push(s);
+      };
+      w.gameDrawSide(g, w.ctx);
+      check(captions.join(" ") === w.pumpPrompt(g), "missing pump prompt");
+      check(h.hash() === before, "drawing changed the simulation");
+    }
+    h.place(g.camI + 52, 90, "MORTAR");
+    h.mouse(g.camI + 51.5, 89.5);
+    checkCaption();
     touch("pointerdown", 1, 90); touch("pointerup", 1, 90);
     check(g.pumpDraft && w.pumpPrompt(g).includes("spout"), "no prompt on lift");
+    checkCaption();
     pan(20);
     touch("pointerdown", 1, 20); touch("pointercancel", 1, 20);
     check(!g.pumps && g.pumpDraft, "pan or cancellation committed the outlet");
@@ -124,8 +157,6 @@ module.exports = function (test, check) {
     pan(90);
     touch("pointerdown", 1, 20); events.blur();
     check(g.pumps?.length === 1 && !g.pumpPress, "pan or blur deleted the pair");
-    var before = h.hash();
-    w.gameDrawSide(g, w.ctx);
-    check(h.hash() === before, "drawing changed the simulation");
+    checkCaption();
   });
 };

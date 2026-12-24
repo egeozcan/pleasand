@@ -211,6 +211,7 @@ function dNasty(g: Game, x: number, y: number) {
 /* take off and fly somewhere: water if there is any within reach, else wherever */
 function dTakeOff(g: Game, d: Duck, scared?: boolean) {
   if (d.baby) { d.idle = 0; d.dir = -d.dir; return; }   /* too small to fly: run the other way */
+  if (g.derby) derbyOut(g, d, "flew away");
   d.state = "fly"; d.flyT = scared ? 120 + irnd(120) : 200 + irnd(300); d.vy = -0.6; d.idle = 0; d.dab = 0;
   d.alt = clamp(Math.floor(d.y) - 18 - irnd(30), 8, g.gh - 30);
   d.goal = -1;
@@ -314,6 +315,8 @@ function ducksStep(g: Game) {
 }
 
 function dStep(g: Game, d: Duck) {
+  /* A thrown swimmer can land again before the end of this very step. */
+  if (g.derby && d.state === "thrown") derbyOut(g, d, "thrown");
   d.anim++;
   if (d.sayT > 0) d.sayT--;
   if (d.state === "held") { if (!(d.ride && g.hand)) dHeld(g, d); return; }   /* (on a lump in the hand: hand.ts) */

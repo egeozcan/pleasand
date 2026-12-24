@@ -103,7 +103,8 @@ function blueprintRelay() {
   return plan;
 }
 
-function blueprintChain(plan: Blueprint, copies: number, gap: number, spark: boolean) {
+interface BlueprintChainSettings { copies: number; gap: number; spark: boolean }
+function blueprintChain(plan: Blueprint, { copies, gap, spark }: BlueprintChainSettings) {
   var link = blueprintInk(plan), ink: typeof link = [];
   var left = 0, right = 0, bottom = 0;
   for (var p of link) {

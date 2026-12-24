@@ -196,7 +196,7 @@ async function checkBlueprints(cdp, sid, relayOnly) {
       return r.width < r.height ? { x: r.left + r.width * 2.5 / 7, y: r.bottom - r.height * .035 } :
         { x: r.left + r.height * 56 / 410, y: r.top + r.height * .8 };
     }));
-    await run(async () => {
+    var preview = await run(async () => {
       var el = id => document.getElementById("bp-" + id), g = PLEASAND.game(), tick = g.tick;
       function visible(id) {
         var b = el(id), r = b.getBoundingClientRect();
@@ -211,14 +211,32 @@ async function checkBlueprints(cdp, sid, relayOnly) {
       if (tick !== g.tick || (g.blueprints?.length || 0) !== count || !el("message").textContent.includes("75 wide") ||
           el("ghost").getBoundingClientRect().bottom > el("actions").getBoundingClientRect().top + 1)
         throw Error("relay preview changed the village or covered the field");
+      var r = el("ghost").getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 10, left: r.left, count };
+    });
+    await click({ x: preview.left + 4, y: preview.y });
+    await run(() => {
+      if (!document.getElementById("bp-stamp").disabled) throw Error("offscreen chain allowed");
+    });
+    await click(preview);
+    var count = await run(() => {
+      var el = id => document.getElementById("bp-" + id), g = PLEASAND.game();
       el("stamp").click();
       if (!el("message").textContent.includes("Stamped")) throw Error("relay did not stamp");
       el("back").click();
-      if (g.blueprints.length !== count + 1 || el("name").value !== "Steam relay") throw Error("no editable copy");
+      if (el("name").value !== "Steam relay") throw Error("no editable copy");
       el("place").click();
       if (el("gap").value !== "9" || el("copies").value !== "6") throw Error("lost relay settings");
-      el("finish").click();
+      return g.blueprints.length;
+    });
+    if (count !== preview.count + 1) throw Error("wrong number of relay copies");
+    for (var type of ["keyDown", "keyUp"])
+      await cdp.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, sid);
+    await run(async () => {
+      var g = PLEASAND.game(), tick = g.tick;
+      for (var i = 0; i < 30 && g.tick === tick; i++) await new Promise(requestAnimationFrame);
       if (g.down || document.getElementById("blueprints").open) throw Error("relay captured input");
+      if (g.tick === tick) throw Error("village did not resume after cancelling placement");
     });
     return;
   }

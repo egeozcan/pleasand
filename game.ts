@@ -1681,8 +1681,8 @@ function drawCursor(g: Game, c) {
       c.globalAlpha = 1;
     }
   } else if (pk.tool === "pump" && g.btn !== 2) {
-    var p = sandCell(g);
-    box(c, scrX(Math.floor(p.x)) - 2, scrY(Math.floor(p.y)) - 1, 4, 4, "#ffda69");
+    var j = cellAt(g);
+    box(c, scrX(j % g.gw) - 2, scrY(Math.floor(j / g.gw)) - 1, 4, 4, "#ffda69");
     c.strokeStyle = "#8de1ff99";
     c.beginPath(); c.arc(cx, cy, (g.pumpDraft ? PUMP_SPACE : PUMP_SNAP) * CELL, 0, Math.PI * 2); c.stroke();
   } else if (pk.tool === "hand") {
@@ -1903,14 +1903,14 @@ function drawPanel(g: Game, c) {
     var prompt = pumpPrompt(g);
     c.font = "bold 7px " + UI_FONT;
     var space = VW - PANEL - c.measureText(season.name).width - season.icon.width - 30;
-    if (c.measureText(prompt).width <= space) {
+    if (!tui && c.measureText(prompt).width <= space) {
       line = prompt;
       if (c.measureText(line + rd).width + 8 > space) rd = "";
     } else {
-      var lines = curWrap(prompt, Math.floor((VW - PANEL - 20) / 4.3), 2);
-      var y = PLAY_B - lines.length * 10 - 6;
-      rct(c, PANEL + 4, y, VW - PANEL - 8, lines.length * 10 + 3, "#080f1cee");
-      for (var s of lines) { txt(c, s, PANEL + 9, y + 9, 7, "#ffda69", "left", true); y += 10; }
+      var lines = curWrap(prompt, Math.floor((VW - PANEL - 20) / 5.5), 2);
+      var y = PLAY_B - lines.length * 12 - 6;
+      rct(c, PANEL + 4, y, VW - PANEL - 8, lines.length * 12 + 3, "#080f1cee");
+      for (var s of lines) { txt(c, s, PANEL + 9, y + 11, 9, "#ffda69", "left", true); y += 12; }
       line = "PUMP";
     }
   }

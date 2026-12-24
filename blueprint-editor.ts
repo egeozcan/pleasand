@@ -39,10 +39,10 @@ function blueprintInit() {
   }
   dialog.oncancel = e => { e.preventDefault(); close(); };
   button("done").onclick = button("finish").onclick = close;
-  function choose(next: Blueprint) {
+  function choose(next: Blueprint, options: BlueprintChainSettings = { copies: 1, gap: 0, spark: false }) {
     endStroke();
     plan = next;
-    settings(1, 0, false);
+    settings(options);
     history = new BlueprintHistory();
     library.replaceChildren();
     (g.blueprints || []).forEach((item, i) => library.add(new Option((i + 1) + " · " + item.name, String(i))));
@@ -55,10 +55,10 @@ function blueprintInit() {
       "Draw to start a blueprint, or import one from a file.";
     draw();
   }
-  function add(next: Blueprint) {
+  function add(next: Blueprint, options?: BlueprintChainSettings) {
     if ((g.blueprints?.length || 0) >= BP_LIMIT) throw Error("Library full. Delete a blueprint to make room.");
     (g.blueprints ||= []).push(next);
-    choose(next);
+    choose(next, options);
   }
   function create() {
     try { add(blueprintNew("Blueprint " + ((g.blueprints?.length || 0) + 1))); }
@@ -278,29 +278,29 @@ function blueprintInit() {
   var ghost = el("ghost") as HTMLCanvasElement, message = el("message");
   var copies = el("copies") as HTMLSelectElement, gap = el("gap") as HTMLSelectElement;
   var sample: Blueprint, chain: ReturnType<typeof blueprintChain>, target: BlueprintPoint;
-  var spark = false, stamped = false;
+  var chainOptions: BlueprintChainSettings, stamped = false;
   for (var i = 1; i <= 8; i++) copies.add(new Option(String(i)));
   for (var i = 0; i <= 12; i++) gap.add(new Option(String(i)));
-  function settings(n: number, space: number, fire: boolean) {
-    copies.value = String(n); gap.value = String(space);
-    gap.disabled = n === 1;
-    spark = fire;
-    button("spark").setAttribute("aria-pressed", String(spark));
+  function settings(next: BlueprintChainSettings) {
+    chainOptions = next;
+    copies.value = String(chainOptions.copies); gap.value = String(chainOptions.gap);
+    gap.disabled = chainOptions.copies === 1;
+    button("spark").setAttribute("aria-pressed", String(chainOptions.spark));
   }
   function arrange() {
     stamped = false;
-    chain = blueprintChain(sample || plan, +copies.value, +gap.value, spark);
+    chain = blueprintChain(sample || plan, chainOptions);
     preview();
   }
-  copies.onchange = gap.onchange = () => { settings(+copies.value, +gap.value, spark); arrange(); };
-  button("spark").onclick = () => { settings(+copies.value, +gap.value, !spark); arrange(); };
+  copies.onchange = gap.onchange = () => { settings({ ...chainOptions, copies: +copies.value, gap: +gap.value }); arrange(); };
+  button("spark").onclick = () => { settings({ ...chainOptions, spark: !chainOptions.spark }); arrange(); };
   function preview() {
     var ink = chain.ink, details = { occupied: 0, blocked: [] as BlueprintPoint[] };
     var reason = blueprintStamp(g, ink, target, false, details);
     if (chain.width > SCR_GW) reason = "Too wide. Reduce copies or gap.";
     button("stamp").disabled = !!reason;
     var summary = chain.width + " wide · " + (reason || "Replaces " + details.occupied + " cells");
-    if (spark) summary += " · Fire below first copy";
+    if (chainOptions.spark) summary += " · Fire below first copy";
     var hint = sample ? "Explodes! Aim in clear sky. Gap 9 breaks the chain." : "Tap or drag to aim.";
     if (stamped) hint = "Stamped. " + (g.paused ? "Done, then PLAY to run." : "Done to run, or aim again.");
     if (button("back").disabled) hint += " Library full.";
@@ -314,7 +314,7 @@ function blueprintInit() {
       c.fillStyle = SAND_SHADES[p.v][0];
       c.fillRect(x + p.x, y + p.y, 1, 1);
     }
-    if (spark) {
+    if (chainOptions.spark) {
       var fire = ink[ink.length - 1];
       c.fillStyle = "#ff7319";
       c.fillRect(x + fire.x - 1, y + fire.y, 3, 1);
@@ -340,7 +340,7 @@ function blueprintInit() {
     endStroke();
     session++;
     sample = demo ? blueprintRelay() : null;
-    if (demo) settings(6, 1, true);
+    if (demo) settings({ copies: 6, gap: 1, spark: true });
     el("editor").hidden = on;
     el("placement").hidden = !on;
     dialog.classList.toggle("placing", on);
@@ -379,11 +379,7 @@ function blueprintInit() {
   button("place").onclick = () => placement(true);
   button("relay").onclick = () => placement(true, true);
   button("back").onclick = () => {
-    if (sample) {
-      var n = +copies.value, space = +gap.value, fire = spark;
-      add(sample);
-      settings(n, space, fire);
-    }
+    if (sample) add(sample, chainOptions);
     placement(false);
   };
   button("stamp").onclick = () => {

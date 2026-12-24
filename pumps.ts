@@ -52,8 +52,8 @@ function pumpCancel(g: Game) {
   delete g.pumpPress; delete g.pumpDraft; delete g.pumpNote;
 }
 function pumpBegin(g: Game) {
-  var p = sandCell(g);
-  g.pumpPress = { x: Math.floor(p.x), y: Math.floor(p.y), mx: g.mx, my: g.my, moved: false };
+  var j = cellAt(g);
+  g.pumpPress = { x: j % g.gw, y: Math.floor(j / g.gw), mx: g.mx, my: g.my, moved: false };
   g.eaten = 1;
 }
 function pumpReleaseAct(g: Game) {
@@ -78,15 +78,22 @@ function pumpSample(g: Game, x: number, y: number) {
   return nearest;
 }
 function pumpTap(g: Game, act: string) {
+  if (act === "pump:cancel") return;
   var [, x, y] = act.split(":").map(Number);
   if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x >= g.gw || y < 0 || y >= g.gh) return;
   var j = y * g.gw + x, draft = g.pumpDraft, pumps = g.pumps || [];
   function note(message: string) { g.pumpNote = { message, until: g.t + 2.5 }; }
+  function crowded(end: number) {
+    if ((draft && pumpDistance(g, draft.inlet, end) < PUMP_SPACE ** 2) || pumpNearby(g, end, PUMP_SPACE ** 2 - 1)) {
+      note("Too close · leave " + PUMP_SPACE + " cells between ends");
+      return true;
+    }
+    return false;
+  }
   delete g.pumpNote;
   if (draft) {
-    var dist = pumpDistance(g, draft.inlet, j);
-    if (dist <= PUMP_HIT ** 2) { pumpCancel(g); return; }
-    if (dist < PUMP_SPACE ** 2 || pumpNearby(g, j, PUMP_SPACE ** 2 - 1)) return note("Too close · leave 12 cells between ends");
+    if (pumpDistance(g, draft.inlet, j) <= PUMP_HIT ** 2) { pumpCancel(g); return; }
+    if (crowded(j)) return;
     if (g.m[j] !== MAT.EMPTY) return note("Tap empty air for the spout");
     var number = 1;
     while (pumps.some(p => p.number === number)) number++;
@@ -105,7 +112,7 @@ function pumpTap(g: Game, act: string) {
   if (pumps.length >= PUMP_LIMIT) return note("Four pumps · tap an end to remove one");
   var inlet = pumpSample(g, x, y);
   if (inlet < 0) return note("Pour WATER first · then tap the pool");
-  if (pumpNearby(g, inlet, PUMP_SPACE ** 2 - 1)) return note("Too close · leave 12 cells between ends");
+  if (crowded(inlet)) return;
   g.pumpDraft = { inlet, liquid: g.m[inlet] };
 }
 function pumpPrompt(g: Game) {
@@ -131,9 +138,11 @@ function drawPumps(g: Game, c: CanvasRenderingContext2D) {
       box(c, x - 4, y - 3, 8, 6, colour);
       for (var k = -2; k <= 2; k += 2) rct(c, x + k, y + 2, 1, 2, colour);
     } else {
-      rct(c, x - 4, y - 7, 9, 3, dark);
-      rct(c, x - 3, y - 6, 7, 1, colour);
-      for (var i = 0; i < 3; i++) rct(c, x - 2 + i, y - 4 + i, 5 - 2 * i, 1, colour);
+      /* Point up from below when the spout is against the ceiling. */
+      var dir = y < PLAY_Y + 7 ? 1 : -1;
+      rct(c, x - 4, y + dir * 6 - 1, 9, 3, dark);
+      rct(c, x - 3, y + dir * 6, 7, 1, colour);
+      for (var i = 0; i < 3; i++) rct(c, x - 2 + i, y + dir * (4 - i), 5 - 2 * i, 1, colour);
     }
     if (!selected) return;
     if (problem) {

@@ -89,6 +89,34 @@ module.exports = function (test, check) {
     w.curDo(g, "cur:rematch:d:2"); h.fill(145, 90, 2, 10, "STONE"); h.step(600);
     check(!g.derby && g.feed.some(f => f.text.includes("Regroup failed")), "stuck regroup never released");
   });
+  test("derby: an edge swimmer cannot start an invalid course or join another duck", function () {
+    var h = course(1, 3), w = h.game, g = h.g;
+    h.fill(0, 95, 10, 5, "WATER");
+    h.select("DUCK"); h.mouse(3, 96.5); h.down(0); h.step(1); h.mouse(1, 96.5); h.up(); h.key(".");
+    check(g.ducks[0].x < 1 && g.ducks[0].state === "swim", "throw missed the edge");
+    w.curDo(g, "cur:raceR:d:1");
+    check(!g.derby, "allowed an invalid start");
+    h.spawnDuck(8, 95);
+    check(w.derbyGuests(g, g.ducks[1]).length === 1, "invited an edge swimmer");
+    h.load(h.saveDoc());
+  });
+  test("derby: invitations avoid grabs and a frightened swimmer retires even on immediate landing", function () {
+    var h = course(1), w = h.game, g = h.g, d = g.ducks[0];
+    h.spawnDuck(113.75, 99);
+    check(w.derbySpots(g, d, 1).join() === "91", "right + would grab another duck");
+    press(h, "raceR");
+    h.fill(0, 94, 272, 6, "WATER"); d.y = 95.64; d.state = "swim";
+    w.ducksScare(g, 100, 95, 5); w.ducksStep(g);
+    check(!g.derby && d.derbyLast.includes("retired"), "scared swimmer stayed in race");
+  });
+  test("derby: changing a waiting finalist's footing counts only safe arrivals and ends an unsafe regroup", function () {
+    var h = course(1), w = h.game, g = h.g;
+    press(h, "raceR"); h.key("p"); h.step(462); w.curDo(g, "cur:rematch:d:1");
+    h.place(160, 100, "TORCH");
+    check(w.derbyStatus(g, g.ducks[0]).includes("0/1"), "unsafe arrival counted");
+    h.step(1);
+    check(!g.derby && g.feed.some(f => f.text.includes("Regroup failed")), "unsafe rematch continued");
+  });
   test("derby: guests, ties, invitations and retirements obey the same rules in both directions", function () {
     var h = course(1, 61), w = h.game, g = h.g, d = g.ducks[0];
     check(!w.derbyWhy(g, d, "raceL") && w.derbySpots(g, d, 1).length === 2, "cannot finish at the boundary");
