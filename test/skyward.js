@@ -405,27 +405,53 @@ module.exports = function (test, check, sim) {
     }
   });
 
+  function snowOrder(snow, depth, legacy = false) {
+    let w = sim.load(5), g = w.g, M = w.MAT;
+    w.sandClear(g);
+    if (legacy) w.eval("SKY_PLANS = false");
+    g.know.deck = "TEST";
+    for (let x = 0; x < g.gw; x++) {
+      let ground = 111 + depth(x);
+      w.sandPlace(g, ground * g.gw + x, M.STONE);
+      for (let y = 111; y < ground; y++) w.sandPlace(g, y * g.gw + x, M[snow]);
+    }
+    let hut = w.bNew(g, "house", null, [w.bE(g, 130, 110, M.PLANK, 1)], [130, 110, 130, 110], { hut: true, done: true });
+    w.plWhy("edge");
+    check(!w.plFind(g, 130) && (legacy || w.PL_WHY !== "edge"), "village chose " + snow + " or kept a stale reason");
+    g.tick = 299;
+    act(w, hut, "platform");
+    g.tick++;
+    w.plStep(g);
+    return { w, g, M, s: decks(g)[0] };
+  }
+
   test("skyward: a CURSOR platform reaches firm ground through snow while the village waits", () => {
-    for (let snow of ["SNOW", "PACKSNOW", "ICE"]) {
-      let w = sim.load(5), g = w.g, M = w.MAT;
-      w.sandClear(g);
-      g.know.deck = "TEST";
-      for (let x = 0; x < g.gw; x++) {
-        w.sandPlace(g, 112 * g.gw + x, M.STONE);
-        w.sandPlace(g, 111 * g.gw + x, M[snow]);
-      }
-      let hut = w.bNew(g, "house", null, [w.bE(g, 130, 110, M.PLANK, 1)], [130, 110, 130, 110], { hut: true, done: true });
-      w.plWhy("edge");
-      check(!w.plFind(g, 130) && w.PL_WHY !== "edge", "village chose " + snow + " or kept a stale reason");
-      act(w, hut, "platform");
-      let s = decks(g)[0];
-      if (snow === "ICE") { check(!s, "the order drove posts through ice"); continue; }
-      check(s?.commissioned && s.fy === 111, "order did not find ground through " + snow + " " + w.PL_WHY);
+    for (let snow of ["SNOW", "PACKSNOW"]) for (let depth of [() => 1, x => x === 117 ? 1 : 2, () => 8]) {
+      let { w, g, M, s } = snowOrder(snow, depth), p = g.peasants[0];
+      check(s?.commissioned && s.fy === 110 + depth(s.lad), "order did not find ground through " + snow + " " + w.PL_WHY);
       check(g.m[s.fy * g.gw + s.lad] === M[snow], "planning cleared snow before construction");
-      finish(w, s);
-      let feet = s.plan.filter(e => (e.v === M.LADDER || e.v === M.TRESTLE) && Math.floor(e.i / g.gw) === 111);
+      /* RAISE would replace a rock in a rung's way. Let the builder choose and pay for each cell. */
+      s.stock = { wood: s.plan.length };
+      for (let k = 0; k < s.plan.length; k++) {
+        let e = w.bNext(g, s, null);
+        check(e, "could not place every rung and post");
+        w.bPlace(g, s, e, p);
+      }
+      check(w.bFinished(g, s), "builder did not finish");
+      w.bFinish(g, s, p);
+      check(w.loftSound(g, s), "builder left a broken way up");
+      let feet = s.plan.filter(e => (e.v === M.LADDER || e.v === M.TRESTLE) && Math.floor(e.i / g.gw) === 110 + depth(e.i % g.gw));
       check(feet.length >= 5 && feet.every(e => g.m[e.i + g.gw] === M.STONE), "feet above the stone");
     }
+  });
+
+  test("skyward: CURSOR refuses ice, uneven ladder feet and drifts too deep to dig", () => {
+    for (let [snow, depth] of [["ICE", () => 1], ["PACKSNOW", () => 9], ["SNOW", x => x % 2 ? 1 : 7]]) {
+      let { g, s } = snowOrder(snow, depth);
+      check(!s && g.feed.some(a => a.text.includes("footing")), "bad footing accepted or stale news for " + snow);
+    }
+    let { g, s } = snowOrder("SNOW", () => 1, true);
+    check(!s && g.feed.some(a => a.text.includes("clear a way for the ladder")), "the old order or its news changed");
   });
 
   test("skyward: both searches stop at two street decks and CURSOR can still order a third", () => {

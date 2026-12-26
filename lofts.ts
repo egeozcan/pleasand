@@ -220,8 +220,12 @@ function loftOrder(g: Game, t: Site, what: string) {
     feed(g, loftWheel(g, loftBase(g, D)) ? "supper at the top! mind the last step" : "supper on the first landing!", "#ffe08a", "supper", D);
   } else if (what === "shower") loftShower(g, D);
   else {
-    var r = what === "platform" ? plFindAny(g, Math.floor(t.cx), null, true) : loftPlan(g, D, loftRoomOf(what));
-    if (!r) { feed(g, "no room for a platform. " + PL_WHY, "#ffb070", "noDeck", t); return; }
+    var r = what === "platform" ? plFindAny(g, Math.floor(t.cx), null, { ordered: SKYWARD && SKY_PLANS }) : loftPlan(g, D, loftRoomOf(what));
+    if (!r) {
+      var why = SKYWARD && SKY_PLANS ? "no room for a platform. " + PL_WHY : "no room nearby for a platform. clear a way for the ladder";
+      feed(g, why, "#ffb070", "noDeck", t);
+      return;
+    }
     if (!g.know.deck) { g.know.deck = "the sky"; g.wAny = true; banner(g, "PLATFORMS", "the sky showed us how to build upstairs"); }
     target = plCommit(g, null, r);
     /* (the player's order, forestry known or not: the village waits for forestry before it lays a bed of its own, caneWanted,
