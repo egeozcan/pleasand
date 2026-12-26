@@ -76,43 +76,64 @@ module.exports = function (test, check, sim) {
     watch.sample(w, g);
     check(q.home === 999 && g.m[i] === M.WHEAT, "the survey repaired a home or picked a crop");
     g.tick += 1200;
+    Object.assign(p, { sheaves: 3, fish: 2, driedBerries: 1 });
+    g.hill = { grain: 9 };
+    g.sites.push({ kind: "deck", loft: "pantry", bins: { grain: 4 } });
     farm.sow = true;
     g.m[i] = g.m[i - g.gw] = M.EMPTY;
     watch.sample(w, g);
     let food = watch.finish([]).food;
     check(food.samples === 2 && food.perHead === 0.25 && food.stalks === 1.5 && food.ripe === 0.5 &&
-      food.resowing === 1 && food.bare === 1, JSON.stringify(food));
+      food.resowing === 1 && food.noRipeEars === 1, JSON.stringify(food));
+    let [early, late] = food.history;
+    check(early.tick === 6000 && early.ripe === 1 && late.tick === 7200 && !late.ripe && late.resowing, "lost the crop cycle");
+    check(late.grain === 13 && late.sheaves === 3 && late.fish === 2 && late.berries === 1, "missed stored food");
   });
 
+  function oneScreen(seed, jitter, on, causes = {}) {
+    let rip = Object.values(causes).reduce((a, b) => a + b, 0);
+    return { set: "one", spec: { seed, jitter, on, ticks: 120000, gw: 272, preset: "plain", teach: 0 },
+      ticks: 120000, causes, deaths: Array(rip), state: { rip } };
+  }
+
   test("skyward: the food report pairs identical dice draws, identifies deaths and marks partial controls", () => {
-    let row = (jitter, on, perHead) => ({
-      set: "one", spec: { seed: 7, jitter, on, ticks: 120000 }, ticks: 120000, causes: {},
-      food: { samples: 100, perHead, stalks: 9, ripe: 4, resowing: 3, bare: 6, distance: null }
-    });
+    let row = (jitter, on, perHead) => {
+      let r = oneScreen(7, jitter, on);
+      let sample = { tick: 82800, perHead, stalks: 9, ripe: 4, resowing: 0, noRipeEars: 0,
+        grain: 5, sheaves: 2, fish: 1, berries: 0, distance: null };
+      r.food = { ...sample, samples: 1, history: [sample] };
+      return r;
+    };
     let r = row(2, true, 1.5);
     r.starved = [{ name: "ANN", tick: 84000, home: "deck", distance: 161, tasks: { fish: 100 }, samples: 100, sky: 0 }];
     let text = foodSurvey.report([r, { ...row(1, false, 9), ticks: 90000 }, row(2, false, 2.5), row(1, true, 4)]);
     check(/7\/3 +2\.50.*1\.50/.test(text) && /7\/2 +incomplete +4\.00/.test(text), text);
-    check(/on ANN starved at 84000.*161 columns.*fish 100/.test(text), text);
+    check(/on ANN starved at 84000.*161 columns.*fish 100/.test(text) && /82800 +2\.50.*1\.50/.test(text), text);
   });
 
   test("skyward: gate D keeps the starvation ceiling and also checks all 36 matching controls", () => {
     let rows = [];
     for (let seed = 1; seed <= 12; seed++) for (let jitter = 0; jitter < 3; jitter++) for (let on of [true, false])
-      rows.push({ set: "one", spec: { seed, jitter, on, ticks: 120000 }, ticks: 120000, causes: {} });
+      rows.push(oneScreen(seed, jitter, on));
     let gate = () => SKY.gates(rows).find(g => g.id === "D").ok;
-    rows[0].causes = { starve: 2 };
-    rows[1].causes = { starve: 1, drown: 1 };
+    rows[0] = oneScreen(1, 0, true, { starve: 2 });
+    rows[1] = oneScreen(1, 0, false, { starve: 1, drown: 1 });
     check(!gate(), "more starvation than the control, even though total deaths are level");
-    rows[1].causes.starve = rows[0].causes.starve = 10;
+    rows[0] = oneScreen(1, 0, true, { starve: 10 });
+    rows[1] = oneScreen(1, 0, false, { starve: 10 });
     check(!gate(), "more than nine starved");
-    rows[0].causes.starve = 9;
+    rows[0] = oneScreen(1, 0, true, { starve: 9 });
     check(gate(), "a complete comparison within both limits");
+    rows[1].deaths.pop();
+    check(!gate(), "missing death event");
+    rows[1] = oneScreen(1, 0, false, { starve: 10 });
     rows[1].ticks = 90000;
     check(!gate(), "short control counted as a complete village");
     rows[1].ticks = 120000;
-    rows[1].spec.seed = 2;
-    check(!gate(), "duplicate control took a missing one's place");
+    for (let patch of [{ gw: 1088 }, { teach: 20000 }, { preset: "rich" }, { seed: 2 }]) {
+      rows[1].spec = { ...oneScreen(1, 0, false).spec, ...patch };
+      check(!gate(), "mismatched control " + JSON.stringify(patch));
+    }
   });
 
   /* a cane bed run on from the town's deck, finished */

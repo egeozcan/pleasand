@@ -115,6 +115,8 @@ function village(spec) {
     gw: spec.gw || 272,
     setup: function (h) {
       W = h.game;
+      /* Death attribution needs the whole soak, even in a village with more than 4000 news events. */
+      h.eventMax = Infinity;
       if (!spec.on) h.eval("SKYWARD = false");
       if (spec.ordinary) h.eval("VARIED_SEASONS = false");
       if (spec.ordinary || spec.mixedSeeds === false) h.eval("MIXED_SEEDS = false");
@@ -172,9 +174,8 @@ function village(spec) {
       out.sleep = sleep;
       out.ledger = h.eval("window.__skyLedger");
       out.audit = audit(W, g);
-      out.causes = {};
+      out.causes = { ...g.causes };
       var ev = h.events({ kind: "death" });
-      ev.forEach(function (e) { out.causes[e.cause] = (out.causes[e.cause] || 0) + 1; });
       out.falls = ev.filter(function (e) { return e.cause === "fall" || e.cause === "chute"; }).length;
       Object.assign(out, lives.finish(ev));
       out.stuckSky = (out.stuck || []).filter(function (s) { return s.entity === "peasant" && onTower(W, g, s.x, s.y); });
@@ -310,9 +311,7 @@ function gates(rs) {
   /* D */
   var falls = sum(on, function (r) { return r.falls; }), fzOn = sum(on, c("freeze")), fzOff = sum(off, c("freeze")), allOn = sum(on, notOld), allOff = sum(off, notOld), stOn = sum(on, c("starve"));
   var stOff = sum(off, c("starve"));
-  var expected = fullSpecs().filter(s => s.set === "one");
-  var complete = on.length + off.length === expected.length && expected.every(s => (s.on ? on : off).some(r =>
-    r.spec.seed === s.seed && r.spec.jitter === s.jitter && food.complete(r) && r.ticks === s.ticks));
+  var complete = food.matched(rs, fullSpecs());
   gate("D", complete && !falls && fzOn <= fzOff + spread(c("freeze")) && allOn <= allOff + spread(notOld) && stOn <= Math.min(9, stOff),
     (complete ? "" : "incomplete one-screen comparison; ") + falls + " falls; freezing " + fzOn + " against " + fzOff + " (spread " + spread(c("freeze")) + "); all but old age " + allOn + " against " + allOff + " (spread " + spread(notOld) + "); starving " + stOn + " against " + stOff + " (limit " + Math.min(9, stOff) + ")");
   /* E */

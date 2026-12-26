@@ -400,15 +400,19 @@ writes the pins only after the full run passes.
 The food table pairs the same seed and dice draw with SKYWARD off and on.
 Every 1,200 ticks it counts edible grid cells per living villager, standing
 stalks and ripe ears. These are averages across surveys. The next two columns
-count surveys with a field being resown and surveys with no ripe ear. The last
-column averages horizontal distance from an occupied home to the nearest
-field centre in columns, skipping villagers without a home or field. Edible
-cells exclude pocket and pantry stores. A cell can be edible across a gap
-that a hungry villager cannot cross.
+count surveys with a field being resown and surveys with no ripe ear.
+The four stock columns give the mean amounts of grain kept in pantries and
+the hill granary, sheaves carried, fish carried and dried berries carried.
+The final column averages horizontal distance from an occupied home to the
+nearest field centre in columns, skipping villagers without a home or field.
+A cell can be edible across a gap that a hungry villager cannot cross.
 
 Each starvation lists the victim's last home, field distance and work over
 the last 3,000 ticks. Each sample represents 30 ticks. The tower count uses
-the same work and location test as gate E. Runs are numbered 1 to 3 in the
+the same work and location test as gate E. Rows beginning with `@` give
+both surveys at that tick within the victim's last 3,000 ticks. For a full
+series, `village(spec).food.history` holds every survey while someone was
+alive. Runs are numbered 1 to 3 in the
 table, corresponding to zero, one or two extra random draws at tick 30,000.
 
 **Somebody sent a save.**

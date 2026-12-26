@@ -1047,8 +1047,13 @@ game's three sets of twelve, the measure of what one stray dice throw does.
 checks invariants in both runs, including taught `chaos`. Gate M requires all twelve taught villages to
 finish without a stop, exception or timeout. A failure shared by both runs still needs fixing.
 
-Gate D's starving clause is a ceiling at the measured figure, so a rule set that starves ten fails it. Gates J
-and K are deliberately low and say so. At one-screen width the ground decides whether a village has two
+**Hunger follow-up (#8).** Gate D keeps its ceiling of nine deaths by starvation and now also requires
+the total with SKYWARD to be at most the total without it. Both groups must finish all 36 hands-off villages
+at width 272, paired by seed and extra draws. Death events must account for the game's entire death count.
+The full soak compares food supplies and crops in matching surveys and reports the last 3,000 ticks of work
+for each starvation. See [the field measurements](skyward-results.md#hunger-and-the-field-cycle).
+
+Gates J and K are deliberately low and say so. At one-screen width the ground decides whether a village has two
 stacks (§4.9, §9). In wide valleys the measured rule set starts late (§4.7); gate K holds what it does do in
 place until Milestone 3 has a rule set that does more without costing lives.
 
