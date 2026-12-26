@@ -985,20 +985,25 @@ function skyChuteSpace(g: Game, x: number, yTop: number, drop: number) {
    columns before impact. Count from the top of the hop. As in pChute,
    look for a floor or water deep enough to swim. */
 function skyDriftBad(g: Game, x: number, yTop: number, s: number, first: number, last: number) {
-  var limit = yTop - SKY_HOP_RISE + SKY_KILL;
+  var limit = yTop - SKY_HOP_RISE + SKY_KILL, entry = yTop;
   /* The chute can open anywhere in the hop. The drift ranges overlap,
      so check each column just once, through the last possible drift. */
   for (var k = first; k <= last + 7; k++) {
     var col = x + s * k;
     if (col < 1 || col >= g.gw - 1) break;
+    /* A facing deck can be overhead by the time they drift across.
+       Keep the lowest row they can reach in the air and enter from
+       the side, just as pChute checks the way into that column. */
+    while (entry > yTop && pBlocked(g, col, entry)) entry--;
     /* pChute checks ground before water. Even at full speed there
        must be a whole tick with water at the chest before impact. */
-    for (var y = yTop, wet = 0; y < limit; y++) {
+    for (var y = entry, wet = 0; y < limit; y++) {
       if (pGround(g, col, y)) break;
       wet = WET[pCell(g, col, y - 4)] ? wet + 1 : 0;
-      if (wet >= Math.ceil(P_CHUTE_FAIL_V)) break;
+      if (wet >= Math.ceil(P_CHUTE_FAIL_V)) { y -= wet - 1; break; }
     }
     if (y === limit) return true;
+    entry = Math.max(yTop, y - 1);
   }
   return false;
 }

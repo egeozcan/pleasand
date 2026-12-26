@@ -1357,6 +1357,8 @@ module.exports = function (test, check, sim) {
       let hook = false;
       w.navEdges(g, x, 38, (a, b, cost, move) => { if (a === x + d && move === w.NAV_HOOK) hook = true; });
       check(!hook && w.skyHookBad(g, x, 38, d) && !w.pTryHook(g, p, x, 38, d), "the bank ends before the drift");
+      for (let j = 11; j <= 28; j++) put(x + d * j, 39, M.PLANK);
+      check(w.skyHookBad(g, x, 38, d), "the facing deck is overhead by the time the walker reaches it");
       for (let j = 9; j <= 28; j++) for (let y = 105; y < 112; y++) put(x + d * j, y, M.WATER);
       check(w.skyHookBad(g, x, 38, d), "seven rows of water cannot catch every chute");
       for (let j = 9; j <= 28; j++) put(x + d * j, 104, M.WATER);
