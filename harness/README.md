@@ -391,7 +391,12 @@ highest floor under 4, and on each village's floors and decks differing from
 These four pinned villages use the original seasons and flowering seeds they
 were recorded with. Seed 7 also runs with varied seasons under version 22
 rules. Seeds 4 and 11 run with varied seasons and mixed seeds. The same
-structural checks and minimum height apply to every run.
+structural checks and minimum height apply to every run. The pins count a
+visit when a walker is on a finished bridge at one sample and was off it
+at the previous look. Builders standing on a partly built span do not count.
+Gate J follows walkers every tick, including the tick a bridge opens.
+At least three villages must have a walk from one end to the other, on
+every column in between, on a bridge still standing at the end of the run.
 `--full` runs the tables and gates of docs/ambitious-platforms-plan.md §7.3.
 Gate D now requires all 36 matched one-screen pairs to finish. At most nine
 villagers can starve with SKYWARD on, and no more than with it off. `--repin`
@@ -458,7 +463,10 @@ const sc = h.scenario();       // { seed, ticks, hash, ops: [{at, op, args}] }
 h.replay(sc);                  // resets, replays, compares hashes
 ```
 Every harness action that changes the world (paint, heat, spawn, input,
-`set`) is recorded with the tick it happened on. Version 29 allows one step onto
+`set`) is recorded with the tick it happened on. Version 30 adds the shared
+ground ladder and twin tower search, the garden and cane choices that
+supply them, and ways out through a dry door or a flooded lift.
+Version 29 allows one step onto
 sand at the head of a platform ladder. Version 28 distinguishes
 ordered platforms from village streets, checks both feet of each post and
 keeps the speed of a missed leap. Version 27 checks pocket

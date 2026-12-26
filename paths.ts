@@ -215,9 +215,11 @@ function navEdges(g: Game, x: number, y: number, add) {
       if (pCell(g, cx, j) === MAT.LADDER) j = y;   /* something overhead: the climber would stop under it (bClimbStep) */
     }
     /* (a ladder with a lift on it is a good deal quicker: mines.ts) */
-    var rate = navLift(g, cx, y) ? 0.3 : 1.2;
+    var lift = navLift(g, cx, y), rate = lift ? 0.3 : 1.2;
     if (j < y - 3) for (s = -1; s <= 1; s += 2) {
       var landing = bLanding(g, cx, j, s);
+      if (landing === j && lift && SKYWARD && SKY_TOWERS && g.know.deck && !NAV_PLAIN && !navStand(g, cx + 2 * s, j))
+        landing = navLiftSurface(g, cx + 2 * s, j);
       if (landing >= 0 && navStand(g, cx + 2 * s, landing)) add(cx + 2 * s, landing, 2 + (y - landing) * rate, NAV_LADDER, cx);
     }
   }
@@ -240,6 +242,16 @@ function navEdges(g: Game, x: number, y: number, add) {
     }
     if (j > y + 3 && navStand(g, cx, j)) add(cx, j, 2 + (j - y) * (navLift(g, cx, j) ? 0.3 : 1.2), NAV_LADDER, cx);
   }
+}
+/* A mine can flood above its lift. The climber steps off under water
+   and swims up. Only offer the surface when the whole way is open. */
+function navLiftSurface(g: Game, x: number, y: number) {
+  if (!WET[pCell(g, x, y - 7)] || !WET[pCell(g, x, y)]) return -1;
+  for (var j = y; j >= y - 12 && j >= 9; j--) {
+    if (pBlocked(g, x, j) || pBody(g, x, j - 8) || navHazard(g, x, j)) return -1;
+    if (!WET[pCell(g, x, j)]) return navStand(g, x, j) ? j : -1;
+  }
+  return -1;
 }
 /* the lifts there are, for a search: mLiftAt's answer, from a list of the lifts built and standing, made at the first
    ladder the search comes to, in the order of the sites. a search changes nothing, so the sites and the lifts' columns

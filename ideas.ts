@@ -388,7 +388,10 @@ function iEureka(g: Game, p: Peasant) {
   if (fresh.length) {
     var ws = null;
     for (k = 0; k < fresh.length; k++) if (fresh[k].id === p.wspark) ws = fresh[k];
-    if (ws && wRand(g) < I_WSPARK) idea = ws;
+    /* A walker already thinking about a platform can see the housing
+       shortage. Take that idea while the village still has room to build. */
+    if (ws && (wRand(g) < I_WSPARK || (SKYWARD && SKY_TOWERS && g.know.farm && ws.id === "deck" &&
+        g.tick - g.readyT.deck >= I_GAP && sCrowded(g)))) idea = ws;
     else if (!ready.length && wRand(g) < I_WSPARK / 2) idea = wold;
   }
   if (!idea && ready.length) idea = !g.know.farm ? ready[0] : (Math.random() < 0.65 ? old : pick(ready));

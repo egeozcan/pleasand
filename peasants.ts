@@ -2047,6 +2047,7 @@ function pHotAt(g: Game, x: number, y: number) { return x >= 0 && y >= 0 && x < 
 /* under water at (fx, fy): which way the nearest column is with air over the water, straight up, that nothing hard
    is in the way of: 1 or -1, 2 if it is right overhead, 0 if there is none near */
 function pAirDir(g: Game, fx: number, fy: number, no: number) {
+  for (var side of [-1, 1]) if (side !== no && hardyDoor(g, fx, fx + side, fy)) return side;
   var open = { "-1": no !== -1, "1": no !== 1 };   /* (no: a way they found blocked) */   /* (a side is given up at the first wall across the way: no swimming through it) */
   for (var bd = 0; bd <= 40; bd++) for (var sd = -1; sd <= 1; sd += 2) {
     if (!bd && sd > 0) continue;

@@ -39,9 +39,71 @@ module.exports = function (test, check, sim) {
     p.task = null;
     g.tick = 6000; g.seasonStart = 6000;
     w.heatReset(g);
-    return { w, g, M, p, q, z, base, house };
+    function put(x, y, v) { w.sandPlace(g, y * g.gw + x, v); }
+    return { w, g, M, p, q, z, base, house, put };
   }
   function decks(g) { return g.sites.filter(s => s.kind === "deck"); }
+
+  test("skyward: builders caught in water on the washing can duck into a dry flat", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, p, put } = town(), x = 56, door = x + d;
+      put(door, 102, M.BRICK);
+      for (let y = 103; y <= 111; y++) put(door, y, M.DOOR);
+      for (let y = 103; y <= 107; y++) put(x, y, M.WATER);
+      put(x, 108, M.LINEN);
+      stand(p, x, 110);
+      Object.assign(p, { x: x + (d > 0 ? 0.96 : 0.04), swimming: true, breath: 120, dir: d });
+      for (let [cx, y, bad, old] of [[door, 106, M.GLASS, M.DOOR], [x, 111, M.PLANK, M.EMPTY], [door, 112, M.DRAIN, M.STONE]]) {
+        put(cx, y, bad);
+        check(!w.hardyDoor(g, x, door, 110), "an unsafe door at " + cx + "," + y);
+        put(cx, y, old);
+      }
+      w.eval("SKY_TOWERS = false");
+      check(!w.hardyDuck(g, p, door, 110), "the old swim reached dry ground");
+      w.eval("SKY_TOWERS = true");
+      check(w.pAirDir(g, x, 110, d) !== d, "tried the blocked side again");
+      check(w.pAirDir(g, x, 110, 0) === d, "missed the open door");
+      check(w.pStepX(g, p, 0.1, true) && Math.floor(p.x) === door && p.y === 111, "did not land in the doorway");
+    }
+  });
+
+  test("skyward: a flooded lift offers a way out to the water surface only while it is clear", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, p, base, put } = town(d);
+      let cx = base.lad, x = cx + 2 * d, y = base.P - 1;
+      let lift = w.bNew(g, "lift", null, [], [cx - 2, y - 9, cx + 2, y],
+        { col: cx, top: base.P, bot: base.fy, cy: base.fy, on: base.id });
+      lift.done = true;
+      put(cx - 2 * d, y, M.STONE);
+      put(x, y + 1, M.PLANK);
+      for (let j = y; j > y - 9; j--) {
+        put(cx + d, j, M.GIRDER);
+        put(x, j, M.WATER);
+      }
+      let route = () => {
+        let out;
+        w.navEdges(g, cx, base.fy, (a, b, cost, m) => { if (m === w.NAV_LADDER && a === x) out = b; });
+        return out;
+      };
+      w.eval("SKY_TOWERS = false");
+      check(route() == null, "old rules found a route through deep water");
+      w.eval("SKY_TOWERS = true");
+      check(route() === y - 9, "no route up to the water surface");
+      for (let v of [M.STONE, M.ACID, M.FIRE]) {
+        put(x, y - 3, v);
+        check(route() == null, "sent a climber into " + v);
+      }
+      put(x, y - 3, M.WATER);
+      stand(p, cx, base.fy);
+      p.dir = d;
+      check(w.bClimbStart(g, p, cx, -1), "missed the lift");
+      for (let t = 0; t < 80 && p.climb; t++) w.bClimbStep(g, p);
+      check(!p.climb && Math.floor(p.x) === x && Math.floor(p.y) === y, "failed to get out of the lift");
+      put(x, y - 10, M.STONE);
+      stand(p, cx, y);
+      check(!w.bClimbOffTop(g, p, cx, y), "stepped under an obstruction after the route changed");
+    }
+  });
   /* A short, safe drop can be cheaper. Ask the real search for a route
      using just ladder edges, then follow it with the usual movement. */
   function ladderRoute(w, p, cx, tx, ty) {
@@ -274,6 +336,25 @@ module.exports = function (test, check, sim) {
     }
   });
 
+  test("skyward: a crowded village gives a waiting platform idea a turn after one gap", () => {
+    let { w, g, p, q } = town();
+    for (let idea of w.IDEAS) g.know[idea.id] = "TEST";
+    delete g.know.deck;
+    g.peasants.push(q);
+    g.noPlotT = g.tick;
+    g.ideaT = 0;
+    p.wspark = "deck";
+    w.eval("wRand = () => 0.99");   /* miss the usual roll */
+    check(w.plReady(g) && w.sCrowded(g), "the village needs to be ready and short of housing");
+    g.readyT.deck = g.tick - w.I_GAP + 1;
+    check(!w.iEureka(g, p), "promoted the idea too early");
+    g.readyT.deck--;
+    w.eval("SKY_TOWERS = false");
+    check(!w.iEureka(g, p), "changed an older recording");
+    w.eval("SKY_TOWERS = true");
+    check(w.iEureka(g, p) && g.know.deck === p.name, "the waiting idea lost another roll");
+  });
+
   /* ---------------- the same village before the idea ---------------- */
 
   for (let seed of [1, 4, 7]) test("skyward: seed " + seed + " is the same village with the flag on and off, every 1500 ticks, until the idea", () => {
@@ -294,6 +375,37 @@ module.exports = function (test, check, sim) {
   });
 
   /* ---------------- the cane ---------------- */
+
+  test("skyward: a shortage while the first bed goes up can change a village plot, never an order", () => {
+    for (let commissioned of [false, true]) {
+      let { w, g, p } = town();
+      let s = w.plCommit(g, commissioned ? null : p, w.plPlan(g, 150, 19, 1, false, {}));
+      g.know.forest = "TEST";
+      finish(w, s);
+      check(!!s.cane !== commissioned && !s.house, "wrong use of the plot");
+    }
+  });
+
+  test("skyward: a fed neighbour can start a kitchen garden above cane with the local timber", () => {
+    let T = town(), { w, g, p, q, z } = T;
+    let bed = floorOn(T, T.base);
+    bed.cane = true;
+    g.tick += w.SKY_REST;
+    g.peasants.push(q, z);
+    q.hunger = 3 * w.P_HUNGRY;
+    q.eatCD = 600;
+    p.logs = q.logs = 1;
+    w.skyStep(g);
+    check(!w.loftAbove(g, bed), "began without the three logs");
+    z.logs = 1;
+    w.eval("SKY_TOWERS = false");
+    w.skyStep(g);
+    check(!w.loftAbove(g, bed), "old rule pooled timber");
+    w.eval("SKY_TOWERS = true");
+    w.skyStep(g);
+    let garden = w.loftAbove(g, bed);
+    check(garden?.garden && garden.owner !== q.id && w.bNeed(g, garden, "wood") > 0, "missing or free garden");
+  });
 
   test("skyward: a cane bed is wanted with forestry known, the woods thin and fewer than two beds near; a second once the first and another floor are finished", () => {
     let T = town(-1, 19, true), { w, g, M } = T, x = T.base.cx;
@@ -964,6 +1076,121 @@ module.exports = function (test, check, sim) {
   }
   function planks(T, xa, xb, P) { let n = 0; for (let x = xa; x <= xb; x++) if (T.g.m[P * T.g.gw + x] !== T.M.EMPTY) n++; return n; }
 
+  test("skyward: a bell needs room above the top floor", () => {
+    let T = town(), { w, g, p, q, z } = T, top = T.base;
+    while (!top.summit) top = floorOn(T, top);
+    g.peasants.push(q);
+    let home = finish(w, w.plHouseOn(g, top));
+    check(home.F === 15, "expected a roof on row one");
+    p.gold = 2;
+    check(!w.mPlanBell(g, p), "a bell planned outside the valley");
+    g.peasants.push(z);
+    let lower = finish(w, w.bHousePlan(g, z, 50, 112, [], []));
+    check(w.mPlanBell(g, p) && g.sites.at(-1).on === lower.id, "did not try a lower roof");
+  });
+
+  test("skyward: the village builds up beside a finished bridge after getting the two towers level", () => {
+    let T = town(1), { w, g } = T, { A2, B2 } = twins(T);
+    w.skyStep(g);
+    let bridge = decks(g).find(s => s.span);
+    let A3 = floorOn(T, A2);
+    g.tick += w.SKY_REST;
+    check(w.skyTops(g)[0] === B2, "gave priority to an unfinished bridge");
+    finish(w, bridge);
+    check(w.skyTops(g)[0] === A3, "did not use the taller flight");
+    w.eval("SKY_TOWERS = false");
+    check(w.skyTops(g)[0] === B2, "old rules changed");
+  });
+
+  test("skyward: an old ladder nobody owns rules out the plot overhead", () => {
+    let { w, g, M } = town();
+    let find = () => w.plPlan(g, 150, 19, 1, false, {});
+    let r = find(), i = (r.P + 4) * g.gw + 158;
+    for (let c of [M.LADDER, M.TRESTLE]) {
+      w.sandPlace(g, i, c);
+      check(!find(), "put the ladder over a ruin");
+      w.eval("SKY_TOWERS = false");
+      check(find(), "fixture did not isolate the stray post");
+      w.eval("SKY_TOWERS = true");
+    }
+  });
+
+  test("skyward: posts can stand on a whole hut roof above its beam, never the eaves", () => {
+    let { w, g, M, q } = town();
+    let beam = 97, left = 32, x = left + 10, top = beam - 9;
+    for (let k = left; k < left + 22; k++) w.sandPlace(g, beam * g.gw + k, M.WOOD);
+    let hut = finish(w, w.bHut(g, left, 22, 112, 15, q, w.bHutRoof(g, left, 22, beam)));
+    let foot = (x, roof, joined) => w.plFoot(g, x, top - 8, 35, roof, { street: true, joined });
+    check(foot(x, true, true) === top, "missed the ridge");
+    check(foot(left - 1, true, true) < 0 && foot(x, false, true) < 0, "used the eaves or put a ladder on the roof");
+    check(foot(x, true, false) < 0, "changed the old search");
+    for (let attr of ["repair", "burning", "handH", "handD", "handX"]) {
+      hut[attr] = 1;
+      check(foot(x, true, true) < 0, "used a roof in " + attr);
+      hut[attr] = 0;
+    }
+    for (let y of [beam, beam - 4]) {
+      let i = y * g.gw + x, c = g.m[i];
+      w.sandPlace(g, i, M.EMPTY);
+      check(foot(x, true, true) < 0, "ignored the hole at " + y);
+      w.sandPlace(g, i, c);
+    }
+  });
+
+  test("skyward: the next span starts at the last post, even where an end overhangs the bank", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M } = town(), edge = d > 0 ? 144 : 127;
+      let legs = (a, b, inset) => w.plLegs(g, Math.min(a, b), Math.max(a, b), 100, -d, [], { street: true }, inset);
+      for (let k = 0; k < 5; k++) w.sandPlace(g, 111 * g.gw + edge - k * d, M.WATER);
+      let first = legs(edge - 18 * d, edge);
+      check(first?.length && first.at(-1).x === edge - 5 * d - (d > 0 ? 1 : 0), "expected five boards beyond the last post");
+      let D = { xa: d > 0 ? edge - 18 : edge, xb: d > 0 ? edge : edge + 18, legs: first };
+      let gap = w.skyInset(g, D, d);
+      check(gap === 5, "lost the overhang");
+      for (let k = 1; k <= 13; k++) w.sandPlace(g, 111 * g.gw + edge + k * d, M.WATER);
+      check(legs(edge + d, edge + 23 * d, 0), "fixture lacks room for an ordinary street");
+      check(!legs(edge + d, edge + 23 * d, gap), "overlong span between posts");
+    }
+  });
+
+  test("skyward: the village still runs a street up or down a short ladder where no level plot fits", () => {
+    for (let down of [false, true]) {
+      let { w, g, M, base } = town();
+      w.sandPlace(g, 111 * g.gw + base.xa - 6, M.SAPLING);
+      for (let x = base.xb + 1; x <= base.xb + 31; x++) {
+        w.sandPlace(g, 112 * g.gw + x, M.EMPTY);
+        w.sandPlace(g, (down ? 142 : 106) * g.gw + x, M.STONE);
+      }
+      let r = w.skyJoin(g, base.cx);
+      check(r?.join === base.id && r.jl?.hang === down && r.P === base.P + (down ? 6 : -6), "no short ladder " + w.PL_WHY);
+      base.handH = 1;
+      check(!w.skyJoin(g, base.cx), "extended a platform in the hand");
+      base.handH = 0;
+      let next = finish(w, w.plCommit(g, null, r));
+      check(next.plan.filter(e => e.v === M.LADDER).length === 18, "expected six three-column rungs");
+    }
+  });
+
+  test("skyward: a second cane bed takes a legged plot off the first ladder", () => {
+    for (let d of [-1, 1]) {
+      let T = town(d, 19, true), { w, g, M, base } = T;
+      let upper = floorOn(T, base);
+      upper.cane = true;
+      /* Two firm columns for posts, never three for another ground ladder. */
+      for (let x = 8; x < g.gw - 8; x += 3) if (x < base.xa || x > base.xb) w.sandPlace(g, 111 * g.gw + x, M.WATER);
+      g.tick += w.SKY_REST;
+      w.skyStep(g);
+      let pair = decks(g).at(-1);
+      check(pair !== upper && pair.cane && pair.joins[0] === base.id && pair.lad < 0 && !pair.below, "no shared ladder");
+      check(pair.plan.some(e => e.v === M.TRESTLE) && !pair.plan.some(e => e.v === M.LADDER), "missing posts or extra ladder");
+      finish(w, pair);
+      let other = floorOn(T, pair);
+      let A = floorOn(T, upper), B = floorOn(T, other);
+      check(!!w.skyBridge(g, A, B) || !!w.skyBridge(g, upper, other), "neither floor can take a bridge");
+      check(w.plStreet(g, base).length === 2 && !w.plFindJoin(g, pair.cx, {}, 2), "street ran past two plots");
+    }
+  });
+
   test("skyward: village floors rise 18 and match a floor across the way, hatches free on alternate floors; a CURSOR order keeps today's rise", () => {
     let T = town(1), { w, g, M } = T, X = twins(T);
     check(X.A2.P === X.A.P - 18 && X.B2.P === X.A2.P, "floors at " + [X.A.P, X.A2.P, X.B2.P]);
@@ -982,6 +1209,39 @@ module.exports = function (test, check, sim) {
     let L3 = floorOn(V, L), R3 = floorOn(V, R);
     check(L3.P === R3.P && V.w.skyHatch(L3, -1) && V.w.skyHatch(R3, 1), "the third floors' hatches are not at the outer ends: " + [L3.lad, R3.lad]);
     check(V.w.skyHatch(L, 1) && V.w.skyHatch(R, -1), "the second floors' hatches are not at the inner ends: " + [L.lad, R.lad]);
+  });
+
+  test("skyward: the soak follows a walk across a finished bridge, in either direction, without counting turns or jumps", () => {
+    let T = town(1), { w, g, M, p } = T;
+    twins(T);
+    g.tick += w.SKY_EVERY - g.tick % w.SKY_EVERY;
+    w.skyStep(g);
+    let s = g.sites.find(t => t.span), traffic = SKY.bridgeTraffic(M);
+    let left = s.xa - 1, right = s.xb + 1;
+    function walk(a, b, skip) {
+      for (let x = a; ; x += Math.sign(b - a)) {
+        stand(p, x, s.P - 1);
+        p.jumping = x === skip;
+        traffic.tick(g);
+        if (x === b) break;
+      }
+    }
+    walk(left, right);
+    check(!traffic.count(s), "counted a half-built span");
+    finish(w, s);
+    walk(right, left);
+    check(traffic.count(s) === 1, "missed a walker on the approach when the bridge opened");
+    walk(left, right);
+    walk(right, s.xa);
+    walk(s.xa, right);
+    walk(right, left, s.xb);
+    check(traffic.count(s) === 2, "missed the return or counted a visit or a jump");
+    let rows = [1, 2, 3].map(seed => ({ set: "one", spec: { seed, on: true, jitter: 0 }, bridges: 1, crossings: 0, walks: 1 }));
+    let gate = () => SKY.gates(rows).find(g => g.id === "J").ok;
+    check(gate(), "a short walk between samples did not count");
+    rows[0].crossings = 3;
+    rows[0].walks = 0;
+    check(!gate(), "visits alone passed as a complete crossing");
   });
 
   test("skyward: two towers' facing floors get a bridge at the next look: no legs, walked across both ways; refused for a hatch, a row, the air, a furnace", () => {

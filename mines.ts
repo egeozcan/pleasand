@@ -1514,6 +1514,8 @@ function mPlanBell(g: Game, p: Peasant) {
                  [x + d, y + 2, MAT.GOLD, 5], [x + 2 * d, y + 2, MAT.GOLD, 5], [x + 3 * d, y + 2, MAT.GOLD, 5]] : [[x + d, y - 2, MAT.BRICK, 1], [x + 2 * d, y - 2, MAT.BRICK, 2], [x + 2 * d, y - 1, MAT.GOLD, 3],
                  [x + d, y, MAT.GOLD, 4], [x + 2 * d, y, MAT.GOLD, 4], [x + 3 * d, y, MAT.GOLD, 4],
                  [x + d, y + 1, MAT.GOLD, 5], [x + 2 * d, y + 1, MAT.GOLD, 5], [x + 3 * d, y + 1, MAT.GOLD, 5]];
+    /* A summit house can reach row one. Its bell still needs room above the ridge. */
+    if (SKYWARD && SKY_TOWERS && g.know.deck && y < 2) continue;
     plan = []; ok = x + 4 * d > 1 && x + 4 * d < g.gw - 2;
     for (j = 0; j < cells.length && ok; j++) {
       c = pCell(g, cells[j][0], cells[j][1]);
