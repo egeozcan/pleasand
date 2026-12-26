@@ -243,3 +243,211 @@ first. All 72 final game hashes matched the first run. Workers used
 3,862 CPU seconds against 3,627 (+6.5%). Their elapsed times added up
 to 3,636 seconds against 3,438 (+5.8%). Gate N checks both totals
 against the 15% budget. These timings depend on the machine and its load.
+
+## Winter ladders and eroding banks
+
+Issue #12 asks whether each of the two rules tried together in
+[the original experiment](ambitious-platforms-plan.md#410-the-last-three-attempts-what-each-did-and-why-none-is-adopted)
+can stand on its own. We measured the ladder sweep first. We turned it
+off before measuring repairs to the feet.
+
+At ticks 60,000 and 100,000, Gate O starts at the bottom of each finished
+ground ladder where somebody can stand. It follows the walker's actual
+steps and climbs and checks the way back. A floor counts once per look
+when the same spot on its boards can be reached in both directions.
+Bridges can carry the walk but do not count as extra floors. A swim, a
+drop, a rope or a hook cannot complete a trip. We include all finished
+floors in the denominator, even a lone cane bed waiting for a crop.
+
+The original survey reported 69% under earlier rules. In the 72 winter
+snapshots of the 36 version 32 villages, this round-trip check found 123
+of 258 floors accessible (47.7%). The same villages finished with air
+under a foot on 14 of 218 decks. All 14 gaps were under side rungs above
+sand. The separate early start on seed 3 ended with five, four and three
+empty rows under the three columns of the same ladder.
+
+### What the separate trials caught
+
+The first full run with only the sweep passed the one-screen checks on
+lives and stalls. In wide seed 3, six villagers drowned in one flooded
+gallery. A swimmer looking for air could see past a dry ladder in the
+shaft. The first run with only the repairs left air under just one of
+220 decks, but there was a fatal fall, two deaths from hunger against
+one in the controls, and seven people stuck on towers. We rejected both
+builds and replayed the failures.
+
+One builder kept taking the same short ladder down to boards still too
+high above the work. Others tried to descend a ladder whose side rails
+went farther down the bank than its middle. Builders now take the route
+across the boards or walk off the foot. A newcomer landed on a falling
+flake as high as an upstairs room and fell to her death. The game now
+checks what holds up a loose surface before putting someone there. A
+walker considering a hook climb also checks where a failed parachute
+could drift, including the space underneath the next deck.
+
+In a later trial with only the sweep, Kevin died at tick 64,724 in
+taught `chaos` on seed 6. He had aimed a rope swing at a snowflake
+falling across a valley. Walkers now look for support under the far
+bank. Even a solid ledge can be narrow enough to overshoot. If the
+landing beyond it would be fatal, the walker keeps hold of the rope
+and lets himself down. A rung can delay the end of a leap, and a
+failed chute can carry a walker past a lower shelf. The check allows
+for both. Gate M checks all three presets for fatal falls.
+
+The swimmers can follow a clear route to a dry flight, dive under a
+flooded lintel or find the bank where the water gets shallow under a
+bridge. Meltwater on a washing line can cover a builder's head while
+both boots are dry. A walker short of air there can step into a dry
+doorway. Two villagers spent over 2,400 ticks each paddling across a
+flooded lift opening. The route now takes the ladder from beside the
+opening. These changes leave the breath and fall limits alone.
+
+Two cases in the combined trial were easy to miss in a count of the
+floors. On seed 7 with one extra draw, Ingrid repeatedly climbed to
+a kitchen garden and the berry was gone by the time she arrived.
+The garden already checked for another picker on the way. The ordinary
+food search now also leaves a garden berry for someone going hungry
+on the climb. The claim ends with the task.
+
+On early seed 5 a bridge was ready at thaw, but the village waited
+34 looks for a planner. If nobody else is free, a warm, fed neighbour
+can now leave a snowball fight between throws to start the bridge.
+In that trial a wet leaf over a field cost Sir Gunther his last breath
+at tick 115,267. The same step to air used under the washing now works
+in wet leaves. Replaying from 114,000 he was breathing freely at 115,075.
+
+In wide seed 7, a ground plot at the other end of the valley held up
+work through the thaw. A group of three near an existing cane bed can
+start an upstairs home after the distant plot has stood idle for two
+looks. The village must be fed, the two plots must be outside each
+other's hiring ranges and there can still be at most two open decks.
+The same movement and building rules apply throughout the comparison.
+
+### What the village maintains
+
+Every 300 ticks the village can clear settled snow from a finished
+ladder, the four rows over its head and the two boards on each side.
+A cane bed on its own waits until a pole is ready. A joined street
+or a higher floor needs the way kept clear even before the harvest.
+
+Every 600 ticks a fed village between deck jobs can open one repair.
+It follows each rail and each half of a post down through one to six
+empty rows to a dry, firm bank. A single row gets 1,200 ticks after
+building to settle. If the only cane bed is idle, that shallow repair
+can also wait for spring. A field, a reserved approach, water or
+unsupported sand can prevent a repair. In the erosion test a builder
+spends three units of wood on six braces and leaves the crop under the
+other half of the post alone. Two posts meeting in the same column
+now claim each brace once, including in an older saved village.
+
+We also tested the loss of a bank directly in a saved wide seed 3.
+At tick 100,199 we removed the unclaimed sand in columns 1,000 through
+1,007 and rows 139 through 142 underneath a finished post. Both copies
+started with the same four-row gap. With repairs enabled the village
+ordered eight braces for four units of wood at tick 100,200. The last
+brace went in at 102,502 and the deck was finished again at 102,503.
+At 112,000 both halves of the post still reached the bank. With repairs
+disabled one half still hung four rows clear. This deliberate cut is
+separate from the hands-off runs.
+
+### Measuring one rule at a time
+
+We ran the same version 36 game four times. Each comparison paired
+60 SKYWARD villages with 60 controls. Only the two maintenance switches
+changed. To reproduce the comparisons, run these commands in order.
+
+```sh
+node harness/skyward.js --full --jobs 12 --maintenance none
+node harness/skyward.js --full --jobs 12 --maintenance snow
+node harness/skyward.js --full --jobs 12 --maintenance feet
+node harness/skyward.js --full --jobs 12
+```
+
+The harness reports every gate each time. The first three commands
+returned a nonzero exit code. The last column shows every missed gate,
+including those outside the adoption criteria for each rule.
+The counts cover the 36 one-screen villages with SKYWARD on, except
+for the most drownings in any one of the 60 enabled villages.
+Deaths exclude old age. Winter access counts round
+trips across both looks. Gaps count finished decks at tick 120,000,
+once per deck even if more than one foot is over air.
+
+| Maintenance | Winter access | Decks over air | Froze | Starved | Deaths | Stalls | Most drowned | Gates missed |
+|---|---|---|---|---|---|---|---|---|
+| Neither | 123/256 (48.0%) | 15/223 (6.7%) | 15 | 1 | 21 | 8 | 2 | H, O |
+| Snow only | 246/258 (95.3%) | 12/213 (5.6%) | 15 | 1 | 22 | 8 | 2 | H, K |
+| Feet only | 122/257 (47.5%) | 2/218 (0.9%) | 23 | 1 | 32 | 7 | 2 | K, O |
+| Both | 246/264 (93.2%) | 1/224 (0.4%) | 13 | 1 | 18 | 7 | 2 | None |
+
+With SKYWARD off, 23 froze, one starved and 34 died of causes other
+than old age. There were eight stalls and air under 7 of 20 decks.
+The [adoption criteria](ambitious-platforms-plan.md#8-milestones)
+require each rule on its own to pass the survival and stall checks
+(D and F). Both did. No one died in a fall or got stuck on a tower
+in either one-screen trial.
+
+The sweep alone also passed O, above 90% winter access. With repairs
+disabled, early seed 3 and wide seed 5 still had a foot at least four
+rows above ground. Repairs alone passed H, below 5% over air and
+with no other audit findings. They also passed P, at most three drownings
+per village. In both separate trials the wide valleys missed K.
+Only seed 3 reached a second floor by tick 120,000 with just the
+sweep. Seeds 3 and 5 made it with just the repairs. Three must make it.
+
+We replayed both villages with gaps in the repair-only trial. On
+seed 5, one rail was over water and the next was over sand. The
+villagers were hungry and another deck was under construction. In
+an extension beyond the scored run the water receded and the village
+opened the repair at 127,200. The ladder reached the bank at 127,501.
+On seed 9 with two extra draws, extending the post in column 136
+would have put a brace inside the space reserved for a tunnel.
+
+### With both rules
+
+All 15 gates passed. Across the four comparisons all 480 runs
+finished, totalling 60,160,000 ticks. The final state of each of the
+60 controls matched across all four comparisons and the version 32 run.
+
+The one-screen villages had a round trip on 246 of 264 winter floors
+(93.2%). One of 224 finished decks (0.4%) had a foot over air, the
+one-row gap beside the tunnel. The seven stalls were all away from
+towers. Nobody died in a fall or drowned. Thirteen froze and 18 died
+of causes other than old age, compared with 23 and 34 in the controls.
+
+The one-screen starvation deaths were the same in all four comparisons.
+With SKYWARD on, Trudy died at tick 88,218 on seed 12 with two extra
+draws. Of her last 100 samples, 68 were fishing, 26 walking and six
+idle. With it off, Kevin died at tick 102,414 on seed 7 with two extra
+draws. He spent 43 samples walking, 33 fishing, 13 idle and 11 on
+lookout duty. Neither spent any of those samples on a tower.
+
+The median height was four floors. Of the 36 villages, 28 reached
+three floors and 17 reached five. There were 89 occupied homes upstairs,
+with at least two in 24 villages. Twelve villages made 643 complete
+walks across a bridge. Both early starts reached four floors. Seeds
+3 and 5 finished seven and eight decks respectively.
+Five villagers froze in early seed 5 against three in its control,
+right at the limit for that village.
+
+The wide valleys met K. The second floor came late on seed 11, which
+still had no occupied upstairs home at tick 200,000. Across these four
+valleys seven people froze, against 14 in the controls. Nobody starved,
+drowned or died in a fall in the four SKYWARD runs.
+
+| Wide seed | First deck | Second floor | Final decks | Floors | Occupied sky homes |
+|---|---|---|---|---|---|
+| 3 | 48,085 | 53,340 | 9 | 5 | 4 |
+| 5 | 57,516 | 109,399 | 5 | 4 | 2 |
+| 7 | 54,349 | 112,487 | 8 | 2 | 2 |
+| 11 | 68,310 | 196,062 | 2 | 2 | 0 |
+
+Across the 36 one-screen pairs, worker CPU time rose from 3,224
+seconds to 3,447 (+6.9%) and elapsed time from 2,915 to 3,111 (+6.7%).
+Both were within the 15% budget.
+
+Across all 60 enabled villages, nobody died in a fall or got stuck
+on a tower. Four drowned in the presets, with at most two in any one
+village. Of 307 finished decks, two had a single row of air under a
+foot. Extending those feet would have put a brace inside the tunnel's
+reserved space on seed 9 and a rung inside a spoil heap's on taught
+`chaos` seed 1. No foot hung four or more rows above ground.

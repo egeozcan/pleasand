@@ -12,6 +12,7 @@
                                              valleys to 200000; presets
      node harness/skyward.js --repin         --full, then the pins written from its runs, if every gate is met
        --jobs N   villages at a time (default: the cores, at most 12)
+       --maintenance none|snow|feet|both   isolate the two rules of §4.10 in a full run (default: both)
 
    the hard part of --quick (invariants, exceptions, falls, stuck on a
    tower, the audit, four boards a pole, a highest floor of 4) is never
@@ -20,7 +21,7 @@
    ===================================================================== */
 "use strict";
 var fs = require("fs"), path = require("path"), cp = require("child_process"), os = require("os");
-var args = require("./args.js"), food = require("./skyward-food.js");
+var args = require("./args.js"), food = require("./skyward-food.js"), routes = require("./skyward-routes.js");
 
 var PINS = path.join(__dirname, "skyward-pins.json");
 var QUICK = [4, 7, 11, 258], TICKS = 120000;
@@ -37,19 +38,24 @@ var LEDGER = "window.__skyLedger = { cuts: 0, boards: 0 };" +
 function audit(W, g) {
   var M = W.MAT, gw = g.gw, own = new Map(), overlap = 0, under = W.PL_UNDER;
   var decks = g.sites.filter(function (s) { return s.kind === "deck"; });
-  /* plan cells a deck and another site both claim (the floors of one stack, and a street, excepted) */
+  /* Catch a double claim within a deck as well as a shared cell between
+     sites. The meeting of two floors or street sections is allowed. */
   g.sites.forEach(function (s) {
     s.plan.forEach(function (e) {
       if (e.v === M.EMPTY) return;
       var o = own.get(e.i);
+      if (o === s && s.kind === "deck") overlap++;
       if (o && o !== s && (o.kind === "deck" || s.kind === "deck") &&
           !(o.kind === "deck" && s.kind === "deck" && (o.below === s.id || s.below === o.id || (s.joins || []).indexOf(o.id) >= 0 || (o.joins || []).indexOf(s.id) >= 0))) overlap++;
       own.set(e.i, s);
     });
   });
-  /* rungs and braces nobody's plan owns, in a tower's own air: two columns either side of a deck, from twelve rows over
-     it to its lowest foot */
-  var boxes = decks.map(function (s) { return [s.xa - 2, s.P - 12, s.xb + 2, Math.max(s.fy >= 0 ? s.fy : s.P, s.P + 2)]; }), orphans = 0;
+  /* Include the whole frame, even the outside rail of a ladder that
+     stands beyond the boards. Keep the two columns beside the deck. */
+  var boxes = decks.map(function (s) {
+    return [Math.min(s.xa - 2, s.x0 ?? s.xa), s.P - 12, Math.max(s.xb + 2, s.x1 ?? s.xb),
+      Math.max(s.y1 ?? s.P, s.fy ?? s.P, s.P + 2)];
+  }), orphans = 0;
   for (var i = 0; i < g.m.length; i++) {
     if ((g.m[i] !== M.LADDER && g.m[i] !== M.TRESTLE) || own.has(i)) continue;
     var ox = i % gw, oy = (i - ox) / gw;
@@ -94,6 +100,11 @@ function audit(W, g) {
   });
   return { decks: finished.length, orphans: orphans, overlap: overlap, missing: missing, wet: wet, hanging4: hanging4,
     airDecks: airDecks, airCols: airCols, touch: touch, touchUnder: touchUnder };
+}
+function auditComplete(a) {
+  return ["decks", "airDecks", "orphans", "overlap", "missing", "hanging4", "touch", "touchUnder"]
+    .every(k => Number.isInteger(a?.[k]) && a[k] >= 0) &&
+    a.hanging4 <= a.airDecks && a.airDecks <= a.decks && a.touchUnder <= a.touch;
 }
 function auditClean(a) { return !a.orphans && !a.overlap && !a.missing && !a.hanging4 && !a.touchUnder; }
 
@@ -149,7 +160,7 @@ function finishedFloors(sites) {
 }
 
 function village(spec) {
-  var traffic, firstDeckT = null, secondFloorT = null, stuckSky = [];
+  var traffic, winterRoutes, firstDeckT = null, secondFloorT = null, stuckSky = [];
   var W = null, know = {}, maxOpen = 0, visits = 0, onBridge = {}, bridgeT = null, sleep = { home: 0, away: 0, wHome: 0, wAway: 0 }, lives = food.watch(onTower);
   var res = require("./soak.js").worker(spec.seed, spec.ticks, spec.preset || "plain", {
     gw: spec.gw || 272,
@@ -157,6 +168,7 @@ function village(spec) {
       W = h.game;
       traffic = bridgeTraffic(W.MAT);
       h.watch(traffic.tick, { max: 1 });
+      if (spec.set === "one") winterRoutes = routes.watch(h);
       /* 80,000 lies between two ordinary samples. Time a finished
          deck, not the idea, a proposal, or a stack under construction. */
       if (spec.gw === 1088) h.watch(function (g) {
@@ -168,11 +180,16 @@ function village(spec) {
       /* Death attribution needs the whole soak, even in a village with more than 4000 news events. */
       h.eventMax = Infinity;
       if (!spec.on) h.eval("SKYWARD = false");
+      if (spec.maintenance === "none" || spec.maintenance === "feet") h.eval("SKY_SNOW = false");
+      if (spec.maintenance === "none" || spec.maintenance === "snow") h.eval("SKY_FEET = false");
       if (spec.ordinary) h.eval("VARIED_SEASONS = false");
       if (spec.ordinary || spec.mixedSeeds === false) h.eval("MIXED_SEEDS = false");
       if (spec.ordinary || spec.mixedSeeds === false || spec.seasonalPlants === false) {
         h.eval("SEASONAL_PLANTS = false; RAISED_BUILDINGS = false");
-        for (var rule of require("./loader.js").recordingRules) h.eval(rule.flag + " = false");
+        /* Build the historical layouts with today's brace plans. The
+           same audit and original pins apply even when two posts meet. */
+        for (var rule of require("./loader.js").recordingRules)
+          if (rule.flag !== "SKY_BRACES") h.eval(rule.flag + " = false");
       }
       h.eval(LEDGER);
     },
@@ -216,6 +233,7 @@ function village(spec) {
       var g = h.g, decks = g.sites.filter(function (s) { return s.kind === "deck"; });
       var done = decks.filter(function (s) { return s.done; });
       out.spec = { seed: spec.seed, ticks: spec.ticks, gw: spec.gw || 272, on: !!spec.on, jitter: spec.jitter || 0, teach: spec.teach || 0, preset: spec.preset || "plain" };
+      if (spec.maintenance) out.spec.maintenance = spec.maintenance;
       out.storeyT = know.storey == null ? null : know.storey;
       out.deckT = know.deck == null ? null : know.deck;
       out.firstDeckT = firstDeckT;
@@ -232,6 +250,7 @@ function village(spec) {
       });
       out.skyHomes = homes.length;
       out.sleep = sleep;
+      if (winterRoutes) out.winterRoutes = winterRoutes;
       out.ledger = h.eval("window.__skyLedger");
       out.audit = audit(W, g);
       out.causes = { ...g.causes };
@@ -330,7 +349,7 @@ function quick(jobs) {
 }
 
 /* -------------------------------------------------------------------
-   the full soak: the tables of §4 and gates A to H, L, M, N (§7.3)
+   the full soak: the tables of §4 and gates of §7.3 and §8
    ------------------------------------------------------------------- */
 function fullSpecs() {
   var out = [], s, j;
@@ -377,7 +396,7 @@ function gates(rs) {
   /* D */
   var falls = sum(on, function (r) { return r.falls; }), fzOn = sum(on, c("freeze")), fzOff = sum(off, c("freeze")), allOn = sum(on, notOld), allOff = sum(off, notOld), stOn = sum(on, c("starve"));
   var stOff = sum(off, c("starve"));
-  var complete = food.matched(rs, fullSpecs());
+  var expected = fullSpecs(), complete = food.matched(rs, expected);
   gate("D", complete && !falls && fzOn <= fzOff + spread(c("freeze")) && allOn <= allOff + spread(notOld) && stOn <= Math.min(9, stOff),
     (complete ? "" : "incomplete one-screen comparison; ") + falls + " falls; freezing " + fzOn + " against " + fzOff + " (spread " + spread(c("freeze")) + "); all but old age " + allOn + " against " + allOff + " (spread " + spread(notOld) + "); starving " + stOn + " against " + stOff + " (limit " + Math.min(9, stOff) + ")");
   /* E */
@@ -394,15 +413,20 @@ function gates(rs) {
   gate("G", !odd && !inv.length, odd + " villages with cane boards other than four a pole; " + inv.length + " stopped on an invariant" +
     inv.map(r => " (" + r.set + " " + r.spec.seed + "/" + r.spec.jitter + (r.spec.on ? " on" : " off") + " " + r.stop.id + " at " + r.stop.tick + ")").join(""));
   /* H */
+  var sets = new Set(expected.map(s => s.set));
+  var finished = [...sets].every(set => food.matched(rs, expected, set));
+  var audited = finished && rs.every(r => auditComplete(r.audit));
   var wideClean = function (a) { return !a.orphans && !a.overlap && !a.missing && !a.touchUnder; };
-  var dirty = rs.filter(function (r) { return r.spec.on && r.audit && r.set !== "early" && !(r.set === "wide" ? wideClean(r.audit) : auditClean(r.audit)); });
+  var dirty = rs.filter(r => r.spec.on && (!r.audit || !(r.set === "wide" ? wideClean(r.audit) : auditClean(r.audit))));
   var hangW = function (o) { return sum(pick("wide", o), function (r) { return r.audit && r.audit.hanging4; }); };
   var dOn = sum(on, function (r) { return r.audit && r.audit.decks; }), aOn = sum(on, function (r) { return r.audit && r.audit.airDecks; });
   var dOff = sum(off, function (r) { return r.audit && r.audit.decks; }), aOff = sum(off, function (r) { return r.audit && r.audit.airDecks; });
   var tOn = sum(on, function (r) { return r.audit && r.audit.touch; }), tOff = sum(off, function (r) { return r.audit && r.audit.touch; });
   var hangEarly = function (o) { return sum(pick("early", o), function (r) { return r.audit && r.audit.hanging4; }); };
-  gate("H", !dirty.length && aOn <= 0.15 * dOn && aOn / Math.max(1, dOn) <= aOff / Math.max(1, dOff) + 1e-9 && tOn / Math.max(1, dOn) <= tOff / Math.max(1, dOff) + 1e-9 && hangEarly(true) <= hangEarly(false) && hangW(true) <= hangW(false),
-    dirty.length + " villages with an audit finding" + (dirty.length ? " (" + dirty.map(function (r) { return r.set + " " + r.spec.seed + "/" + r.spec.jitter; }).join(", ") + ")" : "") +
+  gate("H", audited && !dirty.length && 20 * aOn < dOn &&
+    aOn / dOn <= aOff / Math.max(1, dOff) && tOn / dOn <= tOff / Math.max(1, dOff) &&
+    hangEarly(true) <= hangEarly(false) && hangW(true) <= hangW(false),
+    (audited ? "" : "incomplete audit; ") + dirty.length + " villages with an audit finding" + (dirty.length ? " (" + dirty.map(function (r) { return r.set + " " + r.spec.seed + "/" + r.spec.jitter; }).join(", ") + ")" : "") +
     "; air under a foot " + aOn + " of " + dOn + " decks against " + aOff + " of " + dOff + "; touches " + tOn + " against " + tOff + "; early starts hanging " + hangEarly(true) + " against " + hangEarly(false) + "; wide hanging " + hangW(true) + " against " + hangW(false));
   /* J */
   /* A complete walk on a short span can fall between two 30-tick samples. */
@@ -411,7 +435,7 @@ function gates(rs) {
     crossed.map(function (r) { return "seed " + r.spec.seed + " run " + (r.spec.jitter + 1) + ": " + r.walks; }).join(", ") + ")");
   /* K (raised in milestone 3) */
   var wOn = pick("wide", true), wOff = pick("wide", false);
-  var widePairs = food.matched(rs, fullSpecs(), "wide");
+  var widePairs = food.matched(rs, expected, "wide");
   var wfz = sum(wOn, c("freeze")), baseFz = sum(wOff, c("freeze")), wst = sum(wOn, c("starve"));
   gate("K", widePairs && wOn.every(r => r.deckT != null && r.decks >= 1 && r.floors >= 1 &&
       r.firstDeckT > 0 && r.firstDeckT <= WIDE_DECK_BY && r.falls === 0 && r.stuckSky?.length === 0) &&
@@ -426,10 +450,12 @@ function gates(rs) {
   gate("L", eOn.length && eOn.every(function (r) { return r.decks >= 5 && r.floors >= 4; }) && eOn.every(function (r) { var o = eOff.filter(function (q) { return q.spec.seed === r.spec.seed; })[0]; return !o || c("freeze")(r) <= c("freeze")(o) + 2; }),
     eOn.map(function (r) { var o = eOff.filter(function (q) { return q.spec.seed === r.spec.seed; })[0] || {}; return "seed " + r.spec.seed + ": " + r.decks + " decks, " + r.floors + " floors, freezing " + c("freeze")(r) + " against " + c("freeze")(o); }).join("; "));
   /* M */
-  var pre = rs.filter(function (r) { return r.set === "rich" || r.set === "chaos"; }), preBad = pre.filter(function (r) { return r.spec.on && (r.stop || r.threw || r.timeout); });
+  var trouble = r => r.stop || r.threw || r.timeout ||
+    (r.spec.on && (r.falls !== 0 || r.causes?.fall || r.causes?.chute));
+  var pre = rs.filter(r => r.set === "rich" || r.set === "chaos"), preBad = pre.filter(r => r.spec.on && trouble(r));
   var stP = function (o) { return sum(pre.filter(function (r) { return r.spec.on === o; }), function (r) { return (r.stuck || []).length; }); };
   var tc = pick("taught chaos", true), tcOff = pick("taught chaos", false);
-  var tcBad = tc.concat(tcOff).filter(function (r) { return r.threw || r.timeout || r.stop; });
+  var tcBad = tc.concat(tcOff).filter(trouble);
   gate("M", !preBad.length && stP(true) <= stP(false) && !tcBad.length,
     preBad.length + " preset villages in trouble; stuck " + stP(true) + " against " + stP(false) + "; taught chaos failures " + tcBad.length);
   /* N. Each village runs in its own process. Keep the elapsed-time
@@ -443,6 +469,16 @@ function gates(rs) {
     "at most " + open + " unfinished decks at once; " + (timed ?
       "CPU " + (cpuOn / 1e6).toFixed(0) + "s against " + (cpuOff / 1e6).toFixed(0) + "s, elapsed " +
       (msOn / 1000).toFixed(0) + "s against " + (msOff / 1000).toFixed(0) + "s" : "incomplete timing comparison"));
+  /* O. Ladder access in winter (§4.10, §8). */
+  var winter = routes.totals(on);
+  gate("O", complete && winter && winter.floors > 0 && 10 * winter.connected >= 9 * winter.floors,
+    complete && winter ? winter.connected + " of " + winter.floors + " winter floors reached both ways by steps and ladders" :
+      "incomplete winter route comparison");
+  /* P. The old trial lost 21 people in a single village. Check each
+     enabled village, including the early starts, wide valleys and presets. */
+  var worstDrown = Math.max(0, ...rs.filter(r => r.spec.on).map(c("drown")));
+  gate("P", finished && worstDrown <= 3,
+    (finished ? "" : "incomplete comparison; ") + "most drownings in one SKYWARD village " + worstDrown + " (limit 3)");
   return G;
 }
 function table(rs) {
@@ -455,13 +491,14 @@ function table(rs) {
       a(on, function (r) { return r.decks; }).padEnd(16) + a(on, function (r) { return r.bridges + "·" + r.walks; }).padEnd(20) + a(on, function (r) { return r.skyHomes; }).padEnd(20) + a(off, nob) + "; " + a(on, nob));
   }
 }
-function full(jobs, repin) {
+function full(jobs, repin, maintenance) {
   var specs = fullSpecs();
+  if (maintenance) for (var s of specs) s.maintenance = maintenance;
   if (repin) specs.push(...pinnedVillages());
   runAll(specs, jobs, function (rs) {
     var pinned = repin ? rs.splice(-QUICK.length) : [];
     rs.forEach(function (r, i) { r.set = specs[i].set; r.spec = r.spec || specs[i]; });
-    console.log("PLEASAND skyward · full · " + rs.length + " villages");
+    console.log("PLEASAND skyward · full · " + rs.length + " villages · maintenance " + (maintenance || "both"));
     table(rs);
     console.log(food.report(rs));
     var G = gates(rs), failed = G.filter(function (q) { return !q.ok; });
@@ -487,13 +524,17 @@ function full(jobs, repin) {
 function main() {
   var opts = args.parseArgs(process.argv.slice(2));
   if (opts.worker) return process.stdout.write(JSON.stringify(village(JSON.parse(String(opts.worker)))) + "\n");
+  if ("maintenance" in opts && (!opts.full || opts.quick || opts.repin || !["none", "snow", "feet", "both"].includes(opts.maintenance))) {
+    console.error("use --maintenance none|snow|feet|both with --full only");
+    process.exit(2);
+  }
   var jobs = Math.max(1, args.num(opts.jobs, Math.min(12, os.availableParallelism ? os.availableParallelism() : os.cpus().length)));
   if (opts.quick) return quick(jobs);
-  if (opts.full || opts.repin) return full(jobs, !!opts.repin);
-  console.log("usage: node harness/skyward.js --quick | --full | --repin [--jobs N]");
+  if (opts.full || opts.repin) return full(jobs, !!opts.repin, opts.maintenance);
+  console.log("usage: node harness/skyward.js (--quick | --full [--maintenance none|snow|feet|both] | --repin) [--jobs N]");
   process.exit(2);
 }
 
 if (require.main === module) main();
 
-module.exports = { gates: gates, audit: audit, auditClean: auditClean, onTower: onTower, village: village, hardFails: hardFails, bridgeTraffic: bridgeTraffic, finishedFloors };
+module.exports = { gates, audit, auditClean, onTower, village, hardFails, bridgeTraffic, finishedFloors, fullSpecs };

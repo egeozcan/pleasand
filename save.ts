@@ -604,6 +604,9 @@ function saveDecodeWorld(src, version: number) {
   if (st && ("pumps" in st || "pumpDraft" in st)) pumpValidate(st);
   if (!st || !st.m) return st;
   if (version < 3 && HUT_THATCH) saveHutRoofs(st);
+  if (SKYWARD && SKY_BRACES && Array.isArray(st.sites)) for (var s of st.sites) {
+    if (s?.kind === "deck" && Array.isArray(s.plan)) s.plan = plBraces(s.plan);
+  }
   if (version !== 1) return st;
   function loose(i: number) {
     if (st.m[i] !== MAT.STONE) return;

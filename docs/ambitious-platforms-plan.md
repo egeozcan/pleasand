@@ -1053,6 +1053,14 @@ at width 272, paired by seed and extra draws. Death events must account for the 
 The full soak compares food supplies and crops in matching surveys and reports the last 3,000 ticks of work
 for each starvation. See [the field measurements](skyward-results.md#hunger-and-the-field-cycle).
 
+**Winter access and erosion (#12).** Gate O follows walking and ladder moves in both directions
+at ticks 60,000 and 100,000. At least 90% of the finished floors in those surveys must have a
+round trip to the ground. Gate H now requires fewer than 5% of the finished decks at one screen
+to have air under a foot. It also checks for two claims on one cell within a single deck.
+Gate M rejects a fatal fall in any preset with SKYWARD on, including taught `chaos`.
+Gate P checks that no SKYWARD village loses more than three people to drowning across all six
+groups of runs. See [the separate measurements](skyward-results.md#winter-ladders-and-eroding-banks).
+
 Gates J and K are deliberately low and say so. At one-screen width the ground decides whether a village has two
 stacks (§4.9, §9). In wide valleys the measured rule set starts late (§4.7); gate K holds what it does do in
 place until Milestone 3 has a rule set that does more without costing lives.

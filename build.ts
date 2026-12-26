@@ -1198,7 +1198,7 @@ function bTaskBuild(g: Game, p: Peasant, k: Task) {
        ladder: mines.ts): down it they go */
     if (y > fy + reachDown && Math.abs(dx) <= reachX + 2) {
       for (var ld = -1, lx2 = fx - 2; lx2 <= fx + 2 && ld < 0; lx2++) ld = bLadderMid(g, lx2, fy + 1);
-      if (ld >= 0 && bClimbStart(g, p, ld, 1)) return true;
+      if (ld >= 0 && bWorkDown(g, ld, fy, y - reachDown) && bClimbStart(g, p, ld, 1)) return true;
     }
     /* (and the way to the top of that shaft, the lip of rock beside the ladder, when there is nowhere nearer to stand) */
     var shaft = s.kind === "tunnel" && s.lv ? bSite(g, s.of) : null;
@@ -2046,6 +2046,18 @@ function bLadderReaches(g: Game, cx: number, fy: number, wy: number, reachUp = B
   var top = bLadderTop(g, cx, fy);
   return wy >= top - reachUp && wy <= top + reachDown;
 }
+/* A flight between floors stops on the lower boards. If the work is
+   farther down still, let the builder follow the route across those
+   boards. Otherwise every step past the ladder puts them back on it. */
+function bWorkDown(g: Game, cx: number, fy: number, target: number) {
+  if (!SKYWARD || !SKY_SAFETY || !g.know.deck) return true;
+  while (fy < target && pCell(g, cx, fy + 1) === MAT.LADDER) fy++;
+  return fy >= target || !pGround(g, cx, fy) ||
+    !g.sites.some(s => s.kind === "deck" && s.below && s.lad === cx && s.fy === fy);
+}
+function bLadderBottom(g: Game, cx: number, fy: number) {
+  return pCell(g, cx, fy + 1) !== MAT.LADDER && pGround(g, cx, fy);
+}
 function bClimbStart(g: Game, p: Peasant, cx: number, dir: number, sand?: boolean) {
   /* (never onto a ladder whose column is solid where their body would be: snapped into a wall, and buried. a ladder's
      cells say where its middle is; one that says wrong puts them in the wall beside it. the great works' villages:
@@ -2061,6 +2073,13 @@ function bClimbStart(g: Game, p: Peasant, cx: number, dir: number, sand?: boolea
       if (Math.abs(dx) !== 2 || !bSandStep(g, cx, fy + 1, dx / 2)) return false;
       p.y++;
     }
+  }
+  /* A side rail may go farther down a slope than the middle. Do not
+     start a descent that would let go on the very next tick. */
+  if (dir > 0 && SKYWARD && SKY_SAFETY && g.know.deck) {
+    var row = Math.floor(p.y) + 1;
+    if (bLadderBottom(g, cx, row - 1) &&
+        (bLadderMid(g, cx - 1, row) === cx || bLadderMid(g, cx + 1, row) === cx)) return false;
   }
   p.climb = { x: cx, dir: dir, t: 0, y0: p.y, stuck: 0 };
   p.x = cx + 0.5; p.jumping = false; p.falling = false; p.idle = 0;
@@ -2137,7 +2156,7 @@ function bClimbStep(g: Game, p: Peasant) {
       if (c.stuck === 61) { p.ladNo = p.ladNo || {}; p.ladNo[cx] = g.tick + B_LADNO; if (p.nav) p.nav.t = -1e9; }
     }
   } else {
-    if (pGround(g, cx, fy) && !(pCell(g, cx, fy + 1) === MAT.LADDER)) { p.climb = null; return; }
+    if (bLadderBottom(g, cx, fy)) { p.climb = null; return; }
     if (pCell(g, cx, fy + 1) === MAT.LADDER || pCell(g, cx, fy) === MAT.LADDER) p.y += sp;
     else p.climb = null;   /* the bottom of it is in mid-air: drop */
   }

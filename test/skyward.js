@@ -12,6 +12,7 @@
 const H = require("../harness");
 const SKY = require("../harness/skyward.js");
 const foodSurvey = require("../harness/skyward-food.js");
+const routes = require("../harness/skyward-routes.js");
 module.exports = function (test, check, sim) {
   function act(w, s, what) { w.curDo(w.g, "cur:" + what + ":s:" + s.id); }
   function finish(w, s) {
@@ -45,6 +46,519 @@ module.exports = function (test, check, sim) {
   }
   function decks(g) { return g.sites.filter(s => s.kind === "deck"); }
 
+  /* The stone was level at row 112 when the platform was built. */
+  function erode(T, x, depth, ground = T.M.SAND) {
+    for (let k = 0; k < depth; k++) T.put(x, 112 + k, T.M.EMPTY);
+    T.put(x, 112 + depth, ground);
+    if (ground === T.M.SAND) T.put(x, 113 + depth, T.M.STONE);
+  }
+
+  test("skyward: a newcomer walks in on settled ground, even with snow falling past a high room", () => {
+    let { w, g, M, put } = town(-1, 0), x = 4;
+    g.sites.push({ kind: "house", done: true, y1: 46 });
+    for (let material of [M.SNOW, M.SAND]) {
+      put(x, 22, material);
+      put(x, 23, material);
+      w.eval("SKY_SAFETY = false");
+      check(w.pArriveY(g, x) === 22, "did not reproduce the high arrival");
+      w.eval("SKY_SAFETY = true");
+      check(w.pArriveY(g, x) === 112 && w.pFirstGround(g, x) === -1, "picked a falling cell");
+      put(x, 24, M.STONE);
+      check(w.pArriveY(g, x) === 22 && w.pFirstGround(g, x) === 22, "lost a settled ledge");
+      put(x, 24, M.EMPTY);
+    }
+  });
+
+  test("skyward: a side rail below the centre is no way down for a builder", () => {
+    for (let d of [-1, 1]) {
+      let T = town(d), { w, g, base, p } = T;
+      let x = base.lad, floor = base.fy;
+      erode(T, x + d, 1);
+      w.skyStep(g);
+      finish(w, base);
+      check(w.bLadderMid(g, x + d, floor + 1) === x, "no longer rail");
+      stand(p, x, floor);
+      check(!w.bLadderDown(g, p, x + d, floor) && !p.climb, "started a descent from the bottom");
+      w.eval("SKY_SAFETY = false");
+      check(w.bLadderDown(g, p, x + d, floor), "lost the old descent");
+      w.eval("SKY_SAFETY = true");
+      stand(p, x, floor - 1);
+      check(w.bLadderDown(g, p, x + d, floor - 1), "missed a real centre rung");
+    }
+  });
+
+  test("skyward: the way through a narrow hatch with water over it is down the ladder", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, base, put } = town(d);
+      let x = base.lad, y = base.P - 1;
+      put(x + 2 * d, y + 1, M.PLANK);
+      for (let dx = -2; dx <= 2; dx++) put(x + dx, y, M.WATER);
+      function ways() {
+        let moves = [];
+        w.navEdges(g, x + d, y, (a, b, cost, move) => {
+          if (a === x && b === base.fy) moves.push(move);
+        });
+        return moves;
+      }
+      w.eval("SKY_SAFETY = false");
+      check(ways().includes(w.NAV_DROP), "missing the old shortcut");
+      w.eval("SKY_SAFETY = true");
+      let moves = ways();
+      check(moves.includes(w.NAV_LADDER) && !moves.includes(w.NAV_DROP), "walked back and forth over the hatch");
+      put(x, y, M.EMPTY);
+      check(ways().includes(w.NAV_DROP), "closed a dry hatch");
+      put(x, y, M.WATER);
+      put(x + 2 * d, y + 1, M.EMPTY);
+      check(ways().includes(w.NAV_DROP), "closed the open end of a deck");
+    }
+  });
+
+  test("skyward: after the thaw take the lift down instead of paddling across its head", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, p, put } = town(-1, 0);
+      stand(p, 160, 111);
+      check(w.mPlanTower(g, p), "no lookout");
+      finish(w, g.sites.at(-1));
+      check(w.mPlanLift(g, p), "no lift");
+      let lift = finish(w, g.sites.at(-1)), x = lift.col, y = lift.top - 1;
+      let down = () => w.navFind(g, x + d, y, (a, b) => a === x && b === lift.bot, x, lift.bot, 12000)?.[0].m;
+      check(down() === w.NAV_DROP, "lost the dry shortcut");
+      for (let a = x - 2; a <= x + 2; a++) for (let b = y; b >= y - 2; b--)
+        if (w.pCell(g, a, b) === M.EMPTY) put(a, b, M.WATER);
+      w.eval("SKY_SAFETY = false");
+      check(down() === w.NAV_DROP, "missing the old shortcut");
+      w.eval("SKY_SAFETY = true");
+      check(down() === w.NAV_LADDER, "tried to fall through the flooded shaft");
+      stand(p, x + d, y);
+      Object.assign(p, { dir: -d, hunger: 15000, ropeCD: 3000 });
+      put(x + 10 * d, 111, M.BREAD);
+      check(w.pFoodTask(g, p) && p.task.kind === "eat", "missed the loaf below");
+      for (let t = 0; t < 600 && p.hunger >= 15000 && !p.dead; t++) sim.step(w, 1);
+      check(!p.dead && p.hunger < 15000 && p.y === 111, "still at the head of the lift");
+    }
+  });
+
+  test("skyward: builders cross the lower landing when the work is farther down", () => {
+    for (let d of [-1, 1]) {
+      let T = town(d), { w, g, M, base, p } = T;
+      let upper = floorOn(T, base), x = upper.lad, y = upper.fy;
+      let col = x + d * 4;
+      let job = w.bNew(g, "lamp", p, [w.bE(g, col, 111, M.PLANK, 1)], [col, 111, col, 111]);
+      function start() {
+        stand(p, x, y - 2);
+        p.boards = 2;
+        p.task = { kind: "build", site: job.id, t: 0, act: 0, idle: 0, wait: 0 };
+        w.bTaskBuild(g, p, p.task);
+      }
+      w.eval("SKY_SAFETY = false");
+      start();
+      check(p.climb?.dir === 1, "did not reproduce the short descent");
+      w.eval("SKY_SAFETY = true");
+      start();
+      check(!p.climb, "took a short flight instead of walking across to the ground ladder");
+      check(w.bWorkDown(g, x, y - 2, y), "work within reach at the foot of the ladder");
+    }
+  });
+
+  test("skyward: a swimmer can breathe at the ladder in a flooded gallery", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, put, p } = town(-1, 0), x = 90;
+      for (let y = 100; y <= 111; y++) {
+        put(x - 3 * d, y, M.STONE);
+        for (let k = -2; k <= 0; k++) put(x + k * d, y, M.LADDER);
+        for (let k = 1; k <= 6; k++) put(x + k * d, y, y < 102 ? M.STONE : M.WATER);
+        put(x + 7 * d, y, M.STONE);
+      }
+      let at = x + 5 * d, air = no => w.pAirDir(g, at, 110, no || 0);
+      for (let flag of ["SKYWARD", "SKY_SAFETY", "HARDY"]) {
+        w.eval(flag + " = false");
+        check(!air(), "found the dry shaft with " + flag + " off");
+        w.eval(flag + " = true");
+      }
+      check(air() === -d && !air(-d), "wrong way to the ladder or ignored a blocked route");
+      for (let v of [M.STONE, M.ACID]) {
+        put(x + 2 * d, 106, v);
+        check(!air(), "swam through a hazard");
+        put(x + 2 * d, 106, M.WATER);
+      }
+      for (let k = -2; k <= 0; k++) put(x + k * d, 103, M.WATER);
+      check(!air(), "a flooded ladder gave air");
+      for (let k = -2; k <= 0; k++) put(x + k * d, 103, M.LADDER);
+      stand(p, at, 110);
+      p.breath = 180;
+      for (let t = 0; t < 180 && !p.dead && p.breath < w.P_BREATH; t++) sim.step(w, 1);
+      check(!p.dead && p.breath === w.P_BREATH, "the swimmer never caught breath");
+    }
+  });
+
+  test("skyward: a bank rising under a bridge can hide the surface from a swimmer", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, put, p } = town(-1, 0), x = 90;
+      for (let y = 100; y <= 111; y++) {
+        put(x - 2 * d, y, M.STONE);
+        for (let k = -1; k <= 6; k++) put(x + k * d, y, y < 102 ? M.PLANK : M.WATER);
+        for (let k = 7; k <= 12; k++) put(x + k * d, y, y < 102 ? M.EMPTY : y < 109 ? M.WATER : M.STONE);
+        put(x + 13 * d, y, M.STONE);
+      }
+      let air = no => w.pAirDir(g, x, 110, no || 0);
+      w.eval("SKY_SAFETY = false");
+      check(!air(), "the bank was low enough to see past");
+      w.eval("SKY_SAFETY = true");
+      check(air() === d && !air(d), "missed the shallows or ignored a blocked way");
+      for (let y = 102; y <= 111; y++) put(x + 3 * d, y, M.STONE);
+      check(!air(), "swam through a wall");
+      for (let y = 102; y <= 111; y++) put(x + 3 * d, y, M.WATER);
+      stand(p, x, 110);
+      p.breath = 180;
+      for (let t = 0; t < 180 && !p.dead && p.breath < w.P_BREATH; t++) sim.step(w, 1);
+      check(!p.dead && p.breath === w.P_BREATH, "did not swim out from under the bridge");
+    }
+  });
+
+  test("skyward: builders let a suspended ground ladder down to the bank, one paid rung at a time", () => {
+    for (let d of [-1, 1]) {
+      let T = town(d, 27), { w, g, M, base: s, p } = T;
+      let first = s.plan.length;
+      for (let k = -1; k <= 1; k++) erode(T, s.lad + k, 4 + k * d);
+      check(SKY.audit(w, g).hanging4 === 1 && !w.bNext(g, s, null), "the gap isn't under a finished ladder");
+      p.sleep = 300;  // no new floor in the intervening look
+      g.tick += 300;
+      w.skyStep(g);
+      check(decks(g).length === 1 && s.done && s.plan.length === first, "opened early");
+      p.sleep = 0;
+      g.tick += 300;
+      w.skyStep(g);
+      let add = s.plan.slice(first);
+      check(!s.done && s.repair && s.last === g.tick && add.length === 12, "did not reopen the whole flight");
+      check(s.fy === 116 && s.y1 === 116, "the plan still ends above the bank");
+      check(add.every(e => e.v === M.LADDER && g.m[e.i] === M.EMPTY && g.bmark[e.i] &&
+        e.a === e.i % g.gw - s.lad + 1 && e.drive && e.rd === w.PL_DIG), "free, unclaimed or crooked rung");
+      check(Math.abs(w.bNeed(g, s, "wood") - 4) < 1e-5, "wood bill");
+      w.skyStep(g);
+      check(s.plan.length === first + 12, "counted the same air twice");
+      s.stock = { wood: 4 };
+      for (let k = 0; k < add.length; k++) {
+        let e = w.bNext(g, s, null);
+        check(e && add.includes(e), "the new rung was missing from the work list");
+        w.bPlace(g, s, e, p);
+      }
+      check(w.bFinished(g, s) && Math.abs(s.stock.wood) < 1e-5, "ladder unfinished or wood unspent");
+      w.bFinish(g, s, p);
+      for (let k = -1; k <= 1; k++) {
+        let x = s.lad + k, y = 116 + k * d;
+        check(w.pCell(g, x, y - 1) === M.LADDER && w.pCell(g, x, y) === M.SAND, "buried or short rung");
+      }
+      check(!SKY.audit(w, g).airDecks && w.curWhole(g, s), "still hanging");
+      w.curRaze(g, s);
+      check(!add.some(e => g.bmark[e.i]), "a razed foot still owns the bank");
+    }
+  });
+
+  test("skyward: a shallow gap gets time to settle and a repair waits for food and the other floor", () => {
+    let T = town(), { g, w, base: s, p } = T;
+    let n = s.plan.length;
+    erode(T, s.lad - 1, 1);
+    erode(T, s.lad, 1);
+    s.last = g.tick - 600;
+    check(!w.skyLowerFeet(g, s, g.sites.indexOf(s)), "no time to settle");
+    check(s.done && s.plan.length === n && s.y1 === 111, "reopened a new floor over a loose row");
+    g.tick += 600;
+    p.hunger = 2 * w.P_HUNGRY;
+    w.skyStep(g);
+    check(s.done && s.plan.length === n, "took the only worker away from food");
+    p.hunger = 0;
+    let next = w.plCommit(g, null, w.loftPlan(g, s, "home", true));
+    w.skyStep(g);
+    check(s.done && s.plan.length === n && !next.done, "started a second job");
+    finish(w, next);
+    w.skyStep(g);
+    check(s.repair && s.plan.length === n + 2, "failed to extend the rails when the builders were free");
+  });
+
+  test("skyward: an idle first cane bed can wait out the frost over one row of air", () => {
+    for (let why of ["thaw", "deeper", "second bed"]) {
+      let T = town(-1, 0), { w, g } = T;
+      function make(x) {
+        let s = w.plCommit(g, null, w.plPlan(g, x, 19, -1, true, {}, 100));
+        s.cane = true;
+        return finish(w, s);
+      }
+      let s = make(110), n = s.plan.length;
+      g.tick += w.SKY_REST;
+      g.seasonStart = g.tick - w.SEASON_TICKS;
+      erode(T, s.lad, 1);
+      let repair = () => w.skyLowerFeet(g, s, g.sites.indexOf(s));
+      check(!repair() && s.done && s.plan.length === n, "spent the first boards in winter");
+      if (why === "thaw") g.seasonStart = g.tick;
+      if (why === "deeper") erode(T, s.lad, 2);
+      if (why === "second bed") make(180);
+      check(repair() && s.repair && s.plan.length > n, "kept waiting after " + why);
+    }
+  });
+
+  test("skyward: a post follows eroded ground without touching its neighbour or a field", () => {
+    let T = town(-1, 27), { w, g, M, base: s, p } = T;
+    let x = s.plan.find(e => e.v === M.TRESTLE).i % g.gw;
+    let first = s.plan.length, fy = s.fy;
+    erode(T, x, 6, M.STONE);
+    erode(T, x + 1, 2, M.CROP);
+    w.skyStep(g);
+    let add = s.plan.slice(first);
+    check(s.repair && s.y1 === 117 && s.fy === fy && add.length === 6, "post or ladder depth");
+    check(add.every(e => e.i % g.gw === x && e.v === M.TRESTLE && e.a === 0 && e.ph === w.PL_PH_TOP &&
+      e.drive && e.rd === w.PL_LEG + 1 && g.bmark[e.i]), "lost the post's shape or reach");
+    check(w.bNeed(g, s, "wood") === 3 && w.pCell(g, x + 1, 114) === M.CROP, "dug up a field or gave away wood");
+    s.stock = { wood: 3 };
+    for (let e of add) w.bPlace(g, s, e, p);
+    check(w.bFinished(g, s) && w.pCell(g, x, 117) === M.TRESTLE && w.pCell(g, x, 118) === M.STONE, "missed the new bank");
+    w.bFinish(g, s, p);
+    g.tick += 600;
+    w.skyStep(g);
+    check(s.done && s.plan.length === first + 6, "reopened a sound post");
+    check(!SKY.audit(w, g).orphans, "an owned brace counted as a stray");
+    s.plan.pop();
+    check(SKY.audit(w, g).orphans === 1, "the audit missed a loose brace below the last rung");
+  });
+
+  test("skyward: a builder on the boards can lower even the longest post to the new bank", () => {
+    let T = town(-1, 0), { w, g, M, p } = T;
+    let r = w.plPlan(g, 110, 19, -1, true, {}, 112 - w.PL_LEG);
+    let s = finish(w, w.plCommit(g, null, r)), n = s.plan.length;
+    let x = s.plan.find(e => e.v === M.TRESTLE).i % g.gw;
+    erode(T, x, 6, M.STONE);
+    stand(p, x, s.P - 1);
+    check(w.skyLowerFeet(g, s, g.sites.indexOf(s)) && s.plan.length === n + 6, "no repair");
+    s.stock = { wood: 3 };
+    for (let e of s.plan.slice(n)) {
+      check(w.bNext(g, s, p) === e && w.bReach(g, p, e), "brace out of reach from the deck");
+      w.bPlace(g, s, e, p);
+    }
+    check(w.bFinished(g, s) && w.pCell(g, x, 117) === M.TRESTLE, "failed to finish the repair");
+  });
+
+  test("skyward: feet wait for a short dry gap, an intact frame and a clear claim", () => {
+    let T = town(), { w, g, M, base: s, put } = T;
+    let x = s.lad, n = s.plan.length, mark = 113 * g.gw + x;
+    T.p.sleep = 300;  // keep this the only deck while the bank changes
+    function refused(why) {
+      w.skyStep(g);
+      check(decks(g).length === 1 && s.done && !s.repair && s.plan.length === n && s.fy === 111 && s.y1 === 111 && !g.bmark[mark], why);
+    }
+    for (let ground of [M.WATER, M.LAVA, M.ICE, M.SNOW, M.PACKSNOW, M.ASH, M.SAPLING, M.CROP, M.DRAIN, M.BREAD, M.MUD]) {
+      erode(T, x, 3, ground);
+      refused("built on " + ground);
+    }
+    erode(T, x, 7);
+    refused("went too deep");
+    erode(T, x, 3);
+    for (let below of [M.EMPTY, M.WATER]) {
+      put(x, 116, below);
+      refused("rested a rung on falling sand");
+    }
+    put(x, 116, M.STONE);
+    put(x, 113, M.WATER);
+    refused("drove a new rung into a puddle");
+    put(x, 113, M.EMPTY);
+    g.bmark[mark + g.gw] = 1;
+    refused("took a marked cell");
+    g.bmark[mark + g.gw] = 0;
+    let claim = w.bNew(g, "tunnel", null, [w.bE(g, x, 113, M.EMPTY, 1)], [x, 113, x, 113]);
+    refused("filled another plan's empty cell");
+    g.sites.splice(g.sites.indexOf(claim), 1);
+    let kiln = w.bNew(g, "furnace", null, [w.bE(g, x + 1, 113, M.BRICK, 1)], [x + 1, 113, x + 1, 113]);
+    refused("brushed up against a furnace");
+    w.bRemove(g, g.sites.indexOf(kiln));
+    put(x, 111, M.EMPTY);
+    refused("extended a missing rung");
+    put(x, 111, M.LADDER);
+    put(s.xb, 114, M.EMBER);
+    refused("reserved a foot when the inspection was deferred");
+    put(s.xb, 114, M.EMPTY);
+    for (let key of ["handH", "handD", "handX", "burning", "below", "span"]) {
+      s[key] = 1;
+      refused(key);
+      delete s[key];
+    }
+    w.eval("SKY_FEET = false");
+    refused("old recording");
+    w.eval("SKY_FEET = true; SKYWARD = false");
+    w.plStep(g);
+    check(s.done && s.plan.length === n, "flag off");
+    T.p.sleep = 0;
+    w.eval("SKYWARD = true");
+    w.plStep(g);
+    check(!s.done && s.repair && s.plan.length === n + 3, "never tried again");
+  });
+
+  test("skyward: two posts meeting at the far end of a plot share the same column of braces", () => {
+    let { w, g, M } = town(1, 0);
+    let r = w.plPlan(g, 120, 19, 1, false, {}, 100);
+    check(r.legs.length === 2 && r.legs[0].x === r.legs[1].x + 1, "posts do not meet");
+    w.eval("SKY_BRACES = false");
+    let old = w.plFrame(g, r, M.PLANK);
+    w.eval("SKY_BRACES = true");
+    let s = finish(w, w.plCommit(g, null, r));
+    check(old.length - s.plan.length === 11 && SKY.auditClean(SKY.audit(w, g)), "two claims to a brace");
+    s.plan = old;
+    let save = w.saveDocument(g);
+    w.saveLoad(g, save);
+    let post = w.bSite(g, s.id).plan.filter(e => e.v === M.TRESTLE);
+    check(post.length === 33 && post.every(e => g.m[e.i] === e.v && g.bmark[e.i]), "damaged an existing support");
+    check(SKY.auditClean(SKY.audit(w, g)), "loaded both claims");
+    let outer = w.bSite(g, s.id), rail = outer.plan.findIndex(e => e.v === M.LADDER && e.i % g.gw === outer.xb + 3);
+    check(rail >= 0, "missing the outside rail");
+    outer.plan.splice(rail, 1);
+    check(SKY.audit(w, g).orphans === 1, "the audit missed a loose rung beyond the boards");
+  });
+
+  test("skyward: a street's first post starts below its steps, including on the left bank", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, base, put } = town(d, 27);
+      let near = d < 0 ? base.xb + 1 : base.xa - 1, xa = d < 0 ? near : near - 23;
+      for (let k = 2; k <= 17; k++) put(near - d * k, 108, M.SAPLING);
+      let r = w.plJoinAt(g, base, xa, xa + 23, base.P - 3, -d, { street: true, joined: true });
+      check(r?.rise.length === 3 && Math.abs(r.legs[0].x - near) <= 1, "post did not move to the step");
+      w.eval("SKY_BRACES = false");
+      let old = w.plFrame(g, r, M.PLANK);
+      check(old.length - new Set(old.map(e => e.i)).size === 3, "missing the old double claim");
+      g.sites.push({ kind: "deck", plan: old });
+      check(SKY.audit(w, g).overlap === 3, "the audit missed a duplicate in a single plan");
+      g.sites.pop();
+      w.eval("SKY_BRACES = true");
+      let s = w.plCommit(g, null, r);
+      check(s.plan.length === old.length - 3 && new Set(s.plan.map(e => e.i)).size === s.plan.length, "steps and leg share a cell");
+      finish(w, s);
+      check(!SKY.audit(w, g).missing && w.pCell(g, near, base.P + 1) === M.TRESTLE, "missing brace");
+      for (let y of r.rise) check([M.PLANK, M.BRICK].includes(w.pCell(g, near, y)), "lost the rise");
+      /* The three conflicting entries in an older save describe no
+         actual braces. Loading must preserve the steps and their marks. */
+      s.plan = old;
+      let save = w.saveDocument(g);
+      w.eval("SKY_BRACES = false");
+      w.saveLoad(g, save);
+      check(SKY.audit(w, g).missing === 3, "changed the original recording");
+      w.eval("SKY_BRACES = true");
+      w.saveLoad(g, save);
+      check(SKY.auditClean(SKY.audit(w, g)), "the saved post still overlaps the steps");
+      for (let y of r.rise) check(w.bMarked(g, near, y) && w.pCell(g, near, y) === M.PLANK, "lost a saved board");
+    }
+  });
+
+  test("skyward: at a village look a drift is swept off the ladder and its landing in either direction", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, base, put } = town(d, 27);
+      let x = base.lad, y = base.P, landing = x - 2 * d;
+      check(routes.survey(w, g).connected === 1, "there is a ladder up and back");
+      put(landing, y - 1, M.SNOW);
+      check(!routes.survey(w, g).connected, "a rope or hook counted as a walk");
+      for (let k = 1; k <= 4; k++) put(x, y - k, M.PACKSNOW);
+      put(x + d, y - 1, M.SNOW);
+      put(x + d, y - 2, M.SNOW);
+      put(landing - d, y - 1, M.SNOW);
+      put(landing - 2 * d, y - 1, M.SNOW);
+      put(x - d, y - 4, M.SNOW);
+      put(x, y - 5, M.SNOW);
+      put(x + 2 * d, y - 1, M.SNOW);
+      g.tick += 270;
+      w.plStep(g);
+      check(w.pCell(g, landing, y - 1) === M.SNOW, "swept between looks");
+      g.tick += 30;
+      w.plStep(g);
+      for (let [a, b] of [[landing, y - 1], [landing - d, y - 1], [x, y - 4], [x + d, y - 2]])
+        check(w.pCell(g, a, b) === M.EMPTY, "drift left at " + [a, b]);
+      for (let [a, b] of [[landing - 2 * d, y - 1], [x, y - 5], [x + 2 * d, y - 1], [x - d, y - 4]])
+        check(w.pCell(g, a, b) === M.SNOW, "swept outside the landing at " + [a, b]);
+      check(!routes.survey(w, g).connected, "climbed through the fifth row overhead");
+      put(x, y - 5, M.EMPTY);
+      check(routes.survey(w, g).connected === 1, "the way up and back did not reopen");
+    }
+  });
+
+  test("skyward: sweeping only clears snow at a finished ladder in use", () => {
+    let { w, g, base, M, put } = town(), x = base.lad, y = base.P - 1;
+    put(x, y, M.SNOW);
+    for (let key of ["SKYWARD", "SKY_SNOW"]) {
+      w.eval(key + " = false");
+      w.plStep(g);
+      check(w.pCell(g, x, y) === M.SNOW, key + " off");
+      w.eval(key + " = true");
+    }
+    delete g.know.deck;
+    w.plStep(g);
+    check(w.pCell(g, x, y) === M.SNOW, "before the idea");
+    g.know.deck = "TEST";
+    for (let key of ["done", "repair", "burning", "handH", "handD", "handX"]) {
+      let was = base[key];
+      base[key] = key !== "done";
+      w.skyStep(g);
+      base[key] = was;
+      check(w.pCell(g, x, y) === M.SNOW, "swept with " + key);
+    }
+    for (let v of [M.SAND, M.ICE, M.WATER, M.ASH, M.BRICK]) {
+      put(x, y, v);
+      w.skyStep(g);
+      check(w.pCell(g, x, y) === v, "lost material " + v);
+    }
+    put(x, y + 3, M.SNOW);
+    w.skyStep(g);
+    check(w.pCell(g, x, y + 3) === M.EMPTY, "a missing rung filled with snow");
+  });
+
+  test("skyward: the short ladders joining a street are swept at the higher end", () => {
+    for (let dy of [-6, 6]) {
+      let { w, g, base, M, put } = town(-1, 27);
+      let r = w.plJoinAt(g, base, base.xb + 1, base.xb + 19, base.P + dy, 1, { street: true, joined: true });
+      let s = finish(w, w.plCommit(g, null, r));
+      check(s.lad === -1 && r.jl.hang === (dy > 0), "expected a street ladder");
+      let x = r.jl.cx - 2 * Math.sign(dy), y = r.jl.top - 1;
+      put(x, y, M.SNOW);
+      w.skySweep(g, s);
+      check(w.pCell(g, x, y) === M.EMPTY && routes.survey(w, g).connected === 2, "blocked step " + dy);
+    }
+  });
+
+  test("skyward: the ladder to a lone cane bed is swept when its crop is ready", () => {
+    let T = town(-1, 0), { w, g, M, put } = T;
+    let s = w.plCommit(g, null, w.plPlan(g, 150, 19, 1, false, {}));
+    s.cane = true;
+    finish(w, s);
+    let x = s.lad - 2, y = s.P - 1;
+    put(x, y, M.SNOW);
+    w.skySweep(g, s);
+    check(w.pCell(g, x, y) === M.SNOW, "a visit to an empty bed");
+    grow(T, s, 1200);
+    check(poles(T, s) > 0, "no pole to cut");
+    w.skySweep(g, s);
+    check(w.pCell(g, x, y) === M.EMPTY, "cutters still need a rope");
+  });
+
+  test("skyward: winter access requires both ladder directions, a solid foot and a finished floor", () => {
+    let { w, g, M, base, put } = town();
+    for (let dir of [-1, 1]) {
+      let oneWay = Object.create(w);
+      oneWay.navEdges = (g, x, y, add) => {
+        w.navEdges(g, x, y, (nx, ny, cost, move) => {
+          if (move !== w.NAV_LADDER || Math.sign(ny - y) === dir) add(nx, ny, cost, move);
+        });
+      };
+      check(!routes.survey(oneWay, g).connected, "accepted a one-way ladder " + dir);
+    }
+    let upper = w.plCommit(g, null, w.loftPlan(g, base, "home", true));
+    check(routes.survey(w, g).floors === 1, "an unfinished floor counted");
+    finish(w, upper);
+    check(routes.survey(w, g).connected === 2, "lost a floor from the round trip");
+    /* A walker can straddle a single absent cell. */
+    for (let x = base.lad - 1; x <= base.lad + 1; x++) put(x, base.fy + 1, M.WATER);
+    check(!routes.survey(w, g).connected, "swimming counted as walking");
+    for (let x = base.lad - 1; x <= base.lad + 1; x++) put(x, base.fy + 1, M.EMPTY);
+    check(!routes.survey(w, g).connected, "started on an unsupported ladder");
+    upper.repair = true;
+    check(routes.survey(w, g).floors === 1, "floor under repair counted");
+    upper.repair = false;
+    upper.span = [base.id, base.id + 1];
+    check(routes.survey(w, g).floors === 1, "bridge counted as another floor");
+  });
+
   test("skyward: builders caught in water on the washing can duck into a dry flat", () => {
     for (let d of [-1, 1]) {
       let { w, g, M, p, put } = town(), x = 56, door = x + d;
@@ -65,6 +579,117 @@ module.exports = function (test, check, sim) {
       check(w.pAirDir(g, x, 110, d) !== d, "tried the blocked side again");
       check(w.pAirDir(g, x, 110, 0) === d, "missed the open door");
       check(w.pStepX(g, p, 0.1, true) && Math.floor(p.x) === door && p.y === 111, "did not land in the doorway");
+    }
+  });
+
+  test("skyward: jumping off the end of a street is not a return by steps", () => {
+    let { w, g, M, put, p } = town(-1, 0);
+    function street(lad, P) {
+      let plan = [], xa = lad + 2, xb = xa + 18;
+      for (let x = lad - 1; x <= lad + 1; x++) for (let y = P; y <= 111; y++) {
+        put(x, y, M.LADDER);
+        plan.push(w.plRung(g, x, y, x - lad + 1, 111));
+      }
+      for (let x = xa; x <= xb; x++) {
+        put(x, P, M.PLANK);
+        plan.push(w.bE(g, x, P, M.PLANK, 1));
+      }
+      w.bNew(g, "deck", null, plan, [lad - 1, P, xb, 111], { P, lad, fy: 111, xa, xb, done: true });
+    }
+    street(80, 106);
+    check(routes.survey(w, g).connected === 1, "missed the low deck");
+    /* A low ceiling and a washed-out side rail leave a six-row fall
+       at the far end as the only way back. navEdges calls it a walk. */
+    put(81, 106, M.WATER);
+    put(81, 97, M.STONE);
+    let drop = false;
+    w.navEdges(g, 101, 105, (x, y, cost, move) => { if (x === 102 && y === 111 && move === w.NAV_WALK) drop = true; });
+    check(drop && !routes.survey(w, g).connected, "counted a six-row fall as a step");
+    /* A step up followed by three down looks like two down if the
+       survey compares only the heights at the ends of the edge. */
+    put(102, 97, M.STONE);
+    put(102, 108, M.STONE);
+    put(103, 110, M.STONE);
+    street(120, 100);
+    stand(p, 101, 105);
+    Object.assign(p, { x: 101.98, dir: 1, navMove: "walk" });
+    check(w.pStepX(g, p, 0.18) && p.y === 104 && !w.pGround(g, 102, 104), "missed the step up into air");
+    w.pStep(g, p);
+    check(p.falling && routes.survey(w, g).connected === 1, "counted a three-row fall after a step up");
+  });
+
+  test("skyward: winter ladders must let walkers off with their heads above water even before the great works", () => {
+    let { w, g, M, base, put, p } = town(), x = base.lad + 2;
+    g.wAny = false;
+    check(routes.survey(w, g).connected === 1, "no dry trip");
+    for (let y = base.P - 8; y < base.P; y++) put(x, y, M.WATER);
+    stand(p, x, base.P - 1);
+    w.pStep(g, p);
+    check(p.swimming && !routes.survey(w, g).connected, "counted a submerged landing");
+  });
+
+  test("skyward: step out of a wet leaf with dry boots", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, p, put } = town(), x = 56;
+      put(x, 104, M.PLANT);
+      put(x - d, 104, M.WATER);
+      stand(p, x, 111);
+      Object.assign(p, { breath: 40, idle: 120, dir: -d });
+      w.eval("SKY_SAFETY = false");
+      w.pStep(g, p);
+      check(p.x === x + 0.5 && p.breath === 39 && !p.swimming, "old walker was not gasping");
+      w.eval("SKY_SAFETY = true");
+      for (let i = 0; i < 6; i++) w.pStep(g, p);
+      check(Math.floor(p.x) === x + d && p.breath > 40 && !p.swimming, "stayed in the weed");
+    }
+  });
+
+  test("skyward: water on the washing can cover a walker's head while their boots stay dry", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, p, put } = town(), x = 56, door = x + d;
+      for (let y = 103; y <= 106; y++) put(x, y, M.WATER);
+      put(x, 107, M.LINEN);
+      for (let y = 102; y <= 110; y++) {
+        put(x - d, y, M.BRICK);
+        put(door, y, M.DOOR);
+      }
+      put(door, 111, M.PLANK);
+      stand(p, x, 111);
+      Object.assign(p, { breath: 40, idle: 120, dir: -d });
+      w.eval("SKY_SAFETY = false");
+      w.pStep(g, p);
+      check(p.x === x + 0.5 && p.breath === 39 && !p.swimming, "old walkers could get out");
+      w.eval("SKY_SAFETY = true");
+      for (let [y, bad, old] of [[111, M.DRAIN, M.PLANK], [103, M.WATER, M.DOOR], [107, M.GLASS, M.DOOR]]) {
+        put(door, y, bad);
+        w.pStep(g, p);
+        check(p.x === x + 0.5, "stepped into danger at row " + y);
+        put(door, y, old);
+      }
+      w.pStep(g, p);
+      check((p.x - x - 0.5) * d > 0 && Math.floor(p.x) === x, "no ordinary step towards air");
+      for (let n = 0; n < 6; n++) w.pStep(g, p);
+      check(Math.floor(p.x) === door && p.y === 110 && p.breath > 40 && !p.swimming, "did not breathe in the doorway");
+    }
+  });
+
+  test("skyward: a swimmer can dive under a lintel to a dry sill four rows down", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, p, put } = town(), x = 56, door = x + d;
+      for (let y = 103; y <= 111; y++) put(door, y, M.DOOR);
+      for (let y = 100; y <= 111; y++) put(x, y, M.WATER);
+      for (let y = 99; y <= 102; y++) put(door, y, M.BRICK);
+      stand(p, x, 107);
+      Object.assign(p, { x: x + (d > 0 ? 0.96 : 0.04), swimming: true, breath: 120, dir: d });
+      w.eval("SKY_SAFETY = false");
+      check(!w.hardyDoor(g, x, door, 107), "changed a recorded swim");
+      w.eval("SKY_SAFETY = true");
+      check(!w.pDuckUnder(g, door, 107), "a walker took the dive");
+      put(x, 109, M.STONE);
+      check(!w.hardyDoor(g, x, door, 107), "dived through a rock");
+      put(x, 109, M.WATER);
+      check(w.hardyDoor(g, x, door, 107) === 4 && w.pAirDir(g, x, 107, 0) === d, "missed the way out");
+      check(w.pStepX(g, p, 0.1, true) && Math.floor(p.x) === door && p.y === 111, "did not land inside");
     }
   });
 
@@ -90,6 +715,8 @@ module.exports = function (test, check, sim) {
       check(route() == null, "old rules found a route through deep water");
       w.eval("SKY_TOWERS = true");
       check(route() === y - 9, "no route up to the water surface");
+      check(w.navOnFoot(route) == null, "offered a swim from a lift on a walking route");
+      check(!routes.survey(w, g).connected && route() === y - 9, "the survey used a swim or changed the lift");
       for (let v of [M.STONE, M.ACID, M.FIRE]) {
         put(x, y - 3, v);
         check(route() == null, "sent a climber into " + v);
@@ -297,6 +924,80 @@ module.exports = function (test, check, sim) {
     }
   });
 
+  function auditedSoak() {
+    return SKY.fullSpecs().map(({ set, ...spec }) => {
+      let r = oneScreen(spec.seed, spec.jitter || 0, spec.on);
+      return { ...r, set, spec: { ...r.spec, ...spec }, ticks: spec.ticks, falls: 0,
+        audit: { decks: 0, airDecks: 0, orphans: 0, overlap: 0, missing: 0, hanging4: 0, touch: 0, touchUnder: 0 } };
+    });
+  }
+
+  test("skyward: gate H requires less than 5% of decks over air and checks early starts for missing supports", () => {
+    let rows = auditedSoak(), gate = () => SKY.gates(rows).find(g => g.id === "H").ok;
+    let a = rows.find(r => r.set === "one" && r.spec.on).audit;
+    let b = rows.find(r => r.set === "one" && !r.spec.on).audit;
+    b.decks = 10; b.airDecks = 2;
+    a.decks = 20; a.airDecks = 1;
+    check(!gate(), "equal to 5%");
+    a.decks++;
+    check(gate(), "under 5%");
+    let wide = rows.splice(rows.findIndex(r => r.set === "wide" && r.spec.on), 1)[0];
+    check(!gate(), "missing a valley");
+    rows.push(wide);
+    check(gate(), "did not recognize the valley out of order");
+    let audit = wide.audit;
+    for (let bad of [{}, { ...audit, missing: undefined }, { ...audit, overlap: -1 }, { ...audit, airDecks: 0.5 },
+        { ...audit, airDecks: 1 }, { ...audit, hanging4: 1 }, { ...audit, touchUnder: 1 }]) {
+      wide.audit = bad;
+      check(!gate(), "accepted an incomplete or invalid audit");
+    }
+    wide.audit = audit;
+    b.airDecks = 0;
+    check(!gate(), "worse than the unmodified share");
+    b.airDecks = 2;
+    rows.find(r => r.set === "early" && r.spec.on).audit.missing = 1;
+    check(!gate(), "overlooked an early missing leg");
+  });
+
+  test("skyward: gate M catches a fatal swing in a preset even when the village finishes", () => {
+    let rows = auditedSoak(), gate = () => SKY.gates(rows).find(g => g.id === "M").ok;
+    check(gate(), "a clean set of presets failed");
+    for (let set of ["rich", "chaos", "taught chaos"]) {
+      let r = rows.find(r => r.set === set && r.spec.on && r.spec.seed === 6);
+      r.falls = 1;
+      check(!gate(), "overlooked a fall in " + set);
+      delete r.falls;
+      check(!gate(), "missing fall count in " + set);
+      r.falls = 0;
+      for (let cause of ["fall", "chute"]) {
+        r.causes[cause] = 1;
+        check(!gate(), "overlooked " + cause + " in the death totals for " + set);
+        delete r.causes[cause];
+      }
+    }
+  });
+
+  test("skyward: gate P checks drownings in each village, including the last preset", () => {
+    let rows = auditedSoak(), gate = () => SKY.gates(rows).find(g => g.id === "P").ok;
+    function drown(r, n) {
+      r.causes.drown = r.state.rip = n;
+      r.deaths = Array(n);
+    }
+    let last = rows.find(r => r.set === "taught chaos" && r.spec.on && r.spec.seed === 6);
+    drown(rows.find(r => !r.spec.on), 6);
+    drown(rows.find(r => r.spec.on), 3);
+    drown(last, 3);
+    check(gate(), "three per village, six in a control");
+    drown(last, 4);
+    check(!gate(), "four in one village");
+    drown(last, 3);
+    last.deaths.pop();
+    check(!gate(), "a partial death history");
+    drown(last, 3);
+    rows.pop();
+    check(!gate(), "missing preset");
+  });
+
   test("skyward: gate N measures CPU and keeps the elapsed-time limit for all 36 pairs", () => {
     let rows = [];
     for (let seed = 1; seed <= 12; seed++) for (let jitter = 0; jitter < 3; jitter++) for (let on of [true, false]) {
@@ -314,6 +1015,27 @@ module.exports = function (test, check, sim) {
     rows[0] = first;
     rows.pop();
     check(!gate(), "missing control");
+  });
+
+  test("skyward: gate O requires two winter looks per village and 90% round trips across floors", () => {
+    let rows = [];
+    for (let seed = 1; seed <= 12; seed++) for (let jitter = 0; jitter < 3; jitter++) for (let on of [true, false]) {
+      rows.push({ ...oneScreen(seed, jitter, on), winterRoutes: [
+        { tick: 60000, floors: 0, connected: 0 }, { tick: 100000, floors: 0, connected: 0 }
+      ] });
+    }
+    let gate = () => SKY.gates(rows).find(g => g.id === "O").ok;
+    check(!gate(), "no floors at either look");
+    rows[0].winterRoutes[0] = { tick: 60000, floors: 1, connected: 0 };
+    rows[2].winterRoutes[1] = { tick: 100000, floors: 9, connected: 9 };
+    check(gate(), "nine round trips in ten");
+    for (let patch of [{ tick: 99990 }, { floors: 10 }, { connected: 8 }, { connected: 10 }, { connected: null }]) {
+      rows[2].winterRoutes[1] = { tick: 100000, floors: 9, connected: 9, ...patch };
+      check(!gate(), "accepted " + JSON.stringify(patch));
+    }
+    rows[2].winterRoutes[1] = { tick: 100000, floors: 9, connected: 9 };
+    rows[4].winterRoutes.pop();
+    check(!gate(), "missing look");
   });
 
   test("skyward: gate K times finished decks and checks occupied homes against all four wide controls", () => {
@@ -651,6 +1373,124 @@ module.exports = function (test, check, sim) {
     check(!w.skyNoJump(g, 188, 65, 1) && !w.skyJumpBad(g, p, 188, 71), "no jump up the low step");
     delete g.know.deck;
     check(!w.skyNoJump(g, 128, 13, 1), "with the idea unthought of, no jump up the high step");
+  });
+
+  function swingGap(d) {
+    let { w, g, M, p, put } = town(-1, 0), x = 134, y = 53;
+    stand(p, x, y);
+    p.dir = d;
+    for (let j = 1; j <= 5; j++) put(x - j * d, y + 1, M.PLANK);
+    put(x + 20 * d, y - 27, M.STONE);
+    for (let j = 1; j <= 94; j++) {
+      put(x + j * d, 112, M.EMPTY);
+      put(x + j * d, 144, M.STONE);
+    }
+    return { w, g, M, p, put, x, y };
+  }
+
+  test("skyward: a falling flake is not the far bank for a rope swing", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, p, put, x, y } = swingGap(d), bank = x + d * 36;
+      function route() {
+        let swing;
+        w.navEdges(g, x, y, (a, b, cost, move) => { if (move === w.NAV_SWING) swing = [a, b]; });
+        return swing;
+      }
+      put(bank, y + 5, M.SNOW);
+      w.eval("SKY_SAFETY = false");
+      check(route()?.[0] === bank - d, "the old route missed the flake under one foot");
+      w.eval("SKY_SAFETY = true");
+      check(!route() && !w.pTrySwing(g, p, x, y), "swung out to a falling flake");
+      put(bank, y + 6, M.SAND);
+      check(!route(), "rested on falling sand");
+      for (let j = 36; j <= 72; j++) put(x + j * d, y + 7, M.STONE);
+      check(route()?.[1] === y + 4 && w.pTrySwing(g, p, x, y), "turned down a firm bank");
+    }
+  });
+
+  test("skyward: keep the rope over a narrow bank if letting go would clear it", () => {
+    for (let d of [-1, 1]) for (let [bank, end] of [["narrow", 52], ["shelf", 52], ["rungs", 41], ["wide", 72]]) {
+      let { w, g, M, p, put, x, y } = swingGap(d);
+      for (let j = 36; j <= end; j++) put(x + j * d, y + 7, M.STONE);
+      if (bank === "shelf") for (let j = 53; j <= 61; j++) put(x + j * d, 108, M.STONE);
+      if (bank === "rungs") {
+        for (let j = 42; j <= 61; j++) put(x + j * d, 76, M.INERT);
+        for (let j = 62; j <= 64; j++) put(x + j * d, 76, M.LADDER);
+      }
+      check(w.pTrySwing(g, p, x, y), "could not start a swing");
+      let lowered = false;
+      for (let k = 0; k < 300 && (p.rope || p.jumping || p.chute || p.falling) && !p.dead; k++) {
+        w.pStep(g, p);
+        if (p.rope?.mode === "abseil") lowered = true;
+      }
+      check(lowered === (bank !== "wide"), "wrong release over " + bank);
+      check(!p.dead && p.y === y + 6 && (p.x - x) * d >= 36, "missed " + bank);
+    }
+  });
+
+  test("skyward: a hop past a ladder leaves room for drift if the chute fails", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, p, put } = town(d, 0), x = 135;
+      stand(p, x, 38);
+      p.dir = d;
+      for (let j = 0; j <= 5; j++) put(x + d * j, 39, M.PLANK);
+      put(x + d, 29, M.PLANK);
+      for (let j = 6; j <= 8; j++) { put(x + d * j, 76, M.LADDER); put(x + d * j, 109, M.STONE); }
+      function water(top) {
+        for (let j = 9; j <= 15; j++) for (let y = top; y < 112; y++) put(x + d * j, y, M.WATER);
+      }
+      function route() {
+        let hook = false;
+        w.navEdges(g, x, 38, (a, b, cost, move) => {
+          if (a === x + d && b === 28 && move === w.NAV_HOOK) hook = true;
+        });
+        return hook;
+      }
+      water(108);
+      w.eval("SKY_SAFETY = false");
+      check(route() && !w.skyHookBad(g, x, 38, d), "missing the old shortcut");
+      w.eval("SKY_SAFETY = true");
+      check(!route() && !w.pTryHook(g, p, x, 38, d), "hooked over a fatal drop beyond the ladder");
+      water(105);
+      check(!route() && !w.pTryHook(g, p, x, 38, d), "a fast fall can skip the last two chances to swim");
+      water(104);
+      check(route() && w.pTryHook(g, p, x, 38, d), "no hook with room to swim");
+    }
+  });
+
+  test("skyward: a late chute can drift beyond a bank that would catch an earlier fall", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, p, put } = town(d, 0), x = 135;
+      stand(p, x, 38);
+      p.dir = d;
+      for (let j = -10; j <= 1; j++) put(x + d * j, 39, M.PLANK);
+      put(x + d, 29, M.PLANK);
+      for (let j = 2; j <= 8; j++) for (let y = 109; y < 112; y++) put(x + d * j, y, M.STONE);
+      let hook = false;
+      w.navEdges(g, x, 38, (a, b, cost, move) => { if (a === x + d && move === w.NAV_HOOK) hook = true; });
+      check(!hook && w.skyHookBad(g, x, 38, d) && !w.pTryHook(g, p, x, 38, d), "the bank ends before the drift");
+      for (let j = 11; j <= 28; j++) put(x + d * j, 39, M.PLANK);
+      check(w.skyHookBad(g, x, 38, d), "the facing deck is overhead by the time the walker reaches it");
+      for (let j = 9; j <= 28; j++) for (let y = 105; y < 112; y++) put(x + d * j, y, M.WATER);
+      check(w.skyHookBad(g, x, 38, d), "seven rows of water cannot catch every chute");
+      for (let j = 9; j <= 28; j++) put(x + d * j, 104, M.WATER);
+      check(!w.skyHookBad(g, x, 38, d), "missed deep water beyond the bank");
+    }
+  });
+
+  test("skyward: a chute can open below a rung or above the lip of a short drop", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, put } = town(d, 0), x = 135;
+      put(x, 39, M.PLANK); put(x + d, 39, M.PLANK); put(x + d, 29, M.PLANK);
+      function shelf(y, mat) { for (let j = 2; j <= 8; j++) put(x + d * j, y, mat); }
+      shelf(32, M.LADDER);
+      check(w.skyHookBad(g, x, 38, d), "the rungs would not catch a falling villager");
+      shelf(32, M.EMPTY);
+      shelf(57, M.STONE);
+      check(w.skyHookBad(g, x, 38, d), "overlooked the height of the hop");
+      shelf(54, M.STONE);
+      check(!w.skyHookBad(g, x, 38, d), "no space to open a chute here");
+    }
   });
 
   test("skyward: a missed leap from high up beside a ledge is a fall with a fall's chances (the rope, or the parachute); in open sky it is a fall", () => {
@@ -1126,6 +1966,25 @@ module.exports = function (test, check, sim) {
   }
   function planks(T, xa, xb, P) { let n = 0; for (let x = xa; x <= xb; x++) if (T.g.m[P * T.g.gw + x] !== T.M.EMPTY) n++; return n; }
 
+  test("skyward: a free hand can leave a snowball fight to join two towers at thaw", () => {
+    let T = town(1), { w, g, p } = T;
+    twins(T);
+    p.task = { kind: "snowball", ball: false };
+    w.eval("SKY_SAFETY = false");
+    w.skyStep(g);
+    check(w.skyBridgePlan(g), "old village started the bridge");
+    w.eval("SKY_SAFETY = true");
+    for (let [a, prop, value] of [[p, "cold", 100], [p, "hunger", w.P_HUNGRY], [p.task, "ball", true]]) {
+      let old = a[prop];
+      a[prop] = value;
+      w.skyStep(g);
+      check(w.skyBridgePlan(g) && p.task.kind === "snowball", "interrupted a player with " + prop);
+      a[prop] = old;
+    }
+    w.skyStep(g);
+    check(decks(g).some(s => s.span) && p.task.kind === "build", "waited for the snowball fight");
+  });
+
   test("skyward: a finished bridge between two floors under repair adds no height", () => {
     let T = town(1), { w, g } = T, { A2, B2 } = twins(T);
     w.skyStep(g);
@@ -1503,6 +2362,42 @@ module.exports = function (test, check, sim) {
     stand(p, 65, 111);
     w.skyStep(g);
     check(w.loftAbove(g, top), "a second home above a residential street had to wait for the whole valley");
+  });
+
+  test("skyward: a separate crew can build upstairs when a distant ground plot stands idle", () => {
+    let { w, g, q, z } = town(-1, 0, false, 1088);
+    g.peasants.push(q, z);
+    let plot = x => w.plCommit(g, null, w.plPlan(g, x, 19, -1, true, {}, 100));
+    let base = plot(80);
+    base.cane = true;
+    finish(w, base);
+    g.tick += w.SKY_REST;
+    let other = plot(475);
+    function wait(why) {
+      w.skyStep(g);
+      check(!w.loftAbove(g, base), why);
+    }
+    wait("the other crew was still working");
+    g.tick += 2 * w.SKY_EVERY;
+    stand(z, 400, 111);
+    wait("only two people nearby");
+    stand(z, 70, 111);
+    other.repair = true;
+    wait("opened a new floor during repairs");
+    other.repair = false;
+    let far = other.cx;
+    other.cx = base.cx + 2 * w.LOFT_NEAR;
+    wait("the two sites draw on the same neighbours");
+    other.cx = far;
+    w.eval("SKY_SAFETY = false");
+    wait("changed the original recording");
+    w.eval("SKY_SAFETY = true");
+    let second = plot(650);
+    wait("started a third job");
+    w.bRemove(g, g.sites.indexOf(second));
+    w.skyStep(g);
+    let home = w.loftAbove(g, base);
+    check(home && !home.cane && !home.loft && !home.garden && !other.done, "the local builders still had to wait");
   });
 
   test("skyward: a fed wide street without timber grows its first cane before the spare house", () => {

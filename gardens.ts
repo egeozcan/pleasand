@@ -88,6 +88,16 @@ function gardenMiss(g: Game, p: Peasant, k: Task) {
   return true;
 }
 
+/* The gardener checks who is on the way. A walker looking for a
+   snack from the landing must also leave a berry for someone who is
+   starving down below. The claim lasts only as long as the walk. */
+function gardenClaimed(g: Game, p: Peasant, x: number, y: number) {
+  if (!GARDENS || !SKYWARD || !SKY_SAFETY || !g.know.deck || pCell(g, x, y) !== MAT.BREADBERRY) return false;
+  return g.peasants.some(q => q !== p && !q.dead && q.hunger > 4 * P_HUNGRY &&
+    q.task?.kind === "eat" && q.task.x === x && q.task.y === y) &&
+    !!gardenAt(g, (y + BERRY_HIGH) * g.gw + x);
+}
+
 /* When the usual search comes up empty, look all the way up the
    ladders. Picking still needs a walk, a clear reach and the real head. */
 function gardenHarvest(g: Game, p: Peasant, crop: number) {
