@@ -203,7 +203,8 @@ var recordingRules = [
   { flag: "STORE_LIMITS", key: "storeLimits", version: 27 },
   { flag: "SKY_PLANS", key: "skyPlans", version: 28 },
   { flag: "SKY_LANDINGS", key: "skyLandings", version: 29 },
-  { flag: "SKY_TOWERS", key: "skyTowers", version: 30 }
+  { flag: "SKY_TOWERS", key: "skyTowers", version: 30 },
+  { flag: "SKY_UPSTAIRS", key: "skyUpstairs", version: 31 }
 ];
 
 /* Both test loaders can start a village with the rules from before version 14.

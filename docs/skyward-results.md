@@ -166,3 +166,16 @@ bell also has to fit below the top of the valley.
 The one-screen villages still had air under a foot on 15 of 222 decks. On early seed 3
 the sand settled away from a ladder, leaving five rows of air. The footing and wide-valley
 measurements are separate from the height and bridge checks.
+
+### A home at the end of the street
+
+When somebody needs a bed and the street ends at a wall, version 31 checks for a room
+upstairs before extending the boards behind the ground ladder. An empty plot can still go
+behind it, and so can a home when the way up is blocked. This changed three of the 36
+one-screen runs. Both early starts kept their final hashes.
+
+The median stayed at four floors. Thirty villages reached three floors, 16 reached five,
+and 25 had at least two occupied sky homes (88 homes in total). Thirteen villages had
+complete bridge walks, 412 walks across 15 standing bridges. Eighteen villagers froze,
+one drowned and one starved. There were 24 deaths other than old age, no falls, and no
+reports of a villager stuck on a tower. Fourteen of 218 decks had air under a foot.
