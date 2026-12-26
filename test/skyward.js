@@ -451,6 +451,7 @@ module.exports = function (test, check, sim) {
     check(!w.caneWanted(g, x), "a second bed wanted with the first unfinished");
     finish(w, s);
     check(w.caneWanted(g, x), "no second bed wanted with the first finished, and the first floor");
+    check(!w.caneWanted(g, x, true), "a second bed took the first bed's priority");
     T.base.cane = true;
     check(!w.caneWanted(g, x), "a second bed wanted with no other floor finished");
     T.base.cane = false;
@@ -1477,6 +1478,43 @@ module.exports = function (test, check, sim) {
     w.skyStep(g);
     let top = w.loftAbove(g, base);
     check(top && !top.loft && !top.cane && !top.garden, "missed the first upstairs home");
+    finish(w, top);
+    finish(w, w.bSite(g, top.house));
+    g.tick += w.SKY_STALL;
+    stand(p, 65, 111);
+    w.skyStep(g);
+    check(w.loftAbove(g, top), "a second home above a residential street had to wait for the whole valley");
+  });
+
+  test("skyward: a fed wide street without timber grows its first cane before the spare house", () => {
+    let { w, g, base } = town(-1, 19, true, 1088);
+    check(w.caneWanted(g, base.cx), "fixture needs wood");
+    w.skyStep(g);
+    check(w.loftAbove(g, base)?.cane, "the only available floor went to housing");
+  });
+
+  test("skyward: a wide street with two upstairs homes leaves room to meet the bridge across the way", () => {
+    let T = town(-1, 19, false, 1088), { w, g, p, q, z, base } = T;
+    g.peasants.push(q, z);
+    let second = floorOn(T, base);
+    finish(w, w.bSite(g, second.house));
+    let third = floorOn(T, second);
+    finish(w, w.bSite(g, third.house));
+    let plot = w.skySidePlot(g, base, {});
+    check(plot, "no plot across the way");
+    let other = w.plCommit(g, null, plot);
+    other.cane = true;
+    finish(w, other);
+    g.tick += w.SKY_STALL;
+    stand(p, 95, 111);
+    q.hunger = w.P_HUNGRY + 1;
+    w.skyStep(g);
+    let landing = w.loftAbove(g, other);
+    check(landing && landing.P === second.P, "two homes on one side blocked the other landing");
+    finish(w, landing);
+    /* The facing ends have hatches on alternate floors. */
+    if (!w.skyBridgePlan(g)) floorOn(T, landing);
+    check(w.skyBridgePlan(g), "the landings cannot be joined");
   });
 
   test("skyward: between meals the wide village leaves its stores alone", () => {
@@ -1491,6 +1529,16 @@ module.exports = function (test, check, sim) {
     w.skyStep(g);
     let top = w.loftAbove(g, store);
     check(top && !top.loft && !top.cane && !top.garden, "no home over the store after supper");
+    finish(w, top);
+    finish(w, w.bSite(g, top.house));
+    g.tick += w.SKY_STALL;
+    stand(T.p, 65, 111);
+    q.hunger = w.P_HUNGRY + 1;
+    w.skyStep(g);
+    check(!w.loftAbove(g, top), "an extra climb above the store while hungry");
+    q.hunger = 0;
+    w.skyStep(g);
+    check(w.loftAbove(g, top), "still waiting after supper");
   });
 
   test("skyward: a neighbour far from home can move upstairs without losing the old place during construction", () => {

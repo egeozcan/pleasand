@@ -195,8 +195,11 @@ elsewhere contributes nothing.
 
 In a trial that relaxed the hunger check for every project after the first
 deck, one villager starved in seed 11. Only seed 3 made the second floor by
-120,000. We kept the usual check for new streets and stores. Between meals,
-a fed neighbour can still put the first home above a street or build over
-an established house. That exception waits for 6,000 ticks without work on
-the floor, no other plot waiting for a house and nobody above four times
-the usual hunger threshold.
+120,000. We kept the usual check for new streets and stores. When the
+village is fed and short of timber, its first local cane crop comes before
+an extra home. Between meals, a fed neighbour can still put the first home
+above a street or build over two consecutive houses. That exception waits
+for 6,000 ticks without work on the floor, no other plot waiting for a house
+and nobody above four times the usual hunger threshold. A joined plot can
+take its first upper landing even when two homes on the other side would
+otherwise be enough for the street.

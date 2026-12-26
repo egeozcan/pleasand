@@ -601,7 +601,7 @@ function navFind1(g: Game, sx: number, sy: number, goal, tx: number, ty: number,
     if (x < 0 || y < 0 || x >= gw || y >= gh) return;
     if (NAV_COLD && HARDY_COLDM[m]) return;   /* (moves too cold to make: hardy.ts) */
     if (lookouts) for (var t of lookouts) {
-      if (x >= t.x0 - 1 && x <= t.x1 && y < t.T && y >= t.T - 12) {
+      if (x >= mLookoutLeft(t) && x <= t.x1 && y < t.T && y >= t.T - 12) {
         full = false;   /* another walk, from the ground, may use the lookout */
         return;
       }

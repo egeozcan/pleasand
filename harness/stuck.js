@@ -28,12 +28,15 @@ function createWatcher(opts) {
       }
       w.minX = Math.min(w.minX, x); w.maxX = Math.max(w.maxX, x);
       w.minY = Math.min(w.minY, y); w.maxY = Math.max(w.maxY, y);
-      if (now - w.since >= limit && !found[key]) {
+      if (now - w.since >= limit && !w.reported) {
+        w.reported = true;
         var site = type === "peasant" && h.g.sites.filter(function (s) { return s.id === e.task.site; })[0];
-        found[key] = { entity: type, tick: now, name: e.name || ((e.kind && e.kind.name || "DUCK") + "#" + e.id),
+        var report = { entity: type, tick: now, name: e.name || ((e.kind && e.kind.name || "DUCK") + "#" + e.id),
           id: e.id, task: task, site: site ? site.kind + "#" + site.id : null,
           x: +e.x.toFixed(1), y: +e.y.toFixed(1), still: now - w.since, since: w.since, climb: !!e.climb };
-        if (opts.onStuck) opts.onStuck(h, found[key], e);
+        /* Count the unit once. A later stall can be in a different place. */
+        if (!found[key]) found[key] = report;
+        if (opts.onStuck) opts.onStuck(h, report, e);
       }
     }
 

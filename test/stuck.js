@@ -41,15 +41,16 @@ function run() {
 
   h = village(); p = peasant("build"); h.g.peasants = [p];
   var atDetection = [], watcher = createWatcher({ onStuck: function (h, report, e) {
-    atDetection.push([h.g.sites[0].kind, report.tick, e.x]);
+    atDetection.push([h.g.sites[0]?.kind, report.tick, e.x]);
   } });
-  p.x = 30.98;
-  for (var t = 0; t <= 2460; t += 30) {
+  for (var t = 0; t <= 4920; t += 30) {
     h.ticks = t;
-    h.g.sites = t === 2400 ? [{ id: 1, kind: "deck" }] : [];
+    if (t === 2460) p.x = 44.98;
+    h.g.sites = t === 4860 ? [{ id: 1, kind: "deck" }] : [];
     watcher.sample(h);
   }
-  assert.deepStrictEqual(atDetection, [["deck", 2400, 30.98]], "a stall needs the map and exact position at detection");
+  assert.deepStrictEqual(atDetection, [[undefined, 2400, 30.5], ["deck", 4860, 44.98]], "a later stall upstairs went unreported");
+  assert.deepStrictEqual(watcher.report().map(s => s.tick), [2400], "the summary counts a worker once");
 
   h = village(); p = peasant("pump"); h.g.peasants = [p];
   found = observe(h, function (t) { p.task.act = t % 150; p.task.n = Math.floor(t / 150); });

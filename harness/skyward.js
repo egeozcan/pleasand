@@ -178,7 +178,8 @@ function village(spec) {
     },
     /* A ladder can be lost or built after the walker was stuck. */
     onStuck: function (h, report, p) {
-      if (report.entity === "peasant" && onTower(h.game, h.g, p.x, p.y)) stuckSky.push(report);
+      if (report.entity === "peasant" && onTower(h.game, h.g, p.x, p.y) &&
+          !stuckSky.some(s => s.id === p.id)) stuckSky.push(report);
     },
     sample: function (h) {
       var g = h.g, k;

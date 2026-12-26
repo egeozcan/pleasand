@@ -151,10 +151,10 @@ function caneCols(D: Site) { return [D.hx0 + 1, D.hx0 + 5, D.hx0 + 9]; }
 /* is a bed wanted near x: forestry known, the woods thin, fewer than CANE_BEDS beds near, and a second only once the first
    is finished and some other floor is finished too. (the prototype also asked bPlantSpot, but of a place with no row, so
    it never found a spot: what was measured is this) */
-function caneWanted(g: Game, x: number) {
+function caneWanted(g: Game, x: number, firstOnly = false) {
   if (!g.know.forest) return false;
   var beds = caneDecks(g).filter(function (D) { return Math.abs(D.cx - x) <= CANE_REACH; });
-  if (beds.length >= CANE_BEDS) return false;
+  if (beds.length >= CANE_BEDS || (firstOnly && beds.length)) return false;
   if (beds.length && (!beds.every(function (D) { return D.done; }) ||
       !g.sites.some(function (t) { return t.kind === "deck" && t.done && !t.cane && !t.span; }))) return false;
   return iWoods(g, x, 150, I_WOODS) < I_WOODS;
@@ -406,7 +406,7 @@ function skyTry(g: Game, p: Peasant, cd: number) {
   if (!r && poor) { g.plJoinNo = g.tick; return false; }
   if (!r) { g.noDeckT = g.tick; p.planCD = 2400; return false; }
   var mid = (r.xa + r.xb) / 2;
-  var cane = caneWanted(g, mid) && !caneDecks(g).some(function (D) { return Math.abs(D.cx - mid) <= CANE_REACH; });
+  var cane = caneWanted(g, mid, true);
   if (winter && !cane) { p.planCD = 2400; return false; }
   var s = plCommit(g, p, r);
   if (cane) skyCaneBegun(g, s, p);
@@ -556,10 +556,9 @@ function skyNearDeck(g: Game, left: number, right: number) {
   return skyWide(g) && g.know.deck && g.sites.some(d => d.kind === "deck" && skyBeside(d.xa, d.xb, left, right));
 }
 function skyClearOfLifts(g: Game, xa: number, xb: number) {
-  /* CURSOR searches before teaching the village the idea. A watchtower's
-     x0 is its wall. Its x1 already includes the projecting ledge. */
+  /* CURSOR searches before teaching the village the idea. */
   if (skyWide(g) && g.sites.some(s => (s.kind === "tower" || s.kind === "lift") &&
-      skyBeside(xa, xb, s.kind === "tower" ? s.x0 - 1 : s.x0, s.x1))) {
+      skyBeside(xa, xb, s.kind === "tower" ? mLookoutLeft(s) : s.x0, s.x1))) {
     return plWhy("too close to the lookout or lift");
   }
   return true;
@@ -573,9 +572,9 @@ function skyLookoutsToAvoid(g: Game, x: number, y: number, ty: number) {
   for (var lift of g.sites) {
     if (lift.kind !== "lift" || !lift.done || (ty != null && ty <= lift.top) || Math.abs(lift.col - x) > PL_NEAR) continue;
     var t = bSite(g, lift.on);
-    if (!t || t.kind !== "tower" || (x >= t.x0 - 1 && x <= t.x1)) continue;
+    if (!t || t.kind !== "tower" || (x >= mLookoutLeft(t) && x <= t.x1)) continue;
     if (g.sites.some(d => d.kind === "deck" && d.done && y <= d.P &&
-        x >= d.xa - 1 && x <= d.xb + 1 && skyBeside(d.xa, d.xb, t.x0 - 1, t.x1))) {
+        x >= d.xa - 1 && x <= d.xb + 1 && skyBeside(d.xa, d.xb, mLookoutLeft(t), t.x1))) {
       if (!avoid) avoid = [];
       avoid.push(t);
     }
@@ -586,7 +585,17 @@ function skyLookoutsToAvoid(g: Game, x: number, y: number, ty: number) {
    one for each floor of stores. Between meals, a local builder may start
    the first home upstairs or add to an established house. */
 function skyWideHome(g: Game, top: Site, fed: boolean) {
-  if (!fed && ((top.below && !top.house) || g.tick - top.last < SKY_STALL)) return false;
+  if (fed) {
+    /* With time for supplies, make sure the street has its first wood
+       crop before adding houses that need the boards. */
+    if (caneWanted(g, top.cx, true)) return false;
+  } else {
+    if (g.tick - top.last < SKY_STALL) return false;
+    if (top.below && (!top.house || !bSite(g, top.below)?.house)) return false;
+  }
+  /* The other half of a street needs a landing to meet the bridge,
+     even if the neighbours on the first side already have two homes. */
+  if (!top.below && top.joins?.length) return true;
   var beds = 0, stores = 0;
   for (var s of g.sites) {
     if (!s.below || Math.abs(s.cx - top.cx) >= LOFT_NEAR) continue;
@@ -611,8 +620,8 @@ function skyStep(g: Game) {
   if (GARDENS && !isWinter(g) && decks.length && g.peasants.some(p => p.eatCD && p.hunger > 2 * P_HUNGRY) &&
       skyFloor(g, "garden", false, top => gardenWanted(g, top))) return;
   var wide = skyWide(g), fed = hlFed(g), winter = isWinter(g);
-  /* A distant meal can keep a long valley waiting for seasons. These
-     homes still need a fed local planner and wait through a famine. */
+  /* A distant meal can keep a long valley waiting for seasons. The
+     exception still needs a fed local planner and waits through a famine. */
   if (wide && decks.length && !winter && !plAnyHome(g) &&
       (fed || !g.peasants.some(p => !p.dead && p.hunger > 4 * P_HUNGRY)) &&
       skyFloor(g, "home", false, top => skyWideHome(g, top, fed))) return;
