@@ -1309,6 +1309,7 @@ function lTaskGlass(g: Game, p: Peasant, k: Task) {
    some for the bowl or the field fetches it back out
    ------------------------------------------------------------------- */
 var L_KEEP = 4;             /* what they keep in a pocket of ash or salt, when they empty the rest into the store */
+var STORE_LIMITS = true;   /* recordings before version 27 withdrew the whole order even after a hand-off */
 /* Leave a complete order together while its maker walks over. Others
    can still fetch the surplus, even if they set off before the maker. */
 function lStoreSpare(g: Game, f: Site, r: string) {
@@ -1390,7 +1391,10 @@ function lTaskStore(g: Game, p: Peasant, k: Task) {
   if (k.put) { n = Math.max(0, Math.floor((p[r] || 0) - L_KEEP)); p[r] -= n; st[r] = (st[r] || 0) + n; }
   else {
     n = Math.min(k.want, r === "iron" ? (st[r] || 0) : Math.floor(lStoreSpare(g, s, r)));
-    if (VILLAGE_PASTIMES && !n) return iDone(p, false);
+    /* A leaver or a passing pickup can fill the pocket on the way here. Leave the excess in the store.
+       As with hardyPocket, the scrap pickup limit doesn't apply to bars of iron. */
+    if (STORE_LIMITS && r !== "iron" && L_POCKET[r]) n = Math.min(n, Math.max(0, Math.floor(L_POCKET[r] - (p[r] || 0))));
+    if ((VILLAGE_PASTIMES || STORE_LIMITS) && !n) return iDone(p, false);
     st[r] -= n; p[r] = (p[r] || 0) + n;
   }
   if (n > 0) {

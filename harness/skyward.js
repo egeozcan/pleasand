@@ -323,8 +323,10 @@ function gates(rs) {
   var skyStuck = sum(on, function (r) { return (r.stuckSky || []).length; }), stOnAll = sum(on, function (r) { return (r.stuck || []).length; }), stOffAll = sum(off, function (r) { return (r.stuck || []).length; });
   gate("F", !skyStuck && stOnAll <= stOffAll, skyStuck + " stuck on a tower; " + stOnAll + " stuck reports against " + stOffAll);
   /* G */
-  var odd = rs.filter(function (r) { return r.ledger && r.ledger.boards !== 4 * r.ledger.cuts; }).length, invOn = rs.filter(function (r) { return r.spec.on && r.stop && r.stop.kind === "invariant" && r.set !== "taught chaos"; }).length;
-  gate("G", !odd && !invOn, odd + " villages with cane boards other than four a pole; " + invOn + " stopped on an invariant (taught chaos: gate M)");
+  var odd = rs.filter(function (r) { return r.ledger && r.ledger.boards !== 4 * r.ledger.cuts; }).length;
+  var inv = rs.filter(function (r) { return r.stop && r.stop.kind === "invariant"; });
+  gate("G", !odd && !inv.length, odd + " villages with cane boards other than four a pole; " + inv.length + " stopped on an invariant" +
+    inv.map(r => " (" + r.set + " " + r.spec.seed + "/" + r.spec.jitter + (r.spec.on ? " on" : " off") + " " + r.stop.id + " at " + r.stop.tick + ")").join(""));
   /* H */
   var wideClean = function (a) { return !a.orphans && !a.overlap && !a.missing && !a.touchUnder; };
   var dirty = rs.filter(function (r) { return r.spec.on && r.audit && r.set !== "early" && !(r.set === "wide" ? wideClean(r.audit) : auditClean(r.audit)); });
@@ -355,9 +357,9 @@ function gates(rs) {
   var pre = rs.filter(function (r) { return r.set === "rich" || r.set === "chaos"; }), preBad = pre.filter(function (r) { return r.spec.on && (r.stop || r.threw || r.timeout); });
   var stP = function (o) { return sum(pre.filter(function (r) { return r.spec.on === o; }), function (r) { return (r.stuck || []).length; }); };
   var tc = pick("taught chaos", true), tcOff = pick("taught chaos", false);
-  var tcBad = tc.filter(function (r) { if (r.threw || r.timeout) return true; if (!r.stop) return false; var o = tcOff.filter(function (q) { return q.spec.seed === r.spec.seed; })[0]; return !(o && o.stop && o.stop.id === r.stop.id) && r.stop.id !== "inventory"; });
+  var tcBad = tc.concat(tcOff).filter(function (r) { return r.threw || r.timeout || r.stop; });
   gate("M", !preBad.length && stP(true) <= stP(false) && !tcBad.length,
-    preBad.length + " preset villages in trouble; stuck " + stP(true) + " against " + stP(false) + "; taught chaos stops " + tc.filter(function (r) { return r.stop; }).length + " against " + tcOff.filter(function (r) { return r.stop; }).length + " (" + tcBad.length + " not on the inventory invariant nor made unmodified)");
+    preBad.length + " preset villages in trouble; stuck " + stP(true) + " against " + stP(false) + "; taught chaos failures " + tcBad.length);
   /* N */
   var msOn = sum(on, function (r) { return r.ms; }), msOff = sum(off, function (r) { return r.ms; }), open = Math.max.apply(null, on.map(function (r) { return r.maxOpen || 0; }));
   gate("N", open <= 2 && msOn <= 1.15 * msOff, "at most " + open + " unfinished decks at once; cpu " + (msOn / 1000).toFixed(0) + "s against " + (msOff / 1000).toFixed(0) + "s");

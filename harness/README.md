@@ -437,7 +437,8 @@ const sc = h.scenario();       // { seed, ticks, hash, ops: [{at, op, args}] }
 h.replay(sc);                  // resets, replays, compares hashes
 ```
 Every harness action that changes the world (paint, heat, spawn, input,
-`set`) is recorded with the tick it happened on. Version 23 lets seeds grow
+`set`) is recorded with the tick it happened on. Version 27 checks pocket
+space again when withdrawing supplies at the furnace. Version 23 lets seeds grow
 into meadow plants as well as flowering stalks. Version 22 introduces shuffled
 summer and winter weather, forecasts and seasonal work times. Replay checks
 the weather seed and clock alongside the historical grid hash. Earlier
