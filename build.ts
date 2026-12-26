@@ -1996,13 +1996,17 @@ function bStepOff(g: Game, cx: number, fy: number, s: number) {
    that step both ways. Check the extra headroom and the whole step across.
    Keep the same landing in the route search and the climb itself. */
 var SKY_LANDINGS = true;   /* recording version 29 */
+function bDeckHead(g: Game, cx: number, row: number) {
+  return g.sites.find(s => s.kind === "deck" && s.lad === cx && s.P === row);
+}
 function bSandStep(g: Game, cx: number, y: number, side: number) {
   var x = cx + 2 * side;
   if (!SKYWARD || !SKY_LANDINGS || !g.know.deck || pCell(g, x, y) !== MAT.SAND ||
       pCell(g, cx, y + 1) !== MAT.LADDER || pCell(g, cx, y) === MAT.LADDER) return false;
   var board = pCell(g, x, y + 1);
   if (board !== MAT.PLANK && board !== MAT.BRICK) return false;
-  if (!g.sites.some(s => s.kind === "deck" && s.P === y + 1 && x >= s.xa && x <= s.xb)) return false;
+  var deck = bDeckHead(g, cx, y + 1);
+  if (!deck || x < deck.xa || x > deck.xb) return false;
   for (var k = 0; k <= 2; k++) {
     var col = cx + k * side;
     if ((k < 2 && pBody(g, col, y)) || pBlocked(g, col, y - 1) || pBody(g, col, y - 9) || navHazard(g, col, y - 1)) return false;
@@ -2053,7 +2057,7 @@ function bClimbStart(g: Game, p: Peasant, cx: number, dir: number) {
     /* A raised landing has no rung at the feet. Check the step again:
        the way across may have closed since the route was found. */
     var fy = Math.floor(p.y), dx = Math.floor(p.x) - cx;
-    if (pCell(g, cx, fy) !== MAT.LADDER && pCell(g, cx, fy + 1) !== MAT.LADDER) {
+    if (pCell(g, cx, fy + 1) !== MAT.LADDER && bDeckHead(g, cx, fy + 2)) {
       if (Math.abs(dx) !== 2 || !bSandStep(g, cx, fy + 1, dx / 2)) return false;
       p.y++;
     }
