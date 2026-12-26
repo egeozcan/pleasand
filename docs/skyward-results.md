@@ -193,9 +193,10 @@ counts when it is finished, stands above the first floor and its living owner
 has it as their home. A house being built for a neighbour who still lives
 elsewhere contributes nothing.
 
-Lifting the ordinary hunger check for every project after the first deck
-cost a life to starvation in seed 11. Only seed 3 then made the second floor by
-120,000. Keeping the check for new streets and stores protects the food supply
-while a fed neighbour can still put a home above an established house. That
-exception waits for 6,000 ticks without work on the floor, no other plot
-waiting for a house and nobody above four times the usual hunger threshold.
+In a trial that relaxed the hunger check for every project after the first
+deck, one villager starved in seed 11. Only seed 3 made the second floor by
+120,000. We kept the usual check for new streets and stores. Between meals,
+a fed neighbour can still put the first home above a street or build over
+an established house. That exception waits for 6,000 ticks without work on
+the floor, no other plot waiting for a house and nobody above four times
+the usual hunger threshold.

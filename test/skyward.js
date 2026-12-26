@@ -313,7 +313,7 @@ module.exports = function (test, check, sim) {
     check(gate(), "the boundary case must pass");
     let first = rows[0];
     for (let patch of [{ firstDeckT: 80001 }, { firstDeckT: null }, { secondFloorT: 120001 }, { secondFloorT: null },
-        { secondFloorT: 79999 }, { floors: 1 }, { skyHomes: 1 }, { falls: 1 }, { stuckSky: [{}] }, { stuckSky: null },
+        { secondFloorT: 79999 }, { decks: 0 }, { floors: 1 }, { skyHomes: 1 }, { falls: 1 }, { stuckSky: [{}] }, { stuckSky: null },
         { ticks: 199999 }, { stop: { kind: "crash" } },
         wide(3, true, { starve: 2 }), wide(3, true, { freeze: 6 })]) {
       rows[0] = { ...first, ...patch };
@@ -1106,6 +1106,17 @@ module.exports = function (test, check, sim) {
   }
   function planks(T, xa, xb, P) { let n = 0; for (let x = xa; x <= xb; x++) if (T.g.m[P * T.g.gw + x] !== T.M.EMPTY) n++; return n; }
 
+  test("skyward: a finished bridge between two floors under repair adds no height", () => {
+    let T = town(1), { w, g } = T, { A2, B2 } = twins(T);
+    w.skyStep(g);
+    let bridge = finish(w, decks(g).find(s => s.span));
+    check(bridge.level === 2 && SKY.finishedFloors(g.sites) === 2, "missed the second floor");
+    for (let s of [A2, B2]) { s.done = false; s.repair = true; }
+    w.skyBridgesLost(g);
+    check(g.sites.includes(bridge) && bridge.done, "fixture lost the span");
+    check(SKY.finishedFloors(g.sites) === 1, "measured the bridge as a second floor");
+  });
+
   test("skyward: a bell needs room above the top floor", () => {
     let T = town(), { w, g, p, q, z } = T, top = T.base;
     while (!top.summit) top = floorOn(T, top);
@@ -1483,7 +1494,7 @@ module.exports = function (test, check, sim) {
   });
 
   test("skyward: a neighbour far from home can move upstairs without losing the old place during construction", () => {
-    for (let end of ["finish", "cancel", "collapse"]) {
+    for (let end of ["finish", "cancel", "collapse", "raze before handover"]) {
       let T = town(-1, 19, false, 1088), { w, g, q, z, base } = T;
       g.peasants.push(q, z);
       let near = finish(w, w.bHousePlan(g, q, 240, 112, [], []));
@@ -1505,9 +1516,70 @@ module.exports = function (test, check, sim) {
       if (end === "cancel") w.curRaze(g, house);
       if (end === "collapse") w.bRemove(g, g.sites.indexOf(deck));
       if (end === "finish") finish(w, house);
+      if (end === "raze before handover") w.curRaze(g, finish(w, house));
       g.tick += 30;
       w.plStep(g);
       check(end === "finish" ? z.home === house.id && !old.owner : z.home === old.id && old.owner === z.id, "wrong home after " + end);
+    }
+  });
+
+  test("skyward: wide lookouts and streets keep their distance whichever goes up first", () => {
+    let { w, g, p, base } = town(-1, 19, false, 1088);
+    stand(p, 106, 111);
+    check(!w.mTowerPlot(g, 103), "lookout planned four columns from the street");
+    check(w.mPlanTower(g, p), "lookout had room farther along");
+    let tower = finish(w, g.sites.at(-1));
+    check(tower.x0 - 1 - base.xb > 8 && w.loftPlan(g, base, "home", true), "blocked the next floor");
+    let U = town(-1, 0, false, 1088);
+    delete U.g.know.deck;
+    stand(U.p, 50, 111);
+    check(U.w.mPlanTower(U.g, U.p), "no lookout");
+    let t = finish(U.w, U.g.sites.at(-1));
+    check(U.w.mPlanLift(U.g, U.p), "no lift");
+    finish(U.w, U.g.sites.at(-1));
+    act(U.w, U.house, "platform");
+    let first = decks(U.g)[0];
+    check(U.g.know.deck && first && first.xa - t.x1 > 8, "CURSOR taught the village a plot too close to the lift");
+  });
+
+  test("skyward: an old lookout beside a street cannot add a lift in the clearance", () => {
+    let { w, g, p, base } = town(-1, 19, false, 1088);
+    stand(p, 106, 111);
+    w.eval("SKY_WIDE = false");
+    check(w.mPlanTower(g, p), "fixture needs a nearby lookout");
+    let t = finish(w, g.sites.at(-1));
+    check(t.x0 - 1 - base.xb === 4, "unexpected lookout position");
+    w.eval("SKY_WIDE = true");
+    check(!w.mPlanLift(g, p), "built a new lift beside the street");
+    w.eval("SKY_WIDE = false");
+    check(w.mPlanLift(g, p), "fixture needs room for a lift");
+  });
+
+  test("skyward: an old street between two lifts avoids both lookouts, even while searching for a destination", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, p } = town(-1, 19, false, 1088);
+      w.eval("SKY_WIDE = false");
+      let towers = [635 - 15 * d, 635 + 15 * d].map(x => {
+        stand(p, x, 111);
+        check(w.mPlanTower(g, p), "no lookout");
+        let tower = finish(w, g.sites.at(-1));
+        check(w.mPlanLift(g, p), "no lift");
+        finish(w, g.sites.at(-1));
+        return tower;
+      });
+      let target = towers[1], r = w.plPlan(g, 626, 19, -d, true, {}, target.T);
+      let s = w.plCommit(g, null, r);
+      s.cane = true;
+      finish(w, s);
+      let x = 635 + 8 * d, tx = target.lad + d * 14, ty = target.F - 1;
+      let route = known => w.navFind(g, x, s.P - 1, (a, b) => a === tx && b === ty, known ? tx : null, known ? ty : null, 12000);
+      let lookout = a => towers.some(t => a.x >= t.x0 - 1 && a.x <= t.x1 && a.y < t.T);
+      check(route(true)?.some(lookout), "fixture needs a shortcut");
+      w.eval("SKY_WIDE = true");
+      for (let known of [true, false]) {
+        let path = route(known);
+        check(path?.length && !path.some(lookout), "took a shortcut via the other lookout");
+      }
     }
   });
 

@@ -577,6 +577,7 @@ function plBuilding(g: Game, p: Peasant, kind: RaisedKind) {
         }
         if (!clear) continue;
         var mid = xa + (width >> 1) - (kind === "statue" ? 0 : d);
+        if (kind === "tower" && skyNearDeck(g, mid - 4, mid + 4)) continue;
         if (kind === "furnace" && !mFurnaceSafe(g, mid, r.P, false)) continue;
         var plot = { ...r, mid };
         var feet = plFeet(g, plot, kind === "furnace");

@@ -256,7 +256,7 @@ function navLiftSurface(g: Game, x: number, y: number) {
 /* A walker standing on a lift's top rung cannot drop through it.
    The working route down is the ladder edge from beside the shaft. */
 function navLiftHead(g: Game, x: number, y: number) {
-  if (pCell(g, x, y + 1) !== MAT.LADDER || !skyWide(g)) return false;
+  if (pCell(g, x, y + 1) !== MAT.LADDER || !skyWide(g) || !g.know.deck) return false;
   var lift = mLiftAt(g, x, y);
   return lift && lift.top === y + 1;
 }
@@ -596,13 +596,15 @@ function navFind1(g: Game, sx: number, sy: number, goal, tx: number, ty: number,
   seen[start] = gen; cost[start] = 0; from[start] = -1; how[start] = 0;
   push(start, far ? 0 : Math.abs(sx - tx) + Math.abs(sy - ty) * 0.5);
   var cur, cx, cy, base;
-  var lookout = skyLookoutToAvoid(g, sx, sy, ty);
+  var lookouts = skyLookoutsToAvoid(g, sx, sy, ty);
   function add(x: number, y: number, c, m, lc) {
     if (x < 0 || y < 0 || x >= gw || y >= gh) return;
     if (NAV_COLD && HARDY_COLDM[m]) return;   /* (moves too cold to make: hardy.ts) */
-    if (lookout && x >= lookout.x0 - 1 && x <= lookout.x1 && y < lookout.T && y >= lookout.T - 12) {
-      full = false;   /* another walk, from the ground, may use the lookout */
-      return;
+    if (lookouts) for (var t of lookouts) {
+      if (x >= t.x0 - 1 && x <= t.x1 && y < t.T && y >= t.T - 12) {
+        full = false;   /* another walk, from the ground, may use the lookout */
+        return;
+      }
     }
     var i = y * gw + x, nc = base + c;
     if (shut[i] === gen) return;

@@ -405,7 +405,8 @@ requires all four pairs to finish. All four must finish a deck by tick
 80,000 and three must reach a second floor by 120,000. At tick 200,000,
 three must have two floors and two must have at least two occupied homes
 above the first floor. A home counts only for a living resident who calls
-it home. Across the four there may be at most one starvation, no fatal
+it home. Stall reports use the map and position at the moment of detection,
+even if the ladder later comes down. Across the four there may be at most one starvation, no fatal
 fall, no one stuck on a tower and at most 25% more freezing deaths than
 with SKYWARD off. `--repin` writes the pins only after the full run passes.
 

@@ -45,10 +45,10 @@ function validSites(g) {
 }
 
 /* (opts, for a soak built on this one, harness/skyward.js: gw, the valley's width; setup(h) after the preset; sample(h)
-   every 30 ticks; finish(h, out) to add to the result) */
+   every 30 ticks; onStuck(h, report, entity) at detection; finish(h, out) to add to the result) */
 function worker(seed, ticks, preset, opts) {
   opts = opts || {};
-  var h = lib.open({ seed: seed, trail: false, gw: opts.gw }), stuck = createWatcher(), t0 = Date.now();
+  var h = lib.open({ seed: seed, trail: false, gw: opts.gw }), stuck = createWatcher({ onStuck: opts.onStuck }), t0 = Date.now();
   var inv = function (id, expr, every) { h.invariant(id, expr, { every: every || 1 }); };
 
   h.standardInvariants({ every: 1, temps: 30, grid: 60 });

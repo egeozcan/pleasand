@@ -33,6 +33,7 @@ function createWatcher(opts) {
         found[key] = { entity: type, tick: now, name: e.name || ((e.kind && e.kind.name || "DUCK") + "#" + e.id),
           id: e.id, task: task, site: site ? site.kind + "#" + site.id : null,
           x: +e.x.toFixed(1), y: +e.y.toFixed(1), still: now - w.since, since: w.since, climb: !!e.climb };
+        if (opts.onStuck) opts.onStuck(h, found[key], e);
       }
     }
 

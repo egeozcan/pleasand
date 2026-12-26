@@ -24,6 +24,7 @@ var args = require("./args.js"), food = require("./skyward-food.js");
 
 var PINS = path.join(__dirname, "skyward-pins.json");
 var QUICK = [4, 7, 11, 258], TICKS = 120000;
+var WIDE_DECK_BY = 80000, WIDE_SECOND_BY = 120000;
 var LEDGER = "window.__skyLedger = { cuts: 0, boards: 0 };" +
   "meadowTaskOne = (function (f) { return function (g, p, k) { var b = p.boards || 0, r = f(g, p, k), d = (p.boards || 0) - b;" +
   " if (k.crop === MAT.FRAMECANE && d > 0) { window.__skyLedger.cuts++; window.__skyLedger.boards += d; } return r; }; })(meadowTaskOne)";
@@ -139,8 +140,16 @@ function bridgeTraffic(M) {
 /* -------------------------------------------------------------------
    one village: spec {seed, ticks, gw, on, jitter, teach, preset}
    ------------------------------------------------------------------- */
+/* A finished span can survive repairs to both of its landings. Count
+   the bridge among the decks, but never use it to measure height. */
+function finishedFloors(sites) {
+  var floors = 0;
+  for (var s of sites) if (s.kind === "deck" && s.done && !s.span) floors = Math.max(floors, s.level || 1);
+  return floors;
+}
+
 function village(spec) {
-  var traffic, firstDeckT = null, secondFloorT = null;
+  var traffic, firstDeckT = null, secondFloorT = null, stuckSky = [];
   var W = null, know = {}, maxOpen = 0, visits = 0, onBridge = {}, bridgeT = null, sleep = { home: 0, away: 0, wHome: 0, wAway: 0 }, lives = food.watch(onTower);
   var res = require("./soak.js").worker(spec.seed, spec.ticks, spec.preset || "plain", {
     gw: spec.gw || 272,
@@ -152,11 +161,9 @@ function village(spec) {
          deck, not the idea, a proposal, or a stack under construction. */
       if (spec.gw === 1088) h.watch(function (g) {
         if (secondFloorT != null) return;
-        for (var s of g.sites) {
-          if (s.kind !== "deck" || s.span || !s.done) continue;
-          if (firstDeckT == null) firstDeckT = g.tick;
-          if (s.level >= 2) secondFloorT = g.tick;
-        }
+        var floors = finishedFloors(g.sites);
+        if (floors && firstDeckT == null) firstDeckT = g.tick;
+        if (floors >= 2) secondFloorT = g.tick;
       }, { max: 1 });
       /* Death attribution needs the whole soak, even in a village with more than 4000 news events. */
       h.eventMax = Infinity;
@@ -168,6 +175,10 @@ function village(spec) {
         for (var rule of require("./loader.js").recordingRules) h.eval(rule.flag + " = false");
       }
       h.eval(LEDGER);
+    },
+    /* A ladder can be lost or built after the walker was stuck. */
+    onStuck: function (h, report, p) {
+      if (report.entity === "peasant" && onTower(h.game, h.g, p.x, p.y)) stuckSky.push(report);
     },
     sample: function (h) {
       var g = h.g, k;
@@ -208,7 +219,7 @@ function village(spec) {
       out.deckT = know.deck == null ? null : know.deck;
       out.firstDeckT = firstDeckT;
       out.secondFloorT = secondFloorT;
-      out.floors = Math.max(0, ...done.map(function (s) { return s.level || 1; }));
+      out.floors = finishedFloors(done);
       out.decks = done.length;
       out.maxOpen = maxOpen;
       out.bridges = done.filter(function (s) { return s.span; }).length;
@@ -226,7 +237,7 @@ function village(spec) {
       var ev = h.events({ kind: "death" });
       out.falls = ev.filter(function (e) { return e.cause === "fall" || e.cause === "chute"; }).length;
       Object.assign(out, lives.finish(ev));
-      out.stuckSky = (out.stuck || []).filter(function (s) { return s.entity === "peasant" && onTower(W, g, s.x, s.y); });
+      out.stuckSky = stuckSky;
     }
   });
   return res;
@@ -396,8 +407,9 @@ function gates(rs) {
   var wOn = pick("wide", true), wOff = pick("wide", false);
   var widePairs = food.matched(rs, fullSpecs(), "wide");
   var wfz = sum(wOn, c("freeze")), baseFz = sum(wOff, c("freeze")), wst = sum(wOn, c("starve"));
-  gate("K", widePairs && wOn.every(r => r.deckT != null && r.decks >= 1 && r.firstDeckT > 0 && r.firstDeckT <= 80000 && r.falls === 0 && r.stuckSky?.length === 0) &&
-    wOn.filter(r => r.secondFloorT >= r.firstDeckT && r.secondFloorT <= TICKS).length >= 3 && wOn.filter(r => r.floors >= 2).length >= 3 &&
+  gate("K", widePairs && wOn.every(r => r.deckT != null && r.decks >= 1 && r.floors >= 1 &&
+      r.firstDeckT > 0 && r.firstDeckT <= WIDE_DECK_BY && r.falls === 0 && r.stuckSky?.length === 0) &&
+    wOn.filter(r => r.secondFloorT >= r.firstDeckT && r.secondFloorT <= WIDE_SECOND_BY).length >= 3 && wOn.filter(r => r.floors >= 2).length >= 3 &&
     wOn.filter(r => r.skyHomes >= 2).length >= 2 && wst <= 1 && wfz <= baseFz * 1.25,
     (widePairs ? "" : "incomplete wide comparison; ") +
     wOn.map(r => "seed " + r.spec.seed + ": first deck " + r.firstDeckT + ", second floor " + r.secondFloorT + ", " + r.decks + " decks, " +
@@ -470,4 +482,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { gates: gates, audit: audit, auditClean: auditClean, onTower: onTower, village: village, hardFails: hardFails, bridgeTraffic: bridgeTraffic };
+module.exports = { gates: gates, audit: audit, auditClean: auditClean, onTower: onTower, village: village, hardFails: hardFails, bridgeTraffic: bridgeTraffic, finishedFloors };

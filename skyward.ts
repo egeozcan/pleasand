@@ -91,7 +91,8 @@ function skyFinished(g: Game, s: Site) {
 function skyCard(g: Game, t: Site, D: Site, out: string[][]) {
   if (t.kind === "house" && t.moveUp && !t.done) {
     var o = bOwner(g, t);
-    if (o) out.push(["FOR", pTitle(o.short) + (bSite(g, t.moveUp)?.hut ? ", from the hut" : ", moving closer")]);
+    var old = bSite(g, t.moveUp);
+    if (o) out.push(["FOR", pTitle(o.short) + (old ? old.hut ? ", from the hut" : ", moving closer" : "")]);
   }
   if (t !== D) return false;
   if (D.span) {
@@ -467,10 +468,15 @@ function moveUpStep(g: Game) {
       o.home = h.id; h.moveUp = 0;
     }
   }
+  /* The new place can be lost between completion and this handover.
+     Its owner still holds the old dwelling, even if it wasn't a hut. */
   for (k = 0; k < g.peasants.length; k++) {
     var p = g.peasants[k];
     if (p.dead || p.home) continue;
-    for (var j = 0; j < g.sites.length; j++) { var t = g.sites[j]; if (t.owner === p.id && t.kind === "house" && t.hut && t.done) { p.home = t.id; break; } }
+    for (var j = 0; j < g.sites.length; j++) {
+      var t = g.sites[j];
+      if (t.owner === p.id && t.done && sDwelling(t) && (t.hut || skyWide(g))) { p.home = t.id; break; }
+    }
   }
 }
 
@@ -541,15 +547,19 @@ function skyWintry(g: Game, homeless: Peasant) {
   g.skyWinter = n;
   skySay(g, p, "skyWinter");
 }
-function skyWide(g: Game) { return SKYWARD && SKY_WIDE && g.gw > VIEW_GW && !!g.know.deck; }
-/* The watchtower's x0 is the wall. The lookout projects a column
-   beyond it on the left. On the right x1 already includes the ledge. */
-function skyBeside(s: Site, xa: number, xb: number) {
-  var left = s.kind === "tower" ? s.x0 - 1 : s.x0;
-  return left <= xb + 8 && s.x1 >= xa - 8;
+function skyWide(g: Game) { return SKYWARD && SKY_WIDE && g.gw > VIEW_GW; }
+/* Keep the same clearance whichever goes up first. */
+function skyBeside(xa: number, xb: number, left: number, right: number) {
+  return left <= xb + 8 && right >= xa - 8;
+}
+function skyNearDeck(g: Game, left: number, right: number) {
+  return skyWide(g) && g.know.deck && g.sites.some(d => d.kind === "deck" && skyBeside(d.xa, d.xb, left, right));
 }
 function skyClearOfLifts(g: Game, xa: number, xb: number) {
-  if (skyWide(g) && g.sites.some(s => (s.kind === "tower" || s.kind === "lift") && skyBeside(s, xa, xb))) {
+  /* CURSOR searches before teaching the village the idea. A watchtower's
+     x0 is its wall. Its x1 already includes the projecting ledge. */
+  if (skyWide(g) && g.sites.some(s => (s.kind === "tower" || s.kind === "lift") &&
+      skyBeside(xa, xb, s.kind === "tower" ? s.x0 - 1 : s.x0, s.x1))) {
     return plWhy("too close to the lookout or lift");
   }
   return true;
@@ -557,22 +567,26 @@ function skyClearOfLifts(g: Game, xa: number, xb: number) {
 /* A lookout can already stand beside a street in a saved valley.
    Going down from the street, use its ladder. The lift is reached
    from the ground, not by walking in at the top between its girders. */
-function skyLookoutToAvoid(g: Game, x: number, y: number, ty: number) {
-  if (!skyWide(g) || !(ty > y)) return null;
+function skyLookoutsToAvoid(g: Game, x: number, y: number, ty: number) {
+  if (!skyWide(g) || !g.know.deck || (ty != null && ty <= y)) return null;
+  var avoid: Site[] = null;
   for (var lift of g.sites) {
-    if (lift.kind !== "lift" || !lift.done || ty <= lift.top || Math.abs(lift.col - x) > PL_NEAR) continue;
+    if (lift.kind !== "lift" || !lift.done || (ty != null && ty <= lift.top) || Math.abs(lift.col - x) > PL_NEAR) continue;
     var t = bSite(g, lift.on);
     if (!t || t.kind !== "tower" || (x >= t.x0 - 1 && x <= t.x1)) continue;
     if (g.sites.some(d => d.kind === "deck" && d.done && y <= d.P &&
-        x >= d.xa - 1 && x <= d.xb + 1 && skyBeside(t, d.xa, d.xb))) return t;
+        x >= d.xa - 1 && x <= d.xb + 1 && skyBeside(d.xa, d.xb, t.x0 - 1, t.x1))) {
+      if (!avoid) avoid = [];
+      avoid.push(t);
+    }
   }
-  return null;
+  return avoid;
 }
 /* A street in a long valley makes room for two homes upstairs, then
-   one for each floor of stores. Between meals, a local builder may add
-   to an established house, leaving the cane beds and stores alone. */
+   one for each floor of stores. Between meals, a local builder may start
+   the first home upstairs or add to an established house. */
 function skyWideHome(g: Game, top: Site, fed: boolean) {
-  if (!fed && (!top.house || g.tick - top.last < SKY_STALL)) return false;
+  if (!fed && ((top.below && !top.house) || g.tick - top.last < SKY_STALL)) return false;
   var beds = 0, stores = 0;
   for (var s of g.sites) {
     if (!s.below || Math.abs(s.cx - top.cx) >= LOFT_NEAR) continue;
@@ -608,14 +622,21 @@ function skyStep(g: Game) {
   var crowded = sCrowded(g), ref = decks.length ? decks[0].cx : homeless ? homeless.x : null;
   if (winter && caneDecks(g).length) return skyWintry(g, homeless);   /* (nothing new is begun in the frost but the first bed, for the spring) */
   /* the woods gone and nowhere to plant them: the cane goes up first */
-  if (decks.length || crowded || (SKY_TOWERS && !homeless)) {
+  if (decks.length || crowded || ((SKY_TOWERS || wide) && !homeless)) {
     var anyone = skyPlanner(g, null, homeless);
     if (anyone && decks.length) {
       if (SKY_TOWERS && !winter && skyPair(g)) return;
       if (skyFloor(g, "home", true, function (top) { return caneWanted(g, top.cx); })) return;
-    } else if (anyone && caneWanted(g, ref != null ? ref : anyone.x)) {
-      r = skyNew(g, anyone, function () { return skyLot(g, Math.floor(anyone.x)); });
-      if (r) { skyCaneBegun(g, plCommit(g, anyone, r), anyone); return; }
+    } else if (anyone) {
+      var firstCane = caneWanted(g, ref != null ? ref : anyone.x);
+      if (firstCane || (wide && !winter && !homeless)) {
+        r = skyNew(g, anyone, function () { return skyLot(g, Math.floor(anyone.x)); });
+        if (r) {
+          s = plCommit(g, anyone, r);
+          if (firstCane) skyCaneBegun(g, s, anyone);
+          return;
+        }
+      }
     }
   }
   if (winter) return skyWintry(g, homeless);
@@ -631,14 +652,7 @@ function skyStep(g: Game) {
     if (r && b) plCommit(g, b, r);
     return;
   }
-  if (!decks.length) {
-    if (wide && !homeless) {
-      var first = skyPlanner(g, null);
-      r = first && skyNew(g, first, () => skyLot(g, Math.floor(first.x)));
-      if (r) plCommit(g, first, r);
-    }
-    return;
-  }
+  if (!decks.length) return;
   /* everybody housed: a plot kept ready on the street for whoever comes next */
   var spare = !homeless && !plAnyHome(g) && bAlive(g) < S_CROWD_MAX;
   if (spare) {
