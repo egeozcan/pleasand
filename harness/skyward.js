@@ -20,7 +20,7 @@
    ===================================================================== */
 "use strict";
 var fs = require("fs"), path = require("path"), cp = require("child_process"), os = require("os");
-var args = require("./args.js");
+var args = require("./args.js"), food = require("./skyward-food.js");
 
 var PINS = path.join(__dirname, "skyward-pins.json");
 var QUICK = [4, 7, 11, 258], TICKS = 120000;
@@ -110,11 +110,13 @@ function onTower(W, g, x, y) {
    one village: spec {seed, ticks, gw, on, jitter, teach, preset}
    ------------------------------------------------------------------- */
 function village(spec) {
-  var W = null, know = {}, maxOpen = 0, crossings = 0, onBridge = {}, bridgeT = null, sleep = { home: 0, away: 0, wHome: 0, wAway: 0 }, ring = {}, blame = {}, lastDead = {};
+  var W = null, know = {}, maxOpen = 0, crossings = 0, onBridge = {}, bridgeT = null, sleep = { home: 0, away: 0, wHome: 0, wAway: 0 }, lives = food.watch(onTower);
   var res = require("./soak.js").worker(spec.seed, spec.ticks, spec.preset || "plain", {
     gw: spec.gw || 272,
     setup: function (h) {
       W = h.game;
+      /* Death attribution needs the whole soak, even in a village with more than 4000 news events. */
+      h.eventMax = Infinity;
       if (!spec.on) h.eval("SKYWARD = false");
       if (spec.ordinary) h.eval("VARIED_SEASONS = false");
       if (spec.ordinary || spec.mixedSeeds === false) h.eval("MIXED_SEEDS = false");
@@ -144,16 +146,10 @@ function village(spec) {
         if (on && !onBridge[p.id]) crossings++;
         onBridge[p.id] = on;
       });
+      lives.sample(W, g);
       var winter = W.isWinter(g);
       g.peasants.forEach(function (p) {
-        if (p.dead) {
-          if (!lastDead[p.id]) { lastDead[p.id] = 1; var r = ring[p.id] || []; blame[p.id] = r.length ? r.filter(Boolean).length / r.length : 0; }
-          return;
-        }
-        var r2 = ring[p.id] || (ring[p.id] = []);
-        r2.push(!!(p.task && (p.task.sky || (p.task.site != null && (W.bSite(g, p.task.site) || {}).kind === "deck"))) || onTower(W, g, p.x, p.y));
-        if (r2.length > 100) r2.shift();
-        if (!(p.sleep > 0)) return;
+        if (p.dead || !(p.sleep > 0)) return;
         var hm = W.bHome(g, p), dk = hm && hm.deck && W.bSite(g, hm.deck);
         if (!dk || (dk.level || 1) < 2) return;
         var inside = W.bInside(hm, p);
@@ -178,11 +174,10 @@ function village(spec) {
       out.sleep = sleep;
       out.ledger = h.eval("window.__skyLedger");
       out.audit = audit(W, g);
-      out.causes = {};
+      out.causes = { ...g.causes };
       var ev = h.events({ kind: "death" });
-      ev.forEach(function (e) { out.causes[e.cause] = (out.causes[e.cause] || 0) + 1; });
       out.falls = ev.filter(function (e) { return e.cause === "fall" || e.cause === "chute"; }).length;
-      out.blame = ev.filter(function (e) { return e.cause === "freeze" || e.cause === "starve"; }).map(function (e) { return blame[e.id] || 0; });
+      Object.assign(out, lives.finish(ev));
       out.stuckSky = (out.stuck || []).filter(function (s) { return s.entity === "peasant" && onTower(W, g, s.x, s.y); });
     }
   });
@@ -315,8 +310,10 @@ function gates(rs) {
     homes + " sky homes; 2+ in " + two + " villages; asleep at home " + (100 * sh / Math.max(1, sh + sa)).toFixed(1) + "%, winter " + (100 * wh / Math.max(1, wh + wa)).toFixed(1) + "%, worst " + (100 * worst).toFixed(0) + "%");
   /* D */
   var falls = sum(on, function (r) { return r.falls; }), fzOn = sum(on, c("freeze")), fzOff = sum(off, c("freeze")), allOn = sum(on, notOld), allOff = sum(off, notOld), stOn = sum(on, c("starve"));
-  gate("D", !falls && fzOn <= fzOff + spread(c("freeze")) && allOn <= allOff + spread(notOld) && stOn <= 9,
-    falls + " falls; freezing " + fzOn + " against " + fzOff + " (spread " + spread(c("freeze")) + "); all but old age " + allOn + " against " + allOff + " (spread " + spread(notOld) + "); starving " + stOn + " against " + sum(off, c("starve")));
+  var stOff = sum(off, c("starve"));
+  var complete = food.matched(rs, fullSpecs());
+  gate("D", complete && !falls && fzOn <= fzOff + spread(c("freeze")) && allOn <= allOff + spread(notOld) && stOn <= Math.min(9, stOff),
+    (complete ? "" : "incomplete one-screen comparison; ") + falls + " falls; freezing " + fzOn + " against " + fzOff + " (spread " + spread(c("freeze")) + "); all but old age " + allOn + " against " + allOff + " (spread " + spread(notOld) + "); starving " + stOn + " against " + stOff + " (limit " + Math.min(9, stOff) + ")");
   /* E */
   var victims = [];
   on.forEach(function (r) { if (r.decks) victims = victims.concat(r.blame || []); });
@@ -386,6 +383,7 @@ function full(jobs, repin) {
     rs.forEach(function (r, i) { r.set = specs[i].set; r.spec = r.spec || specs[i]; });
     console.log("PLEASAND skyward · full · " + rs.length + " villages");
     table(rs);
+    console.log(food.report(rs));
     var G = gates(rs), failed = G.filter(function (q) { return !q.ok; });
     G.forEach(function (q) { console.log((q.ok ? "   " : "!! ") + q.id + "  " + q.what); });
     var hard = rs.filter(function (r) { return r.spec.on && r.set === "one" && hardFails(r).length; });
@@ -408,7 +406,7 @@ function full(jobs, repin) {
 
 function main() {
   var opts = args.parseArgs(process.argv.slice(2));
-  if (opts.worker) { process.stdout.write(JSON.stringify(village(JSON.parse(String(opts.worker)))) + "\n"); process.exit(0); }
+  if (opts.worker) return process.stdout.write(JSON.stringify(village(JSON.parse(String(opts.worker)))) + "\n");
   var jobs = Math.max(1, args.num(opts.jobs, Math.min(12, os.availableParallelism ? os.availableParallelism() : os.cpus().length)));
   if (opts.quick) return quick(jobs);
   if (opts.full || opts.repin) return full(jobs, !!opts.repin);
@@ -418,4 +416,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { audit: audit, auditClean: auditClean, onTower: onTower, village: village, hardFails: hardFails };
+module.exports = { gates: gates, audit: audit, auditClean: auditClean, onTower: onTower, village: village, hardFails: hardFails };

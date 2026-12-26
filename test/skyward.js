@@ -11,6 +11,7 @@
 
 const H = require("../harness");
 const SKY = require("../harness/skyward.js");
+const foodSurvey = require("../harness/skyward-food.js");
 module.exports = function (test, check, sim) {
   function act(w, s, what) { w.curDo(w.g, "cur:" + what + ":s:" + s.id); }
   function finish(w, s) {
@@ -41,6 +42,198 @@ module.exports = function (test, check, sim) {
     return { w, g, M, p, q, z, base, house };
   }
   function decks(g) { return g.sites.filter(s => s.kind === "deck"); }
+  /* A short, safe drop can be cheaper. Ask the real search for a route
+     using just ladder edges, then follow it with the usual movement. */
+  function ladderRoute(w, p, cx, tx, ty) {
+    let path, g = w.g;
+    let restore = w.eval(`(() => {
+      let all = navEdges;
+      navEdges = (g, x, y, add) => all(g, x, y, (a, b, c, m, lc) => {
+        if (m === NAV_LADDER) add(a, b, c, m, lc);
+      });
+      return () => { navEdges = all; };
+    })()`);
+    try { path = w.navPlain(g, Math.floor(p.x), Math.floor(p.y), (x, y) => x === tx && y === ty, tx, ty); }
+    finally { restore(); }
+    check(path?.length === 1 && path[0].lc === cx && !!path[0].sand === (ty > p.y), "no ladder path to " + tx + "," + ty);
+    p.nav = { key: "cross", path, i: 0, t: g.tick, off: 0 };
+  }
+  /* A cane bed's sand can spill one column onto the landing. The walker
+     in seed 7 had 2,092 ticks left to wait for a hook and food beyond it. */
+  test("skyward: the hungry can step onto sand at a ladder head and come back without a hook", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, p, base } = town(d);
+      let cx = base.lad, x = cx - 2 * d, y = base.P - 2, i = (y + 1) * g.gw + x;
+      w.sandPlace(g, i, M.SAND);
+      stand(p, cx, base.fy);
+      Object.assign(p, { ropeCD: 2092, hunger: 16073, dir: -d });
+      function travel(tx, ty) {
+        ladderRoute(w, p, cx, tx, ty);
+        for (let t = 0; t < 180; t++) {
+          g.tick++;
+          if (p.climb) w.bClimbStep(g, p);
+          else if (!w.pathGo(g, p, "cross", tx, ty, (a, b) => a === tx && b === ty)) break;
+          check(!p.rope && !w.pBlocked(g, p.x, p.y), "the climber went through the landing");
+        }
+        check(Math.floor(p.x) === tx && Math.floor(p.y) === ty && !p.climb, "stopped at " + p.x + "," + p.y);
+      }
+      travel(x, y);
+      travel(cx, base.fy);
+      check(g.m[i] === M.SAND, "the way through destroyed sand");
+    }
+  });
+
+  test("skyward: a villager waiting for a hook can eat before starving beyond a sandy landing", () => {
+    for (let legacy of [false, true]) {
+      let { w, g, M, p } = town();
+      if (legacy) w.eval("SKY_LANDINGS = false");
+      let s = w.plCommit(g, null, w.plPlan(g, 170, 19, -1, true, {}, 87));
+      s.cane = true;
+      finish(w, s);
+      let i = (s.P - 1) * g.gw + s.lad + 2;
+      w.sandPlace(g, i, M.SAND);
+      w.sandPlace(g, i + 6, M.BREAD);
+      stand(p, s.lad, s.fy);
+      Object.assign(p, { ropeCD: 2092, hunger: 17400, dir: 1 });
+      check(w.pFoodTask(g, p) && p.task.kind === "eat", "did not notice the loaf");
+      for (let tick = 0; tick < 500 && p.hunger >= 17400 && !p.dead; tick++) sim.step(w, 1);
+      check((p.hunger < 17400) === !legacy && !p.dead && p.ropeCD > 0, "hunger " + p.hunger + " at " + p.x + "," + p.y);
+      check(g.m[i] === M.SAND, "took away the landing");
+    }
+  });
+
+  test("skyward: a new obstruction or a lost ladder invalidates a planned descent from the sand", () => {
+    for (let change of ["stone", "raze", "lost sand"]) {
+      let { w, g, M, p, base } = town(), cx = base.lad, x = cx + 2, y = base.P - 2;
+      w.sandPlace(g, (y + 1) * g.gw + x, M.SAND);
+      stand(p, x, y);
+      ladderRoute(w, p, cx, cx, base.fy);
+      if (change === "raze") w.curRaze(g, base);
+      else if (change === "lost sand") w.sandSet(g, (y + 1) * g.gw + x, M.EMPTY);
+      else w.sandSet(g, (y - 2) * g.gw + cx + 1, M.STONE);
+      w.pathGo(g, p, "cross", cx, base.fy, (x, y) => x === cx && y === base.fy);
+      check(!p.climb && p.x === x + 0.5 && p.y === y && p.ladNo?.[cx] > g.tick, "stepped onto a lost route");
+    }
+  });
+
+  test("skyward: sand needs a clear head and a deck underneath, and old rules still wait for the hook", () => {
+    let { w, g, M, base } = town(), cx = base.lad, x = cx + 2, y = base.P - 1;
+    let can = () => w.bLadderGoes(g, cx, base.fy);
+    w.sandPlace(g, y * g.gw + x, M.SAND);
+    check(can(), "no landing");
+    for (let [dx, dy] of [[0, -9], [1, -3], [2, -2], [0, 0], [1, 0]]) {
+      let i = (y + dy) * g.gw + cx;
+      w.sandSet(g, i, M.STONE);
+      check(!can(), "stepped through an obstruction");
+      w.sandSet(g, i, M.EMPTY);
+    }
+    w.eval("SKY_LANDINGS = false");
+    check(!can(), "a version 28 ladder changed");
+    w.eval("SKY_LANDINGS = true; SKYWARD = false");
+    check(!can(), "changed a plain ladder");
+    w.eval("SKYWARD = true");
+    w.sandSet(g, (y + 1) * g.gw + x, M.EMPTY);
+    check(!can(), "stood on loose sand");
+  });
+
+  test("skyward: hunger traces cover the last 3000 ticks, with the work and home of the right victim", () => {
+    let { w, g, p, q, house } = town();
+    let watch = foodSurvey.watch(SKY.onTower), field = { id: 501, kind: "farm", cx: 250, plan: [] };
+    g.sites.push(field);
+    g.peasants.push(q);
+    let id = p.id;
+    for (let i = 0; i < 110; i++) {
+      g.tick += 30;
+      p.task = i < 10 ? { kind: "build" } : i < 85 ? { kind: "fish" } :
+        i < 90 ? { kind: "forage", crop: w.MAT.FRAMECANE, sky: i === 85 } : { kind: "idea", job: "meal", sky: true };
+      q.task = { kind: "visit" };
+      watch.sample(w, g);
+    }
+    g.peasants = [q];
+    watch.sample(w, g);
+    let out = watch.finish([{ id: q.id, cause: "old" }, { id, tick: g.tick, name: p.name, cause: "starve" }]);
+    let victim = out.starved[0];
+    check(out.blame.length === 1 && out.blame[0] === 0.21, "gate E attribution changed");
+    check(out.starved.length === 1 && victim.id === id && victim.tasks.fish === 75 && victim.tasks.meal === 20 && victim.tasks.cane === 5 &&
+      !victim.tasks.build && !victim.tasks.visit, "wrong task window: " + JSON.stringify(victim));
+    check(victim.home === "deck" && victim.distance === 250 - house.cx, "lost the distance to the field");
+  });
+
+  test("skyward: the food survey counts edible ears, tracks resowing and leaves the village alone", () => {
+    let { w, g, M, p, q } = town(), watch = foodSurvey.watch(SKY.onTower);
+    g.peasants.push(q);
+    let i = 111 * g.gw + 190;
+    let farm = { id: 501, kind: "farm", cx: 190.5, plan: [{ i, v: M.CROP }, { i: i + 2, v: M.CROP }] };
+    g.sites.push(farm);
+    g.m[i] = g.m[i - g.gw] = M.WHEAT;
+    g.m[i + 2] = M.CROP;
+    q.home = 999;
+    watch.sample(w, g);
+    check(q.home === 999 && g.m[i] === M.WHEAT, "the survey repaired a home or picked a crop");
+    g.tick += 1200;
+    Object.assign(p, { sheaves: 3, fish: 2, driedBerries: 1 });
+    g.hill = { grain: 9 };
+    g.sites.push({ kind: "deck", loft: "pantry", bins: { grain: 4 } });
+    farm.sow = true;
+    g.m[i] = g.m[i - g.gw] = M.EMPTY;
+    watch.sample(w, g);
+    let food = watch.finish([]).food;
+    check(food.samples === 2 && food.perHead === 0.25 && food.stalks === 1.5 && food.ripe === 0.5 &&
+      food.resowing === 1 && food.noRipeEars === 1, JSON.stringify(food));
+    let [early, late] = food.history;
+    check(early.tick === 6000 && early.ripe === 1 && late.tick === 7200 && !late.ripe && late.resowing, "lost the crop cycle");
+    check(late.grain === 13 && late.sheaves === 3 && late.fish === 2 && late.berries === 1, "missed stored food");
+  });
+
+  function oneScreen(seed, jitter, on, causes = {}) {
+    let rip = Object.values(causes).reduce((a, b) => a + b, 0);
+    return { set: "one", spec: { seed, jitter, on, ticks: 120000, gw: 272, preset: "plain", teach: 0 },
+      ticks: 120000, causes, deaths: Array(rip), state: { rip } };
+  }
+
+  test("skyward: the food report pairs identical dice draws, identifies deaths and marks partial controls", () => {
+    let row = (jitter, on, perHead) => {
+      let r = oneScreen(7, jitter, on);
+      let sample = { tick: 82800, perHead, stalks: 9, ripe: 4, resowing: 0, noRipeEars: 0,
+        grain: 5, sheaves: 2, fish: 1, berries: 0, distance: null };
+      r.food = { ...sample, samples: 1, history: [sample] };
+      return r;
+    };
+    let r = row(2, true, 1.5);
+    r.starved = [{ name: "ANN", tick: 84000, home: "deck", distance: 161, tasks: { fish: 100 }, samples: 100, sky: 0 }];
+    let text = foodSurvey.report([r, { ...row(1, false, 9), ticks: 90000 }, row(2, false, 2.5), row(1, true, 4)]);
+    check(/7\/3 +2\.50.*1\.50/.test(text) && /7\/2 +incomplete +4\.00/.test(text), text);
+    check(/on ANN starved at 84000.*161 columns.*fish 100/.test(text) && /82800 +2\.50.*1\.50/.test(text), text);
+  });
+
+  test("skyward: gate D keeps the starvation ceiling and also checks all 36 matching controls", () => {
+    let rows = [];
+    for (let seed = 1; seed <= 12; seed++) for (let jitter = 0; jitter < 3; jitter++) for (let on of [true, false])
+      rows.push(oneScreen(seed, jitter, on));
+    let gate = () => SKY.gates(rows).find(g => g.id === "D").ok;
+    rows[0] = oneScreen(1, 0, true, { starve: 2 });
+    rows[1] = oneScreen(1, 0, false, { starve: 1, drown: 1 });
+    check(!gate(), "more starvation than the control, even though total deaths are level");
+    rows[0] = oneScreen(1, 0, true, { starve: 10 });
+    rows[1] = oneScreen(1, 0, false, { starve: 10 });
+    check(!gate(), "more than nine starved");
+    rows[0] = oneScreen(1, 0, true, { starve: 9 });
+    check(gate(), "a complete comparison within both limits");
+    rows[0].spec.on = 1;
+    check(!gate(), "non-boolean switch hid a village from the totals");
+    rows[0].spec.on = true;
+    rows[1].deaths.pop();
+    check(!gate(), "missing death event");
+    rows[1] = oneScreen(1, 0, false, { starve: 10 });
+    rows[1].ticks = 90000;
+    check(!gate(), "short control counted as a complete village");
+    rows[1].ticks = 120000;
+    for (let patch of [{ gw: 1088 }, { teach: 20000 }, { preset: "rich" }, { seed: 2 }, { on: 0 }, { seed: "1" }]) {
+      rows[1].spec = { ...oneScreen(1, 0, false).spec, ...patch };
+      check(!gate(), "mismatched control " + JSON.stringify(patch));
+    }
+  });
+
   /* a cane bed run on from the town's deck, finished */
   function bed(T) {
     let { w, g } = T, r = w.plFindJoin(g, T.base.cx, {});

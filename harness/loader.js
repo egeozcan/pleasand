@@ -201,7 +201,8 @@ function loadGame(opts) {
    switches individually when an earlier rule is off. */
 var recordingRules = [
   { flag: "STORE_LIMITS", key: "storeLimits", version: 27 },
-  { flag: "SKY_PLANS", key: "skyPlans", version: 28 }
+  { flag: "SKY_PLANS", key: "skyPlans", version: 28 },
+  { flag: "SKY_LANDINGS", key: "skyLandings", version: 29 }
 ];
 
 /* Both test loaders can start a village with the rules from before version 14.

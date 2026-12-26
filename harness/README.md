@@ -392,8 +392,29 @@ These four pinned villages use the original seasons and flowering seeds they
 were recorded with. Seed 7 also runs with varied seasons under version 22
 rules. Seeds 4 and 11 run with varied seasons and mixed seeds. The same
 structural checks and minimum height apply to every run.
-`--full` runs the tables and gates of
-docs/ambitious-platforms-plan.md §7.3; `--repin` writes the pins from it.
+`--full` runs the tables and gates of docs/ambitious-platforms-plan.md §7.3.
+Gate D now requires all 36 matched one-screen pairs to finish. At most nine
+villagers can starve with SKYWARD on, and no more than with it off. `--repin`
+writes the pins only after the full run passes.
+
+The food table pairs the same seed and dice draw with SKYWARD off and on.
+Every 1,200 ticks it counts edible grid cells per living villager, standing
+stalks and ripe ears. These are averages across surveys. The next two columns
+count surveys with a field being resown and surveys with no ripe ear.
+The four stock columns give the mean amounts of grain kept in pantries and
+the hill granary, sheaves carried, fish carried and dried berries carried.
+The final column averages horizontal distance from an occupied home to the
+nearest field centre in columns, skipping villagers without a home or field.
+A cell can be edible across a gap that a hungry villager cannot cross.
+
+Each starvation lists the victim's last home, field distance and work over
+the last 3,000 ticks. Each sample represents 30 ticks. A cane errand is
+listed separately from other foraging, even while walking. The tower count uses
+the same work and location test as gate E. Rows beginning with `@` give
+both surveys at that tick within the victim's last 3,000 ticks. For a full
+series, `village(spec).food.history` holds every survey while someone was
+alive. Runs are numbered 1 to 3 in the
+table, corresponding to zero, one or two extra random draws at tick 30,000.
 
 **Somebody sent a save.**
 The game's SAVE button (or `h.save(path)`) writes one json file: the readable
@@ -437,7 +458,8 @@ const sc = h.scenario();       // { seed, ticks, hash, ops: [{at, op, args}] }
 h.replay(sc);                  // resets, replays, compares hashes
 ```
 Every harness action that changes the world (paint, heat, spawn, input,
-`set`) is recorded with the tick it happened on. Version 28 distinguishes
+`set`) is recorded with the tick it happened on. Version 29 allows one step onto
+sand at the head of a platform ladder. Version 28 distinguishes
 ordered platforms from village streets, checks both feet of each post and
 keeps the speed of a missed leap. Version 27 checks pocket
 space again when withdrawing supplies at the furnace. Version 23 lets seeds grow

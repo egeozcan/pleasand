@@ -216,19 +216,27 @@ function navEdges(g: Game, x: number, y: number, add) {
     }
     /* (a ladder with a lift on it is a good deal quicker: mines.ts) */
     var rate = navLift(g, cx, y) ? 0.3 : 1.2;
-    for (s = -1; s <= 1; s += 2) if (j < y - 3 && bStepOff(g, cx, j, s) && navStand(g, cx + 2 * s, j)) add(cx + 2 * s, j, 2 + (y - j) * rate, NAV_LADDER, cx);
+    if (j < y - 3) for (s = -1; s <= 1; s += 2) {
+      var landing = bLanding(g, cx, j, s);
+      if (landing >= 0 && navStand(g, cx + 2 * s, landing)) add(cx + 2 * s, landing, 2 + (y - landing) * rate, NAV_LADDER, cx);
+    }
   }
   /* and down one, from beside the top of it */
   for (s = -1; s <= 1 && !NAV_NOLEAP; s += 2) {
     /* (bLadderMid, straight off the grid when the cell is in it) */
     if (x + s >= 0 && x + s < g.gw && y + 1 >= 0 && y + 1 < g.gh) { j = (y + 1) * g.gw + x + s; cx = g.m[j] === MAT.LADDER ? x + s - (g.aux[j] - 1) : -1; }
     else cx = bLadderMid(g, x + s, y + 1);
+    var head = y;
+    if (cx < 0 && SKY_LANDINGS && SKYWARD && g.know.deck && pCell(g, x, y + 1) === MAT.SAND) {
+      var ladder = bLadderMid(g, x + s, y + 2);
+      if (ladder === x + 2 * s && bSandStep(g, ladder, y + 1, -s)) { cx = ladder; head++; }
+    }
     if (cx < 0 || (NAV_LADNO && NAV_LADNO[cx] > g.tick)) continue;
     if (cx < g.gw && y >= 0) {
       var m2 = g.m, gw2 = g.gw, gh2 = g.gh;
-      for (j = y; j + 1 < gh2 && m2[(j + 1) * gw2 + cx] === MAT.LADDER; j++);
+      for (j = head; j + 1 < gh2 && m2[(j + 1) * gw2 + cx] === MAT.LADDER; j++);
     } else {
-      for (j = y; pCell(g, cx, j + 1) === MAT.LADDER && j < g.gh; j++);
+      for (j = head; pCell(g, cx, j + 1) === MAT.LADDER && j < g.gh; j++);
     }
     if (j > y + 3 && navStand(g, cx, j)) add(cx, j, 2 + (j - y) * (navLift(g, cx, j) ? 0.3 : 1.2), NAV_LADDER, cx);
   }
@@ -613,6 +621,12 @@ function navTrace(g: Game, best: number, start: number) {
   for (var i = best; i !== start && i >= 0 && path.length < n; i = from[i]) {
     var st: PathStep = { x: i % gw, y: (i / gw) | 0, m: how[i], c: cost[i] };
     if (lad && how[i] === NAV_LADDER && lad[i] >= 0) st.lc = lad[i];   /* (the great works' villages: the ladder it goes by) */
+    /* Remember which descents depend on the raised step, even if the
+       landing or the ladder disappears before the walker gets there. */
+    if (SKYWARD && SKY_LANDINGS && g.know.deck && st.m === NAV_LADDER && from[i] < i && g.m[from[i] + gw] === MAT.SAND) {
+      var foot = Math.floor(from[i] / gw) + 1;
+      if (pCell(g, st.x, foot) !== MAT.LADDER) { st.sand = true; st.lc = st.x; }
+    }
     path.push(st);
   }
   path.reverse();
@@ -621,7 +635,7 @@ function navTrace(g: Game, best: number, start: number) {
 
 /* where p is standing, as far as the map is concerned: its feet, or the top of the water it is swimming in */
 /* a place on a route: where, the move that gets there (NAV_*), and the ladder it goes by */
-interface PathStep { x: number; y: number; m?: number; lc?: number; c?: number; wet?: boolean; }
+interface PathStep { x: number; y: number; m?: number; lc?: number; c?: number; wet?: boolean; sand?: boolean; }
 function navHere(g: Game, p: Peasant): PathStep {
   var fx = Math.floor(p.x), fy = Math.floor(p.y), d, s, k;
   /* (their own column first. then, half a step off anywhere to stand in it (against a wall, at the lip of something),
@@ -833,7 +847,7 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
     if (n.y > fy) for (k = -1; k <= 1 && cx < 0; k += 2) cx = bLadderMid(g, fx + k, fy + 1);
     /* (a ladder that will not have them on it, its column in the way of a body: not on any way of theirs, for a while, and
        the way found again, round it if there is a way round. build.ts bClimbStart) */
-    if (cx >= 0 && Math.abs(cx + 0.5 - p.x) < 2.5 && !bClimbStart(g, p, cx, n.y < fy ? -1 : 1)) {
+    if (cx >= 0 && Math.abs(cx + 0.5 - p.x) < 2.5 && !bClimbStart(g, p, cx, n.y < fy ? -1 : 1, n.sand)) {
       p.ladNo = p.ladNo || {}; p.ladNo[cx] = g.tick + 300; nv.t = -1e9;
     }
   }
