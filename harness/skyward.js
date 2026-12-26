@@ -101,6 +101,11 @@ function audit(W, g) {
   return { decks: finished.length, orphans: orphans, overlap: overlap, missing: missing, wet: wet, hanging4: hanging4,
     airDecks: airDecks, airCols: airCols, touch: touch, touchUnder: touchUnder };
 }
+function auditComplete(a) {
+  return ["decks", "airDecks", "orphans", "overlap", "missing", "hanging4", "touch", "touchUnder"]
+    .every(k => Number.isInteger(a?.[k]) && a[k] >= 0) &&
+    a.hanging4 <= a.airDecks && a.airDecks <= a.decks && a.touchUnder <= a.touch;
+}
 function auditClean(a) { return !a.orphans && !a.overlap && !a.missing && !a.hanging4 && !a.touchUnder; }
 
 /* is somebody at (x, y) up on a tower: on a deck's boards, on a rung of one, or on a cane bed */
@@ -410,7 +415,7 @@ function gates(rs) {
   /* H */
   var sets = new Set(expected.map(s => s.set));
   var finished = [...sets].every(set => food.matched(rs, expected, set));
-  var audited = finished && rs.every(r => r.audit);
+  var audited = finished && rs.every(r => auditComplete(r.audit));
   var wideClean = function (a) { return !a.orphans && !a.overlap && !a.missing && !a.touchUnder; };
   var dirty = rs.filter(r => r.spec.on && (!r.audit || !(r.set === "wide" ? wideClean(r.audit) : auditClean(r.audit))));
   var hangW = function (o) { return sum(pick("wide", o), function (r) { return r.audit && r.audit.hanging4; }); };

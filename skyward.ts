@@ -103,11 +103,7 @@ function skyCard(g: Game, t: Site, D: Site, out: string[][]) {
     out.push(["SKY BRIDGE", "between " + (A ? plLabel(A) : "nothing") + " and " + (B ? plLabel(B) : "nothing")]);
     return true;
   }
-  if (D.cane) {
-    var H = meadowHeight(MAT.FRAMECANE), y = D.P - 2 - H;
-    var ready = caneCols(D).filter(function (x) { return meadowHarvestRoot(g, y * g.gw + x, MAT.FRAMECANE) >= 0; }).length;
-    out.push(["CANE BED", ready + " of 3 poles ready"]);
-  }
+  if (D.cane) out.push(["CANE BED", caneReady(g, D) + " of 3 poles ready"]);
   return false;
 }
 
@@ -151,6 +147,10 @@ function skySpark(g: Game) {
    ------------------------------------------------------------------- */
 function caneDecks(g: Game) { return g.sites.filter(function (s) { return s.kind === "deck" && s.cane; }); }
 function caneCols(D: Site) { return [D.hx0 + 1, D.hx0 + 5, D.hx0 + 9]; }
+function caneReady(g: Game, D: Site) {
+  var y = D.P - 2 - meadowHeight(MAT.FRAMECANE);
+  return caneCols(D).filter(x => meadowHarvestRoot(g, y * g.gw + x, MAT.FRAMECANE) >= 0).length;
+}
 /* is a bed wanted near x: forestry known, the woods thin, fewer than CANE_BEDS beds near, and a second only once the first
    is finished and some other floor is finished too. (the prototype also asked bPlantSpot, but of a place with no row, so
    it never found a spot: what was measured is this) */
@@ -367,11 +367,15 @@ function skyPlanBad(g: Game, r) {
   for (k = 0; k < r.legs.length; k++) if (skyFootBad(pCell(g, r.legs[k].x, r.legs[k].gy))) return true;
   return false;
 }
-/* a route of steps, drops and ladders only: no rope, no leap */
-function navPlain(g: Game, sx: number, sy: number, goal, tx: number, ty: number) {
-  var rope = NAV_NOROPE;
+/* No rope, leap or swim out of a lift. The winter survey also rules
+   out drops, including short ones the planner counts as walking. */
+function navOnFoot<T>(search: () => T) {
+  var plain = NAV_PLAIN, rope = NAV_NOROPE;
   NAV_PLAIN = true; NAV_NOROPE = true;
-  try { return navFind(g, sx, sy, goal, tx, ty, 12000); } finally { NAV_PLAIN = false; NAV_NOROPE = rope; }
+  try { return search(); } finally { NAV_PLAIN = plain; NAV_NOROPE = rope; }
+}
+function navPlain(g: Game, sx: number, sy: number, goal, tx: number, ty: number) {
+  return navOnFoot(() => navFind(g, sx, sy, goal, tx, ty, 12000));
 }
 /* can p walk to the foot of r's own ladder (a floor, or a deck run on from another, is reached from the deck below) */
 function skyAccessOk(g: Game, p: Peasant, r) {
@@ -623,9 +627,7 @@ function skyLocalHome(g: Game) {
 /* A bed by itself needs no visits until a pole is ready. Keep the way
    open as soon as the street or a higher floor uses it. */
 function skyIdleBed(g: Game, s: Site) {
-  if (!s.cane || s.below || s.joins?.length || plCarries(g, s)) return false;
-  var y = s.P - 2 - meadowHeight(MAT.FRAMECANE);
-  return !caneCols(s).some(x => meadowHarvestRoot(g, y * g.gw + x, MAT.FRAMECANE) >= 0);
+  return s.cane && !s.below && !s.joins?.length && !plCarries(g, s) && !caneReady(g, s);
 }
 /* A drift at the hatch cuts off the floors above it. At each look
    sweep the three columns of rungs and the two boards on either side.
@@ -975,11 +977,15 @@ function skyNoLeap(g: Game, x: number, y: number) {
    columns before impact. Count from the top of the hop. A rung below
    stops pDropBelow's look, but a falling walker goes straight through
    it. As in pChute, look for a floor or water deep enough to swim. */
-function skyDriftBad(g: Game, x: number, yTop: number, s: number) {
+function skyDriftBad(g: Game, x: number, yTop: number, s: number, first: number, last: number) {
   var limit = yTop - 3 + SKY_KILL;
-  for (var k = 0; k <= 7 && x >= 1 && x < g.gw - 1; k++, x += s) {
+  /* The chute can open anywhere in the hop. The drift ranges overlap,
+     so check each column just once, through the last possible drift. */
+  for (var k = first; k <= last + 7; k++) {
+    var col = x + s * k;
+    if (col < 1 || col >= g.gw - 1) break;
     var y = yTop;
-    while (y < limit && !pGround(g, x, y) && !LIQUID[pCell(g, x, y - 4)]) y++;
+    while (y < limit && !pGround(g, col, y) && !LIQUID[pCell(g, col, y - 4)]) y++;
     if (y === limit) return true;
   }
   return false;
@@ -988,18 +994,18 @@ function skyDriftBad(g: Game, x: number, yTop: number, s: number) {
    side of the lip drops to kill. the planner's edges, and the walker's (skyJumpBad, skyRopeBad, skyHookBad) */
 function skyNoJump(g: Game, x: number, yTop: number, s: number) {
   if (!(SKYWARD && g.know.deck) || yTop + SKY_KILL > g.gh + (SKY_SAFETY ? 3 : 0)) return false;
-  var chute = false;
+  var first = 0, last = 0;
   for (var d = SKY_HOP[0]; d <= SKY_HOP[1]; d++) {
     var c = x + s * d;
     if (c < 1 || c > g.gw - 2) break;
     var drop = pDropBelow(g, c, yTop, SKY_KILL);
     if (drop >= SKY_KILL) return true;
-    if (SKY_SAFETY && !chute && drop >= P_CHUTE_H) {
-      if (skyDriftBad(g, c, yTop, s)) return true;
-      chute = true;
+    if (SKY_SAFETY && drop >= P_CHUTE_H) {
+      if (!first) first = d;
+      last = d;
     }
   }
-  return false;
+  return !!first && skyDriftBad(g, x, yTop, s, first, last);
 }
 function skyJumpBad(g: Game, p: Peasant, fx: number, fy: number) {
   for (var k = 4; k <= P_JUMP; k++) {

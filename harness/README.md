@@ -432,8 +432,11 @@ Gate O checks access to the ground in winter. At ticks 60,000 and
 bridges and floors under repair. From the feet of the ground ladders,
 follow the game's walking and ladder moves, then follow these same
 edges in reverse. A standing place on the boards must be reachable
-both ways. Swimming, jumping, dropping, hooks and ropes can't complete
-a route. The two looks are required in all 36 one-screen villages.
+both ways. A step down reaches two rows, even though the pathfinder
+groups falls of up to six rows with walking. A landing must have air
+at head height, and a swim out of a lift cannot count as a climb.
+Jumping, dropping, hooks and ropes can't complete the route.
+The two looks are required in all 36 one-screen villages.
 At least 90% of the floors counted across those looks must have a
 round trip with SKYWARD on.
 

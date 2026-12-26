@@ -511,7 +511,7 @@ module.exports = function (test, check, sim) {
     let { w, g, M, base, put } = town();
     for (let dir of [-1, 1]) {
       let oneWay = {
-        MAT: M, NAV_WALK: w.NAV_WALK, NAV_LADDER: w.NAV_LADDER, navStand: w.navStand,
+        MAT: M, NAV_WALK: w.NAV_WALK, NAV_LADDER: w.NAV_LADDER, navStand: w.navStand, pWater: w.pWater, navOnFoot: w.navOnFoot,
         navEdges(g, x, y, add) {
           w.navEdges(g, x, y, (nx, ny, cost, move) => {
             if (move !== w.NAV_LADDER || Math.sign(ny - y) === dir) add(nx, ny, cost, move);
@@ -557,6 +557,37 @@ module.exports = function (test, check, sim) {
       check(w.pAirDir(g, x, 110, 0) === d, "missed the open door");
       check(w.pStepX(g, p, 0.1, true) && Math.floor(p.x) === door && p.y === 111, "did not land in the doorway");
     }
+  });
+
+  test("skyward: jumping off the end of a street is not a return by steps", () => {
+    let { w, g, M, put } = town(-1, 0), plan = [];
+    for (let x = 79; x <= 81; x++) for (let y = 106; y <= 111; y++) {
+      put(x, y, M.LADDER);
+      plan.push(w.plRung(g, x, y, x - 79, 111));
+    }
+    for (let x = 82; x <= 100; x++) {
+      put(x, 106, M.PLANK);
+      plan.push(w.bE(g, x, 106, M.PLANK, 1));
+    }
+    w.bNew(g, "deck", null, plan, [79, 106, 100, 111], { P: 106, lad: 80, fy: 111, xa: 82, xb: 100, done: true });
+    check(routes.survey(w, g).connected === 1, "missed the low deck");
+    /* A low ceiling and a washed-out side rail leave a six-row fall
+       at the far end as the only way back. navEdges calls it a walk. */
+    put(81, 106, M.WATER);
+    put(81, 97, M.STONE);
+    let drop = false;
+    w.navEdges(g, 101, 105, (x, y, cost, move) => { if (x === 102 && y === 111 && move === w.NAV_WALK) drop = true; });
+    check(drop && !routes.survey(w, g).connected, "counted a six-row fall as a step");
+  });
+
+  test("skyward: winter ladders must let walkers off with their heads above water even before the great works", () => {
+    let { w, g, M, base, put, p } = town(), x = base.lad + 2;
+    g.wAny = false;
+    check(routes.survey(w, g).connected === 1, "no dry trip");
+    for (let y = base.P - 8; y < base.P; y++) put(x, y, M.WATER);
+    stand(p, x, base.P - 1);
+    w.pStep(g, p);
+    check(p.swimming && !routes.survey(w, g).connected, "counted a submerged landing");
   });
 
   test("skyward: water on the washing can cover a walker's head while their boots stay dry", () => {
@@ -630,6 +661,8 @@ module.exports = function (test, check, sim) {
       check(route() == null, "old rules found a route through deep water");
       w.eval("SKY_TOWERS = true");
       check(route() === y - 9, "no route up to the water surface");
+      check(w.navOnFoot(route) == null, "offered a swim from a lift on a walking route");
+      check(!routes.survey(w, g).connected && route() === y - 9, "the survey used a swim or changed the lift");
       for (let v of [M.STONE, M.ACID, M.FIRE]) {
         put(x, y - 3, v);
         check(route() == null, "sent a climber into " + v);
@@ -858,6 +891,13 @@ module.exports = function (test, check, sim) {
     check(!gate(), "missing a valley");
     rows.push(wide);
     check(gate(), "did not recognize the valley out of order");
+    let audit = wide.audit;
+    for (let bad of [{}, { ...audit, missing: undefined }, { ...audit, overlap: -1 }, { ...audit, airDecks: 0.5 },
+        { ...audit, airDecks: 1 }, { ...audit, hanging4: 1 }, { ...audit, touchUnder: 1 }]) {
+      wide.audit = bad;
+      check(!gate(), "accepted an incomplete or invalid audit");
+    }
+    wide.audit = audit;
     b.airDecks = 0;
     check(!gate(), "worse than the unmodified share");
     b.airDecks = 2;
@@ -1272,7 +1312,7 @@ module.exports = function (test, check, sim) {
       put(x + d, 29, M.PLANK);
       for (let j = 6; j <= 8; j++) { put(x + d * j, 76, M.LADDER); put(x + d * j, 109, M.STONE); }
       function water(top) {
-        for (let j = 9; j <= 14; j++) for (let y = top; y < 112; y++) put(x + d * j, y, M.WATER);
+        for (let j = 9; j <= 15; j++) for (let y = top; y < 112; y++) put(x + d * j, y, M.WATER);
       }
       function route() {
         let hook = false;
@@ -1288,6 +1328,20 @@ module.exports = function (test, check, sim) {
       check(!route() && !w.pTryHook(g, p, x, 38, d), "hooked over a fatal drop beyond the ladder");
       water(105);
       check(route() && w.pTryHook(g, p, x, 38, d), "no hook with room to swim");
+    }
+  });
+
+  test("skyward: a late chute can drift beyond a bank that would catch an earlier fall", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, p, put } = town(d, 0), x = 135;
+      stand(p, x, 38);
+      p.dir = d;
+      for (let j = -10; j <= 1; j++) put(x + d * j, 39, M.PLANK);
+      put(x + d, 29, M.PLANK);
+      for (let j = 2; j <= 8; j++) for (let y = 109; y < 112; y++) put(x + d * j, y, M.STONE);
+      let hook = false;
+      w.navEdges(g, x, 38, (a, b, cost, move) => { if (a === x + d && move === w.NAV_HOOK) hook = true; });
+      check(!hook && w.skyHookBad(g, x, 38, d) && !w.pTryHook(g, p, x, 38, d), "the bank ends before the drift");
     }
   });
 

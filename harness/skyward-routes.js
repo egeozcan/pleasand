@@ -5,14 +5,21 @@
 const LOOKS = [60000, 100000];
 
 function survey(W, g) {
+  return W.navOnFoot(() => roundTrips(W, g));
+}
+
+function roundTrips(W, g) {
   const M = W.MAT, gw = g.gw;
+  /* Before the great works, navStand alone allows standing on the
+     bottom of a pool. A villager with their head under would swim. */
+  const standing = (x, y) => W.navStand(g, x, y) === 1 && !W.pWater(g, x, y - 7);
   const floors = g.sites.filter(s => s.kind === "deck" && s.done && !s.repair && !s.span);
   const ground = [];
   for (const s of floors) {
     if (s.below || s.lad < 0) continue;
     let foot = -1;
     for (const e of s.plan) if (e.v === M.LADDER && e.i % gw === s.lad) foot = Math.max(foot, e.i);
-    if (foot >= 0 && g.m[foot] === M.LADDER && W.navStand(g, s.lad, (foot - s.lad) / gw) === 1) ground.push(foot);
+    if (foot >= 0 && g.m[foot] === M.LADDER && standing(s.lad, (foot - s.lad) / gw)) ground.push(foot);
   }
 
   /* The way down can differ from the way up. Follow only the two
@@ -20,10 +27,13 @@ function survey(W, g) {
      the surface of water (navStand 2) would have to swim. */
   const up = new Set(ground), back = new Set(ground), incoming = new Map();
   for (const i of up) {
-    const x = i % gw;
-    W.navEdges(g, x, (i - x) / gw, (nx, ny, cost, move) => {
+    const x = i % gw, y = (i - x) / gw;
+    W.navEdges(g, x, y, (nx, ny, cost, move) => {
       if (move !== W.NAV_WALK && move !== W.NAV_LADDER) return;
-      if (W.navStand(g, nx, ny) !== 1) return;
+      /* navSides labels falls of up to six rows NAV_WALK. A step
+         down (pStepDown) or under a lintel reaches two rows. */
+      if (move === W.NAV_WALK && ny > y + 2) return;
+      if (!standing(nx, ny)) return;
       const j = ny * gw + nx;
       up.add(j);
       if (!incoming.has(j)) incoming.set(j, []);
@@ -38,7 +48,7 @@ function survey(W, g) {
       if (g.m[board] !== M.PLANK && g.m[board] !== M.BRICK) continue;
       /* Allow the ordinary step up over a drift on the boards. */
       for (let y = s.P - 1; y >= s.P - 4; y--) {
-        if (W.navStand(g, x, y) !== 1) continue;
+        if (!standing(x, y)) continue;
         if (up.has(y * gw + x) && back.has(y * gw + x)) return true;
         break;
       }
