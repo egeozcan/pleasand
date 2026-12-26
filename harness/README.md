@@ -451,7 +451,8 @@ of all 120 runs, including the wide valleys, early starts and presets.
 Use `node harness/skyward.js --full --maintenance snow` to measure the
 ladder sweep alone, then `--full --maintenance feet` for the footing
 repairs alone. Use `none` for the baseline and `both` for the usual full
-run. Each setting keeps the same movement, arrival and stair rules.
+run. Each setting keeps the same rules for movement, arrivals, stairs,
+garden meals and finding a planner at thaw.
 All gates are still checked, so a run without the sweep may exit
 with a failure on winter access. These options cannot change the pins.
 
@@ -520,10 +521,12 @@ h.replay(sc);                  // resets, replays, compares hashes
 Every harness action that changes the world (paint, heat, spawn, input,
 `set`) is recorded with the tick it happened on. Version 36 counts each
 brace once where two posts meet and keeps steps clear of braces in
-street extensions. Version 35 keeps arrivals
-off falling sand and snow, checks the way down at a ladder, and lets
-swimmers find a dry shaft or a bank under a bridge. Walkers allow for
-drift after a hop over a long drop. In a long valley, local builders
+street extensions. Version 35 keeps arrivals off falling sand and
+snow, checks the way down at a ladder, and lets swimmers find a dry
+shaft or a bank under a bridge. Walkers allow for drift after a hop
+or a rope swing. A starving climber gets first pick of the garden
+berry they are going for. After winter a neighbour can leave a
+snowball fight to plan a bridge. In a long valley, local builders
 can put up a first home above a cane bed while a separate crew's
 ground plot stands idle. Version 34 lets a
 village repair a ladder or post when the bank slips. Version 33 clears

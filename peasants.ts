@@ -3088,8 +3088,10 @@ function pTask(g: Game, p: Peasant) {
   if (++k.t > (k.want ? 2400 : 900)) { if (k.kind === "eat") pGiveUp(g, p, k.x); else p.task = null; return false; }   /* (food they never got to: let be) */
   set = k.kind === "eat" ? P_FOOD : (k.kind === "chop" ? P_WOOD : (k.kind === "light" ? P_TINDER : null));
   ok = k.kind === "eat" ? (g2, x, y) => pEdible(g2, x, y) && !gardenClaimed(g2, p, x, y) : (k.kind === "chop" ? pChoppable : null);
-  /* the thing went away (somebody else ate it, it burned...): find another like it close by, or give up */
-  if (set && !set[g.m[j]]) {
+  /* A starving climber may have set out for the berry since we picked
+     a target. Look nearby again, just as when the food has gone. */
+  var claimed = k.kind === "eat" && p.hunger <= 4 * P_HUNGRY && gardenClaimed(g, p, k.x, k.y);
+  if (set && (!set[g.m[j]] || claimed)) {
     var t = k.kind === "light" ? null : pFind(g, p, set, 4, ok);
     if (!t) { p.task = null; return false; }
     k.x = t.x; k.y = t.y; j = k.y * gw + k.x;

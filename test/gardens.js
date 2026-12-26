@@ -320,8 +320,10 @@ module.exports = function (test, check, sim) {
     let { w, g, M, p, q, base, add } = town(7, 2), bed = add(base);
     let [a, , b] = w.gardenPlots(bed), y = a.y - w.BERRY_HIGH;
     until(w, 5000, () => w.gardenReady(g, a) && w.gardenReady(g, b));
+    for (let walker of [p, q]) Object.assign(walker, { idle: 0, climb: null, rope: null, jumping: false,
+      falling: false, vy: 0, taskCD: 0, eatCD: 0, sheaves: 0, nav: null });
     Object.assign(p, { x: 65.5, y: 111, hunger: 5 * w.P_HUNGRY, task: { kind: "eat", x: a.x, y } });
-    Object.assign(q, { x: a.x + 1.5, y: a.y, hunger: 2 * w.P_HUNGRY, eatCD: 0, sheaves: 0, task: null });
+    Object.assign(q, { x: a.x + 1.5, y: a.y, hunger: 2 * w.P_HUNGRY, task: null });
     function choose() {
       q.task = null;
       check(w.pFoodTask(g, q) && q.task?.kind === "eat", "missed a ripe berry");
@@ -330,12 +332,18 @@ module.exports = function (test, check, sim) {
     w.eval("SKY_SAFETY = false");
     check(choose() === a.x, "old rules held the berry");
     w.eval("SKY_SAFETY = true");
+    q.task.act = 23;
+    w.pTask(g, q);
+    check(!q.task && w.gardenReady(g, a), "finished picking after the climb began");
     check(choose() === b.x, "took the climber's berry");
     q.task = { kind: "eat", x: a.x + 1, y, t: 0, act: 0 };
     w.pTask(g, q);
     check(!q.task && g.m[y * g.gw + a.x] === M.BREADBERRY, "switched to the reserved berry");
     p.task = null;
     check(choose() === a.x, "kept holding a berry after the climber turned back");
+    p.hunger = w.P_STARVE - 150;
+    until(w, 500, () => p.dead || p.hunger < w.P_STARVE - 150);
+    check(!p.dead && p.y < base.P && !w.gardenReady(g, a), "the climber never got a meal");
   });
 
   test("gardens: a broken lower ladder cancels a job, and an erased bed is replanted after repair", () => {
