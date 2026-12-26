@@ -2046,7 +2046,7 @@ function bLadderReaches(g: Game, cx: number, fy: number, wy: number, reachUp = B
   var top = bLadderTop(g, cx, fy);
   return wy >= top - reachUp && wy <= top + reachDown;
 }
-function bClimbStart(g: Game, p: Peasant, cx: number, dir: number) {
+function bClimbStart(g: Game, p: Peasant, cx: number, dir: number, sand?: boolean) {
   /* (never onto a ladder whose column is solid where their body would be: snapped into a wall, and buried. a ladder's
      cells say where its middle is; one that says wrong puts them in the wall beside it. the great works' villages:
      a plain village climbs as it always has) */
@@ -2056,13 +2056,10 @@ function bClimbStart(g: Game, p: Peasant, cx: number, dir: number) {
   if (dir > 0 && SKY_LANDINGS && SKYWARD && g.know.deck) {
     /* A raised landing has no rung at the feet. Check the step again:
        the way across may have closed since the route was found. */
-    var fy = Math.floor(p.y), dx = Math.floor(p.x) - cx;
-    if (pCell(g, cx, fy + 1) !== MAT.LADDER && pCell(g, cx, fy) !== MAT.LADDER) {
-      if (pCell(g, cx, fy + 2) !== MAT.LADDER) return false;
-      if (bDeckHead(g, cx, fy + 2)) {
-        if (Math.abs(dx) !== 2 || !bSandStep(g, cx, fy + 1, dx / 2)) return false;
-        p.y++;
-      }
+    var fy = Math.floor(p.y), fx = Math.floor(p.x), dx = fx - cx;
+    if (sand || (pCell(g, fx, fy + 1) === MAT.SAND && pCell(g, cx, fy + 1) !== MAT.LADDER && bDeckHead(g, cx, fy + 2))) {
+      if (Math.abs(dx) !== 2 || !bSandStep(g, cx, fy + 1, dx / 2)) return false;
+      p.y++;
     }
   }
   p.climb = { x: cx, dir: dir, t: 0, y0: p.y, stuck: 0 };

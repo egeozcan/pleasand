@@ -621,6 +621,12 @@ function navTrace(g: Game, best: number, start: number) {
   for (var i = best; i !== start && i >= 0 && path.length < n; i = from[i]) {
     var st: PathStep = { x: i % gw, y: (i / gw) | 0, m: how[i], c: cost[i] };
     if (lad && how[i] === NAV_LADDER && lad[i] >= 0) st.lc = lad[i];   /* (the great works' villages: the ladder it goes by) */
+    /* Remember which descents depend on the raised step, even if the
+       landing or the ladder disappears before the walker gets there. */
+    if (SKYWARD && SKY_LANDINGS && g.know.deck && st.m === NAV_LADDER && from[i] < i && g.m[from[i] + gw] === MAT.SAND) {
+      var foot = Math.floor(from[i] / gw) + 1;
+      if (pCell(g, st.x, foot) !== MAT.LADDER) { st.sand = true; st.lc = st.x; }
+    }
     path.push(st);
   }
   path.reverse();
@@ -629,7 +635,7 @@ function navTrace(g: Game, best: number, start: number) {
 
 /* where p is standing, as far as the map is concerned: its feet, or the top of the water it is swimming in */
 /* a place on a route: where, the move that gets there (NAV_*), and the ladder it goes by */
-interface PathStep { x: number; y: number; m?: number; lc?: number; c?: number; wet?: boolean; }
+interface PathStep { x: number; y: number; m?: number; lc?: number; c?: number; wet?: boolean; sand?: boolean; }
 function navHere(g: Game, p: Peasant): PathStep {
   var fx = Math.floor(p.x), fy = Math.floor(p.y), d, s, k;
   /* (their own column first. then, half a step off anywhere to stand in it (against a wall, at the lip of something),
@@ -841,7 +847,7 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
     if (n.y > fy) for (k = -1; k <= 1 && cx < 0; k += 2) cx = bLadderMid(g, fx + k, fy + 1);
     /* (a ladder that will not have them on it, its column in the way of a body: not on any way of theirs, for a while, and
        the way found again, round it if there is a way round. build.ts bClimbStart) */
-    if (cx >= 0 && Math.abs(cx + 0.5 - p.x) < 2.5 && !bClimbStart(g, p, cx, n.y < fy ? -1 : 1)) {
+    if (cx >= 0 && Math.abs(cx + 0.5 - p.x) < 2.5 && !bClimbStart(g, p, cx, n.y < fy ? -1 : 1, n.sand)) {
       p.ladNo = p.ladNo || {}; p.ladNo[cx] = g.tick + 300; nv.t = -1e9;
     }
   }

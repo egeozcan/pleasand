@@ -38,8 +38,8 @@ the last home before death. A deck can belong to the older building rules with S
 | 8/1 | Off | Gertrude | 109555 | none | 0.04 | explore 36, walk 22, idle 17, eat 13, build 12 |
 | 8/1 | On | Gertrude | 109555 | none | 0.04 | explore 36, walk 22, idle 17, eat 13, build 12 |
 | 10/1 | Off | Rosa | 108978 | house, 83 | 0 | fish 37, chop 36, walk 13, idle 13, build 1 |
-| 10/1 | On | Pip | 91050 | house, 21.5 | 0 | forage 31, trade 24, walk 16, build 13, fish 9, idle 7 |
-| 10/1 | On | Sir Gunther | 104303 | deck, 16 | 0 | walk 47, fish 25, forage 16, explore 7, build 5 |
+| 10/1 | On | Pip | 91050 | house, 21.5 | 0 | cane 31, trade 24, walk 16, build 13, fish 9, idle 7 |
+| 10/1 | On | Sir Gunther | 104303 | deck, 16 | 0 | walk 47, fish 25, cane 16, explore 7, build 5 |
 | 10/1 | On | King Kevin | 113191 | house, 83 | 0 | explore 28, fish 25, walk 18, lookout 14, idle 10, sleep 5 |
 | 10/2 | On | Gordon | 111307 | deck, 66 | 0 | fish 66, explore 23, walk 6, idle 5 |
 | 10/3 | On | Ted | 80473 | house, 131.5 | 0 | explore 42, sleep 22, idle 18, eat 11, walk 7 |
@@ -47,9 +47,12 @@ the last home before death. A deck can belong to the older building rules with S
 
 Seven of the ten victims with SKYWARD on had **zero** edible cells, ripe ears, stored grain,
 carried sheaves, fish or dried berries at every survey in that window. Five of those seven
-lived on seed 10. Only two of the ten spent even a quarter of those samples at a tower or
-on a tower job (Pip 58, Wolfgang 38). Gertrude died at the same tick with the same activities
-in both villages. These observations give little reason to keep hungry cutters from work.
+lived on seed 10. Three of the ten spent at least a quarter of those samples at a tower or
+on a tower job (Iris 31, Pip 58, Wolfgang 38). That includes walking, eating and other work
+on a deck. Gertrude died at the same tick with the same activities in both villages.
+Pip and Sir Gunther were both after framing cane. The crop on the forage task identifies the
+errand, including time spent walking to it. Only 28 of Pip's 31 samples and none of Gunther's
+were explicitly marked as tower errands. The tower column in gate E keeps its original rule.
 
 ### Seed 7 and the blocked landing
 

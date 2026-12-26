@@ -42,13 +42,20 @@ module.exports = function (test, check, sim) {
     return { w, g, M, p, q, z, base, house };
   }
   function decks(g) { return g.sites.filter(s => s.kind === "deck"); }
-  /* A short, safe drop can be cheaper. Follow the ladder edge itself. */
+  /* A short, safe drop can be cheaper. Ask the real search for a route
+     using just ladder edges, then follow it with the usual movement. */
   function ladderRoute(w, p, cx, tx, ty) {
-    let path = [], g = w.g;
-    w.navEdges(g, Math.floor(p.x), Math.floor(p.y), (x, y, c, m, lc) => {
-      if (x === tx && y === ty && m === w.NAV_LADDER && lc === cx) path.push({ x, y, c, m, lc });
-    });
-    check(path.length === 1, "no ladder path to " + tx + "," + ty);
+    let path, g = w.g;
+    let restore = w.eval(`(() => {
+      let all = navEdges;
+      navEdges = (g, x, y, add) => all(g, x, y, (a, b, c, m, lc) => {
+        if (m === NAV_LADDER) add(a, b, c, m, lc);
+      });
+      return () => { navEdges = all; };
+    })()`);
+    try { path = w.navPlain(g, Math.floor(p.x), Math.floor(p.y), (x, y) => x === tx && y === ty, tx, ty); }
+    finally { restore(); }
+    check(path?.length === 1 && path[0].lc === cx && !!path[0].sand === (ty > p.y), "no ladder path to " + tx + "," + ty);
     p.nav = { key: "cross", path, i: 0, t: g.tick, off: 0 };
   }
   /* A cane bed's sand can spill one column onto the landing. The walker
@@ -96,12 +103,13 @@ module.exports = function (test, check, sim) {
   });
 
   test("skyward: a new obstruction or a lost ladder invalidates a planned descent from the sand", () => {
-    for (let raze of [false, true]) {
+    for (let change of ["stone", "raze", "lost sand"]) {
       let { w, g, M, p, base } = town(), cx = base.lad, x = cx + 2, y = base.P - 2;
       w.sandPlace(g, (y + 1) * g.gw + x, M.SAND);
       stand(p, x, y);
       ladderRoute(w, p, cx, cx, base.fy);
-      if (raze) w.curRaze(g, base);
+      if (change === "raze") w.curRaze(g, base);
+      else if (change === "lost sand") w.sandSet(g, (y + 1) * g.gw + x, M.EMPTY);
       else w.sandSet(g, (y - 2) * g.gw + cx + 1, M.STONE);
       w.pathGo(g, p, "cross", cx, base.fy, (x, y) => x === cx && y === base.fy);
       check(!p.climb && p.x === x + 0.5 && p.y === y && p.ladNo?.[cx] > g.tick, "stepped onto a lost route");
