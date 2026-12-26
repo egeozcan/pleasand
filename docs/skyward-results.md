@@ -99,3 +99,70 @@ He lived on a deck 148 columns from the nearer field. His final 100 samples were
 and 102,000 found 0.43, 0.29 and 0.14 edible cells per head and 3, 2 and 1 ripe ears.
 The matched village with SKYWARD on had 0.83, 0.67 and 0.67 edible cells per head and
 5, 4 and 4 ripe ears. Kevin died at tick 102,414.
+
+## Two towers on one ground ladder
+
+The first ladder is usually the hard part. For [#10](https://github.com/egeozcan/pleasand/issues/10)
+the village looks one plot ahead when it chooses that ladder. The next deck can stand on posts
+beside it. A channel can run under the last five boards, with the next span measured from the
+actual post. A hut's roof can take a post directly over its beam. Once the first tower reaches
+its second floor, a call for another bed of cane gives the builders a reason to start the other
+tower. They line up the upper floors and leave the facing edges free for a bridge.
+
+These are the same 36 villages with SKYWARD on. To repeat the first column with the new
+bridge counter, switch off `SKY_TOWERS` in the version 30 game before the soak. Heights
+and house counts are taken at 120,000 ticks. A sky home has an owner and stands on floor
+two or higher.
+
+| One screen | Version 29 | Version 30 |
+| --- | ---: | ---: |
+| Idea within 10,000 ticks of storeys | 19 | 33 |
+| Median highest floor | 2.5 | 4 |
+| Villages with 3+ floors | 18 | 30 |
+| Villages with 5+ floors | 12 | 15 |
+| Reached 3 after getting the idea by tick 60,000 | 15 of 25 | 30 of 34 |
+| Finished decks including bridges | 121 | 222 |
+| Occupied sky homes | 56 | 86 |
+| Villages with 2+ sky homes | 16 | 25 |
+| Finished bridges | 2 | 16 |
+| Villages with a complete walk across a standing bridge | 1 | 13 |
+| Complete walks | 45 | 480 |
+| Deaths by fall or reports of anyone stuck on a tower | 0 | 0 |
+| Drowned, froze, starved | 5, 20, 0 | 2, 22, 1 |
+| All deaths except old age | 28 | 29 |
+
+Timing matters too. In a crowded village that already farms, a walker who has the
+platform idea in mind now takes it after it has been ready for one idea gap (2,400
+ticks), even if the usual roll misses. To measure this separately, we ran all 36
+version 30 villages again with only `ideas.ts` from version 29. Storeys arrived at
+the same time in every pair. With the old roll, only 19 villages thought of platforms
+within 10,000 ticks. Seven had a bridge somebody walked across, 23 reached three floors,
+13 reached five, and the median was 3.5. There were 66 occupied sky homes, ten stuck
+reports and no starvation. Giving the idea priority improved the housing and height
+results. Freezing held at 22 deaths, while deaths other than old age rose from 25 to 29.
+
+Gate J used to count a visit to a bridge in a 30-tick sample. The pins keep the visit
+count. Gate J now requires a walk all the way from one floor to the other on a finished
+bridge in at least three villages. The observer follows each walker every tick, including
+the tick a bridge opens. Turning back, jumping, and starting in the middle do not count.
+A short walk between two visits by the sampler still counts.
+
+In the two extra villages taught at tick 20,000, seed 3 went from three decks on three
+floors to nine on five. Seed 5 went from five on five to eight on four. Neither lost
+anyone to frost. Both reached the early-start target.
+
+The matched controls with SKYWARD off lost 34 villagers to causes other than old age,
+including 23 who froze and one who starved. The one starvation death with the new towers
+was Trudy on seed 12, run 3, at tick 88,218. That village had no finished deck. She spent
+68 of her last 100 samples fishing and 32 walking. Of the 20 who died of
+hunger or cold in villages with a finished deck, none spent a quarter of their last
+3,000 ticks on a tower.
+
+During development, a flooded lift left two villagers without a route out, and water
+caught on a washing line trapped a crowd outside a dry doorway. Climbers can now find a
+clear swim to the surface from a lift and a swimmer can duck into a dry flat. A summit
+bell also has to fit below the top of the valley.
+
+The one-screen villages still had air under a foot on 15 of 222 decks. On early seed 3
+the sand settled away from a ladder, leaving five rows of air. The footing and wide-valley
+measurements are separate from the height and bridge checks.
