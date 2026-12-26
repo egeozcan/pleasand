@@ -45,7 +45,7 @@ interface Task {
   [k: string]: any;
 }
 
-var P_MAX = 120, P_BREATH = 300;
+var P_MAX = 120, P_BREATH = 300, P_WALK_SPEED = 0.18;
 var VILLAGE_PASTIMES = true;   /* the harness replays earlier villages with their old errands */
 /* jumping: gravity per tick, the tallest ledge a peasant can jump up, the widest gap it will leap */
 var P_GRAV = 0.09, P_JUMP = 10, P_GAP = 12;
@@ -989,6 +989,7 @@ function pStep(g: Game, p: Peasant) {
   if (p.falling) pLand(g, p);
   if (MEADOWS) meadowSting(g, p, fx, fy);
   p.vy = 0; p.fallY = p.y;
+  if (sub && WET[ch] && p.breath < P_BREATH - 60 && hardyAirStep(g, p, fx, fy)) return;
   /* With their feet on the ground, spray at chest height or a puddle
      only a pixel deep at their boots needn't interrupt a stroke of work. */
   if (RAIN_WORKS && liquid && (pWorkDrop(cf) || pWorkDrop(cm)) && (!LIQUID[cf] || pWorkDrop(cf)) && (!LIQUID[cm] || pWorkDrop(cm)) &&
@@ -1985,7 +1986,7 @@ function pLife(g: Game) {
     /* (in from one edge, or the other, as far as there is somewhere to stand: on the ground the village lives on, and
        if there is none of that near either edge, the first ground there is) */
     var u = t % 200, side = (u & 1) === ((g.tick / P_ARRIVE | 0) % 2) ? 1 : -1, x = side > 0 ? rLo(g, 4) + (u >> 1) : rHi(g, 5) - (u >> 1);   /* (the edges of the village's range: world.ts) */
-    var y = t < 200 ? pArriveY(g, x) : mGround(g, x);
+    var y = t < 200 ? pArriveY(g, x) : pFirstGround(g, x);
     if (y < 10 || !pRoom(g, x, y - 1)) continue;
     var q = peasantSpawn(g, x + 0.5, y - 1, true);
     if (!q) return;
@@ -1999,6 +2000,18 @@ function pLife(g: Game) {
     if (!g.got.arrive) achieve(g, "arrive");
     return;
   }
+}
+/* A flake falling past an upper room scores as highly as a bank beside
+   a house. Look through loose material for something it rests on,
+   both for newcomers and for builders lowering a foot. */
+function pLooseFooting(g: Game, x: number, y: number) {
+  if (!SKYWARD || !SKY_SAFETY || !g.know.deck) return false;
+  for (var i = y * g.gw + x; SAND_FREE[g.m[i]] && SOLID[g.m[i]]; i += g.gw);
+  return i < g.m.length && !!(AIRY[g.m[i]] || LIQUID[g.m[i]]);
+}
+function pFirstGround(g: Game, x: number) {
+  var y = mGround(g, x);
+  return y >= 0 && pLooseFooting(g, x, y) ? -1 : y;
 }
 /* where somebody walking into the valley at column x comes in: onto the ground the village lives on. every ground
    down the column that is not water, a tree or a roof, with room over it, is somewhere they might; the one with the
@@ -2014,7 +2027,7 @@ function pArriveY(g: Game, x: number) {
     if (AIRY[c] || P_LEAF[c] || WOODY[c] || P_SOFT[c]) { open = true; continue; }   /* (a bush or a tree: the ground under it) */
     if (!open) continue;   /* (inside something: its top has been looked at already) */
     open = false;
-    if (y < 10 || LIQUID[c] || !pRoom(g, x, y - 1)) continue;
+    if (y < 10 || LIQUID[c] || !pRoom(g, x, y - 1) || pLooseFooting(g, x, y)) continue;
     for (n = 0, k = 0; k < g.sites.length; k++) { s = g.sites[k]; if (s.done && Math.abs(s.y1 - y) <= P_ARRIVE_LEVEL) n++; }
     if (best < 0 || n > most) { best = y; most = n; }
   }
@@ -2022,7 +2035,7 @@ function pArriveY(g: Game, x: number) {
      column. pLife looks on along the edge, and falls back on the first ground from the top only if nowhere will do) */
   if (most) return best;
   for (k = 0; k < g.sites.length; k++) if (g.sites[k].done) return -1;
-  return mGround(g, x);
+  return pFirstGround(g, x);
 }
 function pSpace(g: Game, p: Peasant) {
   p.state = "space"; p.spaceT = 200 + irnd(300);
@@ -2049,16 +2062,25 @@ function pHotAt(g: Game, x: number, y: number) { return x >= 0 && y >= 0 && x < 
 function pAirDir(g: Game, fx: number, fy: number, no: number) {
   for (var side of [-1, 1]) if (side !== no && hardyDoor(g, fx, fx + side, fy)) return side;
   var open = { "-1": no !== -1, "1": no !== 1 };   /* (no: a way they found blocked) */   /* (a side is given up at the first wall across the way: no swimming through it) */
+  var bank = 0, safety = HARDY && SKYWARD && SKY_SAFETY && g.know.deck;
   for (var bd = 0; bd <= 40; bd++) for (var sd = -1; sd <= 1; sd += 2) {
     if (!bd && sd > 0) continue;
     var X = fx + bd * sd, Y;
     if (bd && !open[sd]) continue;
     if (bd && pBody(g, X, fy - 2) && pBody(g, X, fy - 5) && pBody(g, X, fy - 8)) { open[sd] = false; continue; }   /* (a wall: not just the bottom shelving up) */
-    for (Y = fy - 1; Y > fy - 24 && Y > 0; Y--) { var c = pCell(g, X, Y); if (!LIQUID[c] && !P_SOFT[c]) break; }
+    if (bd && safety && hardyDryLadder(g, fx, X, fy)) return sd;
+    /* A bank rising under a bridge hides the water's edge from a look
+       at ankle height. Look from the swimmer's head there. Prefer an
+       opening in deep water if there is one. */
+    var shallow = bd && safety && pBody(g, X, fy - 1) && WET[pCell(g, X, fy - 7)];
+    for (Y = fy - (shallow ? 7 : 1); Y > fy - 24 && Y > 0; Y--) { var c = pCell(g, X, Y); if (!LIQUID[c] && !P_SOFT[c]) break; }
     /* (and room over the water to get a head up into: not a pocket under a roof) */
-    if (AIRY[pCell(g, X, Y)] && AIRY[pCell(g, X, Y - 1)] && AIRY[pCell(g, X, Y - 2)] && !pBody(g, X, Y - 3)) return bd ? sd : 2;
+    if (AIRY[pCell(g, X, Y)] && AIRY[pCell(g, X, Y - 1)] && AIRY[pCell(g, X, Y - 2)] && !pBody(g, X, Y - 3)) {
+      if (!shallow) return bd ? sd : 2;
+      if (!bank) bank = sd;
+    }
   }
-  return 0;
+  return bank;
 }
 /* can p get to within a bucket's throw of q, walking (no wall between them, glass or otherwise) */
 function pCanMeet(g: Game, p: Peasant, q) {
@@ -2134,8 +2156,8 @@ function pRoll(g: Game, p: Peasant) {
   if ((p.roll % 50) === 0) pSay(g, p, "roll", true);
   return true;
 }
-function pDuckUnder(g: Game, x: number, y: number) {
-  for (var d = 1; d <= 2; d++) if (pRoom(g, x, y + d) && pGround(g, x, y + d) && !navHazard(g, x, y + d)) return d;   /* (not onto a drain, or into a fire) */
+function pDuckUnder(g: Game, x: number, y: number, depth = 2) {
+  for (var d = 1; d <= depth; d++) if (pRoom(g, x, y + d) && pGround(g, x, y + d) && !navHazard(g, x, y + d)) return d;   /* (not onto a drain, or into a fire) */
   return 0;
 }
 /* The swimmer on a line needs to check where this step will put their feet. */
@@ -2341,7 +2363,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
     var rush = p.task && ((p.task.kind === "bucket" && p.task.site) || p.task.kind === "chase");   /* (the bucket brigade runs. so does somebody after their house: hand.ts) */
     /* (frozen stiff, they slow down. not on the way to a warm room or a fire, though: then they hurry. hardy.ts) */
     var homeward = HARDY && p.task && (p.task.kind === "shelter" || p.task.winterFire);
-    var pace = (p.fire ? 0.5 : (p.panic || rush ? 0.4 : (wading ? 0.12 : 0.18))) * (p.cold > 200 && !homeward ? 0.5 : 1);
+    var pace = (p.fire ? 0.5 : (p.panic || rush ? 0.4 : (wading ? 0.12 : P_WALK_SPEED))) * (p.cold > 200 && !homeward ? 0.5 : 1);
     if (p.stingUntil > g.tick && !scared && !rush) pace *= 0.6;
     if (CURIOS || SUNDRIES) {
       /* (mud on their boots, fumes in their head: curios.ts. the road, sugar: sundries.ts. never past these bounds together) */

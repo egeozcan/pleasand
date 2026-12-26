@@ -482,6 +482,58 @@ test("the village clears snow at the hatch from version 33 on", function () {
   check(h.game.SKY_SNOW && h.replay(sc).matches && !snowy(), "the new landing did not replay");
 });
 
+test("a bank that has slipped opens a repair from version 34 on, also across a save", function () {
+  var h = recordedDeck(), deck = () => h.g.sites[0], n = deck().plan.length;
+  h.fill(39, 112, 3, 1, "EMPTY");
+  h.fill(39, 114, 3, 1, "STONE");
+  h.set("g.tick", 599);
+  h.step(1);
+  var sc = h.scenario(), old = { ...sc, version: 33, hash: "68024e23" };  /* recorded at 419cc13 */
+  check(sc.version >= 34 && deck().repair && deck().fy === 113, "missed the bank");
+  check(h.replay(old).matches && !deck().repair && deck().fy === 111, "extended the old ladder");
+  check(h.game.SKY_FEET && h.replay(sc).matches && deck().repair, "the repair did not replay");
+  var a = open({ seed: 1, gw: 272, trail: false });
+  a.load(h.saveDoc());
+  var s = a.g.sites[0], add = s.plan.slice(n);
+  check(s.repair && s.fy === 113 && add.length === 6 && add.every(e => a.g.bmark[e.i] && !a.g.m[e.i]),
+    "the save lost work or built the rungs");
+});
+
+test("a falling flake by a high house stops counting as arrival ground in version 35", function () {
+  var h = open({ seed: 7, gw: 272, trail: false });
+  h.key("c");
+  h.give(["masonry", "storey", "deck"]);
+  h.fill(0, 112, 272, 1, "STONE");
+  h.set("g.peasants", []);
+  h.set("g.popGoal", 1);
+  h.set("g.hadPeasants", true);
+  h.set("g.arriveT", 60);
+  h.set("g.sites", [{ id: 1, kind: "house", done: true, plan: [], x0: 90, y0: 28, x1: 110, y1: 46, cx: 100, cy: 37 }]);
+  h.set("g.sid", 1);
+  h.place(4, 22, "SNOW");
+  h.set("g.tick", 59);
+  h.step(1);
+  var sc = h.scenario(), old = { ...sc, version: 34, hash: "90f30252" };
+  check(sc.version >= 35 && h.g.peasants[0].y === 111, "walked in on the flake");
+  check(h.replay(old).matches && h.g.peasants[0].y === 22, "lost the old arrival");
+  check(h.game.SKY_SAFETY && h.replay(sc).matches && h.g.peasants[0].y === 111, "lost the new arrival");
+});
+
+test("a replay from an old save combines shared braces only from version 36 on", function () {
+  var h = recordedDeck(), v = h.game.MAT.TRESTLE, i = 101 * h.g.gw + 60;
+  h.place(60, 101, "TRESTLE");
+  h.g.sites[0].plan.push({ i, v, a: 0, ph: 400 }, { i, v, a: 1, ph: 400 });
+  var source = JSON.stringify(h.saveDoc());
+  h.load(source);
+  var sc = h.scenario(), braces = () => h.g.sites[0].plan.filter(e => e.i === i).length;
+  /* The grid hash alone cannot tell how many times a cell was ordered.
+     Use the same saved starting point for both replays. */
+  sc.from = { path: source };
+  check(sc.version >= 36 && braces() === 1, "did not combine the shared post");
+  check(h.replay({ ...sc, version: 35 }).matches && braces() === 2, "changed the old plan");
+  check(h.game.SKY_BRACES && h.replay(sc).matches && braces() === 1, "lost the new rule after replay");
+});
+
 test("a version 18 walker leaves the ledge bare and a new recording replays the planting", function () {
   var h = open({ seed: 7, gw: 272 });
   h.key("c"); h.set("g.peasants", []); h.fill(0, 112, 272, 1, "STONE");

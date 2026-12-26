@@ -91,11 +91,11 @@ function pairs(results, set = "one") {
   return runs;
 }
 
-function complete(r, gw = 272) {
+function complete(r, gw = 272, preset = "plain", teach = 0) {
   if (!r || r.stop || r.threw || r.timeout || r.ticks !== r.spec.ticks) return false;
   const s = r.spec;
   return typeof s.on === "boolean" && Number.isInteger(s.seed) && Number.isInteger(s.jitter) &&
-    s.gw === gw && s.teach === 0 && s.preset === "plain" && r.causes && r.deaths &&
+    s.gw === gw && s.teach === teach && s.preset === preset && r.causes && r.deaths &&
     r.deaths.length === r.state?.rip && Object.values(r.causes).reduce((a, b) => a + b, 0) === r.state.rip;
 }
 
@@ -103,7 +103,7 @@ function matched(results, expected, set = "one") {
   const runs = pairs(results, set), specs = expected.filter(s => s.set === set && s.on);
   return runs.size === specs.length && specs.every(s => {
     const pair = runs.get(runKey(s));
-    return pair && [pair.on, pair.off].every(r => complete(r, s.gw) && r.ticks === s.ticks);
+    return pair && [pair.on, pair.off].every(r => complete(r, s.gw, s.preset, s.teach) && r.ticks === s.ticks);
   });
 }
 

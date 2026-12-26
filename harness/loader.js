@@ -206,7 +206,10 @@ var recordingRules = [
   { flag: "SKY_TOWERS", key: "skyTowers", version: 30 },
   { flag: "SKY_UPSTAIRS", key: "skyUpstairs", version: 31 },
   { flag: "SKY_WIDE", key: "skyWide", version: 32 },
-  { flag: "SKY_SNOW", key: "skySnow", version: 33 }
+  { flag: "SKY_SNOW", key: "skySnow", version: 33 },
+  { flag: "SKY_FEET", key: "skyFeet", version: 34 },
+  { flag: "SKY_SAFETY", key: "skySafety", version: 35 },
+  { flag: "SKY_BRACES", key: "skyBraces", version: 36 }
 ];
 
 /* Both test loaders can start a village with the rules from before version 14.

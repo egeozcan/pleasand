@@ -938,6 +938,12 @@ the third), whoever wakes on the ground next thinks of making more ground (`docs
   the end ("WHEEE"), and say "don't look down" up there, and "who's that walking about up there" from the house
   underneath. A platform with a house on it is mended, whatever burns, and never given up. The legs are wood all
   the way up, and a fire at the foot of one runs up it
+- **Keeping the ladder open**. The village sweeps snow off the rungs and the boards where people
+  step off. A cane bed on its own can wait until there's a pole to cut. If the bank slips away,
+  the builders can spend wood to lower a ladder or a post by up to six rows. They need a clear
+  space down to dry ground. A flooded shaft or a field in the way stays as it is. They take on
+  one repair between floors, once the village has enough to eat. If the gap is just one row
+  deep, they give the bank a little time to settle after building.
 - **Room for a building**. Once they know platforms, a village with nowhere to put a watchtower, statue,
   furnace, observatory or theatre can make a plot for it. Outside winter, look for a blue plan with a ladder
   down to a clear patch of ground. They build the platform first and keep it for that job. The furnace gets
@@ -956,7 +962,9 @@ the third), whoever wakes on the ground next thinks of making more ground (`docs
   even when everyone already has a bed. The builders leave space round lookouts and lifts and make
   room for houses above the stores. When everybody has a roof, a neighbour still living in a hut
   has first choice. Next comes somebody nearby with a long walk home. They keep the old place until
-  the new one is ready.
+  the new one is ready. If a ground plot far away stands idle, three neighbours near a cane
+  bed can start the first upstairs home while they wait. The village still keeps at most two
+  deck projects open at once.
 - **Under the boards**: somebody with no home, going to sleep, goes and lies down under a platform if there is one
   near: out of the weather, no backache, and no idea about sleeping rough in the morning ("slept like a plank")
 

@@ -253,10 +253,14 @@ function navLiftSurface(g: Game, x: number, y: number) {
   }
   return -1;
 }
-/* A walker standing on a lift's top rung cannot drop through it.
-   The working route down is the ladder edge from beside the shaft. */
-function navLiftHead(g: Game, x: number, y: number) {
-  if (pCell(g, x, y + 1) !== MAT.LADDER || !skyWide(g) || !g.know.deck) return false;
+/* A walker cannot drop through a lift's top rung. With water over a
+   narrow hatch they paddle onto the far edge before they fall through.
+   Take the ladder from beside the opening in either case. */
+function navNoDrop(g: Game, x: number, y: number) {
+  if (pCell(g, x, y + 1) !== MAT.LADDER || !g.know.deck) return false;
+  if (SKYWARD && SKY_SAFETY && WET[pCell(g, x, y)] && pGround(g, x - 1, y) &&
+      pGround(g, x + 1, y) && bDeckHead(g, x, y + 1)) return true;
+  if (!skyWide(g)) return false;
   var lift = mLiftAt(g, x, y);
   return lift && lift.top === y + 1;
 }
@@ -327,7 +331,7 @@ function navSidesQ(g: Game, x: number, y: number, add) {
       }
       if (d <= 76) {
         if (d <= 6) add(nx, ny + d, 1 + d * 0.2, NAV_WALK);
-        else if (!navLiftHead(g, nx, ny)) add(nx, ny + d, 3 + d * 0.25 + (d > 34 ? 40 : 0), NAV_DROP);
+        else if (!navNoDrop(g, nx, ny)) add(nx, ny + d, 3 + d * 0.25 + (d > 34 ? 40 : 0), NAV_DROP);
       }
       if (d > 30 && d <= NAV_ABSEIL_MAX && ny === y) navAbseil(g, x, y, s, d, add);
       /* or leap it (navCanLeap: rows y - 9 to y - 17 of their own column) */
@@ -401,7 +405,7 @@ function navSides(g: Game, x: number, y: number, add) {
       }
       if (d <= 76) {   /* (found somewhere to land, in the grid) */
         if (d <= 6) add(nx, ny + d, 1 + d * 0.2, NAV_WALK);
-        else if (!navLiftHead(g, nx, ny)) add(nx, ny + d, 3 + d * 0.25 + (d > 34 ? 40 : 0), NAV_DROP);
+        else if (!navNoDrop(g, nx, ny)) add(nx, ny + d, 3 + d * 0.25 + (d > 34 ? 40 : 0), NAV_DROP);
       }
       if (d > 30 && d <= NAV_ABSEIL_MAX && ny === y) navAbseil(g, x, y, s, d, add);
       /* or leap it, if it is a real gap and there is a far side close enough (pTryLeap) */

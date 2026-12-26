@@ -326,10 +326,39 @@ function hardyKeepWalking(p: Peasant) {
    just as a walker can. Check all the way down and through the door. */
 function hardyDoor(g: Game, from: number, x: number, y: number) {
   if (!HARDY || !SKYWARD || !SKY_TOWERS || !g.know.deck || pCell(g, x, y) !== MAT.DOOR) return 0;
-  var d = pDuckUnder(g, x, y);
+  /* A submerged swimmer can float higher than a walker's step above
+     the sill. Let them dive under the lintel if the way down is clear. */
+  var d = pDuckUnder(g, x, y, SKY_SAFETY && pWater(g, from, y - 7) ? 4 : 2);
   if (!d || navStand(g, x, y + d) !== 1 || pBlocked(g, x, y + d) || pWater(g, x, y + d - 7)) return 0;
   for (var k = 1; k <= d; k++) if (pBody(g, from, y + k)) return 0;
   return d;
+}
+/* Meltwater caught on the washing can drown someone with dry boots.
+   They can't swim in it. Take an ordinary step to air, even mid-job. */
+function hardyAirStep(g: Game, p: Peasant, x: number, y: number) {
+  if (!HARDY || !SKY_SAFETY || !SKYWARD || !g.know.deck) return false;
+  for (var d = -1; d <= 1; d += 2) {
+    var nx = x + d, up = pStepUp(g, nx, y);
+    if (up > 3) continue;
+    var ny = y - up;
+    ny += pStepDown(g, nx, ny);
+    if (navStand(g, nx, ny) !== 1 || pBlocked(g, nx, ny) || pWater(g, nx, ny - 7) || navLethalNear(g, nx, ny, 1)) continue;
+    p.dir = d;
+    pathStale(p);
+    if (pStepX(g, p, P_WALK_SPEED)) return true;
+  }
+  return false;
+}
+/* In a flooded gallery the shaft can be the only way to breathe.
+   Rungs keep water out, but aren't AIRY. Require a dry, whole flight
+   beside the swimmer and a clear way back to it. */
+function hardyDryLadder(g: Game, from: number, x: number, y: number) {
+  if (pCell(g, x, y - 7) !== MAT.LADDER) return false;
+  for (var k = 0; k <= 8; k++) if (pCell(g, x, y - k) !== MAT.LADDER) return false;
+  for (var i = x; i !== from; i += Math.sign(from - x)) {
+    if (pBlocked(g, i, y) || pBody(g, i, y - 8) || navHazard(g, i, y)) return false;
+  }
+  return true;
 }
 /* a swimmer short of breath, making for air they have found (pAirDir), with a lip of rock at head height in the way and
    water under it: down under it, as a walker ducks a lintel. (was: the lip turned them round, and round again, a few

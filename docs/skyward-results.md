@@ -243,3 +243,25 @@ first. All 72 final game hashes matched the first run. Workers used
 3,862 CPU seconds against 3,627 (+6.5%). Their elapsed times added up
 to 3,636 seconds against 3,438 (+5.8%). Gate N checks both totals
 against the 15% budget. These timings depend on the machine and its load.
+
+## Winter ladders and eroding banks
+
+Issue #12 asks whether each of the two rules tried together in
+[the original experiment](ambitious-platforms-plan.md#410-the-last-three-attempts-what-each-did-and-why-none-is-adopted)
+can stand on its own. We measured the ladder sweep first. We turned it
+off before measuring repairs to the feet.
+
+At ticks 60,000 and 100,000, Gate O starts at the bottom of each finished
+ground ladder where somebody can stand. It follows the walker's actual
+steps and climbs and checks the way back. A floor counts once per look
+when the same spot on its boards can be reached in both directions.
+Bridges can carry the walk but do not count as extra floors. A swim, a
+drop, a rope or a hook cannot complete a trip. We include all finished
+floors in the denominator, even a lone cane bed waiting for a crop.
+
+The original survey reported 69% under earlier rules. In the 72 winter
+snapshots of the 36 version 32 villages, this round-trip check found 123
+of 258 floors accessible (47.7%). The same villages finished with air
+under a foot on 14 of 218 decks. All 14 gaps were under side rungs above
+sand. The separate early start on seed 3 ended with five, four and three
+empty rows under the three columns of the same ladder.

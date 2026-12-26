@@ -23,6 +23,8 @@ var SKY_TOWERS = true;   /* recording version 30 */
 var SKY_UPSTAIRS = true; /* recording version 31 */
 var SKY_WIDE = true;     /* recording version 32 */
 var SKY_SNOW = true;     /* recording version 33 */
+var SKY_FEET = true;     /* recording version 34 */
+var SKY_SAFETY = true;   /* recording version 35 */
 var SKY_EVERY = 300;     /* ticks between the village's looks */
 var SKY_REST = 1200;     /* ticks a stack rests after a floor */
 var SKY_STALL = 6000;    /* ticks untouched before a site stops holding the plan */
@@ -605,17 +607,32 @@ function skyWideHome(g: Game, top: Site, fed: boolean) {
   }
   return beds < 2 || beds < stores;
 }
+/* A ground plot at the other end of a valley can stand idle for days.
+   Once it has missed two looks, a group of three at a cane bed can use
+   its first upstairs plot. Keep the two building sites out of each
+   other's hiring range and at most two decks open in the valley. */
+function skyLocalHome(g: Game) {
+  if (!SKY_SAFETY || !skyWide(g) || isWinter(g) || !hlFed(g)) return;
+  var work = g.sites.filter(d => d.kind === "deck" && !d.done);
+  if (work.length !== 1) return;
+  var site = work[0];
+  if (site.repair || site.below || site.span || g.tick - site.last < 2 * SKY_EVERY) return;
+  skyFloor(g, "home", false, top => !top.below && top.cane && Math.abs(top.cx - site.cx) > 2 * LOFT_NEAR &&
+    g.peasants.filter(p => !p.dead && Math.abs(p.x - top.cx) < LOFT_NEAR).length >= 3);
+}
+/* A bed by itself needs no visits until a pole is ready. Keep the way
+   open as soon as the street or a higher floor uses it. */
+function skyIdleBed(g: Game, s: Site) {
+  if (!s.cane || s.below || s.joins?.length || plCarries(g, s)) return false;
+  var y = s.P - 2 - meadowHeight(MAT.FRAMECANE);
+  return !caneCols(s).some(x => meadowHarvestRoot(g, y * g.gw + x, MAT.FRAMECANE) >= 0);
+}
 /* A drift at the hatch cuts off the floors above it. At each look
    sweep the three columns of rungs and the two boards on either side.
    A street can have a short hanging ladder instead of a ground one.
    Its head, too, is the top middle rung in the plan. */
 function skySweep(g: Game, s: Site) {
-  /* The first bed, by itself, needs no visits until a pole is ready.
-     Keep the way open as soon as the street or a higher floor uses it. */
-  if (s.cane && !s.below && !s.joins?.length && !plCarries(g, s)) {
-    var y = s.P - 2 - meadowHeight(MAT.FRAMECANE);
-    if (!caneCols(s).some(x => meadowHarvestRoot(g, y * g.gw + x, MAT.FRAMECANE) >= 0)) return;
-  }
+  if (skyIdleBed(g, s)) return;
   var gw = g.gw, head = -1;
   for (var e of s.plan) if (e.v === MAT.LADDER) {
     if (e.a === 1 && (head < 0 || e.i < head)) head = e.i;
@@ -632,14 +649,82 @@ function skySweep(g: Game, s: Site) {
     }
   }
 }
+/* Look straight down through at most six empty cells. Keep clear of the
+   plots below, including cells somebody has reserved to dig out. */
+function skyBank(g: Game, s: Site, x: number, top: number) {
+  var y = top;
+  while (y < g.gh - 1 && y - top < 6 && pCell(g, x, y) === MAT.EMPTY && !bMarked(g, x, y)) y++;
+  if (y === top || y >= g.gh - 1 || bMarked(g, x, y)) return -1;
+  var i = y * g.gw + x;
+  if (!plFirm(g, i) || P_FOOD[g.m[i]] || g.m[i] === MAT.MUD || pLooseFooting(g, x, y)) return -1;
+  if (navLethalNear(g, x, y - 1, 1)) return -1;
+  /* Keep the same clearance around furnaces and other works as a new
+     deck. Doorways and approaches can be outside a site's box. An
+     empty cell in one of those plans has no building mark. */
+  for (var t of g.sites) {
+    var gap = t.kind !== "deck" && PL_UNDER[t.kind] ? 1 : 0;
+    if (t !== s && bOverlaps(t, x - gap, top, x + gap, y)) return -1;
+    for (var e of t.plan) if (e.i <= i && e.i >= top * g.gw + x && e.i % g.gw === x) return -1;
+  }
+  return y;
+}
+/* The bank can slip after a deck goes up. Extend each half of a post
+   and each column of the ground ladder separately. Street ladders and
+   upstairs flights end on boards, never on the ground. */
+function skyLowerFeet(g: Game, s: Site, index: number) {
+  if (s.below || s.span) return false;
+  var gw = g.gw, low = new Map<number, PlanCell>();
+  for (var e of s.plan) {
+    var x = e.i % gw;
+    if (e.v !== MAT.TRESTLE && !(e.v === MAT.LADDER && s.lad >= 0 && Math.abs(x - s.lad) <= 1)) continue;
+    if (!low.has(x) || low.get(x).i < e.i) low.set(x, e);
+  }
+  var n = s.plan.length, bottom = s.y1, fy = s.fy, depth = 0;
+  for (var [x, foot] of low) {
+    if (g.m[foot.i] !== foot.v) continue;
+    var top = (foot.i - x) / gw + 1, ground = skyBank(g, s, x, top);
+    if (ground < 0) continue;
+    bottom = Math.max(bottom, ground - 1);
+    depth = Math.max(depth, ground - top);
+    if (foot.v === MAT.LADDER) {
+      fy = Math.max(fy, ground - 1);
+      for (var y = ground - 1; y >= top; y--) s.plan.push(plRung(g, x, y, foot.a, ground - 1));
+    } else {
+      for (y = top; y < ground; y++) s.plan.push(plBrace(g, x, y, foot.a, s.P));
+    }
+  }
+  if (s.plan.length === n) return false;
+  /* A single row can settle back after construction. In winter save
+     wood when the only bed has no poles ready and nobody needs it. */
+  if (depth === 1 && (g.tick - s.last < SKY_REST || (isWinter(g) && skyIdleBed(g, s) && caneDecks(g).length === 1))) {
+    s.plan.length = n;
+    return false;
+  }
+  /* The ordinary inspection opens a repair. If a fire in the extended
+     box makes it wait, leave neither claims nor a larger box behind. */
+  var was = s.y1;
+  s.y1 = bottom;
+  bInspect(g, s, index);
+  if (s.done) { s.plan.length = n; s.y1 = was; return false; }
+  s.fy = fy;
+  s.cy = (s.y0 + s.y1 + 1) / 2;
+  bMark(g, s, 1);
+  return true;
+}
 function skyStep(g: Game) {
   if (g.tick % SKY_EVERY || g.blaze.length) return;
-  if (SKY_SNOW) for (var d of g.sites) {
-    if (d.kind === "deck" && d.done && !d.repair && !d.handH && !d.handD && !d.handX && !d.burning) skySweep(g, d);
+  /* One job between floors, when the village can spare the builders. */
+  var feet = SKY_FEET && g.tick % 600 === 0 && hlFed(g) && !g.sites.some(d => d.kind === "deck" && !d.done);
+  if (SKY_SNOW || feet) for (var i = 0; i < g.sites.length; i++) {
+    var d = g.sites[i];
+    if (d.kind !== "deck" || !d.done || d.repair || d.handH || d.handD || d.handX || d.burning) continue;
+    if (SKY_SNOW) skySweep(g, d);
+    if (feet && skyLowerFeet(g, d, i)) feet = false;
   }
   /* (a floor or a flat nobody has laid a hand on in a long while holds nothing up) */
   var going = function (kind: string) { return g.sites.some(function (t) { return t.kind === kind && !t.done && g.tick - t.last < SKY_STALL; }); };
-  if (going("deck") || going("storey")) return;
+  if (going("storey")) return;
+  if (going("deck")) return skyLocalHome(g);
   var decks = g.sites.filter(function (s) { return s.kind === "deck"; }), r, b, s, k;
   if (SKY_TOWERS && decks.filter(d => !d.done).length >= 2) return;
   /* a bridge wherever two towers' floors face each other: a morning's work, begun hungry or not, but not in the frost */
@@ -885,14 +970,34 @@ function skyLeapBad(g: Game, fx: number, fy: number, dir: number) {
 function skyNoLeap(g: Game, x: number, y: number) {
   return NAV_PLAIN || (SKYWARD && !!g.know.deck && y + SKY_KILL <= g.gh && (skyLeapBad(g, x, y, 1) || skyLeapBad(g, x, y, -1)));
 }
+/* A failed chute keeps the hop's sideways speed. At 0.3 columns per
+   tick, losing 3% each tick, that carries a walker about seven more
+   columns before impact. Count from the top of the hop. A rung below
+   stops pDropBelow's look, but a falling walker goes straight through
+   it. As in pChute, look for a floor or water deep enough to swim. */
+function skyDriftBad(g: Game, x: number, yTop: number, s: number) {
+  var limit = yTop - 3 + SKY_KILL;
+  for (var k = 0; k <= 7 && x >= 1 && x < g.gw - 1; k++, x += s) {
+    var y = yTop;
+    while (y < limit && !pGround(g, x, y) && !LIQUID[pCell(g, x, y - 4)]) y++;
+    if (y === limit) return true;
+  }
+  return false;
+}
 /* a jump, a rope climb or a hook up to row yTop ends in a hop sideways (s) of six or seven columns: none where the far
    side of the lip drops to kill. the planner's edges, and the walker's (skyJumpBad, skyRopeBad, skyHookBad) */
 function skyNoJump(g: Game, x: number, yTop: number, s: number) {
-  if (!(SKYWARD && g.know.deck) || yTop + SKY_KILL > g.gh) return false;
+  if (!(SKYWARD && g.know.deck) || yTop + SKY_KILL > g.gh + (SKY_SAFETY ? 3 : 0)) return false;
+  var chute = false;
   for (var d = SKY_HOP[0]; d <= SKY_HOP[1]; d++) {
     var c = x + s * d;
     if (c < 1 || c > g.gw - 2) break;
-    if (pDropBelow(g, c, yTop, SKY_KILL) >= SKY_KILL) return true;
+    var drop = pDropBelow(g, c, yTop, SKY_KILL);
+    if (drop >= SKY_KILL) return true;
+    if (SKY_SAFETY && !chute && drop >= P_CHUTE_H) {
+      if (skyDriftBad(g, c, yTop, s)) return true;
+      chute = true;
+    }
   }
   return false;
 }

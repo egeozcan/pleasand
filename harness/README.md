@@ -389,9 +389,10 @@ cells, missing or hanging rungs), cane boards other than four a pole, or a
 highest floor under 4, and on each village's floors and decks differing from
 `harness/skyward-pins.json` (and on seed 258 having no finished bridge somebody has crossed).
 These four pinned villages use the original seasons and flowering seeds they
-were recorded with. Seed 7 also runs with varied seasons under version 22
-rules. Seeds 4 and 11 run with varied seasons and mixed seeds. The same
-structural checks and minimum height apply to every run. The pins count a
+were recorded with. Seed 7 also runs with varied seasons from version 22.
+Seeds 4 and 11 run with varied seasons and mixed seeds. All these layouts
+use today's rule for two posts sharing a column. The original pins, the
+structural checks and the minimum height still apply. The pins count a
 visit when a walker is on a finished bridge at one sample and was off it
 at the previous look. Builders standing on a partly built span do not count.
 Gate J follows walkers every tick, including the tick a bridge opens.
@@ -400,6 +401,14 @@ every column in between, on a bridge still standing at the end of the run.
 `--full` runs the tables and gates of docs/ambitious-platforms-plan.md §7.3.
 Gate D requires all 36 matched one-screen pairs to finish. At most nine
 villagers can starve with SKYWARD on, and no more than with it off.
+Gate H requires fewer than 5% of the finished decks in those villages
+to have air under a rung or brace. The original comparisons with the
+unmodified game still apply. The audit checks for duplicate claims
+within each deck as well as collisions with other sites. It looks for
+stray braces down to the deepest post and includes the outside rail of
+a ladder beside the deck.
+All 120 runs need an audit, including the early starts and the controls.
+
 Gate K times completed decks every tick in four 1,088-column valleys and
 requires all four pairs to finish. All four must finish a deck by tick
 80,000 and three must reach a second floor by 120,000. At tick 200,000,
@@ -427,6 +436,18 @@ both ways. Swimming, jumping, dropping, hooks and ropes can't complete
 a route. The two looks are required in all 36 one-screen villages.
 At least 90% of the floors counted across those looks must have a
 round trip with SKYWARD on.
+
+Gate P looks for a cluster of drownings like the one in the original
+footing trial. Each of the 60 villages with SKYWARD on may lose at
+most three villagers to drowning. It requires the complete death histories
+of all 120 runs, including the wide valleys, early starts and presets.
+
+Use `node harness/skyward.js --full --maintenance snow` to measure the
+ladder sweep alone, then `--full --maintenance feet` for the footing
+repairs alone. Use `none` for the baseline and `both` for the usual full
+run. Each setting keeps the same movement, arrival and stair rules.
+All gates are still checked, so a run without the sweep may exit
+with a failure on winter access. These options cannot change the pins.
 
 `--repin` writes the pins only after the full run passes.
 
@@ -491,7 +512,16 @@ const sc = h.scenario();       // { seed, ticks, hash, ops: [{at, op, args}] }
 h.replay(sc);                  // resets, replays, compares hashes
 ```
 Every harness action that changes the world (paint, heat, spawn, input,
-`set`) is recorded with the tick it happened on. Version 32 lets a wide
+`set`) is recorded with the tick it happened on. Version 36 counts each
+brace once where two posts meet and keeps steps clear of braces in
+street extensions. Version 35 keeps arrivals
+off falling sand and snow, checks the way down at a ladder, and lets
+swimmers find a dry shaft or a bank under a bridge. Walkers allow for
+drift after a hop over a long drop. In a long valley, local builders
+can put up a first home above a cane bed while a separate crew's
+ground plot stands idle. Version 34 lets a
+village repair a ladder or post when the bank slips. Version 33 clears
+snow from working ladders. Version 32 lets a wide
 village plan a spare first deck, offer homes upstairs to distant neighbours
 and leave the lookout and lift clear. Version 31 gives a neighbour
 at a dead end the room upstairs before starting a plot behind the ladder.

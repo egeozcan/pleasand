@@ -48,6 +48,7 @@ function plRoofed(g: Game, x: number, y: number) {
 var PL_UNDER = { deck: 1, foundry: 1, furnace: 1, moonrocket: 1, observatory: 1, lighthouse: 1, heap: 1 };
 var SKYWARD = true;   /* villages that build up (skyward.ts). the harness replays recordings before version 18 without it */
 var SKY_PLANS = true; /* version 28: firm feet under snow, the street limit and continuous falls */
+var SKY_BRACES = true; /* version 36: a single claim for each part of a post */
 
 /* -------------------------------------------------------------------
    WHERE A DECK GOES
@@ -442,17 +443,41 @@ function plTry(g: Game, p: Peasant, cd0: number) {
   plCommit(g, p, r);
   return true;
 }
+/* Use the same phases and prices for new work and a foot lowered later.
+   Drive through loose material so it cannot slump back into a dug hole. */
+function plRung(g: Game, x: number, y: number, a: number, fy: number) {
+  var e = bE(g, x, y, MAT.LADDER, PL_PH_LAD + Math.min(80, fy - y), a);
+  e.rd = PL_DIG; e.drive = true;
+  return e;
+}
+function plBrace(g: Game, x: number, y: number, a: number, P: number) {
+  var e = bE(g, x, y, MAT.TRESTLE, PL_PH_TOP, a);
+  /* The bank can slip below the original span. A builder lowering a
+     brace from the deck stands at P - 1, even after the ground moves. */
+  e.rd = Math.max(PL_LEG + 1, y - P + 1); e.drive = true;
+  return e;
+}
+/* Two posts can meet one column from the end. At a join the first
+   few braces can also fall on solid steps. Keep the steps and order
+   just one brace for each remaining cell, including in older saves. */
+function plBraces(plan: PlanCell[]) {
+  var used = new Set<number>();
+  for (var e of plan) if (e.v !== MAT.TRESTLE && e.v !== MAT.EMPTY) used.add(e.i);
+  return plan.filter(e => {
+    if (e.v !== MAT.TRESTLE) return true;
+    if (used.has(e.i)) return false;
+    used.add(e.i);
+    return true;
+  });
+}
 /* the plan, from plPlan's geometry, and the site */
 function plFrame(g: Game, r, W: number) {
   var plan: PlanCell[] = [], x, y, k, e, L;
   /* the ladder, a rung at a time from its foot */
   var xl = r.lad - 1;
-  /* (rd: a rung buried in a heap, after a fire, is put back by somebody stood on the heap. drive: knocked in through
-     the loose stuff, not dug out first: dug, it only slumps back into the hole, for ever) */
   if (r.lad >= 0) for (y = r.fy; y >= r.P; y--) for (k = 0; k < 3; k++) {
     if (r.rungs && y > r.rungs[k]) continue;
-    e = bE(g, xl + k, y, MAT.LADDER, PL_PH_LAD + Math.min(80, r.fy - y), k);
-    e.rd = PL_DIG; e.drive = true; plan.push(e);
+    plan.push(plRung(g, xl + k, y, k, r.fy));
   }
   /* the legs: lowered from the deck once it is down, a length at a time, each under the last, by somebody kneeling at
      the edge (rd: a leg is at most PL_LEG rows). so every cell of them, on the ground or on somebody's roof, is in reach
@@ -461,7 +486,7 @@ function plFrame(g: Game, r, W: number) {
     L = r.legs[j];
     for (x = L.x; x <= L.x + 1; x++) {
       var foot = L.feet[x - L.x];   /* keep the two depths found by plLegs, even under snow */
-      for (y = r.P + 1; y < foot; y++) { e = bE(g, x, y, MAT.TRESTLE, PL_PH_TOP, x - L.x); e.rd = PL_LEG + 1; e.drive = true; plan.push(e); }
+      for (y = r.P + 1; y < foot; y++) plan.push(plBrace(g, x, y, x - L.x, r.P));
     }
   }
   /* the deck, outward from the ladder */
@@ -483,7 +508,7 @@ function plFrame(g: Game, r, W: number) {
   }
   for (k = 0; k < cells.length; k++) plan.push(bE(g, cells[k], r.P, W, PL_PH_DECK));
   if (r.below) loftFrame(g, r, plan, W);
-  return plan;
+  return SKYWARD && SKY_BRACES && r.legs.length ? plBraces(plan) : plan;
 }
 function plCommit(g: Game, p: Peasant, r) {
   var W = g.know.masonry && bStoneToHand(g) >= 30 ? MAT.BRICK : MAT.PLANK;
