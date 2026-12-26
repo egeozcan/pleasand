@@ -80,6 +80,7 @@ function loftPlan(g: Game, D: Site, room: Landing, sky?: boolean) {
   if (D.P - P > PL_LAD) return plWhy("too far to climb");
   var xa = D.hx0 - 4, xb = xa + PL_W - 1;
   if (xa < D.xa || xb > D.xb || xa < 2 || xb > g.gw - 3) return plWhy("no landing");
+  if (!skyClearOfLifts(g, xa, xb)) return null;
   function clear(x: number, a: number, b: number) {
     for (var y = a; y <= b; y++) if ((!AIRY[pCell(g, x, y)] && !(sky && B_SHOVE[pCell(g, x, y)] === 1)) || bMarked(g, x, y)) return false;
     return true;

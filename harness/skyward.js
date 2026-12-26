@@ -140,7 +140,7 @@ function bridgeTraffic(M) {
    one village: spec {seed, ticks, gw, on, jitter, teach, preset}
    ------------------------------------------------------------------- */
 function village(spec) {
-  var traffic;
+  var traffic, firstDeckT = null, secondFloorT = null;
   var W = null, know = {}, maxOpen = 0, visits = 0, onBridge = {}, bridgeT = null, sleep = { home: 0, away: 0, wHome: 0, wAway: 0 }, lives = food.watch(onTower);
   var res = require("./soak.js").worker(spec.seed, spec.ticks, spec.preset || "plain", {
     gw: spec.gw || 272,
@@ -148,6 +148,16 @@ function village(spec) {
       W = h.game;
       traffic = bridgeTraffic(W.MAT);
       h.watch(traffic.tick, { max: 1 });
+      /* 80,000 lies between two ordinary samples. Time a finished
+         deck, not the idea, a proposal, or a stack under construction. */
+      if (spec.gw === 1088) h.watch(function (g) {
+        if (secondFloorT != null) return;
+        for (var s of g.sites) {
+          if (s.kind !== "deck" || s.span || !s.done) continue;
+          if (firstDeckT == null) firstDeckT = g.tick;
+          if (s.level >= 2) secondFloorT = g.tick;
+        }
+      }, { max: 1 });
       /* Death attribution needs the whole soak, even in a village with more than 4000 news events. */
       h.eventMax = Infinity;
       if (!spec.on) h.eval("SKYWARD = false");
@@ -196,6 +206,8 @@ function village(spec) {
       out.spec = { seed: spec.seed, ticks: spec.ticks, gw: spec.gw || 272, on: !!spec.on, jitter: spec.jitter || 0, teach: spec.teach || 0, preset: spec.preset || "plain" };
       out.storeyT = know.storey == null ? null : know.storey;
       out.deckT = know.deck == null ? null : know.deck;
+      out.firstDeckT = firstDeckT;
+      out.secondFloorT = secondFloorT;
       out.floors = Math.max(0, ...done.map(function (s) { return s.level || 1; }));
       out.decks = done.length;
       out.maxOpen = maxOpen;
@@ -203,7 +215,9 @@ function village(spec) {
       out.crossings = visits;   /* historical pin key */
       out.walks = done.reduce(function (n, s) { return n + traffic.count(s); }, 0);
       out.bridgeT = bridgeT;
-      var homes = g.sites.filter(function (s) { return s.kind === "house" && s.deck && s.done && s.owner && (W.bSite(g, s.deck) || {}).level >= 2; });
+      var homes = g.sites.filter(function (s) {
+        return s.kind === "house" && s.done && s.deck && W.bSite(g, s.deck)?.level >= 2 && W.bOwner(g, s)?.home === s.id;
+      });
       out.skyHomes = homes.length;
       out.sleep = sleep;
       out.ledger = h.eval("window.__skyLedger");
@@ -380,11 +394,15 @@ function gates(rs) {
     crossed.map(function (r) { return "seed " + r.spec.seed + " run " + (r.spec.jitter + 1) + ": " + r.walks; }).join(", ") + ")");
   /* K (raised in milestone 3) */
   var wOn = pick("wide", true), wOff = pick("wide", false);
-  var wfz = function (set) { return sum(set, c("freeze")); };
-  gate("K", wOn.length === 4 && wOn.every(function (r) { return r.deckT != null && r.decks >= 1 && !r.falls && !(r.stuckSky || []).length; }) &&
-    wOn.filter(function (r) { return r.floors >= 2; }).length >= 3 && wfz(wOn) <= wfz(wOff) * 1.25,
-    wOn.map(function (r) { return "seed " + r.spec.seed + ": idea " + r.deckT + ", " + r.decks + " decks, " + r.floors + " floors, " + r.falls + " falls, " + (r.stuckSky || []).length + " stuck up"; }).join("; ") +
-    "; freezing " + wfz(wOn) + " against " + wfz(wOff));
+  var widePairs = food.matched(rs, fullSpecs(), "wide");
+  var wfz = sum(wOn, c("freeze")), baseFz = sum(wOff, c("freeze")), wst = sum(wOn, c("starve"));
+  gate("K", widePairs && wOn.every(r => r.deckT != null && r.decks >= 1 && r.firstDeckT > 0 && r.firstDeckT <= 80000 && r.falls === 0 && r.stuckSky?.length === 0) &&
+    wOn.filter(r => r.secondFloorT >= r.firstDeckT && r.secondFloorT <= TICKS).length >= 3 && wOn.filter(r => r.floors >= 2).length >= 3 &&
+    wOn.filter(r => r.skyHomes >= 2).length >= 2 && wst <= 1 && wfz <= baseFz * 1.25,
+    (widePairs ? "" : "incomplete wide comparison; ") +
+    wOn.map(r => "seed " + r.spec.seed + ": first deck " + r.firstDeckT + ", second floor " + r.secondFloorT + ", " + r.decks + " decks, " +
+      r.floors + " floors, " + r.skyHomes + " homes, " + r.walks + " walks, " + r.falls + " falls, " + (r.stuckSky || []).length + " stuck up").join("; ") +
+    "; freezing " + wfz + " against " + baseFz + "; starving " + wst);
   /* L */
   var eOn = pick("early", true), eOff = pick("early", false);
   gate("L", eOn.length && eOn.every(function (r) { return r.decks >= 5 && r.floors >= 4; }) && eOn.every(function (r) { var o = eOff.filter(function (q) { return q.spec.seed === r.spec.seed; })[0]; return !o || c("freeze")(r) <= c("freeze")(o) + 2; }),

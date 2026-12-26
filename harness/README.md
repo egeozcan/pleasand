@@ -398,9 +398,16 @@ Gate J follows walkers every tick, including the tick a bridge opens.
 At least three villages must have a walk from one end to the other, on
 every column in between, on a bridge still standing at the end of the run.
 `--full` runs the tables and gates of docs/ambitious-platforms-plan.md §7.3.
-Gate D now requires all 36 matched one-screen pairs to finish. At most nine
-villagers can starve with SKYWARD on, and no more than with it off. `--repin`
-writes the pins only after the full run passes.
+Gate D requires all 36 matched one-screen pairs to finish. At most nine
+villagers can starve with SKYWARD on, and no more than with it off.
+Gate K times completed decks every tick in four 1,088-column valleys and
+requires all four pairs to finish. All four must finish a deck by tick
+80,000 and three must reach a second floor by 120,000. At tick 200,000,
+three must have two floors and two must have at least two occupied homes
+above the first floor. A home counts only for a living resident who calls
+it home. Across the four there may be at most one starvation, no fatal
+fall, no one stuck on a tower and at most 25% more freezing deaths than
+with SKYWARD off. `--repin` writes the pins only after the full run passes.
 
 The food table pairs the same seed and dice draw with SKYWARD off and on.
 Every 1,200 ticks it counts edible grid cells per living villager, standing
@@ -463,7 +470,9 @@ const sc = h.scenario();       // { seed, ticks, hash, ops: [{at, op, args}] }
 h.replay(sc);                  // resets, replays, compares hashes
 ```
 Every harness action that changes the world (paint, heat, spawn, input,
-`set`) is recorded with the tick it happened on. Version 31 gives a neighbour
+`set`) is recorded with the tick it happened on. Version 32 lets a wide
+village plan a spare first deck, offer homes upstairs to distant neighbours
+and leave the lookout and lift clear. Version 31 gives a neighbour
 at a dead end the room upstairs before starting a plot behind the ladder.
 Version 30 adds the shared
 ground ladder and twin tower search, the garden and cane choices that

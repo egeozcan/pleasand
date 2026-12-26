@@ -253,6 +253,13 @@ function navLiftSurface(g: Game, x: number, y: number) {
   }
   return -1;
 }
+/* A walker standing on a lift's top rung cannot drop through it.
+   The working route down is the ladder edge from beside the shaft. */
+function navLiftHead(g: Game, x: number, y: number) {
+  if (pCell(g, x, y + 1) !== MAT.LADDER || !skyWide(g)) return false;
+  var lift = mLiftAt(g, x, y);
+  return lift && lift.top === y + 1;
+}
 /* the lifts there are, for a search: mLiftAt's answer, from a list of the lifts built and standing, made at the first
    ladder the search comes to, in the order of the sites. a search changes nothing, so the sites and the lifts' columns
    and rows are as they were when it began; the list goes when it ends (navFind), and the next search makes its own.
@@ -320,7 +327,7 @@ function navSidesQ(g: Game, x: number, y: number, add) {
       }
       if (d <= 76) {
         if (d <= 6) add(nx, ny + d, 1 + d * 0.2, NAV_WALK);
-        else add(nx, ny + d, 3 + d * 0.25 + (d > 34 ? 40 : 0), NAV_DROP);
+        else if (!navLiftHead(g, nx, ny)) add(nx, ny + d, 3 + d * 0.25 + (d > 34 ? 40 : 0), NAV_DROP);
       }
       if (d > 30 && d <= NAV_ABSEIL_MAX && ny === y) navAbseil(g, x, y, s, d, add);
       /* or leap it (navCanLeap: rows y - 9 to y - 17 of their own column) */
@@ -394,7 +401,7 @@ function navSides(g: Game, x: number, y: number, add) {
       }
       if (d <= 76) {   /* (found somewhere to land, in the grid) */
         if (d <= 6) add(nx, ny + d, 1 + d * 0.2, NAV_WALK);
-        else add(nx, ny + d, 3 + d * 0.25 + (d > 34 ? 40 : 0), NAV_DROP);
+        else if (!navLiftHead(g, nx, ny)) add(nx, ny + d, 3 + d * 0.25 + (d > 34 ? 40 : 0), NAV_DROP);
       }
       if (d > 30 && d <= NAV_ABSEIL_MAX && ny === y) navAbseil(g, x, y, s, d, add);
       /* or leap it, if it is a real gap and there is a far side close enough (pTryLeap) */
@@ -589,9 +596,14 @@ function navFind1(g: Game, sx: number, sy: number, goal, tx: number, ty: number,
   seen[start] = gen; cost[start] = 0; from[start] = -1; how[start] = 0;
   push(start, far ? 0 : Math.abs(sx - tx) + Math.abs(sy - ty) * 0.5);
   var cur, cx, cy, base;
+  var lookout = skyLookoutToAvoid(g, sx, sy, ty);
   function add(x: number, y: number, c, m, lc) {
     if (x < 0 || y < 0 || x >= gw || y >= gh) return;
     if (NAV_COLD && HARDY_COLDM[m]) return;   /* (moves too cold to make: hardy.ts) */
+    if (lookout && x >= lookout.x0 - 1 && x <= lookout.x1 && y < lookout.T && y >= lookout.T - 12) {
+      full = false;   /* another walk, from the ground, may use the lookout */
+      return;
+    }
     var i = y * gw + x, nc = base + c;
     if (shut[i] === gen) return;
     if (dead && deadGen && dead[i] === deadGen) { NAV_DEAD_HIT = true; return; }

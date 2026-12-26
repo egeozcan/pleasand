@@ -179,3 +179,23 @@ and 25 had at least two occupied sky homes (88 homes in total). Thirteen village
 complete bridge walks, 412 walks across 15 standing bridges. Eighteen villagers froze,
 one drowned and one starved. There were 24 deaths other than old age, no falls, and no
 reports of a villager stuck on a tower. Fourteen of 218 decks had air under a foot.
+
+## Homes in a long valley
+
+The four wide valleys have 1,088 columns and run for 200,000 ticks each. Version 31
+already finished the first deck in all four by tick 68,310. Seeds 3 and 7 reached
+the second floor by 120,000. At the end, across all four valleys, nobody lived
+above the first floor. Thirteen villagers froze. With SKYWARD off, 14 froze.
+
+Gate K times the first completed deck and the first completed upper floor on
+the tick each opens. Bridges count towards the final deck count only. A house
+counts when it is finished, stands above the first floor and its living owner
+has it as their home. A house being built for a neighbour who still lives
+elsewhere contributes nothing.
+
+Lifting the ordinary hunger check for every project after the first deck
+cost a life to starvation in seed 11. Only seed 3 then made the second floor by
+120,000. Keeping the check for new streets and stores protects the food supply
+while a fed neighbour can still put a home above an established house. That
+exception waits for 6,000 ticks without work on the floor, no other plot
+waiting for a house and nobody above four times the usual hunger threshold.

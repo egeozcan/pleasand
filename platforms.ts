@@ -150,6 +150,7 @@ function plRow(g: Game, xa: number, xb: number, tops0, Pmax: number) {
 function plPlan(g: Game, xa: number, W: number, d: number, inside: boolean, tops0: PlatformSearch, Pmax?: number) {
   var gw = g.gw, xb = xa + W - 1, x, y, k, t, P = 1e9;
   if (xa < 8 || xb > gw - 9) return plWhy("edge");
+  if (!skyClearOfLifts(g, xa, xb)) return null;
   var memo = tops0 && Pmax == null ? "a" + xa + "w" + W : null;   /* (the row and the air over it: the same whichever end the ladder is at. plFind's) */
   if (memo && memo in tops0) { if (tops0[memo] == null) return null; P = tops0[memo]; }
   else {
@@ -241,6 +242,7 @@ function plNext(g: Game, D) {
 function plJoin(g: Game, D, W: number, tops0: PlatformSearch, rows?: number[]) {
   var gw = g.gw, grow = plGrow(D), xa = grow > 0 ? D.xb + 1 : D.xa - W, xb = xa + W - 1, x, t;
   if (xa < 8 || xb > gw - 9 || plNext(g, D) || !D.done) return plWhy("edge");
+  if (!skyClearOfLifts(g, xa, xb)) return null;
   var lo = 1e9, why = "under";
   for (x = xa; x <= xb; x++) {
     t = tops0 ? (x in tops0 ? tops0[x] : (tops0[x] = plTop(g, x, 10))) : plTop(g, x, 10);
@@ -662,7 +664,7 @@ function plStep(g: Game) {
     if (s.kind === "house" && s.deck && !bSite(g, s.deck)) {
       var o = bOwner(g, s);
       feed(g, "the house on the platform went with it", "#ff9a8a", "fix" + s.id);
-      if (o) { o.home = 0; pSay(g, o, "lostHome", true); }
+      if (o && (!skyWide(g) || o.home === s.id)) { o.home = 0; pSay(g, o, "lostHome", true); }
       bGiveBack(s, bNearestLiving(g, s));
       bRemove(g, k);
       continue;
