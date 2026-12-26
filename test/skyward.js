@@ -321,6 +321,31 @@ module.exports = function (test, check, sim) {
     check(open === 5, "only " + open + " of 5 missed leaps in open sky fell (dead, or the parachute out)");
   });
 
+  test("skyward: a missed leap keeps its downward speed and the full drop", () => {
+    let { w, g, p } = town();
+    stand(p, 200, 60);
+    Object.assign(p, { jumping: true, vy: 1.5, jx: 0.3, fallY: 45 });
+    w.pJump(g, p);
+    check(p.falling && !p.jumping && !p.jx && p.fallY === 45, "lost the fall or its height");
+    check(Math.abs(p.vy - 1.59) < 1e-6 && Math.abs(p.y - 61.59) < 1e-6, "fall restarted at " + p.y + " with speed " + p.vy);
+  });
+
+  test("skyward: a recorded fall uses the rules in force before the first switch", () => {
+    for (let mixed of [false, true]) {
+      let h = H.open({ seed: 5 }), copy = H.open();
+      if (mixed) h.eval("STORE_LIMITS = false");
+      h.give(["deck"]);
+      for (let [k, v] of Object.entries({ x: 200.5, y: 60, fallY: 45, jumping: true, vy: 1.5, jx: 0.3 })) h.set("g.peasants[0]." + k, v);
+      h.step(1);
+      h.set("SKY_PLANS", false);
+      let sc = h.scenario();
+      check(mixed ? sc.version === 26 && sc.skyPlans : sc.version >= 28, "missed the initial rules");
+      check(copy.replay(sc).matches && copy.g.peasants[0].vy > 1.5, "recorded fall lost its speed");
+      copy.replay({ ...sc, version: 27, skyPlans: undefined });
+      check(copy.g.peasants[0].vy === 0.09 && copy.game.SKY_PLANS && copy.game.STORE_LIMITS, "old fall changed or rules leaked");
+    }
+  });
+
   test("skyward: with the idea, a route's quick looks either side of a place are the slow ones, place by place, on a tower's ledges", () => {
     /* the town with its slabs and steps (drops that kill and drops that do not), and a patch of everything a route looks
        at scattered at random over a third of it, looked at from every place (as test/run.js does without the idea) */
@@ -378,6 +403,71 @@ module.exports = function (test, check, sim) {
       w.sandPlace(g, f * g.gw + r.lad, M[v]);
       check(!!w.plPlan(g, 150, 19, 1, false, {}) === !on, "a ladder onto " + v + ": " + (on ? "planned" : "refused · " + w.PL_WHY));
     }
+  });
+
+  function snowOrder(snow, depth, legacy = false, cover = false) {
+    let w = sim.load(5), g = w.g, M = w.MAT;
+    w.sandClear(g);
+    if (legacy) w.eval("SKY_PLANS = false");
+    g.know.deck = "TEST";
+    for (let x = 0; x < g.gw; x++) {
+      if (cover) w.sandPlace(g, 110 * g.gw + x, M.PLANT);
+      let ground = 111 + depth(x);
+      w.sandPlace(g, ground * g.gw + x, M.STONE);
+      for (let y = 111; y < ground; y++) w.sandPlace(g, y * g.gw + x, M[snow]);
+    }
+    let hut = w.bNew(g, "house", null, [w.bE(g, 130, 110, M.PLANK, 1)], [130, 110, 130, 110], { hut: true, done: true });
+    w.plWhy("edge");
+    if (snow !== "EMPTY") check(!w.plFind(g, 130) && (legacy || w.PL_WHY !== "edge"), "village chose " + snow + " or kept a stale reason");
+    g.tick = 299;
+    act(w, hut, "platform");
+    g.tick++;
+    w.plStep(g);
+    return { w, g, M, s: decks(g)[0] };
+  }
+
+  test("skyward: a CURSOR platform reaches firm ground through snow while the village waits", () => {
+    for (let snow of ["SNOW", "PACKSNOW", "EMPTY"]) for (let depth of [() => 1, x => x % 2 ? 1 : 2, x => x % 2 ? 2 : 1, () => 8]) {
+      let { w, g, M, s } = snowOrder(snow, depth), p = g.peasants[0];
+      check(s?.commissioned && s.fy === 110 + Math.max(...[s.lad - 1, s.lad, s.lad + 1].map(depth)), "order did not find ground through " + snow + " " + w.PL_WHY);
+      for (let x = s.lad - 1; x <= s.lad + 1; x++)
+        check(g.m[(110 + depth(x)) * g.gw + x] === M[snow], "planning cleared snow before construction");
+      /* RAISE would replace a rock in a rung's way. Let the builder choose and pay for each cell. */
+      s.stock = { wood: s.plan.length };
+      for (let k = 0; k < s.plan.length; k++) {
+        let e = w.bNext(g, s, null);
+        check(e, "could not place every rung and post");
+        w.bPlace(g, s, e, p);
+      }
+      check(w.bFinished(g, s), "builder did not finish");
+      w.bFinish(g, s, p);
+      check(w.loftSound(g, s), "builder left a broken way up");
+      let feet = s.plan.filter(e => (e.v === M.LADDER || e.v === M.TRESTLE) && Math.floor(e.i / g.gw) === 110 + depth(e.i % g.gw));
+      check(feet.filter(e => e.v === M.LADDER).length === 3 && feet.length >= 5 && feet.every(e => g.m[e.i + g.gw] === M.STONE), "feet above the stone");
+    }
+  });
+
+  test("skyward: CURSOR refuses ice, cliffs and drifts too deep to dig", () => {
+    for (let [snow, depth] of [["ICE", () => 1], ["PACKSNOW", () => 9], ["SNOW", x => x % 2 ? 1 : 7]]) {
+      let { g, s } = snowOrder(snow, depth);
+      check(!s && g.feed.some(a => a.text.includes("footing")), "bad footing accepted or stale news for " + snow);
+    }
+    check(!snowOrder("PACKSNOW", () => 8, false, true).s, "the plants on top count towards digging depth");
+    let { g, s } = snowOrder("SNOW", () => 1, true);
+    check(!s && g.feed.some(a => a.text.includes("clear a way for the ladder")), "the old order or its news changed");
+  });
+
+  test("skyward: both searches stop at two street decks and CURSOR can still order a third", () => {
+    let T = town(), { w, g, base, q } = T;
+    let second = finish(w, w.plCommit(g, null, w.plFindJoin(g, base.cx, {}, 2)));
+    check(w.plFindJoin(g, second.cx)?.join === second.id, "the fixture needs room along the street");
+    for (let resident of [undefined, q]) {
+      let r = w.plFindAny(g, Math.floor(second.cx), resident);
+      check(!r?.join, "fallback added a third deck");
+    }
+    let hut = w.bNew(g, "house", null, [w.bE(g, 50, 110, T.M.PLANK, 1)], [50, 110, 50, 110], { hut: true, done: true });
+    act(w, hut, "platform");
+    check(w.plNext(g, second)?.commissioned, "a player order was capped");
   });
 
   test("skyward: a first deck given up before it was finished takes its rungs and braces with it; flag off they stand", () => {
@@ -643,6 +733,26 @@ module.exports = function (test, check, sim) {
     let T = town();
     check(T.w.skyRoom(T.g, T.base) === null, "a store with nothing to put in it");
   });
+
+  test("skyward: flag off keeps plTry's winter street, loftExpand's surplus and the old rise over a store", () => {
+    let T = town(), { w, g, q } = T;
+    w.eval("SKYWARD = false");
+    g.peasants.push(q); g.noPlotT = g.tick; g.seasonStart = g.tick - w.SEASON_TICKS;
+    q.boards = 5;
+    check(w.isWinter(g) && !w.plTry(g, q, 1) && w.plTry(g, q, 0), "the old winter plan or cooldown changed");
+    check(w.plNext(g, T.base)?.owner === q.id, "the old plan did not run the street on");
+    let U = town();
+    U.w.eval("SKYWARD = false");
+    U.w.loftExpand(U.g);
+    check(!U.w.loftAbove(U.g, U.base), "the old village built with empty pockets");
+    U.p.boards = 30;
+    U.w.loftExpand(U.g);
+    let store = U.w.loftAbove(U.g, U.base);
+    check(store?.loft === "timber" && U.base.P - store.P === 18, "no timber loft over the house");
+    finish(U.w, store);
+    let next = U.w.loftHome(U.g, U.q);
+    check(next?.below === store.id && store.P - next.P === 14, "the old rise over a store changed");
+  });
   /* ---------------- even floors, two stacks, and the bridge ---------------- */
 
   /* a village floor on D, finished: the village's own (sky), or as CURSOR orders one */
@@ -687,6 +797,7 @@ module.exports = function (test, check, sim) {
     w.skyStep(g);
     let s = g.sites.find(t => t.span);
     check(s && s.span.includes(X.A2.id) && s.span.includes(X.B2.id) && s.level === 2, "no bridge planned between the floors");
+    check(g.feed.some(f => f.key === "plan" + s.id && f.text.includes("sky bridge")), "bridge announced as a platform");
     check(!s.plan.some(e => e.v === M.LADDER || e.v === M.TRESTLE), "a bridge with legs or a ladder");
     finish(w, s);
     check(planks(T, s.xa, s.xb, s.P) === s.xb - s.xa + 1, "the bridge's boards are not all down");

@@ -1224,6 +1224,7 @@ function pJump(g: Game, p: Peasant) {
   /* (a leap come down a long way past where it began has missed: it is a fall, with a fall's chances. skyward.ts) */
   if (SKYWARD && g.know.deck && p.jumping && p.vy > 0 && p.y - p.fallY > 12 && pDropBelow(g, Math.floor(p.x), Math.floor(p.y), 30) >= 30) {
     p.jumping = false; p.jx = 0;
+    if (SKY_PLANS) p.falling = true;   /* already moving down: keep the leap's velocity and apex */
     var top = p.fallY;
     pFall(g, p); p.fallY = Math.min(p.fallY, top);
     return;

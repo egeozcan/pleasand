@@ -437,7 +437,9 @@ const sc = h.scenario();       // { seed, ticks, hash, ops: [{at, op, args}] }
 h.replay(sc);                  // resets, replays, compares hashes
 ```
 Every harness action that changes the world (paint, heat, spawn, input,
-`set`) is recorded with the tick it happened on. Version 27 checks pocket
+`set`) is recorded with the tick it happened on. Version 28 distinguishes
+ordered platforms from village streets, checks both feet of each post and
+keeps the speed of a missed leap. Version 27 checks pocket
 space again when withdrawing supplies at the furnace. Version 23 lets seeds grow
 into meadow plants as well as flowering stalks. Version 22 introduces shuffled
 summer and winter weather, forecasts and seasonal work times. Replay checks

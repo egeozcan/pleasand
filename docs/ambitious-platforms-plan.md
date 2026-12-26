@@ -134,9 +134,10 @@ forester's problem answered the way the Hanging Gardens answer the farmer's: "no
 (`pleasures.ts:435`).
 
 **What.** A cane deck is an ordinary deck, or an ordinary home-shaped floor, whose plot holds a bed instead of a
-house. `plCommit` (`platforms.ts:384`) adds 11 free sand cells on the row above the boards, written exactly as the
-roof garden's bed is (`e.bed = 1; e.cost = 0`, `storeys.ts:772`). Both ends of the deck stay clear for the hatch and
-brace of the floor above. `plHouseOn` and `plAnyHome` skip a cane deck.
+house. Every 600 ticks `caneKeep` puts free sand in empty cells along the 11 columns above the boards.
+The bed is tended directly, outside the construction plan. It waits while the deck is unfinished, under
+repair, held, dropped in the lake or burning. Both ends of the deck stay clear for the hatch and brace
+of the floor above. `plHouseOn` and `plAnyHome` skip a cane deck.
 
 **Growing.** Every 600 ticks `caneKeep` sows a stool at bed columns 1, 5 and 9 wherever the sand is there and a
 stool is not (`meadowStart`, `meadow.ts:42`). The roof garden re-sows on the same beat (`sRoofStep`,
@@ -968,7 +969,7 @@ and, where it says so, off.
 | hill | A village under today's rules with a hill begun (seed 3, width 1088, the setting of §4.6): the crown and the first rise still come, in order, by tick 60,000 (*measured:* 44,340 and 55,800). |
 | no wood | Town fixture, nobody holds wood: `skyStep` commits a deck. Flag off: nothing is planned. |
 | cane wanted | True only with forestry known, thin woods, no plant spot and fewer than two beds near. A second bed only when the first is finished and another floor is finished. `plTry` never makes a second. |
-| cane bed | The plan holds 11 free sand cells. Three stools 600 ticks after finishing; ripe 700 later; none grow frozen. |
+| cane bed | `caneKeep` replenishes up to 11 free sand cells every 600 ticks. Three stools 600 ticks after finishing; ripe 700 later; none grow frozen. |
 | cane cut | With a site needing wood, a cutter returns with 12 boards from one trip. With none, nobody goes. Two cutters at most. |
 | stall | An unfinished floor untouched for 6,000 ticks no longer stops `skyStep`; one touched 5,000 ticks ago does. |
 | hungry | A third of the village hungry: `skyStep` begins a bridge and nothing else. |
@@ -1112,7 +1113,7 @@ Only the constants of Appendix B are tuned in any milestone, and any tuning reru
 | `skyRoom` | `loftExpand`'s room choice (`lofts.ts:364-368`) extracted as a function and reused |
 | stall, hunger and winter tests in `skyStep` | `skyward.ts`, reading `s.last`, `hlFed`, `isWinter` |
 | `caneWanted`, `caneKeep`, `caneCall`, `caneDecks`, `caneCols` | `skyward.ts` |
-| `caneKeep` writing sand directly | 11 free bed cells in the deck's plan in `plCommit` (`platforms.ts:384`) |
+| `caneKeep` writing sand directly | retained in `caneKeep` for the eleven bed columns (`skyward.ts`) |
 | `meadowFind`, `meadowTask` wrappers | fallback in `meadowFind` (`meadow.ts:455`); chain and cooldown in `meadowTask` (`:477`) |
 | `loftPlan(g, D, room, sky)`, `skyAcross`, `skyDs` | fourth parameter on `lofts.ts:60` (rise, and liquid accepted by `clear`, `:78`); helpers in `skyward.ts` |
 | `loftSound` wrapper | one clause in `lofts.ts:43` |

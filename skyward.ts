@@ -307,13 +307,17 @@ function skyFind(g: Game, fx: number, resident: Peasant) {
 var SKY_BAN: Record<number, number> = null;
 function skyFootBad(c: number) { return c === MAT.SAPLING || c === MAT.SEED || c === MAT.SNOW || c === MAT.PACKSNOW || c === MAT.ICE || c === MAT.ASH; }
 function skyPlanBad(g: Game, r) {
+  /* Since version 28 plFoot checks the ground while choosing each column. Older recordings
+     checked just the first column of a leg at the deeper of its two feet, after planning. */
+  if (SKY_BAN && r.lad >= 0 && SKY_BAN[r.lad]) return true;
+  if (SKY_PLANS) return false;
   var y0 = r.P + (r.inside ? 1 : 0), k, f;
   if (r.lad >= 0) for (k = -1; k <= 1; k++) {
     f = plFoot(g, r.lad + k, y0, PL_LAD);
     if (f >= 0 && skyFootBad(pCell(g, r.lad + k, f))) return true;
   }
   for (k = 0; k < r.legs.length; k++) if (skyFootBad(pCell(g, r.legs[k].x, r.legs[k].gy))) return true;
-  return !!(SKY_BAN && r.lad >= 0 && SKY_BAN[r.lad]);
+  return false;
 }
 /* a route of steps, drops and ladders only: no rope, no leap */
 function navPlain(g: Game, sx: number, sy: number, goal, tx: number, ty: number) {
