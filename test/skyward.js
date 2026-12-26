@@ -321,6 +321,31 @@ module.exports = function (test, check, sim) {
     check(open === 5, "only " + open + " of 5 missed leaps in open sky fell (dead, or the parachute out)");
   });
 
+  test("skyward: a missed leap keeps its downward speed and the full drop", () => {
+    let { w, g, p } = town();
+    stand(p, 200, 60);
+    Object.assign(p, { jumping: true, vy: 1.5, jx: 0.3, fallY: 45 });
+    w.pJump(g, p);
+    check(p.falling && !p.jumping && !p.jx && p.fallY === 45, "lost the fall or its height");
+    check(Math.abs(p.vy - 1.59) < 1e-6 && Math.abs(p.y - 61.59) < 1e-6, "fall restarted at " + p.y + " with speed " + p.vy);
+  });
+
+  test("skyward: a recorded fall uses the rules in force before the first switch", () => {
+    for (let mixed of [false, true]) {
+      let h = H.open({ seed: 5 }), copy = H.open();
+      if (mixed) h.eval("STORE_LIMITS = false");
+      h.give(["deck"]);
+      for (let [k, v] of Object.entries({ x: 200.5, y: 60, fallY: 45, jumping: true, vy: 1.5, jx: 0.3 })) h.set("g.peasants[0]." + k, v);
+      h.step(1);
+      h.set("SKY_PLANS", false);
+      let sc = h.scenario();
+      check(mixed ? sc.version === 26 && sc.skyPlans : sc.version >= 28, "missed the initial rules");
+      check(copy.replay(sc).matches && copy.g.peasants[0].vy > 1.5, "recorded fall lost its speed");
+      copy.replay({ ...sc, version: 27, skyPlans: undefined });
+      check(copy.g.peasants[0].vy === 0.09 && copy.game.SKY_PLANS && copy.game.STORE_LIMITS, "old fall changed or rules leaked");
+    }
+  });
+
   test("skyward: with the idea, a route's quick looks either side of a place are the slow ones, place by place, on a tower's ledges", () => {
     /* the town with its slabs and steps (drops that kill and drops that do not), and a patch of everything a route looks
        at scattered at random over a third of it, looked at from every place (as test/run.js does without the idea) */
@@ -378,6 +403,42 @@ module.exports = function (test, check, sim) {
       w.sandPlace(g, f * g.gw + r.lad, M[v]);
       check(!!w.plPlan(g, 150, 19, 1, false, {}) === !on, "a ladder onto " + v + ": " + (on ? "planned" : "refused · " + w.PL_WHY));
     }
+  });
+
+  test("skyward: a CURSOR platform reaches firm ground through snow while the village waits", () => {
+    for (let snow of ["SNOW", "PACKSNOW", "ICE"]) {
+      let w = sim.load(5), g = w.g, M = w.MAT;
+      w.sandClear(g);
+      g.know.deck = "TEST";
+      for (let x = 0; x < g.gw; x++) {
+        w.sandPlace(g, 112 * g.gw + x, M.STONE);
+        w.sandPlace(g, 111 * g.gw + x, M[snow]);
+      }
+      let hut = w.bNew(g, "house", null, [w.bE(g, 130, 110, M.PLANK, 1)], [130, 110, 130, 110], { hut: true, done: true });
+      w.plWhy("edge");
+      check(!w.plFind(g, 130) && w.PL_WHY !== "edge", "village chose " + snow + " or kept a stale reason");
+      act(w, hut, "platform");
+      let s = decks(g)[0];
+      if (snow === "ICE") { check(!s, "the order drove posts through ice"); continue; }
+      check(s?.commissioned && s.fy === 111, "order did not find ground through " + snow + " " + w.PL_WHY);
+      check(g.m[s.fy * g.gw + s.lad] === M[snow], "planning cleared snow before construction");
+      finish(w, s);
+      let feet = s.plan.filter(e => (e.v === M.LADDER || e.v === M.TRESTLE) && Math.floor(e.i / g.gw) === 111);
+      check(feet.length >= 5 && feet.every(e => g.m[e.i + g.gw] === M.STONE), "feet above the stone");
+    }
+  });
+
+  test("skyward: both searches stop at two street decks and CURSOR can still order a third", () => {
+    let T = town(), { w, g, base, q } = T;
+    let second = finish(w, w.plCommit(g, null, w.plFindJoin(g, base.cx, {}, 2)));
+    check(w.plFindJoin(g, second.cx)?.join === second.id, "the fixture needs room along the street");
+    for (let resident of [undefined, q]) {
+      let r = w.plFindAny(g, Math.floor(second.cx), resident);
+      check(!r?.join, "fallback added a third deck");
+    }
+    let hut = w.bNew(g, "house", null, [w.bE(g, 50, 110, T.M.PLANK, 1)], [50, 110, 50, 110], { hut: true, done: true });
+    act(w, hut, "platform");
+    check(w.plNext(g, second)?.commissioned, "a player order was capped");
   });
 
   test("skyward: a first deck given up before it was finished takes its rungs and braces with it; flag off they stand", () => {
@@ -643,6 +704,26 @@ module.exports = function (test, check, sim) {
     let T = town();
     check(T.w.skyRoom(T.g, T.base) === null, "a store with nothing to put in it");
   });
+
+  test("skyward: flag off keeps plTry's winter street, loftExpand's surplus and the old rise over a store", () => {
+    let T = town(), { w, g, q } = T;
+    w.eval("SKYWARD = false");
+    g.peasants.push(q); g.noPlotT = g.tick; g.seasonStart = g.tick - w.SEASON_TICKS;
+    q.boards = 5;
+    check(w.isWinter(g) && !w.plTry(g, q, 1) && w.plTry(g, q, 0), "the old winter plan or cooldown changed");
+    check(w.plNext(g, T.base)?.owner === q.id, "the old plan did not run the street on");
+    let U = town();
+    U.w.eval("SKYWARD = false");
+    U.w.loftExpand(U.g);
+    check(!U.w.loftAbove(U.g, U.base), "the old village built with empty pockets");
+    U.p.boards = 30;
+    U.w.loftExpand(U.g);
+    let store = U.w.loftAbove(U.g, U.base);
+    check(store?.loft === "timber" && U.base.P - store.P === 18, "no timber loft over the house");
+    finish(U.w, store);
+    let next = U.w.loftHome(U.g, U.q);
+    check(next?.below === store.id && store.P - next.P === 14, "the old rise over a store changed");
+  });
   /* ---------------- even floors, two stacks, and the bridge ---------------- */
 
   /* a village floor on D, finished: the village's own (sky), or as CURSOR orders one */
@@ -687,6 +768,7 @@ module.exports = function (test, check, sim) {
     w.skyStep(g);
     let s = g.sites.find(t => t.span);
     check(s && s.span.includes(X.A2.id) && s.span.includes(X.B2.id) && s.level === 2, "no bridge planned between the floors");
+    check(g.feed.some(f => f.key === "plan" + s.id && f.text.includes("sky bridge")), "bridge announced as a platform");
     check(!s.plan.some(e => e.v === M.LADDER || e.v === M.TRESTLE), "a bridge with legs or a ladder");
     finish(w, s);
     check(planks(T, s.xa, s.xb, s.P) === s.xb - s.xa + 1, "the bridge's boards are not all down");

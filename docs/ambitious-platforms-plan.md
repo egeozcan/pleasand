@@ -134,9 +134,10 @@ forester's problem answered the way the Hanging Gardens answer the farmer's: "no
 (`pleasures.ts:435`).
 
 **What.** A cane deck is an ordinary deck, or an ordinary home-shaped floor, whose plot holds a bed instead of a
-house. `plCommit` (`platforms.ts:384`) adds 11 free sand cells on the row above the boards, written exactly as the
-roof garden's bed is (`e.bed = 1; e.cost = 0`, `storeys.ts:772`). Both ends of the deck stay clear for the hatch and
-brace of the floor above. `plHouseOn` and `plAnyHome` skip a cane deck.
+house. Every 600 ticks `caneKeep` puts free sand in empty cells along the 11 columns above the boards.
+The bed is tended directly, outside the construction plan. It waits while the deck is unfinished, under
+repair, held, dropped in the lake or burning. Both ends of the deck stay clear for the hatch and brace
+of the floor above. `plHouseOn` and `plAnyHome` skip a cane deck.
 
 **Growing.** Every 600 ticks `caneKeep` sows a stool at bed columns 1, 5 and 9 wherever the sand is there and a
 stool is not (`meadowStart`, `meadow.ts:42`). The roof garden re-sows on the same beat (`sRoofStep`,

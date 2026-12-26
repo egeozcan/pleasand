@@ -197,10 +197,18 @@ function loadGame(opts) {
   };
 }
 
+/* New replay rules, in recording order. A mixed ruleset records later
+   switches individually when an earlier rule is off. */
+var recordingRules = [
+  { flag: "STORE_LIMITS", key: "storeLimits", version: 27 },
+  { flag: "SKY_PLANS", key: "skyPlans", version: 28 }
+];
+
 /* Both test loaders can start a village with the rules from before version 14.
    The harness can also run a checkout that predates some of these scripts. */
 function usePreMeadowRules(evaluate) {
-  for (var flag of ["MEADOWS", "RESCUES", "MINERAL_SUPPLY", "VILLAGE_PASTIMES", "SKYWARD", "GARDENS", "CURIOS", "VARIED_SEASONS", "SEASONAL_PLANTS", "RAISED_BUILDINGS", "STORE_LIMITS"])
+  var flags = ["MEADOWS", "RESCUES", "MINERAL_SUPPLY", "VILLAGE_PASTIMES", "SKYWARD", "GARDENS", "CURIOS", "VARIED_SEASONS", "SEASONAL_PLANTS", "RAISED_BUILDINGS"];
+  for (var flag of flags.concat(recordingRules.map(r => r.flag)))
     evaluate("if (typeof " + flag + " !== 'undefined') " + flag + " = false");
 }
 
@@ -221,4 +229,4 @@ function useOriginalClimate(evaluate, version) {
   return function () { set(...previous); };
 }
 
-module.exports = { usePreMeadowRules, useOriginalClimate, loadGame, gameFiles, gameSource, stripTypes, makeRng, stubCanvas, stubCtx, ROOT };
+module.exports = { recordingRules, usePreMeadowRules, useOriginalClimate, loadGame, gameFiles, gameSource, stripTypes, makeRng, stubCanvas, stubCtx, ROOT };
