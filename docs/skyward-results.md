@@ -144,8 +144,8 @@ results. Freezing held at 22 deaths, while deaths other than old age rose from 2
 Gate J used to count a visit to a bridge in a 30-tick sample. The pins keep the visit
 count. Gate J now requires a walk all the way from one floor to the other on a finished
 bridge in at least three villages. The observer follows each walker every tick, including
-the tick a bridge opens. Turning back, jumping, and starting in the middle do not count.
-A short walk between two visits by the sampler still counts.
+the tick a bridge opens. Returning to the starting end, jumping, and starting in the
+middle do not count. A short walk between two visits by the sampler still counts.
 
 In the two extra villages taught at tick 20,000, seed 3 went from three decks on three
 floors to nine on five. Seed 5 went from five on five to eight on four. Neither lost

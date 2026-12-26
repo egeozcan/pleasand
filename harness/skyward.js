@@ -107,8 +107,8 @@ function onTower(W, g, x, y) {
 }
 
 /* The old pins count visits, once every 30 ticks. Also follow each
-   walker from one deck to the other, a column at a time. Losing a
-   board, jumping, or turning back never counts as a complete walk. */
+   walker from one deck to the other, a column at a time. Jumping or
+   returning to the starting deck never counts as a complete walk. */
 function bridgeTraffic(M) {
   var last = null, walks = new Map();
   function tick(g) {
