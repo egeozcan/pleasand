@@ -2049,7 +2049,15 @@ function bClimbStart(g: Game, p: Peasant, cx: number, dir: number) {
   if (g.wAny) for (var d = 0; d <= 8; d++) if (pBody(g, cx, Math.floor(p.y) - d)) return false;
   /* (down a flat's ladder with a fire at it: no. out past it: storeys.ts) */
   if (dir > 0 && (g.know.storey || g.know.deck) && sLadderHot(g, cx, Math.floor(p.y))) return sLeapOff(g, p, cx);
-  if (dir > 0 && bSandStep(g, cx, Math.floor(p.y) + 1, p.x < cx + 0.5 ? -1 : 1)) p.y++;
+  if (dir > 0 && SKY_LANDINGS && SKYWARD && g.know.deck) {
+    /* A raised landing has no rung at the feet. Check the step again:
+       the way across may have closed since the route was found. */
+    var fy = Math.floor(p.y), dx = Math.floor(p.x) - cx;
+    if (pCell(g, cx, fy) !== MAT.LADDER && pCell(g, cx, fy + 1) !== MAT.LADDER) {
+      if (Math.abs(dx) !== 2 || !bSandStep(g, cx, fy + 1, dx / 2)) return false;
+      p.y++;
+    }
+  }
   p.climb = { x: cx, dir: dir, t: 0, y0: p.y, stuck: 0 };
   p.x = cx + 0.5; p.jumping = false; p.falling = false; p.idle = 0;
   /* a ladder with a lift on it: into the cage, if nobody else is in it (mines.ts) */

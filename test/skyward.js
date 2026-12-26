@@ -42,6 +42,15 @@ module.exports = function (test, check, sim) {
     return { w, g, M, p, q, z, base, house };
   }
   function decks(g) { return g.sites.filter(s => s.kind === "deck"); }
+  /* A short, safe drop can be cheaper. Follow the ladder edge itself. */
+  function ladderRoute(w, p, cx, tx, ty) {
+    let path = [], g = w.g;
+    w.navEdges(g, Math.floor(p.x), Math.floor(p.y), (x, y, c, m, lc) => {
+      if (x === tx && y === ty && m === w.NAV_LADDER && lc === cx) path.push({ x, y, c, m, lc });
+    });
+    check(path.length === 1, "no ladder path to " + tx + "," + ty);
+    p.nav = { key: "cross", path, i: 0, t: g.tick, off: 0 };
+  }
   /* A cane bed's sand can spill one column onto the landing. The walker
      in seed 7 had 2,092 ticks left to wait for a hook and food beyond it. */
   test("skyward: the hungry can step onto sand at a ladder head and come back without a hook", () => {
@@ -52,14 +61,7 @@ module.exports = function (test, check, sim) {
       stand(p, cx, base.fy);
       Object.assign(p, { ropeCD: 2092, hunger: 16073, dir: -d });
       function travel(tx, ty) {
-        /* On the way down a short, safe drop can be cheaper. Follow the
-           ladder edge itself in both directions. */
-        let path = [];
-        w.navEdges(g, Math.floor(p.x), Math.floor(p.y), (x, y, c, m, lc) => {
-          if (x === tx && y === ty && m === w.NAV_LADDER && lc === cx) path.push({ x, y, c, m, lc });
-        });
-        check(path.length === 1, "no ladder path to " + tx + "," + ty);
-        p.nav = { key: "cross", path, i: 0, t: g.tick, off: 0 };
+        ladderRoute(w, p, cx, tx, ty);
         for (let t = 0; t < 180; t++) {
           g.tick++;
           if (p.climb) w.bClimbStep(g, p);
@@ -91,6 +93,16 @@ module.exports = function (test, check, sim) {
       check((p.hunger < 17400) === !legacy && !p.dead && p.ropeCD > 0, "hunger " + p.hunger + " at " + p.x + "," + p.y);
       check(g.m[i] === M.SAND, "took away the landing");
     }
+  });
+
+  test("skyward: a new obstruction between the sand and the ladder invalidates a planned descent", () => {
+    let { w, g, M, p, base } = town(), cx = base.lad, x = cx + 2, y = base.P - 2;
+    w.sandPlace(g, (y + 1) * g.gw + x, M.SAND);
+    stand(p, x, y);
+    ladderRoute(w, p, cx, cx, base.fy);
+    w.sandSet(g, (y - 2) * g.gw + cx + 1, M.STONE);
+    w.pathGo(g, p, "cross", cx, base.fy, (x, y) => x === cx && y === base.fy);
+    check(!p.climb && p.x === x + 0.5 && p.y === y && p.ladNo?.[cx] > g.tick, "stepped through the stone");
   });
 
   test("skyward: sand needs a clear head and a deck underneath, and old rules still wait for the hook", () => {
