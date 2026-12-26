@@ -12,6 +12,7 @@
 const H = require("../harness");
 const SKY = require("../harness/skyward.js");
 const foodSurvey = require("../harness/skyward-food.js");
+const routes = require("../harness/skyward-routes.js");
 module.exports = function (test, check, sim) {
   function act(w, s, what) { w.curDo(w.g, "cur:" + what + ":s:" + s.id); }
   function finish(w, s) {
@@ -44,6 +45,123 @@ module.exports = function (test, check, sim) {
     return { w, g, M, p, q, z, base, house, put };
   }
   function decks(g) { return g.sites.filter(s => s.kind === "deck"); }
+
+  test("skyward: at a village look a drift is swept off the ladder and its landing in either direction", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, base, put } = town(d, 27);
+      let x = base.lad, y = base.P, landing = x - 2 * d;
+      check(routes.survey(w, g).connected === 1, "there is a ladder up and back");
+      put(landing, y - 1, M.SNOW);
+      check(!routes.survey(w, g).connected, "a rope or hook counted as a walk");
+      for (let k = 1; k <= 4; k++) put(x, y - k, M.PACKSNOW);
+      put(x + d, y - 1, M.SNOW);
+      put(x + d, y - 2, M.SNOW);
+      put(landing - d, y - 1, M.SNOW);
+      put(landing - 2 * d, y - 1, M.SNOW);
+      put(x - d, y - 4, M.SNOW);
+      put(x, y - 5, M.SNOW);
+      put(x + 2 * d, y - 1, M.SNOW);
+      g.tick += 270;
+      w.plStep(g);
+      check(w.pCell(g, landing, y - 1) === M.SNOW, "swept between looks");
+      g.tick += 30;
+      w.plStep(g);
+      for (let [a, b] of [[landing, y - 1], [landing - d, y - 1], [x, y - 4], [x + d, y - 2]])
+        check(w.pCell(g, a, b) === M.EMPTY, "drift left at " + [a, b]);
+      for (let [a, b] of [[landing - 2 * d, y - 1], [x, y - 5], [x + 2 * d, y - 1], [x - d, y - 4]])
+        check(w.pCell(g, a, b) === M.SNOW, "swept outside the landing at " + [a, b]);
+      check(!routes.survey(w, g).connected, "climbed through the fifth row overhead");
+      put(x, y - 5, M.EMPTY);
+      check(routes.survey(w, g).connected === 1, "the way up and back did not reopen");
+    }
+  });
+
+  test("skyward: sweeping only clears snow at a finished ladder in use", () => {
+    let { w, g, base, M, put } = town(), x = base.lad, y = base.P - 1;
+    put(x, y, M.SNOW);
+    for (let key of ["SKYWARD", "SKY_SNOW"]) {
+      w.eval(key + " = false");
+      w.plStep(g);
+      check(w.pCell(g, x, y) === M.SNOW, key + " off");
+      w.eval(key + " = true");
+    }
+    delete g.know.deck;
+    w.plStep(g);
+    check(w.pCell(g, x, y) === M.SNOW, "before the idea");
+    g.know.deck = "TEST";
+    for (let key of ["done", "repair", "burning", "handH", "handD", "handX"]) {
+      let was = base[key];
+      base[key] = key !== "done";
+      w.skyStep(g);
+      base[key] = was;
+      check(w.pCell(g, x, y) === M.SNOW, "swept with " + key);
+    }
+    for (let v of [M.SAND, M.ICE, M.WATER, M.ASH, M.BRICK]) {
+      put(x, y, v);
+      w.skyStep(g);
+      check(w.pCell(g, x, y) === v, "lost material " + v);
+    }
+    put(x, y + 3, M.SNOW);
+    w.skyStep(g);
+    check(w.pCell(g, x, y + 3) === M.EMPTY, "a missing rung filled with snow");
+  });
+
+  test("skyward: the short ladders joining a street are swept at the higher end", () => {
+    for (let dy of [-6, 6]) {
+      let { w, g, base, M, put } = town(-1, 27);
+      let r = w.plJoinAt(g, base, base.xb + 1, base.xb + 19, base.P + dy, 1, { street: true, joined: true });
+      let s = finish(w, w.plCommit(g, null, r));
+      check(s.lad === -1 && r.jl.hang === (dy > 0), "expected a street ladder");
+      let x = r.jl.cx - 2 * Math.sign(dy), y = r.jl.top - 1;
+      put(x, y, M.SNOW);
+      w.skySweep(g, s);
+      check(w.pCell(g, x, y) === M.EMPTY && routes.survey(w, g).connected === 2, "blocked step " + dy);
+    }
+  });
+
+  test("skyward: the ladder to a lone cane bed is swept when its crop is ready", () => {
+    let T = town(-1, 0), { w, g, M, put } = T;
+    let s = w.plCommit(g, null, w.plPlan(g, 150, 19, 1, false, {}));
+    s.cane = true;
+    finish(w, s);
+    let x = s.lad - 2, y = s.P - 1;
+    put(x, y, M.SNOW);
+    w.skySweep(g, s);
+    check(w.pCell(g, x, y) === M.SNOW, "a visit to an empty bed");
+    grow(T, s, 1200);
+    check(poles(T, s) > 0, "no pole to cut");
+    w.skySweep(g, s);
+    check(w.pCell(g, x, y) === M.EMPTY, "cutters still need a rope");
+  });
+
+  test("skyward: winter access requires both ladder directions, a solid foot and a finished floor", () => {
+    let { w, g, M, base, put } = town();
+    for (let dir of [-1, 1]) {
+      let oneWay = {
+        MAT: M, NAV_WALK: w.NAV_WALK, NAV_LADDER: w.NAV_LADDER, navStand: w.navStand,
+        navEdges(g, x, y, add) {
+          w.navEdges(g, x, y, (nx, ny, cost, move) => {
+            if (move !== w.NAV_LADDER || Math.sign(ny - y) === dir) add(nx, ny, cost, move);
+          });
+        }
+      };
+      check(!routes.survey(oneWay, g).connected, "accepted a one-way ladder " + dir);
+    }
+    let upper = w.plCommit(g, null, w.loftPlan(g, base, "home", true));
+    check(routes.survey(w, g).floors === 1, "an unfinished floor counted");
+    finish(w, upper);
+    check(routes.survey(w, g).connected === 2, "lost a floor from the round trip");
+    /* A walker can straddle a single absent cell. */
+    for (let x = base.lad - 1; x <= base.lad + 1; x++) put(x, base.fy + 1, M.WATER);
+    check(!routes.survey(w, g).connected, "swimming counted as walking");
+    for (let x = base.lad - 1; x <= base.lad + 1; x++) put(x, base.fy + 1, M.EMPTY);
+    check(!routes.survey(w, g).connected, "started on an unsupported ladder");
+    upper.repair = true;
+    check(routes.survey(w, g).floors === 1, "floor under repair counted");
+    upper.repair = false;
+    upper.span = [base.id, base.id + 1];
+    check(routes.survey(w, g).floors === 1, "bridge counted as another floor");
+  });
 
   test("skyward: builders caught in water on the washing can duck into a dry flat", () => {
     for (let d of [-1, 1]) {
@@ -314,6 +432,27 @@ module.exports = function (test, check, sim) {
     rows[0] = first;
     rows.pop();
     check(!gate(), "missing control");
+  });
+
+  test("skyward: gate O requires two winter looks per village and 90% round trips across floors", () => {
+    let rows = [];
+    for (let seed = 1; seed <= 12; seed++) for (let jitter = 0; jitter < 3; jitter++) for (let on of [true, false]) {
+      rows.push({ ...oneScreen(seed, jitter, on), winterRoutes: [
+        { tick: 60000, floors: 0, connected: 0 }, { tick: 100000, floors: 0, connected: 0 }
+      ] });
+    }
+    let gate = () => SKY.gates(rows).find(g => g.id === "O").ok;
+    check(!gate(), "no floors at either look");
+    rows[0].winterRoutes[0] = { tick: 60000, floors: 1, connected: 0 };
+    rows[2].winterRoutes[1] = { tick: 100000, floors: 9, connected: 9 };
+    check(gate(), "nine round trips in ten");
+    for (let patch of [{ tick: 99990 }, { floors: 10 }, { connected: 8 }, { connected: 10 }, { connected: null }]) {
+      rows[2].winterRoutes[1] = { tick: 100000, floors: 9, connected: 9, ...patch };
+      check(!gate(), "accepted " + JSON.stringify(patch));
+    }
+    rows[2].winterRoutes[1] = { tick: 100000, floors: 9, connected: 9 };
+    rows[4].winterRoutes.pop();
+    check(!gate(), "missing look");
   });
 
   test("skyward: gate K times finished decks and checks occupied homes against all four wide controls", () => {

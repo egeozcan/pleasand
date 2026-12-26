@@ -20,7 +20,7 @@
    ===================================================================== */
 "use strict";
 var fs = require("fs"), path = require("path"), cp = require("child_process"), os = require("os");
-var args = require("./args.js"), food = require("./skyward-food.js");
+var args = require("./args.js"), food = require("./skyward-food.js"), routes = require("./skyward-routes.js");
 
 var PINS = path.join(__dirname, "skyward-pins.json");
 var QUICK = [4, 7, 11, 258], TICKS = 120000;
@@ -149,7 +149,7 @@ function finishedFloors(sites) {
 }
 
 function village(spec) {
-  var traffic, firstDeckT = null, secondFloorT = null, stuckSky = [];
+  var traffic, winterRoutes, firstDeckT = null, secondFloorT = null, stuckSky = [];
   var W = null, know = {}, maxOpen = 0, visits = 0, onBridge = {}, bridgeT = null, sleep = { home: 0, away: 0, wHome: 0, wAway: 0 }, lives = food.watch(onTower);
   var res = require("./soak.js").worker(spec.seed, spec.ticks, spec.preset || "plain", {
     gw: spec.gw || 272,
@@ -157,6 +157,7 @@ function village(spec) {
       W = h.game;
       traffic = bridgeTraffic(W.MAT);
       h.watch(traffic.tick, { max: 1 });
+      if (spec.set === "one") winterRoutes = routes.watch(h);
       /* 80,000 lies between two ordinary samples. Time a finished
          deck, not the idea, a proposal, or a stack under construction. */
       if (spec.gw === 1088) h.watch(function (g) {
@@ -232,6 +233,7 @@ function village(spec) {
       });
       out.skyHomes = homes.length;
       out.sleep = sleep;
+      if (winterRoutes) out.winterRoutes = winterRoutes;
       out.ledger = h.eval("window.__skyLedger");
       out.audit = audit(W, g);
       out.causes = { ...g.causes };
@@ -443,6 +445,11 @@ function gates(rs) {
     "at most " + open + " unfinished decks at once; " + (timed ?
       "CPU " + (cpuOn / 1e6).toFixed(0) + "s against " + (cpuOff / 1e6).toFixed(0) + "s, elapsed " +
       (msOn / 1000).toFixed(0) + "s against " + (msOff / 1000).toFixed(0) + "s" : "incomplete timing comparison"));
+  /* O. Ladder access in winter (§4.10, §8). */
+  var winter = routes.totals(on);
+  gate("O", complete && winter && winter.floors > 0 && 10 * winter.connected >= 9 * winter.floors,
+    complete && winter ? winter.connected + " of " + winter.floors + " winter floors reached both ways by steps and ladders" :
+      "incomplete winter route comparison");
   return G;
 }
 function table(rs) {

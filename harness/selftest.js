@@ -453,6 +453,35 @@ test("a housed village plans a first wide platform from version 32 on", function
   check(h.game.SKY_WIDE && h.replay(sc).matches && planned(), "the new wide village didn't replay");
 });
 
+/* A finished platform just before a village look. The recording includes
+   the ground, rungs and boards as well as the plan the builders keep. */
+function recordedDeck() {
+  var h = open({ seed: 7, gw: 272, trail: false }), M = h.game.MAT, plan = [];
+  h.key("c");
+  h.give(["masonry", "storey", "deck"]);
+  h.fill(0, 112, 272, 1, "STONE");
+  h.fill(39, 100, 3, 12, "LADDER");
+  h.fill(42, 100, 19, 1, "PLANK");
+  for (let y = 100; y <= 111; y++) for (let a = 0; a < 3; a++)
+    plan.push({ i: y * 272 + 39 + a, v: M.LADDER, ph: 121 - y, a });
+  for (let x = 42; x <= 60; x++) plan.push({ i: 100 * 272 + x, v: M.PLANK, ph: 200, a: 0 });
+  h.set("g.sites", [{ id: 1, kind: "deck", done: true, plan, x0: 39, y0: 100, x1: 60, y1: 111, cx: 51, cy: 106,
+    P: 100, F: 100, xa: 42, xb: 60, lad: 40, fy: 111, d: -1, hx0: 46, last: 0 }]);
+  h.set("g.sid", 1);
+  return h;
+}
+
+test("the village clears snow at the hatch from version 33 on", function () {
+  var h = recordedDeck(), snowy = () => h.game.pCell(h.g, 42, 99) === h.game.MAT.SNOW;
+  h.place(42, 99, "SNOW");
+  h.set("g.tick", 299);
+  h.step(1);
+  var sc = h.scenario(), old = { ...sc, version: 32, hash: "6bf9802d" };  /* recorded at 5270c14 */
+  check(sc.version >= 33 && !snowy(), "snow left on the landing");
+  check(h.replay(old).matches && snowy(), "swept the old landing");
+  check(h.game.SKY_SNOW && h.replay(sc).matches && !snowy(), "the new landing did not replay");
+});
+
 test("a version 18 walker leaves the ledge bare and a new recording replays the planting", function () {
   var h = open({ seed: 7, gw: 272 });
   h.key("c"); h.set("g.peasants", []); h.fill(0, 112, 272, 1, "STONE");

@@ -22,6 +22,7 @@ interface Game { skyWinter?: number; }
 var SKY_TOWERS = true;   /* recording version 30 */
 var SKY_UPSTAIRS = true; /* recording version 31 */
 var SKY_WIDE = true;     /* recording version 32 */
+var SKY_SNOW = true;     /* recording version 33 */
 var SKY_EVERY = 300;     /* ticks between the village's looks */
 var SKY_REST = 1200;     /* ticks a stack rests after a floor */
 var SKY_STALL = 6000;    /* ticks untouched before a site stops holding the plan */
@@ -604,8 +605,38 @@ function skyWideHome(g: Game, top: Site, fed: boolean) {
   }
   return beds < 2 || beds < stores;
 }
+/* A drift at the hatch cuts off the floors above it. At each look
+   sweep the three columns of rungs and the two boards on either side.
+   A street can have a short hanging ladder instead of a ground one.
+   Its head, too, is the top middle rung in the plan. */
+function skySweep(g: Game, s: Site) {
+  /* The first bed, by itself, needs no visits until a pole is ready.
+     Keep the way open as soon as the street or a higher floor uses it. */
+  if (s.cane && !s.below && !s.joins?.length && !plCarries(g, s)) {
+    var y = s.P - 2 - meadowHeight(MAT.FRAMECANE);
+    if (!caneCols(s).some(x => meadowHarvestRoot(g, y * g.gw + x, MAT.FRAMECANE) >= 0)) return;
+  }
+  var gw = g.gw, head = -1;
+  for (var e of s.plan) if (e.v === MAT.LADDER) {
+    if (e.a === 1 && (head < 0 || e.i < head)) head = e.i;
+    if (g.m[e.i] === MAT.SNOW || g.m[e.i] === MAT.PACKSNOW) heatVanish(g, e.i);
+  }
+  if (head < 0) return;
+  for (var x = -3; x <= 3; x++) {
+    if (head % gw + x < 0 || head % gw + x >= gw) continue;
+    var i = head + x;
+    if (Math.abs(x) > 1 && g.m[i] !== MAT.PLANK && g.m[i] !== MAT.BRICK) continue;
+    for (var j = i - gw; j >= 0 && j >= i - 4 * gw; j -= gw) {
+      if (g.m[j] !== MAT.SNOW && g.m[j] !== MAT.PACKSNOW) break;
+      heatVanish(g, j);
+    }
+  }
+}
 function skyStep(g: Game) {
   if (g.tick % SKY_EVERY || g.blaze.length) return;
+  if (SKY_SNOW) for (var d of g.sites) {
+    if (d.kind === "deck" && d.done && !d.repair && !d.handH && !d.handD && !d.handX && !d.burning) skySweep(g, d);
+  }
   /* (a floor or a flat nobody has laid a hand on in a long while holds nothing up) */
   var going = function (kind: string) { return g.sites.some(function (t) { return t.kind === kind && !t.done && g.tick - t.last < SKY_STALL; }); };
   if (going("deck") || going("storey")) return;

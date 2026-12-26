@@ -417,6 +417,17 @@ which side goes first. We add up the CPU time (user and system) of the
 36 worker processes on each side and also compare their elapsed times.
 Neither total may grow by more than 15%. Both measurements start just
 after opening the game and end after reading its final state.
+
+Gate O checks access to the ground in winter. At ticks 60,000 and
+100,000, count every finished floor, including joined plots and excluding
+bridges and floors under repair. From the feet of the ground ladders,
+follow the game's walking and ladder moves, then follow these same
+edges in reverse. A standing place on the boards must be reachable
+both ways. Swimming, jumping, dropping, hooks and ropes can't complete
+a route. The two looks are required in all 36 one-screen villages.
+At least 90% of the floors counted across those looks must have a
+round trip with SKYWARD on.
+
 `--repin` writes the pins only after the full run passes.
 
 The food table pairs the same seed and dice draw with SKYWARD off and on.
