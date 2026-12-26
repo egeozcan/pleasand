@@ -316,11 +316,14 @@ function skyLoftHome(g: Game, p: Peasant) {
 }
 /* The village can plan two stacks together. A survey of a single
    platform (plFind without a resident) keeps the short ladder hops. */
-function skyJoin(g: Game, x: number, resident?: Peasant) {
-  var r = plFindJoin(g, x, { street: SKY_TOWERS }, SKY_STREET);
+function skyJoin(g: Game, x: number) {
+  return plFindJoin(g, x, { street: SKY_TOWERS }, SKY_STREET);
+}
+function skyStreetHome(g: Game, x: number, resident: Peasant) {
+  var r = skyJoin(g, x);
   /* At a dead end, give a neighbour a home upstairs before starting
      a second tower on the far side of the street's ground ladder. */
-  if (SKY_UPSTAIRS && resident && r?.join && r.grow !== plGrow(bSite(g, r.join))) return loftHome(g, resident) || r;
+  if (SKY_UPSTAIRS && r?.join && r.grow !== plGrow(bSite(g, r.join))) return loftHome(g, resident) || r;
   return r;
 }
 function skyLot(g: Game, x: number, resident?: Peasant) {
@@ -329,7 +332,7 @@ function skyLot(g: Game, x: number, resident?: Peasant) {
 /* (plFind, for somebody who needs a home) the street run on, the floor above, a lot across the way, or anywhere with a
    ladder they can walk to */
 function skyFind(g: Game, fx: number, resident: Peasant) {
-  var r = skyJoin(g, fx, resident) || loftHome(g, resident) || skyNew(g, resident, function () { return skyTwin(g, fx); });
+  var r = skyStreetHome(g, fx, resident) || loftHome(g, resident) || skyNew(g, resident, function () { return skyTwin(g, fx); });
   if (r) return r;
   return skyNew(g, resident, function () { return skyLot(g, fx, resident); });
 }
@@ -397,7 +400,7 @@ function skyTry(g: Game, p: Peasant, cd: number) {
   if (sGoingUp(g) || plGoingUp(g) || bGoingUp(g)) return false;
   var poor = bWood(p) < 2;
   if (poor && g.plJoinNo != null && g.tick - g.plJoinNo < 300) return false;
-  var x = Math.floor(p.x), r = poor ? (skyJoin(g, x, p) || loftHome(g, p)) : plFind(g, x, p);
+  var x = Math.floor(p.x), r = poor ? (skyStreetHome(g, x, p) || loftHome(g, p)) : plFind(g, x, p);
   if (!r && poor) { g.plJoinNo = g.tick; return false; }
   if (!r) { g.noDeckT = g.tick; p.planCD = 2400; return false; }
   var mid = (r.xa + r.xb) / 2;
@@ -563,7 +566,7 @@ function skyStep(g: Game) {
     if (plAnyHome(g)) return;
     var x = Math.floor(homeless.x), tall = decks.some(function (d) { return d.done && (d.level || 1) >= SKY_TWIN_AT; });
     var twin = function () { return skyNew(g, homeless, function () { return skyTwin(g, x); }); };
-    r = skyJoin(g, x, homeless) || (tall && twin()) || loftHome(g, homeless) || twin() ||
+    r = skyStreetHome(g, x, homeless) || (tall && twin()) || loftHome(g, homeless) || twin() ||
       skyNew(g, homeless, function () { return skyLot(g, x); });
     b = r && skyPlanner(g, (r.xa + r.xb) / 2, homeless);
     if (r && b) plCommit(g, b, r);
