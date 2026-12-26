@@ -229,3 +229,17 @@ second floor, though seeds 4 and 8 still got their first deck after tick
 starvation in each group was in seed 8.
 Freezing went from three to five in seed 1 and from five to three in
 seed 12. These extra seeds are outside Gate K.
+
+### Timing the same villages together
+
+The first version 32 run started all 36 one-screen villages with SKYWARD
+on before starting their controls. Elapsed time rose by 15.6% in total,
+with differences of 2.2%, 19.0% and 28.2% across the three sets of 12.
+The harness had been labelling elapsed time as CPU time.
+
+We repeated the comparison with the same game code and 12 workers,
+starting each village next to its control and alternating which goes
+first. All 72 final game hashes matched the first run. Workers used
+3,862 CPU seconds against 3,627 (+6.5%). Their elapsed times added up
+to 3,636 seconds against 3,438 (+5.8%). Gate N checks both totals
+against the 15% budget. These timings depend on the machine and its load.
