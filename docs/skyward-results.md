@@ -285,6 +285,13 @@ checks what holds up a loose surface before putting someone there. A
 walker considering a hook climb also checks where a failed parachute
 could drift, including the space underneath the next deck.
 
+In a later trial with only the sweep, Kevin died at tick 64,724 in
+taught `chaos` on seed 6. He had aimed a rope swing at a snowflake
+falling across a valley. Walkers now look for support under the far
+bank. Even a solid ledge can be narrow enough to overshoot. If the
+landing beyond it would be fatal, the walker keeps hold of the rope
+and lets himself down. Gate M checks all three presets for fatal falls.
+
 The swimmers can follow a clear route to a dry flight, dive under a
 flooded lintel or find the bank where the water gets shallow under a
 bridge. Meltwater on a washing line can cover a builder's head while

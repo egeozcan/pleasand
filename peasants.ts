@@ -51,6 +51,8 @@ var VILLAGE_PASTIMES = true;   /* the harness replays earlier villages with thei
 var P_GRAV = 0.09, P_JUMP = 10, P_GAP = 12;
 /* the ninja rope: how far it reaches, how fast the hook flies, how fast they climb and let themselves down */
 var P_ROPE = 45, P_HOOK_V = 4, P_REEL = 0.22, P_ABSEIL = 0.35;
+var P_RELEASE_SIDE = 1.2, P_RELEASE_UP = 2;  /* speed limits when letting go of a rope */
+var P_MISSED_LEAP = 12;  /* rows below the top of a leap before it becomes a fall */
 var P_ABSEIL_STILL = 45;   /* ticks an abseiler can hang without getting any lower before they untie (pRopeStep) */
 /* the parachute: too fast to open it above P_CHUTE_V, not worth it with less than P_CHUTE_H below,
    comes down at P_CHUTE_SINK under a good canopy, and does not open at all one time in P_CHUTE_FAIL */
@@ -1224,7 +1226,7 @@ function pLeap(p: Peasant, vy: number, jx: number) {
 /* in the air on purpose. the same gravity as falling, but you keep going the way you jumped */
 function pJump(g: Game, p: Peasant) {
   /* (a leap come down a long way past where it began has missed: it is a fall, with a fall's chances. skyward.ts) */
-  if (SKYWARD && g.know.deck && p.jumping && p.vy > 0 && p.y - p.fallY > 12 && pDropBelow(g, Math.floor(p.x), Math.floor(p.y), 30) >= 30) {
+  if (SKYWARD && g.know.deck && p.jumping && p.vy > 0 && p.y - p.fallY > P_MISSED_LEAP && pDropBelow(g, Math.floor(p.x), Math.floor(p.y), 30) >= 30) {
     p.jumping = false; p.jx = 0;
     if (SKY_PLANS) p.falling = true;   /* already moving down: keep the leap's velocity and apex */
     var top = p.fallY;
@@ -1428,7 +1430,7 @@ function pRopeBite(g: Game, p: Peasant) {
 /* let go. whatever speed they had, they keep, and come down where it takes them */
 function pRopeDrop(g: Game, p: Peasant, snapped?: boolean) {
   p.rope = null; p.ropeCD = 90;
-  p.jumping = true; p.jx = clamp(p.vx || 0, -1.2, 1.2); p.vy = clamp(p.vy || 0, -2, 3); p.fallY = p.y;
+  p.jumping = true; p.jx = clamp(p.vx || 0, -P_RELEASE_SIDE, P_RELEASE_SIDE); p.vy = clamp(p.vy || 0, -P_RELEASE_UP, 3); p.fallY = p.y;
   if (snapped) pSay(g, p, "snap", true);
 }
 /* a wall too tall to jump: hook the top of it and climb */
@@ -1594,7 +1596,7 @@ function pSwingAt(g: Game, px: number, fy: number, dir: number, out?: any) {
   var reach = Math.round((h.x - px) * dir * 2) + 10;
   for (d = 3; d <= reach; d++) {
     x = fx + dir * d;
-    for (dy = -6; dy <= 6; dy++) if (pGround(g, x, fy + dy) && pRoom(g, x, fy + dy)) {
+    for (dy = -6; dy <= 6; dy++) if (pLandingGround(g, x, fy + dy) && pRoom(g, x, fy + dy)) {
       if (pLandBad(g, null, x, fy + dy)) return null;   /* (where they would come down is a drain, or on fire: no swing) */
       out = out || {};
       out.h = h; out.x = x; out.y = fy + dy;
@@ -1746,7 +1748,11 @@ function pRopeStep(g: Game, p: Peasant) {
     if (wet) r.len = Math.max(4, r.len - 0.15);
     /* past the hook, still going forward, and high enough to clear the far side: let go and fly.
        not high enough yet: swing back and kick harder */
-    if ((p.x - r.ax) * p.dir > 2 && p.vx * p.dir > 0.15 && p.y <= r.goal + 1) { pRopeDrop(g, p); return true; }
+    if ((p.x - r.ax) * p.dir > 2 && p.vx * p.dir > 0.15 && p.y <= r.goal + 1) {
+      if (skySwingRisk(g, p)) { r.mode = "abseil"; pathStale(p); }
+      else pRopeDrop(g, p);
+      return true;
+    }
   } else if (r.mode === "escape" && wet && !hurts) {
     p.rope = null; p.ropeCD = 120; return false;   /* came down in water after all: swim from here */
   } else if (r.mode === "escape") {
@@ -2009,6 +2015,16 @@ function pLooseFooting(g: Game, x: number, y: number) {
   if (!SKYWARD || !SKY_SAFETY || !g.know.deck) return false;
   for (var i = y * g.gw + x; SAND_FREE[g.m[i]] && SOLID[g.m[i]]; i += g.gw);
   return i < g.m.length && !!(AIRY[g.m[i]] || LIQUID[g.m[i]]);
+}
+/* A falling flake can hold up a walker for one tick. For a landing
+   after a swing or a hop, at least one foot needs ground that stays. */
+function pLandingGround(g: Game, x: number, y: number) {
+  if (!pGround(g, x, y)) return false;
+  if (!SKYWARD || !SKY_SAFETY || !g.know.deck) return true;
+  for (var a = x - 1; a <= x + 1; a++) {
+    if (pFoot(g, a, y) && (!SAND_FREE[pCell(g, a, y + 1)] || !pLooseFooting(g, a, y + 1))) return true;
+  }
+  return false;
 }
 function pFirstGround(g: Game, x: number) {
   var y = mGround(g, x);

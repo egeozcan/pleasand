@@ -421,6 +421,9 @@ Across the four there may be at most one starvation, no fatal
 fall, no one stuck on a tower and at most 25% more freezing deaths than
 with SKYWARD off.
 
+Gate M rejects a fatal fall in any preset with SKYWARD on, including
+the six villages taught in the middle of a chaos run.
+
 Gate N schedules each one-screen village next to its control, alternating
 which side goes first. We add up the CPU time (user and system) of the
 36 worker processes on each side and also compare their elapsed times.

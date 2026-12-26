@@ -977,18 +977,16 @@ function skyNoLeap(g: Game, x: number, y: number) {
    falling past a rung. pDropBelow stops at the rung, pGround doesn't. */
 function skyChuteSpace(g: Game, x: number, yTop: number, drop: number) {
   var end = yTop - SKY_HOP_RISE + P_CHUTE_H - 1;
-  for (var y = yTop + drop - 1; y < end; y++) if (pGround(g, x, y)) return false;
+  for (var y = yTop + drop - 1; y < end; y++) if (pLandingGround(g, x, y)) return false;
   return true;
 }
 /* A failed chute keeps the hop's sideways speed. At 0.3 columns per
    tick, losing 3% each tick, that carries a walker about seven more
    columns before impact. Count from the top of the hop. As in pChute,
    look for a floor or water deep enough to swim. */
-function skyDriftBad(g: Game, x: number, yTop: number, s: number, first: number, last: number) {
-  var limit = yTop - SKY_HOP_RISE + SKY_KILL, entry = yTop;
-  /* The chute can open anywhere in the hop. The drift ranges overlap,
-     so check each column just once, through the last possible drift. */
-  for (var k = first; k <= last + 7; k++) {
+function skyDriftBad(g: Game, x: number, yTop: number, s: number, reach: number, peak: number) {
+  var limit = peak + SKY_KILL, entry = yTop;
+  for (var k = 0; k <= reach; k++) {
     var col = x + s * k;
     if (col < 1 || col >= g.gw - 1) break;
     /* A facing deck can be overhead by the time they drift across.
@@ -998,7 +996,7 @@ function skyDriftBad(g: Game, x: number, yTop: number, s: number, first: number,
     /* pChute checks ground before water. Even at full speed there
        must be a whole tick with water at the chest before impact. */
     for (var y = entry, wet = 0; y < limit; y++) {
-      if (pGround(g, col, y)) break;
+      if (pLandingGround(g, col, y)) break;
       wet = WET[pCell(g, col, y - 4)] ? wet + 1 : 0;
       if (wet >= Math.ceil(P_CHUTE_FAIL_V)) { y -= wet - 1; break; }
     }
@@ -1006,6 +1004,18 @@ function skyDriftBad(g: Game, x: number, yTop: number, s: number, first: number,
     entry = Math.max(yTop, y - 1);
   }
   return false;
+}
+/* A swing can carry someone clear over a narrow bank. Count the
+   ticks of flight to the top of the leap and back down to where a
+   miss becomes a fall. Over a fatal drop, keep hold and lower away. */
+function skySwingRisk(g: Game, p: Peasant) {
+  if (!SKYWARD || !SKY_SAFETY || !g.know.deck || p.fire) return false;
+  var peak = p.y, vy = clamp(p.vy, -P_RELEASE_UP, 3), ticks = 0;
+  while (vy < 0) { peak += vy; vy += P_GRAV; ticks++; }
+  if (Math.floor(peak) + SKY_KILL > g.gh) return false;
+  for (var fall = 0; fall <= P_MISSED_LEAP; fall += vy, vy += P_GRAV) ticks++;
+  var reach = Math.ceil(ticks * Math.min(Math.abs(p.vx), P_RELEASE_SIDE));
+  return skyDriftBad(g, Math.floor(p.x), Math.floor(p.y), p.dir, reach, Math.floor(peak));
 }
 /* a jump, a rope climb or a hook up to row yTop ends in a hop sideways (s) of six or seven columns: none where the far
    side of the lip drops to kill. the planner's edges, and the walker's (skyJumpBad, skyRopeBad, skyHookBad) */
@@ -1022,7 +1032,9 @@ function skyNoJump(g: Game, x: number, yTop: number, s: number) {
       last = d;
     }
   }
-  return !!first && skyDriftBad(g, x, yTop, s, first, last);
+  /* The chute can open anywhere in the hop. The drift ranges overlap,
+     so check each column just once, through the last possible drift. */
+  return !!first && skyDriftBad(g, x + first * s, yTop, s, last - first + 7, yTop - SKY_HOP_RISE);
 }
 function skyJumpBad(g: Game, p: Peasant, fx: number, fy: number) {
   for (var k = 4; k <= P_JUMP; k++) {

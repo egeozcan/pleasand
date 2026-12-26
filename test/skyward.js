@@ -943,6 +943,17 @@ module.exports = function (test, check, sim) {
     check(!gate(), "overlooked an early missing leg");
   });
 
+  test("skyward: gate M catches a fatal swing in a preset even when the village finishes", () => {
+    let rows = auditedSoak(), gate = () => SKY.gates(rows).find(g => g.id === "M").ok;
+    check(gate(), "a clean set of presets failed");
+    for (let set of ["rich", "chaos", "taught chaos"]) {
+      let r = rows.find(r => r.set === set && r.spec.on && r.spec.seed === 6);
+      r.falls = 1;
+      check(!gate(), "overlooked a fall in " + set);
+      r.falls = 0;
+    }
+  });
+
   test("skyward: gate P checks drownings in each village, including the last preset", () => {
     let rows = auditedSoak(), gate = () => SKY.gates(rows).find(g => g.id === "P").ok;
     function drown(r, n) {
@@ -1339,6 +1350,54 @@ module.exports = function (test, check, sim) {
     check(!w.skyNoJump(g, 188, 65, 1) && !w.skyJumpBad(g, p, 188, 71), "no jump up the low step");
     delete g.know.deck;
     check(!w.skyNoJump(g, 128, 13, 1), "with the idea unthought of, no jump up the high step");
+  });
+
+  function swingGap(d) {
+    let { w, g, M, p, put } = town(-1, 0), x = 134, y = 53;
+    stand(p, x, y);
+    p.dir = d;
+    for (let j = 1; j <= 5; j++) put(x - j * d, y + 1, M.PLANK);
+    put(x + 20 * d, y - 27, M.STONE);
+    for (let j = 1; j <= 94; j++) {
+      put(x + j * d, 112, M.EMPTY);
+      put(x + j * d, 144, M.STONE);
+    }
+    return { w, g, M, p, put, x, y };
+  }
+
+  test("skyward: a falling flake is not the far bank for a rope swing", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, p, put, x, y } = swingGap(d), bank = x + d * 36;
+      function route() {
+        let swing;
+        w.navEdges(g, x, y, (a, b, cost, move) => { if (move === w.NAV_SWING) swing = [a, b]; });
+        return swing;
+      }
+      put(bank, y + 5, M.SNOW);
+      w.eval("SKY_SAFETY = false");
+      check(route()?.[0] === bank - d, "the old route missed the flake under one foot");
+      w.eval("SKY_SAFETY = true");
+      check(!route() && !w.pTrySwing(g, p, x, y), "swung out to a falling flake");
+      put(bank, y + 6, M.SAND);
+      check(!route(), "rested on falling sand");
+      for (let j = 36; j <= 72; j++) put(x + j * d, y + 7, M.STONE);
+      check(route()?.[1] === y + 4 && w.pTrySwing(g, p, x, y), "turned down a firm bank");
+    }
+  });
+
+  test("skyward: keep the rope over a narrow bank if letting go would clear it", () => {
+    for (let d of [-1, 1]) for (let end of [52, 72]) {
+      let { w, g, M, p, put, x, y } = swingGap(d);
+      for (let j = 36; j <= end; j++) put(x + j * d, y + 7, M.STONE);
+      check(w.pTrySwing(g, p, x, y), "could not start a swing");
+      let lowered = false;
+      for (let k = 0; k < 300 && (p.rope || p.jumping || p.chute || p.falling) && !p.dead; k++) {
+        w.pStep(g, p);
+        if (p.rope?.mode === "abseil") lowered = true;
+      }
+      check(lowered === (end === 52), "wrong release over a bank ending at " + end);
+      check(!p.dead && p.y === y + 6 && (p.x - x) * d >= 36, "missed the far bank");
+    }
   });
 
   test("skyward: a hop past a ladder leaves room for drift if the chute fails", () => {

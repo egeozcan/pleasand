@@ -1057,6 +1057,7 @@ for each starvation. See [the field measurements](skyward-results.md#hunger-and-
 at ticks 60,000 and 100,000. At least 90% of the finished floors in those surveys must have a
 round trip to the ground. Gate H now requires fewer than 5% of the finished decks at one screen
 to have air under a foot. It also checks for two claims on one cell within a single deck.
+Gate M rejects a fatal fall in any preset with SKYWARD on, including taught `chaos`.
 Gate P checks that no SKYWARD village loses more than three people to drowning across all six
 groups of runs. See [the separate measurements](skyward-results.md#winter-ladders-and-eroding-banks).
 
