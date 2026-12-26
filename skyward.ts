@@ -126,7 +126,7 @@ function skySomewhere(g: Game) {
     var p = g.peasants[k];
     if (p.dead || p.state !== "walk" || !!bHome(g, p) !== (pass === 1)) continue;
     n++;
-    if (plFindAny(g, Math.floor(p.x), null, { street: SKY_TOWERS })) ok = true;
+    if (skyLot(g, Math.floor(p.x))) ok = true;
   }
   return ok;
 }

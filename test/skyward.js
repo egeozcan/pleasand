@@ -39,14 +39,14 @@ module.exports = function (test, check, sim) {
     p.task = null;
     g.tick = 6000; g.seasonStart = 6000;
     w.heatReset(g);
-    return { w, g, M, p, q, z, base, house };
+    function put(x, y, v) { w.sandPlace(g, y * g.gw + x, v); }
+    return { w, g, M, p, q, z, base, house, put };
   }
   function decks(g) { return g.sites.filter(s => s.kind === "deck"); }
 
   test("skyward: builders caught in water on the washing can duck into a dry flat", () => {
     for (let d of [-1, 1]) {
-      let { w, g, M, p } = town(), x = 56, door = x + d;
-      function put(x, y, v) { w.sandPlace(g, y * g.gw + x, v); }
+      let { w, g, M, p, put } = town(), x = 56, door = x + d;
       put(door, 102, M.BRICK);
       for (let y = 103; y <= 111; y++) put(door, y, M.DOOR);
       for (let y = 103; y <= 107; y++) put(x, y, M.WATER);
@@ -69,9 +69,8 @@ module.exports = function (test, check, sim) {
 
   test("skyward: a flooded lift offers a way out to the water surface only while it is clear", () => {
     for (let d of [-1, 1]) {
-      let { w, g, M, p, base } = town(d);
+      let { w, g, M, p, base, put } = town(d);
       let cx = base.lad, x = cx + 2 * d, y = base.P - 1;
-      function put(x, y, v) { w.sandPlace(g, y * g.gw + x, v); }
       let lift = w.bNew(g, "lift", null, [], [cx - 2, y - 9, cx + 2, y],
         { col: cx, top: base.P, bot: base.fy, cy: base.fy, on: base.id });
       lift.done = true;
@@ -1209,14 +1208,21 @@ module.exports = function (test, check, sim) {
       }
     }
     walk(left, right);
+    check(!traffic.count(s), "counted a half-built span");
     finish(w, s);
+    walk(right, left);
+    check(traffic.count(s) === 1, "missed a walker on the approach when the bridge opened");
+    walk(left, right);
     walk(right, s.xa);
     walk(s.xa, right);
     walk(right, left, s.xb);
-    check(!traffic.count(s), "counted a half-built span, a visit or a jump");
-    walk(left, right);
-    walk(right, left);
-    check(traffic.count(s) === 2, "missed a complete crossing");
+    check(traffic.count(s) === 2, "missed the return or counted a visit or a jump");
+    let rows = [1, 2, 3].map(seed => ({ set: "one", spec: { seed, on: true, jitter: 0 }, bridges: 1, crossings: 0, walks: 1 }));
+    let gate = () => SKY.gates(rows).find(g => g.id === "J").ok;
+    check(gate(), "a short walk between samples did not count");
+    rows[0].crossings = 3;
+    rows[0].walks = 0;
+    check(!gate(), "visits alone passed as a complete crossing");
   });
 
   test("skyward: two towers' facing floors get a bridge at the next look: no legs, walked across both ways; refused for a hatch, a row, the air, a furnace", () => {

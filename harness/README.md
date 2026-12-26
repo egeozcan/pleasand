@@ -394,7 +394,7 @@ rules. Seeds 4 and 11 run with varied seasons and mixed seeds. The same
 structural checks and minimum height apply to every run. The pins count a
 visit when a walker is on a finished bridge at one sample and was off it
 at the previous look. Builders standing on a partly built span do not count.
-Gate J also follows every tick from the first sight of a finished bridge.
+Gate J follows walkers every tick, including the tick a bridge opens.
 At least three villages must have a walk from one end to the other, on
 every column in between, on a bridge still standing at the end of the run.
 `--full` runs the tables and gates of docs/ambitious-platforms-plan.md §7.3.
