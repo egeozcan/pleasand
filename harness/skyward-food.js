@@ -81,7 +81,7 @@ function runKey(s) { return s.seed + "/" + (s.jitter + 1); }
 function pairs(results) {
   const runs = new Map();
   for (const r of results) {
-    if (r.set !== "one") continue;
+    if ((r.set || r.specSet) !== "one") continue;
     const run = runKey(r.spec), side = r.spec.on ? "on" : "off";
     if (!runs.has(run)) runs.set(run, {});
     const pair = runs.get(run);
@@ -93,7 +93,8 @@ function pairs(results) {
 function complete(r) {
   if (!r || r.stop || r.threw || r.timeout || r.ticks !== r.spec.ticks) return false;
   const s = r.spec;
-  return s.gw === 272 && s.teach === 0 && s.preset === "plain" && r.causes && r.deaths &&
+  return typeof s.on === "boolean" && Number.isInteger(s.seed) && Number.isInteger(s.jitter) &&
+    s.gw === 272 && s.teach === 0 && s.preset === "plain" && r.causes && r.deaths &&
     r.deaths.length === r.state?.rip && Object.values(r.causes).reduce((a, b) => a + b, 0) === r.state.rip;
 }
 

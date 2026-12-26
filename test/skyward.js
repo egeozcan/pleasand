@@ -124,13 +124,16 @@ module.exports = function (test, check, sim) {
     check(!gate(), "more than nine starved");
     rows[0] = oneScreen(1, 0, true, { starve: 9 });
     check(gate(), "a complete comparison within both limits");
+    rows[0].spec.on = 1;
+    check(!gate(), "non-boolean switch hid a village from the totals");
+    rows[0].spec.on = true;
     rows[1].deaths.pop();
     check(!gate(), "missing death event");
     rows[1] = oneScreen(1, 0, false, { starve: 10 });
     rows[1].ticks = 90000;
     check(!gate(), "short control counted as a complete village");
     rows[1].ticks = 120000;
-    for (let patch of [{ gw: 1088 }, { teach: 20000 }, { preset: "rich" }, { seed: 2 }]) {
+    for (let patch of [{ gw: 1088 }, { teach: 20000 }, { preset: "rich" }, { seed: 2 }, { on: 0 }, { seed: "1" }]) {
       rows[1].spec = { ...oneScreen(1, 0, false).spec, ...patch };
       check(!gate(), "mismatched control " + JSON.stringify(patch));
     }
