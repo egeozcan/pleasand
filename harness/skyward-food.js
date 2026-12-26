@@ -42,7 +42,8 @@ function watch(onTower) {
       if (!lives.has(p.id)) lives.set(p.id, { ring: [] });
       const life = lives.get(p.id), task = p.task;
       const sky = !!(task && (task.sky || (task.site != null && W.bSite(g, task.site)?.kind === "deck"))) || onTower(W, g, p.x, p.y);
-      const job = p.sleep > 0 ? "sleep" : task?.job || task?.kind || (p.idle ? "idle" : p.state);
+      const cane = task?.kind === "forage" && task.crop === W.MAT.FRAMECANE;
+      const job = p.sleep > 0 ? "sleep" : cane ? "cane" : task?.job || task?.kind || (p.idle ? "idle" : p.state);
       life.ring.push({ sky, job });
       if (life.ring.length > 100) life.ring.shift();
       const home = p.home && W.bSite(g, p.home);

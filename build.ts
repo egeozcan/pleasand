@@ -2057,9 +2057,12 @@ function bClimbStart(g: Game, p: Peasant, cx: number, dir: number) {
     /* A raised landing has no rung at the feet. Check the step again:
        the way across may have closed since the route was found. */
     var fy = Math.floor(p.y), dx = Math.floor(p.x) - cx;
-    if (pCell(g, cx, fy + 1) !== MAT.LADDER && bDeckHead(g, cx, fy + 2)) {
-      if (Math.abs(dx) !== 2 || !bSandStep(g, cx, fy + 1, dx / 2)) return false;
-      p.y++;
+    if (pCell(g, cx, fy + 1) !== MAT.LADDER && pCell(g, cx, fy) !== MAT.LADDER) {
+      if (pCell(g, cx, fy + 2) !== MAT.LADDER) return false;
+      if (bDeckHead(g, cx, fy + 2)) {
+        if (Math.abs(dx) !== 2 || !bSandStep(g, cx, fy + 1, dx / 2)) return false;
+        p.y++;
+      }
     }
   }
   p.climb = { x: cx, dir: dir, t: 0, y0: p.y, stuck: 0 };

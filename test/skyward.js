@@ -95,14 +95,17 @@ module.exports = function (test, check, sim) {
     }
   });
 
-  test("skyward: a new obstruction between the sand and the ladder invalidates a planned descent", () => {
-    let { w, g, M, p, base } = town(), cx = base.lad, x = cx + 2, y = base.P - 2;
-    w.sandPlace(g, (y + 1) * g.gw + x, M.SAND);
-    stand(p, x, y);
-    ladderRoute(w, p, cx, cx, base.fy);
-    w.sandSet(g, (y - 2) * g.gw + cx + 1, M.STONE);
-    w.pathGo(g, p, "cross", cx, base.fy, (x, y) => x === cx && y === base.fy);
-    check(!p.climb && p.x === x + 0.5 && p.y === y && p.ladNo?.[cx] > g.tick, "stepped through the stone");
+  test("skyward: a new obstruction or a lost ladder invalidates a planned descent from the sand", () => {
+    for (let raze of [false, true]) {
+      let { w, g, M, p, base } = town(), cx = base.lad, x = cx + 2, y = base.P - 2;
+      w.sandPlace(g, (y + 1) * g.gw + x, M.SAND);
+      stand(p, x, y);
+      ladderRoute(w, p, cx, cx, base.fy);
+      if (raze) w.curRaze(g, base);
+      else w.sandSet(g, (y - 2) * g.gw + cx + 1, M.STONE);
+      w.pathGo(g, p, "cross", cx, base.fy, (x, y) => x === cx && y === base.fy);
+      check(!p.climb && p.x === x + 0.5 && p.y === y && p.ladNo?.[cx] > g.tick, "stepped onto a lost route");
+    }
   });
 
   test("skyward: sand needs a clear head and a deck underneath, and old rules still wait for the hook", () => {
@@ -133,7 +136,8 @@ module.exports = function (test, check, sim) {
     let id = p.id;
     for (let i = 0; i < 110; i++) {
       g.tick += 30;
-      p.task = i < 10 ? { kind: "build" } : i < 85 ? { kind: "fish" } : { kind: "idea", job: "meal", sky: true };
+      p.task = i < 10 ? { kind: "build" } : i < 85 ? { kind: "fish" } :
+        i < 90 ? { kind: "forage", crop: w.MAT.FRAMECANE, sky: i === 85 } : { kind: "idea", job: "meal", sky: true };
       q.task = { kind: "visit" };
       watch.sample(w, g);
     }
@@ -141,8 +145,8 @@ module.exports = function (test, check, sim) {
     watch.sample(w, g);
     let out = watch.finish([{ id: q.id, cause: "old" }, { id, tick: g.tick, name: p.name, cause: "starve" }]);
     let victim = out.starved[0];
-    check(out.blame.length === 1 && out.blame[0] === 0.25, "gate E attribution changed");
-    check(out.starved.length === 1 && victim.id === id && victim.tasks.fish === 75 && victim.tasks.meal === 25 &&
+    check(out.blame.length === 1 && out.blame[0] === 0.21, "gate E attribution changed");
+    check(out.starved.length === 1 && victim.id === id && victim.tasks.fish === 75 && victim.tasks.meal === 20 && victim.tasks.cane === 5 &&
       !victim.tasks.build && !victim.tasks.visit, "wrong task window: " + JSON.stringify(victim));
     check(victim.home === "deck" && victim.distance === 250 - house.cx, "lost the distance to the field");
   });
