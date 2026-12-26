@@ -45,10 +45,11 @@ function validSites(g) {
 }
 
 /* (opts, for a soak built on this one, harness/skyward.js: gw, the valley's width; setup(h) after the preset; sample(h)
-   every 30 ticks; finish(h, out) to add to the result) */
+   every 30 ticks; onStuck(h, report, entity) at detection; finish(h, out) to add to the result) */
 function worker(seed, ticks, preset, opts) {
   opts = opts || {};
-  var h = lib.open({ seed: seed, trail: false, gw: opts.gw }), stuck = createWatcher(), t0 = Date.now();
+  var h = lib.open({ seed: seed, trail: false, gw: opts.gw }), stuck = createWatcher({ onStuck: opts.onStuck });
+  var t0 = Date.now(), cpu0 = process.cpuUsage();
   var inv = function (id, expr, every) { h.invariant(id, expr, { every: every || 1 }); };
 
   h.standardInvariants({ every: 1, temps: 30, grid: 60 });
@@ -85,10 +86,10 @@ function worker(seed, ticks, preset, opts) {
   } catch (e) {
     threw = { message: String(e && e.message || e), tick: h.ticks, crash: h.crashReport() };
   }
-  var st = h.state({ hash: true });
+  var st = h.state({ hash: true }), cpu = process.cpuUsage(cpu0), ms = Date.now() - t0;
   var out = {
-    seed: seed, preset: preset, ticks: h.ticks, ms: Date.now() - t0,
-    msPerTick: +((Date.now() - t0) / Math.max(1, h.ticks)).toFixed(2),
+    seed: seed, preset: preset, ticks: h.ticks, ms: ms, cpuMicros: cpu.user + cpu.system,
+    msPerTick: +(ms / Math.max(1, h.ticks)).toFixed(2),
     slowestChunk: +Math.max.apply(null, chunks.length ? chunks : [0]).toFixed(2),
     stop: stop, threw: threw,
     state: { counts: st.counts, sitesDone: st.counts.sitesDone, ideas: st.ideas.length, rip: st.resources.rip, hash: st.hash },

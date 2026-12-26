@@ -952,6 +952,11 @@ the third), whoever wakes on the ground next thinks of making more ground (`docs
   with clear boards facing each other. The builders leave four to seventeen columns between them.
   Once the crossing is open they favour the taller stack for the next room. Knock out either end and
   the bridge comes down too.
+- **A shorter walk home**. In a valley wider than one screen the village can plan a first platform
+  even when everyone already has a bed. The builders leave space round lookouts and lifts and make
+  room for houses above the stores. When everybody has a roof, a neighbour still living in a hut
+  has first choice. Next comes somebody nearby with a long walk home. They keep the old place until
+  the new one is ready.
 - **Under the boards**: somebody with no home, going to sleep, goes and lies down under a platform if there is one
   near: out of the weather, no backache, and no idea about sleeping rough in the morning ("slept like a plank")
 

@@ -179,3 +179,67 @@ and 25 had at least two occupied sky homes (88 homes in total). Thirteen village
 complete bridge walks, 412 walks across 15 standing bridges. Eighteen villagers froze,
 one drowned and one starved. There were 24 deaths other than old age, no falls, and no
 reports of a villager stuck on a tower. Fourteen of 218 decks had air under a foot.
+
+## Homes in a long valley
+
+The four wide valleys have 1,088 columns and run for 200,000 ticks each. Version 31
+already finished the first deck in all four by tick 68,310. Seeds 3 and 7 reached
+the second floor by 120,000. At the end, across all four valleys, nobody lived
+above the first floor. Thirteen villagers froze. With SKYWARD off, 14 froze.
+The new housing rules apply only to valleys wider than one screen. All 36
+one-screen runs with SKYWARD on finished with the same game hashes as in
+version 31.
+
+Gate K times the first completed deck and the first completed upper floor on
+the tick each opens. Bridges count towards the final deck count only. A house
+counts when it is finished, stands above the first floor and its living owner
+has it as their home. A house being built for a neighbour who still lives
+elsewhere contributes nothing.
+
+In a trial that relaxed the hunger check for every project after the first
+deck, one villager starved in seed 11. Only seed 3 made the second floor by
+120,000. We kept the usual check for new streets and stores. When the
+village is fed and short of timber, its first local cane crop comes before
+an extra home. Between meals, a fed neighbour can still put the first home
+above a street or build over two consecutive houses. That exception waits
+for 6,000 ticks without work on the floor, no other plot waiting for a house
+and nobody above four times the usual hunger threshold. A joined plot can
+take its first upper landing even when two homes on the other side would
+otherwise be enough for the street.
+
+| Version 32, seed | First deck | Second floor | Final decks | Highest floor | Occupied sky homes | Freezing, on / off |
+|---|---:|---:|---:|---:|---:|---:|
+| 3 | 48,085 | 53,340 | 6 | 3 | 3 | 0 / 1 |
+| 5 | 57,516 | 83,101 | 5 | 5 | 2 | 0 / 2 |
+| 7 | 54,349 | 116,763 | 9 | 3 | 4 | 2 / 9 |
+| 11 | 68,310 | — | 1 | 1 | 0 | 1 / 2 |
+
+Seed 7 had one complete walk across a standing bridge. Nobody starved,
+died in a fall or got stuck on a tower. Three villagers froze
+and one drowned, against 14 freezing deaths and no other deaths apart
+from old age with SKYWARD off. Seed 11 still had just one floor. Sleeping
+at home varied, too. In seed 5 the two upstairs homes counted at the
+end, but only 70 of 204 sleep samples for upstairs residents were at home.
+
+As a separate check, we ran four more wide valleys for the same length
+of time with the version 31 and 32 housing rules. Seeds 1, 4, 8 and 12
+went from two occupied sky homes in total to five. All four reached a
+second floor, though seeds 4 and 8 still got their first deck after tick
+80,000. Each group of four recorded 15 freezing deaths. The one
+starvation in each group was in seed 8.
+Freezing went from three to five in seed 1 and from five to three in
+seed 12. These extra seeds are outside Gate K.
+
+### Timing the same villages together
+
+The first version 32 run started all 36 one-screen villages with SKYWARD
+on before starting their controls. Elapsed time rose by 15.6% in total,
+with differences of 2.2%, 19.0% and 28.2% across the three sets of 12.
+The harness had been labelling elapsed time as CPU time.
+
+We repeated the comparison with the same game code and 12 workers,
+starting each village next to its control and alternating which goes
+first. All 72 final game hashes matched the first run. Workers used
+3,862 CPU seconds against 3,627 (+6.5%). Their elapsed times added up
+to 3,636 seconds against 3,438 (+5.8%). Gate N checks both totals
+against the 15% budget. These timings depend on the machine and its load.

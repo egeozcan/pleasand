@@ -24,6 +24,7 @@ var args = require("./args.js"), food = require("./skyward-food.js");
 
 var PINS = path.join(__dirname, "skyward-pins.json");
 var QUICK = [4, 7, 11, 258], TICKS = 120000;
+var WIDE_DECK_BY = 80000, WIDE_SECOND_BY = 120000;
 var LEDGER = "window.__skyLedger = { cuts: 0, boards: 0 };" +
   "meadowTaskOne = (function (f) { return function (g, p, k) { var b = p.boards || 0, r = f(g, p, k), d = (p.boards || 0) - b;" +
   " if (k.crop === MAT.FRAMECANE && d > 0) { window.__skyLedger.cuts++; window.__skyLedger.boards += d; } return r; }; })(meadowTaskOne)";
@@ -139,8 +140,16 @@ function bridgeTraffic(M) {
 /* -------------------------------------------------------------------
    one village: spec {seed, ticks, gw, on, jitter, teach, preset}
    ------------------------------------------------------------------- */
+/* A finished span can survive repairs to both of its landings. Count
+   the bridge among the decks, but never use it to measure height. */
+function finishedFloors(sites) {
+  var floors = 0;
+  for (var s of sites) if (s.kind === "deck" && s.done && !s.span) floors = Math.max(floors, s.level || 1);
+  return floors;
+}
+
 function village(spec) {
-  var traffic;
+  var traffic, firstDeckT = null, secondFloorT = null, stuckSky = [];
   var W = null, know = {}, maxOpen = 0, visits = 0, onBridge = {}, bridgeT = null, sleep = { home: 0, away: 0, wHome: 0, wAway: 0 }, lives = food.watch(onTower);
   var res = require("./soak.js").worker(spec.seed, spec.ticks, spec.preset || "plain", {
     gw: spec.gw || 272,
@@ -148,6 +157,14 @@ function village(spec) {
       W = h.game;
       traffic = bridgeTraffic(W.MAT);
       h.watch(traffic.tick, { max: 1 });
+      /* 80,000 lies between two ordinary samples. Time a finished
+         deck, not the idea, a proposal, or a stack under construction. */
+      if (spec.gw === 1088) h.watch(function (g) {
+        if (secondFloorT != null) return;
+        var floors = finishedFloors(g.sites);
+        if (floors && firstDeckT == null) firstDeckT = g.tick;
+        if (floors >= 2) secondFloorT = g.tick;
+      }, { max: 1 });
       /* Death attribution needs the whole soak, even in a village with more than 4000 news events. */
       h.eventMax = Infinity;
       if (!spec.on) h.eval("SKYWARD = false");
@@ -158,6 +175,11 @@ function village(spec) {
         for (var rule of require("./loader.js").recordingRules) h.eval(rule.flag + " = false");
       }
       h.eval(LEDGER);
+    },
+    /* A ladder can be lost or built after the walker was stuck. */
+    onStuck: function (h, report, p) {
+      if (report.entity === "peasant" && onTower(h.game, h.g, p.x, p.y) &&
+          !stuckSky.some(s => s.id === p.id)) stuckSky.push(report);
     },
     sample: function (h) {
       var g = h.g, k;
@@ -196,14 +218,18 @@ function village(spec) {
       out.spec = { seed: spec.seed, ticks: spec.ticks, gw: spec.gw || 272, on: !!spec.on, jitter: spec.jitter || 0, teach: spec.teach || 0, preset: spec.preset || "plain" };
       out.storeyT = know.storey == null ? null : know.storey;
       out.deckT = know.deck == null ? null : know.deck;
-      out.floors = Math.max(0, ...done.map(function (s) { return s.level || 1; }));
+      out.firstDeckT = firstDeckT;
+      out.secondFloorT = secondFloorT;
+      out.floors = finishedFloors(done);
       out.decks = done.length;
       out.maxOpen = maxOpen;
       out.bridges = done.filter(function (s) { return s.span; }).length;
       out.crossings = visits;   /* historical pin key */
       out.walks = done.reduce(function (n, s) { return n + traffic.count(s); }, 0);
       out.bridgeT = bridgeT;
-      var homes = g.sites.filter(function (s) { return s.kind === "house" && s.deck && s.done && s.owner && (W.bSite(g, s.deck) || {}).level >= 2; });
+      var homes = g.sites.filter(function (s) {
+        return s.kind === "house" && s.done && s.deck && W.bSite(g, s.deck)?.level >= 2 && W.bOwner(g, s)?.home === s.id;
+      });
       out.skyHomes = homes.length;
       out.sleep = sleep;
       out.ledger = h.eval("window.__skyLedger");
@@ -212,7 +238,7 @@ function village(spec) {
       var ev = h.events({ kind: "death" });
       out.falls = ev.filter(function (e) { return e.cause === "fall" || e.cause === "chute"; }).length;
       Object.assign(out, lives.finish(ev));
-      out.stuckSky = (out.stuck || []).filter(function (s) { return s.entity === "peasant" && onTower(W, g, s.x, s.y); });
+      out.stuckSky = stuckSky;
     }
   });
   return res;
@@ -308,8 +334,13 @@ function quick(jobs) {
    ------------------------------------------------------------------- */
 function fullSpecs() {
   var out = [], s, j;
+  /* Time each village beside its control. Alternate who starts first
+     so a change in machine load doesn't favour one side of gate N. */
+  for (j = 0; j < 3; j++) for (s = 1; s <= 12; s++) {
+    var first = (s + j) % 2 === 1;
+    for (var enabled of [first, !first]) out.push({ set: "one", seed: s, ticks: TICKS, on: enabled, jitter: j });
+  }
   for (var on = 1; on >= 0; on--) {
-    for (j = 0; j < 3; j++) for (s = 1; s <= 12; s++) out.push({ set: "one", seed: s, ticks: TICKS, on: !!on, jitter: j });
     for (s of [3, 5]) out.push({ set: "early", seed: s, ticks: TICKS, on: !!on, teach: 20000 });
     for (s of [3, 5, 7, 11]) out.push({ set: "wide", seed: s, ticks: 200000, gw: 1088, on: !!on });
     for (var preset of ["rich", "chaos"]) for (s = 1; s <= 6; s++) out.push({ set: preset, seed: s, ticks: TICKS, on: !!on, preset: preset });
@@ -380,11 +411,16 @@ function gates(rs) {
     crossed.map(function (r) { return "seed " + r.spec.seed + " run " + (r.spec.jitter + 1) + ": " + r.walks; }).join(", ") + ")");
   /* K (raised in milestone 3) */
   var wOn = pick("wide", true), wOff = pick("wide", false);
-  var wfz = function (set) { return sum(set, c("freeze")); };
-  gate("K", wOn.length === 4 && wOn.every(function (r) { return r.deckT != null && r.decks >= 1 && !r.falls && !(r.stuckSky || []).length; }) &&
-    wOn.filter(function (r) { return r.floors >= 2; }).length >= 3 && wfz(wOn) <= wfz(wOff) * 1.25,
-    wOn.map(function (r) { return "seed " + r.spec.seed + ": idea " + r.deckT + ", " + r.decks + " decks, " + r.floors + " floors, " + r.falls + " falls, " + (r.stuckSky || []).length + " stuck up"; }).join("; ") +
-    "; freezing " + wfz(wOn) + " against " + wfz(wOff));
+  var widePairs = food.matched(rs, fullSpecs(), "wide");
+  var wfz = sum(wOn, c("freeze")), baseFz = sum(wOff, c("freeze")), wst = sum(wOn, c("starve"));
+  gate("K", widePairs && wOn.every(r => r.deckT != null && r.decks >= 1 && r.floors >= 1 &&
+      r.firstDeckT > 0 && r.firstDeckT <= WIDE_DECK_BY && r.falls === 0 && r.stuckSky?.length === 0) &&
+    wOn.filter(r => r.secondFloorT >= r.firstDeckT && r.secondFloorT <= WIDE_SECOND_BY).length >= 3 && wOn.filter(r => r.floors >= 2).length >= 3 &&
+    wOn.filter(r => r.skyHomes >= 2).length >= 2 && wst <= 1 && wfz <= baseFz * 1.25,
+    (widePairs ? "" : "incomplete wide comparison; ") +
+    wOn.map(r => "seed " + r.spec.seed + ": first deck " + r.firstDeckT + ", second floor " + r.secondFloorT + ", " + r.decks + " decks, " +
+      r.floors + " floors, " + r.skyHomes + " homes, " + r.walks + " walks, " + r.falls + " falls, " + (r.stuckSky || []).length + " stuck up").join("; ") +
+    "; freezing " + wfz + " against " + baseFz + "; starving " + wst);
   /* L */
   var eOn = pick("early", true), eOff = pick("early", false);
   gate("L", eOn.length && eOn.every(function (r) { return r.decks >= 5 && r.floors >= 4; }) && eOn.every(function (r) { var o = eOff.filter(function (q) { return q.spec.seed === r.spec.seed; })[0]; return !o || c("freeze")(r) <= c("freeze")(o) + 2; }),
@@ -396,9 +432,17 @@ function gates(rs) {
   var tcBad = tc.concat(tcOff).filter(function (r) { return r.threw || r.timeout || r.stop; });
   gate("M", !preBad.length && stP(true) <= stP(false) && !tcBad.length,
     preBad.length + " preset villages in trouble; stuck " + stP(true) + " against " + stP(false) + "; taught chaos failures " + tcBad.length);
-  /* N */
-  var msOn = sum(on, function (r) { return r.ms; }), msOff = sum(off, function (r) { return r.ms; }), open = Math.max.apply(null, on.map(function (r) { return r.maxOpen || 0; }));
-  gate("N", open <= 2 && msOn <= 1.15 * msOff, "at most " + open + " unfinished decks at once; cpu " + (msOn / 1000).toFixed(0) + "s against " + (msOff / 1000).toFixed(0) + "s");
+  /* N. Each village runs in its own process. Keep the elapsed-time
+     ceiling as well as checking how much CPU those processes used. */
+  var open = Math.max(...on.map(r => r.maxOpen));
+  var timed = complete && on.concat(off).every(r => Number.isSafeInteger(r.ms) && r.ms > 0 &&
+    Number.isSafeInteger(r.cpuMicros) && r.cpuMicros > 0);
+  var cpuOn = sum(on, r => r.cpuMicros), cpuOff = sum(off, r => r.cpuMicros);
+  var msOn = sum(on, r => r.ms), msOff = sum(off, r => r.ms);
+  gate("N", open <= 2 && timed && 100 * cpuOn <= 115 * cpuOff && 100 * msOn <= 115 * msOff,
+    "at most " + open + " unfinished decks at once; " + (timed ?
+      "CPU " + (cpuOn / 1e6).toFixed(0) + "s against " + (cpuOff / 1e6).toFixed(0) + "s, elapsed " +
+      (msOn / 1000).toFixed(0) + "s against " + (msOff / 1000).toFixed(0) + "s" : "incomplete timing comparison"));
   return G;
 }
 function table(rs) {
@@ -452,4 +496,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { gates: gates, audit: audit, auditClean: auditClean, onTower: onTower, village: village, hardFails: hardFails, bridgeTraffic: bridgeTraffic };
+module.exports = { gates: gates, audit: audit, auditClean: auditClean, onTower: onTower, village: village, hardFails: hardFails, bridgeTraffic: bridgeTraffic, finishedFloors };

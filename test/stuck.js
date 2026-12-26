@@ -39,6 +39,19 @@ function run() {
   assert.strictEqual(found.length, 1, "a two-position builder cycle was not detected");
   assert.strictEqual(found[0].entity, "peasant");
 
+  h = village(); p = peasant("build"); h.g.peasants = [p];
+  var atDetection = [], watcher = createWatcher({ onStuck: function (h, report, e) {
+    atDetection.push([h.g.sites[0]?.kind, report.tick, e.x]);
+  } });
+  for (var t = 0; t <= 4920; t += 30) {
+    h.ticks = t;
+    if (t === 2460) p.x = 44.98;
+    h.g.sites = t === 4860 ? [{ id: 1, kind: "deck" }] : [];
+    watcher.sample(h);
+  }
+  assert.deepStrictEqual(atDetection, [[undefined, 2400, 30.5], ["deck", 4860, 44.98]], "a later stall upstairs went unreported");
+  assert.deepStrictEqual(watcher.report().map(s => s.tick), [2400], "the summary counts a worker once");
+
   h = village(); p = peasant("pump"); h.g.peasants = [p];
   found = observe(h, function (t) { p.task.act = t % 150; p.task.n = Math.floor(t / 150); });
   assert.strictEqual(found.length, 0, "productive stationary pumping was called stuck");

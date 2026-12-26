@@ -78,11 +78,11 @@ function watch(onTower) {
 
 /* Use the same pairs for the printed table and the pass/fail decision.
    Duplicate rows invalidate their side of the comparison. */
-function runKey(s) { return s.seed + "/" + (s.jitter + 1); }
-function pairs(results) {
+function runKey(s) { return s.seed + "/" + ((s.jitter ?? 0) + 1); }
+function pairs(results, set = "one") {
   const runs = new Map();
   for (const r of results) {
-    if ((r.set || r.specSet) !== "one") continue;
+    if ((r.set || r.specSet) !== set) continue;
     const run = runKey(r.spec), side = r.spec.on ? "on" : "off";
     if (!runs.has(run)) runs.set(run, {});
     const pair = runs.get(run);
@@ -91,19 +91,19 @@ function pairs(results) {
   return runs;
 }
 
-function complete(r) {
+function complete(r, gw = 272) {
   if (!r || r.stop || r.threw || r.timeout || r.ticks !== r.spec.ticks) return false;
   const s = r.spec;
   return typeof s.on === "boolean" && Number.isInteger(s.seed) && Number.isInteger(s.jitter) &&
-    s.gw === 272 && s.teach === 0 && s.preset === "plain" && r.causes && r.deaths &&
+    s.gw === gw && s.teach === 0 && s.preset === "plain" && r.causes && r.deaths &&
     r.deaths.length === r.state?.rip && Object.values(r.causes).reduce((a, b) => a + b, 0) === r.state.rip;
 }
 
-function matched(results, expected) {
-  const runs = pairs(results), one = expected.filter(s => s.set === "one" && s.on);
-  return runs.size === one.length && one.every(s => {
+function matched(results, expected, set = "one") {
+  const runs = pairs(results, set), specs = expected.filter(s => s.set === set && s.on);
+  return runs.size === specs.length && specs.every(s => {
     const pair = runs.get(runKey(s));
-    return pair && [pair.on, pair.off].every(r => complete(r) && r.ticks === s.ticks);
+    return pair && [pair.on, pair.off].every(r => complete(r, s.gw) && r.ticks === s.ticks);
   });
 }
 

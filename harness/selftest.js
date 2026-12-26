@@ -441,6 +441,18 @@ test("a version 17 village plans no platform of its own, and a version 18 one re
   check(h.replay(sc).matches && decks() === 1, "the skyward village didn't replay");
 });
 
+test("a housed village plans a first wide platform from version 32 on", function () {
+  var h = open({ seed: 3, gw: 1088 });
+  h.set("g.peasants", h.g.peasants.filter(p => p.home));
+  h.give(["masonry", "storey", "deck"]);
+  h.step(1200);
+  var sc = h.scenario(), planned = () => h.g.sites.some(s => s.kind === "deck");
+  check(sc.version >= 32 && planned(), "the village missed its spare plot");
+  var old = { ...sc, version: 31, hash: "fca5d26a" };  /* recorded at 89d4783 */
+  check(h.replay(old).matches && !planned(), "an old valley planned a spare plot");
+  check(h.game.SKY_WIDE && h.replay(sc).matches && planned(), "the new wide village didn't replay");
+});
+
 test("a version 18 walker leaves the ledge bare and a new recording replays the planting", function () {
   var h = open({ seed: 7, gw: 272 });
   h.key("c"); h.set("g.peasants", []); h.fill(0, 112, 272, 1, "STONE");

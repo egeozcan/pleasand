@@ -906,10 +906,13 @@ function mPlanTower(g: Game, p: Peasant) {
   if (bCarries(p)) bJoin(g, p, s);
   return true;
 }
+/* A tower's x0 is the left wall. Its x1 already includes the right ledge. */
+function mLookoutLeft(t: Site) { return t.x0 - 1; }
 /* is (x0 .. x0 + 6) a plot for a tower: as bPlot is for a house (build.ts), but taller, and with room round the top */
 function mTowerPlot(g: Game, x0: number) {
   var x1 = x0 + 6, gy = [], x, y, c, k, F = 1e9, top, dig = [], fill = [], work = 0;
   if (x0 < 6 || x1 > g.gw - 7) return null;
+  if (skyNearDeck(g, x0 - 1, x1 + 1)) return null;
   var hi = -1;
   for (x = x0; x <= x1; x++) { y = mGround(g, x, true); if (y < 0) return null; gy.push(y); F = Math.min(F, y); hi = Math.max(hi, y); }
   /* lumpy ground (a spoil heap, say) is levelled: the high end dug down, the low end built up under the floor */
@@ -1437,6 +1440,7 @@ function mPlanLift(g: Game, p: Peasant) {
   for (k = 0; k < g.sites.length; k++) {
     s = g.sites[k]; L = s.done ? mLadderOf(s) : null;
     if (!L || L.bot - L.top < 14 || hlOn(g, L.cx)) continue;   /* (not on the hill: hill.ts) */
+    if (s.kind === "tower" ? skyNearDeck(g, mLookoutLeft(s), s.x1) : skyNearDeck(g, L.cx - 2, L.cx + 2)) continue;
     for (j = 0, has = false; j < g.sites.length; j++) if (g.sites[j].kind === "lift" && g.sites[j].on === s.id) has = true;
     if (has) continue;
     plan = []; ok = true;
