@@ -186,6 +186,9 @@ The four wide valleys have 1,088 columns and run for 200,000 ticks each. Version
 already finished the first deck in all four by tick 68,310. Seeds 3 and 7 reached
 the second floor by 120,000. At the end, across all four valleys, nobody lived
 above the first floor. Thirteen villagers froze. With SKYWARD off, 14 froze.
+The new housing rules apply only to valleys wider than one screen. All 36
+one-screen runs with SKYWARD on finished with the same game hashes as in
+version 31.
 
 Gate K times the first completed deck and the first completed upper floor on
 the tick each opens. Bridges count towards the final deck count only. A house
@@ -203,3 +206,26 @@ for 6,000 ticks without work on the floor, no other plot waiting for a house
 and nobody above four times the usual hunger threshold. A joined plot can
 take its first upper landing even when two homes on the other side would
 otherwise be enough for the street.
+
+| Version 32, seed | First deck | Second floor | Final decks | Highest floor | Occupied sky homes | Freezing, on / off |
+|---|---:|---:|---:|---:|---:|---:|
+| 3 | 48,085 | 53,340 | 6 | 3 | 3 | 0 / 1 |
+| 5 | 57,516 | 83,101 | 5 | 5 | 2 | 0 / 2 |
+| 7 | 54,349 | 116,763 | 9 | 3 | 4 | 2 / 9 |
+| 11 | 68,310 | — | 1 | 1 | 0 | 1 / 2 |
+
+Seed 7 had one complete walk across a standing bridge. Nobody starved,
+died in a fall or got stuck on a tower. Three villagers froze
+and one drowned, against 14 freezing deaths and no other deaths apart
+from old age with SKYWARD off. Seed 11 still had just one floor. Sleeping
+at home varied, too. In seed 5 the two upstairs homes counted at the
+end, but only 70 of 204 sleep samples for upstairs residents were at home.
+
+As a separate check, we ran four more wide valleys for the same length
+of time with the version 31 and 32 housing rules. Seeds 1, 4, 8 and 12
+went from two occupied sky homes in total to five. All four reached a
+second floor, though seeds 4 and 8 still got their first deck after tick
+80,000. Each group of four recorded 15 freezing deaths. The one
+starvation in each group was in seed 8.
+Freezing went from three to five in seed 1 and from five to three in
+seed 12. These extra seeds are outside Gate K.
