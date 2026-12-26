@@ -492,11 +492,14 @@ function moveUpStep(g: Game) {
    5. THE VILLAGE'S PLAN: every SKY_EVERY ticks, one sky project at a
    time
    ------------------------------------------------------------------- */
+function skyCanPlan(p: Peasant) {
+  return p && skyAvailable(p) && !p.hlWood && !p.hlChop;
+}
 /* an idle hand to draw the plan: pref if free, else whoever free within LOFT_NEAR of cx holds most wood (the homeless a
    little ahead) */
 function skyPlanner(g: Game, cx: number, pref?: Peasant, minWood = 0) {
   function free(p: Peasant) {
-    if (!p || !skyAvailable(p) || p.hlWood || p.hlChop) return false;
+    if (!skyCanPlan(p)) return false;
     if (minWood && bWood(p) < minWood) return false;
     return !p.task || ["explore", "admire", "visit", "lookout"].indexOf(p.task.kind) >= 0;
   }
@@ -732,7 +735,12 @@ function skyStep(g: Game) {
   if (SKY_TOWERS && decks.filter(d => !d.done).length >= 2) return;
   /* a bridge wherever two towers' floors face each other: a morning's work, begun hungry or not, but not in the frost */
   if (!isWinter(g) && (r = skyBridgePlan(g))) {
-    b = skyPlanner(g, (r.xa + r.xb) / 2);
+    var middle = (r.xa + r.xb) / 2;
+    b = skyPlanner(g, middle);
+    /* At thaw a snowball fight can outlast the snow on the bridge
+       landings. An empty-handed player can draw the plan if nobody else can. */
+    if (!b && SKY_SAFETY) b = g.peasants.find(p => p.task?.kind === "snowball" &&
+      !p.task.ball && Math.abs(p.x - middle) < LOFT_NEAR && skyCanPlan(p));
     if (b) { s = plCommit(g, b, r); s.span = r.span; s.level = r.level; skyReword(g, b, "skyBridge"); return; }
   }
   /* A fed neighbour can still put a garden up for somebody going without. */

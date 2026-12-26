@@ -316,6 +316,28 @@ module.exports = function (test, check, sim) {
     check(copy.g.tick === g.tick && copy.g.peasants[0].hunger === p.hunger, "harvest changed on reload");
   });
 
+  test("gardens: a starving neighbour climbing to a berry has first pick", () => {
+    let { w, g, M, p, q, base, add } = town(7, 2), bed = add(base);
+    let [a, , b] = w.gardenPlots(bed), y = a.y - w.BERRY_HIGH;
+    until(w, 5000, () => w.gardenReady(g, a) && w.gardenReady(g, b));
+    Object.assign(p, { x: 65.5, y: 111, hunger: 5 * w.P_HUNGRY, task: { kind: "eat", x: a.x, y } });
+    Object.assign(q, { x: a.x + 1.5, y: a.y, hunger: 2 * w.P_HUNGRY, eatCD: 0, sheaves: 0, task: null });
+    function choose() {
+      q.task = null;
+      check(w.pFoodTask(g, q) && q.task?.kind === "eat", "missed a ripe berry");
+      return q.task.x;
+    }
+    w.eval("SKY_SAFETY = false");
+    check(choose() === a.x, "old rules held the berry");
+    w.eval("SKY_SAFETY = true");
+    check(choose() === b.x, "took the climber's berry");
+    q.task = { kind: "eat", x: a.x + 1, y, t: 0, act: 0 };
+    w.pTask(g, q);
+    check(!q.task && g.m[y * g.gw + a.x] === M.BREADBERRY, "switched to the reserved berry");
+    p.task = null;
+    check(choose() === a.x, "kept holding a berry after the climber turned back");
+  });
+
   test("gardens: a broken lower ladder cancels a job, and an erased bed is replanted after repair", () => {
     var { w, g, M, p, base, add, finish } = town();
     var low = add(base), high = add(low), plot = w.gardenPlots(high)[0], i = plot.y * g.gw + plot.x;

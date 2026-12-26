@@ -628,6 +628,22 @@ module.exports = function (test, check, sim) {
     check(p.swimming && !routes.survey(w, g).connected, "counted a submerged landing");
   });
 
+  test("skyward: step out of a wet leaf with dry boots", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, p, put } = town(), x = 56;
+      put(x, 104, M.PLANT);
+      put(x - d, 104, M.WATER);
+      stand(p, x, 111);
+      Object.assign(p, { breath: 40, idle: 120, dir: -d });
+      w.eval("SKY_SAFETY = false");
+      w.pStep(g, p);
+      check(p.x === x + 0.5 && p.breath === 39 && !p.swimming, "old walker was not gasping");
+      w.eval("SKY_SAFETY = true");
+      for (let i = 0; i < 6; i++) w.pStep(g, p);
+      check(Math.floor(p.x) === x + d && p.breath > 40 && !p.swimming, "stayed in the weed");
+    }
+  });
+
   test("skyward: water on the washing can cover a walker's head while their boots stay dry", () => {
     for (let d of [-1, 1]) {
       let { w, g, M, p, put } = town(), x = 56, door = x + d;
@@ -1949,6 +1965,25 @@ module.exports = function (test, check, sim) {
     return { A: T.base, B, A2, B2 };
   }
   function planks(T, xa, xb, P) { let n = 0; for (let x = xa; x <= xb; x++) if (T.g.m[P * T.g.gw + x] !== T.M.EMPTY) n++; return n; }
+
+  test("skyward: a free hand can leave a snowball fight to join two towers at thaw", () => {
+    let T = town(1), { w, g, p } = T;
+    twins(T);
+    p.task = { kind: "snowball", ball: false };
+    w.eval("SKY_SAFETY = false");
+    w.skyStep(g);
+    check(w.skyBridgePlan(g), "old village started the bridge");
+    w.eval("SKY_SAFETY = true");
+    for (let [a, prop, value] of [[p, "cold", 100], [p, "hunger", w.P_HUNGRY], [p.task, "ball", true]]) {
+      let old = a[prop];
+      a[prop] = value;
+      w.skyStep(g);
+      check(w.skyBridgePlan(g) && p.task.kind === "snowball", "interrupted a player with " + prop);
+      a[prop] = old;
+    }
+    w.skyStep(g);
+    check(decks(g).some(s => s.span) && p.task.kind === "build", "waited for the snowball fight");
+  });
 
   test("skyward: a finished bridge between two floors under repair adds no height", () => {
     let T = town(1), { w, g } = T, { A2, B2 } = twins(T);

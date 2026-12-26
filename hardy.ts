@@ -333,7 +333,7 @@ function hardyDoor(g: Game, from: number, x: number, y: number) {
   for (var k = 1; k <= d; k++) if (pBody(g, from, y + k)) return 0;
   return d;
 }
-/* Meltwater caught on the washing can drown someone with dry boots.
+/* Meltwater caught on the washing or a leaf can drown someone with dry boots.
    They can't swim in it. Take an ordinary step to air, even mid-job. */
 function hardyAirStep(g: Game, p: Peasant, x: number, y: number) {
   if (!HARDY || !SKY_SAFETY || !SKYWARD || !g.know.deck) return false;

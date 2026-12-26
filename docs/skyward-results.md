@@ -290,7 +290,9 @@ taught `chaos` on seed 6. He had aimed a rope swing at a snowflake
 falling across a valley. Walkers now look for support under the far
 bank. Even a solid ledge can be narrow enough to overshoot. If the
 landing beyond it would be fatal, the walker keeps hold of the rope
-and lets himself down. Gate M checks all three presets for fatal falls.
+and lets himself down. A rung can delay the end of a leap, and a
+failed chute can carry a walker past a lower shelf. The check allows
+for both. Gate M checks all three presets for fatal falls.
 
 The swimmers can follow a clear route to a dry flight, dive under a
 flooded lintel or find the bank where the water gets shallow under a
@@ -299,6 +301,20 @@ both boots are dry. A walker short of air there can step into a dry
 doorway. Two villagers spent over 2,400 ticks each paddling across a
 flooded lift opening. The route now takes the ladder from beside the
 opening. These changes leave the breath and fall limits alone.
+
+Two cases in the combined trial were easy to miss in a count of the
+floors. On seed 7 with one extra draw, Ingrid repeatedly climbed to
+a kitchen garden and the berry was gone by the time she arrived.
+The garden already checked for another picker on the way. The ordinary
+food search now also leaves a garden berry for someone going hungry
+on the climb. The claim ends with the task.
+
+On early seed 5 a bridge was ready at thaw, but the village waited
+34 looks for a planner. If nobody else is free, a warm, fed neighbour
+can now leave a snowball fight between throws to start the bridge.
+In that trial a wet leaf over a field cost Sir Gunther his last breath
+at tick 115,267. The same step to air used under the washing now works
+in wet leaves. Replaying from 114,000 he was breathing freely at 115,075.
 
 In wide seed 7, a ground plot at the other end of the valley held up
 work through the thaw. A group of three near an existing cane bed can

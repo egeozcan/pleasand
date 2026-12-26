@@ -992,7 +992,7 @@ function pStep(g: Game, p: Peasant) {
   if (p.falling) pLand(g, p);
   if (MEADOWS) meadowSting(g, p, fx, fy);
   p.vy = 0; p.fallY = p.y;
-  if (sub && WET[ch] && p.breath < P_BREATH - 60 && hardyAirStep(g, p, fx, fy)) return;
+  if (sub && (WET[ch] || P_LEAF[ch]) && p.breath < P_BREATH - 60 && hardyAirStep(g, p, fx, fy)) return;
   /* With their feet on the ground, spray at chest height or a puddle
      only a pixel deep at their boots needn't interrupt a stroke of work. */
   if (RAIN_WORKS && liquid && (pWorkDrop(cf) || pWorkDrop(cm)) && (!LIQUID[cf] || pWorkDrop(cf)) && (!LIQUID[cm] || pWorkDrop(cm)) &&
@@ -2949,7 +2949,9 @@ function pCampGround(g: Game, p: Peasant, x: number, fy: number, stacked = false
 function pFoodTask(g: Game, p: Peasant) {
   if (p.sheaves && p.hunger > (HARDY && !isWinter(g) ? P_HUNGRY * 3 : P_HUNGRY)) { p.sheaves--; loftEat(g, p); return true; }   /* (put by for the winter: hardy.ts) */
   if (lSnack(g, p)) return true;   /* (a salt fish out of their pocket: leftovers.ts) */
-  var t = null, edible = function (g2, x: number, y: number) { return !pAvoid(g2, p, x) && pEdible(g2, x, y) && !pNoField(g2, p, x, y); };
+  var t = null, edible = function (g2, x: number, y: number) {
+    return !pAvoid(g2, p, x) && pEdible(g2, x, y) && !pNoField(g2, p, x, y) && !gardenClaimed(g2, p, x, y);
+  };
   if (p.hunger > P_HUNGRY && !p.eatCD) {
     var vh = p.hunger > P_HUNGRY * 2;
     var R = p.hunger > P_HUNGRY * 4 ? g.gw : (vh ? 220 : 60);
@@ -3085,7 +3087,7 @@ function pTask(g: Game, p: Peasant) {
   if (k.winterFire && !isWinter(g)) return iDone(p, true);
   if (++k.t > (k.want ? 2400 : 900)) { if (k.kind === "eat") pGiveUp(g, p, k.x); else p.task = null; return false; }   /* (food they never got to: let be) */
   set = k.kind === "eat" ? P_FOOD : (k.kind === "chop" ? P_WOOD : (k.kind === "light" ? P_TINDER : null));
-  ok = k.kind === "eat" ? pEdible : (k.kind === "chop" ? pChoppable : null);
+  ok = k.kind === "eat" ? (g2, x, y) => pEdible(g2, x, y) && !gardenClaimed(g2, p, x, y) : (k.kind === "chop" ? pChoppable : null);
   /* the thing went away (somebody else ate it, it burned...): find another like it close by, or give up */
   if (set && !set[g.m[j]]) {
     var t = k.kind === "light" ? null : pFind(g, p, set, 4, ok);
@@ -3160,7 +3162,7 @@ function pTask(g: Game, p: Peasant) {
       if (c === MAT.WHEAT) achieve(g, "harvest");
       if (c === MAT.WHEAT && g.wDuckPalace) p.seed = Math.min(3, (p.seed || 0) + 1);   /* (a handful kept, for the duck palace: pleasures.ts) */
       if (p.sayT <= 0 && Math.random() < 0.5) pSay(g, p, c === MAT.FLOWER && Math.random() < 0.5 ? "flower" : (c === MAT.WHEAT && Math.random() < 0.6 ? "wheat" : "eat"));
-      more = p.hunger > 300 && k.n < P_BITES ? pFind(g, p, P_FOOD, 3, pEdible) : null;
+      more = p.hunger > 300 && k.n < P_BITES ? pFind(g, p, P_FOOD, 3, ok) : null;
       if (more) { k.x = more.x; k.y = more.y; } else p.task = null; p.taskDone = true;
     }
   } else if (k.kind === "light") {
