@@ -216,19 +216,27 @@ function navEdges(g: Game, x: number, y: number, add) {
     }
     /* (a ladder with a lift on it is a good deal quicker: mines.ts) */
     var rate = navLift(g, cx, y) ? 0.3 : 1.2;
-    for (s = -1; s <= 1; s += 2) if (j < y - 3 && bStepOff(g, cx, j, s) && navStand(g, cx + 2 * s, j)) add(cx + 2 * s, j, 2 + (y - j) * rate, NAV_LADDER, cx);
+    if (j < y - 3) for (s = -1; s <= 1; s += 2) {
+      var landing = bLanding(g, cx, j, s);
+      if (landing >= 0 && navStand(g, cx + 2 * s, landing)) add(cx + 2 * s, landing, 2 + (y - landing) * rate, NAV_LADDER, cx);
+    }
   }
   /* and down one, from beside the top of it */
   for (s = -1; s <= 1 && !NAV_NOLEAP; s += 2) {
     /* (bLadderMid, straight off the grid when the cell is in it) */
     if (x + s >= 0 && x + s < g.gw && y + 1 >= 0 && y + 1 < g.gh) { j = (y + 1) * g.gw + x + s; cx = g.m[j] === MAT.LADDER ? x + s - (g.aux[j] - 1) : -1; }
     else cx = bLadderMid(g, x + s, y + 1);
+    var head = y;
+    if (cx < 0 && SKY_LANDINGS && SKYWARD && g.know.deck && pCell(g, x, y + 1) === MAT.SAND) {
+      var ladder = bLadderMid(g, x + s, y + 2);
+      if (ladder === x + 2 * s && bSandStep(g, ladder, y + 1, -s)) { cx = ladder; head++; }
+    }
     if (cx < 0 || (NAV_LADNO && NAV_LADNO[cx] > g.tick)) continue;
     if (cx < g.gw && y >= 0) {
       var m2 = g.m, gw2 = g.gw, gh2 = g.gh;
-      for (j = y; j + 1 < gh2 && m2[(j + 1) * gw2 + cx] === MAT.LADDER; j++);
+      for (j = head; j + 1 < gh2 && m2[(j + 1) * gw2 + cx] === MAT.LADDER; j++);
     } else {
-      for (j = y; pCell(g, cx, j + 1) === MAT.LADDER && j < g.gh; j++);
+      for (j = head; pCell(g, cx, j + 1) === MAT.LADDER && j < g.gh; j++);
     }
     if (j > y + 3 && navStand(g, cx, j)) add(cx, j, 2 + (j - y) * (navLift(g, cx, j) ? 0.3 : 1.2), NAV_LADDER, cx);
   }

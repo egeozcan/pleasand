@@ -42,6 +42,77 @@ module.exports = function (test, check, sim) {
     return { w, g, M, p, q, z, base, house };
   }
   function decks(g) { return g.sites.filter(s => s.kind === "deck"); }
+  /* A cane bed's sand can spill one column onto the landing. The walker
+     in seed 7 had 2,092 ticks left to wait for a hook and food beyond it. */
+  test("skyward: the hungry can step onto sand at a ladder head and come back without a hook", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, p, base } = town(d);
+      let cx = base.lad, x = cx - 2 * d, y = base.P - 2, i = (y + 1) * g.gw + x;
+      w.sandPlace(g, i, M.SAND);
+      stand(p, cx, base.fy);
+      Object.assign(p, { ropeCD: 2092, hunger: 16073, dir: -d });
+      function travel(tx, ty) {
+        /* On the way down a short, safe drop can be cheaper. Follow the
+           ladder edge itself in both directions. */
+        let path = [];
+        w.navEdges(g, Math.floor(p.x), Math.floor(p.y), (x, y, c, m, lc) => {
+          if (x === tx && y === ty && m === w.NAV_LADDER && lc === cx) path.push({ x, y, c, m, lc });
+        });
+        check(path.length === 1, "no ladder path to " + tx + "," + ty);
+        p.nav = { key: "cross", path, i: 0, t: g.tick, off: 0 };
+        for (let t = 0; t < 180; t++) {
+          g.tick++;
+          if (p.climb) w.bClimbStep(g, p);
+          else if (!w.pathGo(g, p, "cross", tx, ty, (a, b) => a === tx && b === ty)) break;
+          check(!p.rope && !w.pBlocked(g, p.x, p.y), "the climber went through the landing");
+        }
+        check(Math.floor(p.x) === tx && Math.floor(p.y) === ty && !p.climb, "stopped at " + p.x + "," + p.y);
+      }
+      travel(x, y);
+      travel(cx, base.fy);
+      check(g.m[i] === M.SAND, "the way through destroyed sand");
+    }
+  });
+
+  test("skyward: a villager waiting for a hook can eat before starving beyond a sandy landing", () => {
+    for (let legacy of [false, true]) {
+      let { w, g, M, p } = town();
+      if (legacy) w.eval("SKY_LANDINGS = false");
+      let s = w.plCommit(g, null, w.plPlan(g, 170, 19, -1, true, {}, 87));
+      s.cane = true;
+      finish(w, s);
+      let i = (s.P - 1) * g.gw + s.lad + 2;
+      w.sandPlace(g, i, M.SAND);
+      w.sandPlace(g, i + 6, M.BREAD);
+      stand(p, s.lad, s.fy);
+      Object.assign(p, { ropeCD: 2092, hunger: 17400, dir: 1 });
+      check(w.pFoodTask(g, p) && p.task.kind === "eat", "did not notice the loaf");
+      for (let tick = 0; tick < 500 && p.hunger >= 17400 && !p.dead; tick++) sim.step(w, 1);
+      check((p.hunger < 17400) === !legacy && !p.dead && p.ropeCD > 0, "hunger " + p.hunger + " at " + p.x + "," + p.y);
+      check(g.m[i] === M.SAND, "took away the landing");
+    }
+  });
+
+  test("skyward: sand needs a clear head and a deck underneath, and old rules still wait for the hook", () => {
+    let { w, g, M, base } = town(), cx = base.lad, x = cx + 2, y = base.P - 1;
+    let can = () => w.bLadderGoes(g, cx, base.fy);
+    w.sandPlace(g, y * g.gw + x, M.SAND);
+    check(can(), "no landing");
+    for (let [dx, dy] of [[0, -9], [1, -3], [2, -2], [0, 0], [1, 0]]) {
+      let i = (y + dy) * g.gw + cx;
+      w.sandSet(g, i, M.STONE);
+      check(!can(), "stepped through an obstruction");
+      w.sandSet(g, i, M.EMPTY);
+    }
+    w.eval("SKY_LANDINGS = false");
+    check(!can(), "a version 28 ladder changed");
+    w.eval("SKY_LANDINGS = true; SKYWARD = false");
+    check(!can(), "changed a plain ladder");
+    w.eval("SKYWARD = true");
+    w.sandSet(g, (y + 1) * g.gw + x, M.EMPTY);
+    check(!can(), "stood on loose sand");
+  });
+
   test("skyward: hunger traces cover the last 3000 ticks, with the work and home of the right victim", () => {
     let { w, g, p, q, house } = town();
     let watch = foodSurvey.watch(SKY.onTower), field = { id: 501, kind: "farm", cx: 250, plan: [] };

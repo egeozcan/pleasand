@@ -1992,6 +1992,27 @@ function bStepOff(g: Game, cx: number, fy: number, s: number) {
   var x = cx + 2 * s;
   return pRoom(g, x, fy) && pGround(g, x, fy) && !pSolid(g, cx + s, fy) && (!g.know.deck || !pBlocked(g, x, fy));
 }
+/* A cane bed can spill one cell of sand onto the landing. Climbers can take
+   that step both ways. Check the extra headroom and the whole step across.
+   Keep the same landing in the route search and the climb itself. */
+var SKY_LANDINGS = true;   /* recording version 29 */
+function bSandStep(g: Game, cx: number, y: number, side: number) {
+  var x = cx + 2 * side;
+  if (!SKYWARD || !SKY_LANDINGS || !g.know.deck || pCell(g, x, y) !== MAT.SAND ||
+      pCell(g, cx, y + 1) !== MAT.LADDER || pCell(g, cx, y) === MAT.LADDER) return false;
+  var board = pCell(g, x, y + 1);
+  if (board !== MAT.PLANK && board !== MAT.BRICK) return false;
+  if (!g.sites.some(s => s.kind === "deck" && s.P === y + 1 && x >= s.xa && x <= s.xb)) return false;
+  for (var k = 0; k <= 2; k++) {
+    var col = cx + k * side;
+    if ((k < 2 && pBody(g, col, y)) || pBlocked(g, col, y - 1) || pBody(g, col, y - 9) || navHazard(g, col, y - 1)) return false;
+  }
+  return bStepOff(g, cx, y - 1, side) && navStand(g, x, y - 1) === 1;
+}
+function bLanding(g: Game, cx: number, y: number, side: number) {
+  if (bStepOff(g, cx, y, side)) return y;
+  return bSandStep(g, cx, y, side) ? y - 1 : -1;
+}
 /* is this ladder one of the ones this site is putting up? then it is theirs to climb,
    however far up it currently reaches */
 function bLadderOurs(g: Game, s: Site, cx: number) {
@@ -2004,7 +2025,7 @@ function bLadderOurs(g: Game, s: Site, cx: number) {
 /* does the ladder go anywhere: up from (cx, fy) to a top they could step off at */
 function bLadderGoes(g: Game, cx: number, fy: number) {
   for (var y = fy; y > 0 && pCell(g, cx, y) === MAT.LADDER; y--);
-  return bStepOff(g, cx, y, 1) || bStepOff(g, cx, y, -1);
+  return bLanding(g, cx, y, 1) >= 0 || bLanding(g, cx, y, -1) >= 0;
 }
 /* the rung they would stop at: the top one, or wherever their head is stopped */
 function bLadderTop(g: Game, cx: number, fy: number) {
@@ -2028,6 +2049,7 @@ function bClimbStart(g: Game, p: Peasant, cx: number, dir: number) {
   if (g.wAny) for (var d = 0; d <= 8; d++) if (pBody(g, cx, Math.floor(p.y) - d)) return false;
   /* (down a flat's ladder with a fire at it: no. out past it: storeys.ts) */
   if (dir > 0 && (g.know.storey || g.know.deck) && sLadderHot(g, cx, Math.floor(p.y))) return sLeapOff(g, p, cx);
+  if (dir > 0 && bSandStep(g, cx, Math.floor(p.y) + 1, p.x < cx + 0.5 ? -1 : 1)) p.y++;
   p.climb = { x: cx, dir: dir, t: 0, y0: p.y, stuck: 0 };
   p.x = cx + 0.5; p.jumping = false; p.falling = false; p.idle = 0;
   /* a ladder with a lift on it: into the cage, if nobody else is in it (mines.ts) */
@@ -2063,7 +2085,8 @@ function bClimbOffTop(g: Game, p: Peasant, cx: number, fy: number) {
   for (var s = 0; s < 2; s++) {
     var sd = s ? -p.dir : p.dir;
     if (only && sd !== only) continue;
-    if (bStepOff(g, cx, fy, sd)) { p.x = cx + 2 * sd + 0.5; p.dir = sd; p.climb = null; return true; }
+    var y = bLanding(g, cx, fy, sd);
+    if (y >= 0) { p.x = cx + 2 * sd + 0.5; p.y += y - fy; p.dir = sd; p.climb = null; return true; }
   }
   return false;
 }

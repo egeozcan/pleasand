@@ -457,7 +457,8 @@ const sc = h.scenario();       // { seed, ticks, hash, ops: [{at, op, args}] }
 h.replay(sc);                  // resets, replays, compares hashes
 ```
 Every harness action that changes the world (paint, heat, spawn, input,
-`set`) is recorded with the tick it happened on. Version 28 distinguishes
+`set`) is recorded with the tick it happened on. Version 29 allows one step onto
+sand at the head of a platform ladder. Version 28 distinguishes
 ordered platforms from village streets, checks both feet of each post and
 keeps the speed of a missed leap. Version 27 checks pocket
 space again when withdrawing supplies at the furnace. Version 23 lets seeds grow
