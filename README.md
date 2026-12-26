@@ -943,12 +943,15 @@ the third), whoever wakes on the ground next thinks of making more ground (`docs
   down to a clear patch of ground. They build the platform first and keep it for that job. The furnace gets
   a stone floor, the astronomer gets a clear view of the sky, and the audience climbs the steps at the back
   of the theatre. If there's already a watchtower with room for the dome, they still try that first.
-- **The high street**: now and then, when somebody with no home is about while a platform near them stands
-  finished and empty air runs on from the far end of it, the next platform is run on from that end instead of
-  standing on its own: at its row, or a step or three up or down it (a riser at the join), or up to twelve rows (a
-  short ladder between them), with no ladder of its own to the ground. A walkway over the roofs with houses along
-  it, one ladder at the end: HIGH STREET. Somebody with no wood at all can start one: the others bring the boards.
-  A platform the street runs on from is kept, and mended, for the houses further along, whatever happens to its own
+- **The high street** can carry two towers on one ground ladder. The builders look for the second
+  plot while choosing the first. They can extend the boards from either end, put a post on the bank
+  beside a channel or rest one above the beam of a sound hut. A step takes them up or down three rows.
+  A short ladder can take them as far as twelve. The neighbours keep the first platform in repair
+  for everybody along the street.
+- **Twin towers** can share a cane bed and a way home. Watch for a bridge when two floors line up
+  with clear boards facing each other. The builders leave four to seventeen columns between them.
+  Once the crossing is open they favour the taller stack for the next room. Knock out either end and
+  the bridge comes down too.
 - **Under the boards**: somebody with no home, going to sleep, goes and lies down under a platform if there is one
   near: out of the weather, no backache, and no idea about sleeping rough in the morning ("slept like a plank")
 
@@ -966,6 +969,9 @@ choose what goes upstairs. **UP** and **DOWN** take you from floor to floor.
   A broken ladder stops the gardeners until the way up is mended.
   With no field nearby and a neighbour going hungry, a fed builder with
   three logs or twelve boards can start a garden without being asked.
+  Above a cane bed or up a tower, the neighbours can pool that timber.
+  If a third of the village is hungry and somebody has tried and failed
+  to find a meal, the builders can start a garden there sooner.
   When someone is starving, even a village with fields can build one,
   or a second once the first is planted. A hungry walker who finds no
   ground to plant on can climb up and sow a berry here.

@@ -50,6 +50,10 @@ function gardenWanted(g: Game, top: Site) {
     var first = beds[0];
     return severe && gardenAccess(g, first) && gardenPlots(first).every(a => gardenRoot(g, a));
   }
+  /* Where there is already cane to frame a kitchen garden, a fed
+     neighbour can build it for the village, even in a shortage. */
+  if (SKYWARD && SKY_TOWERS && (top.cane || top.below) && !hlFed(g) &&
+      g.peasants.some(p => !p.dead && near(p.x) && p.eatCD && p.hunger > (field ? 3 : 2) * P_HUNGRY)) return true;
   return severe || (hlFed(g) && !field &&
     g.peasants.some(p => !p.dead && p.state === "walk" && near(p.x) && p.eatCD && p.hunger > 2 * P_HUNGRY));
 }

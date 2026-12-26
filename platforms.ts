@@ -31,6 +31,7 @@ var PL_W = 19;               /* a deck: a house (11) and four either side, for i
 var PL_LEG = 36;             /* rows, at most, from a deck down to whatever a leg stands on: lowered from the deck (§3.3) */
 var PL_LAD = 40;             /* and down to the foot of its ladder, which is built from itself, a rung at a time */
 var PL_SPAN = 17;            /* columns, at most, of deck with nothing under it between two supports */
+var PL_OVERHANG = 5;        /* boards the village can leave beyond the last post */
 var PL_OVER_SITE = 3;        /* rows clear over a site's box (a ridge), under a deck */
 var PL_OVER_GROUND = 12;     /* and over ground somebody walks on */
 var PL_ROOM = 16;            /* rows of air over a deck: a house's room and roof, and one to spare */
@@ -85,13 +86,16 @@ function plTop(g: Game, x: number, y0: number) {
   }
   return top < 1e9 ? { y: top, clear: clear } : null;
 }
-/* Shared by one search. Cache the terrain and candidate rows only for this order. */
-type PlatformSearch = { ordered?: boolean; [x: number]: ReturnType<typeof plTop> };
+/* Cache the terrain and candidate rows only for this search. An order
+   checks snow cover. A village street can move posts along the bank.
+   Only the joined plot can share the load with a hut below. */
+type PlatformSearch = { ordered?: boolean; street?: boolean; joined?: boolean; [x: number]: ReturnType<typeof plTop> };
 /* a column of a leg or a ladder, from row y0 down to the ground: the ground's row (the first solid cell), or -1. a leg
    (roof: true) may stand on a house's roof, the top of it, with air over it: a post on the ridge */
 function plFoot(g: Game, x: number, y0: number, most: number, roof?: boolean, search?: PlatformSearch) {
   for (var y = y0; y <= y0 + most && y < g.gh - 1; y++) {
     var c = pCell(g, x, y);
+    if (roof && search?.joined && c === MAT.THATCH && skyBeam(g, x, y)) return y;
     if (roof && bMarked(g, x, y) && SOLID[c] && !P_PASS[c] && (c === MAT.PLANK || c === MAT.BRICK) && plRoofAt(g, x, y)) return y;
     if (bMarked(g, x, y) || LIQUID[c] || HOT[c] || c === MAT.FIRE) return -1;
     /* A player can drive the posts and rungs through snow. The village waits for the thaw.
@@ -176,8 +180,9 @@ function plPlan(g: Game, xa: number, W: number, d: number, inside: boolean, tops
 /* the legs of a deck at xa .. xb, row P, held up at its near end d (by its ladder, or the deck it meets): one wherever
    a span with nothing under it would be too long, and one under the far end. rest: columns of its own (an inside
    ladder) that hold it up too. a list of {x, gy, feet} with the deeper row and both individual rows, or null */
-function plLegs(g: Game, xa, xb: number, P, d: number, rest, search?: PlatformSearch) {
+function plLegs(g: Game, xa, xb: number, P, d: number, rest, search?: PlatformSearch, inset = 0) {
   var legs = [], last = d > 0 ? xb + 1 : xa - 1, far = d > 0 ? xa : xb, step = -d, k;
+  last -= inset * step;
   for (var guard = 0; ; guard++) {
     if (guard > 8) return plWhy("legs");
     /* (something of its own holding it up, somewhere in the next stretch) */
@@ -186,14 +191,19 @@ function plLegs(g: Game, xa, xb: number, P, d: number, rest, search?: PlatformSe
     if (r2 >= 0) { last = r2; if (r2 === far) break; continue; }
     if ((want - far) * step >= 0) want = step > 0 ? far : far - 1;   /* (the last leg: under the far end) */
     var got = -1, gy = -1;
-    for (var sh = 0; sh <= 5 && got < 0; sh++) {   /* (a little way along: past a trunk, say) */
-      var lx = want - step * sh, a = plFoot(g, lx, P + 1, PL_LEG - 1, true, search), b = plFoot(g, lx + 1, P + 1, PL_LEG - 1, true, search);
+    for (var sh = 0; sh <= (search?.street ? PL_SPAN : 5) && got < 0; sh++) {   /* (a little way along: past a trunk, say) */
+      var lx = want - step * sh;
+      if (search?.street && ((step > 0 ? lx : lx + 1) - last) * step <= 0) break;
+      var a = plFoot(g, lx, P + 1, PL_LEG - 1, true, search), b = plFoot(g, lx + 1, P + 1, PL_LEG - 1, true, search);
       if (lx < xa || lx + 1 > xb || a < 0 || b < 0) continue;
       got = lx; gy = Math.max(a, b);
     }
     if (got < 0) return plWhy("leg");
     legs.push({ x: got, gy: gy, feet: [a, b] });
     last = step > 0 ? got + 1 : got;
+    /* If the last few boards hang over a door or a channel, leave the
+       post on the bank. Never increase the span between supports. */
+    if (search?.street && (far - last) * step <= PL_OVERHANG) break;
     if ((step > 0 && got + 1 >= xb) || (step < 0 && got <= xa)) break;
   }
   return legs;
@@ -260,9 +270,15 @@ function plJoinAt(g: Game, D, xa, xb: number, P, grow, search?: PlatformSearch) 
   for (y = P - PL_ROOM; y <= y1; y++) for (x = xa - 1; x <= xb + 1; x++) {
     if (y > P && x !== xn) continue;   /* (below its row: only the riser's column) */
     if (x === xd && y >= D.P) continue;   /* (D's end, and what holds it up: D's) */
+    /* A floor has already gone up. Its ladder alongside the new boards
+       is passable and belongs to the old deck, outside this plan. */
+    if (x === xd && search?.street && !hop && pCell(g, x, y) === MAT.LADDER) {
+      var upper = loftAbove(g, D);
+      if (upper?.done && y >= upper.P && Math.abs(upper.lad - x) <= 1) continue;
+    }
     if (!AIRY[pCell(g, x, y)] || bMarked(g, x, y)) return plWhy("over");
   }
-  var legs = plLegs(g, xa, xb, P, -grow, [], search);
+  var legs = plLegs(g, xa, xb, P, -grow, [], search, SKYWARD && SKY_TOWERS && g.know.deck ? skyInset(g, D, grow) : 0);
   if (!legs) return null;
   var low = Math.max(P, D.P) + 1;
   legs.forEach(function (L) { if (L.gy > low) low = L.gy; });
@@ -320,9 +336,16 @@ function plFindJoin(g: Game, fx: number, tops?, cap?: number) {
     var D = g.sites[k];
     if (D.kind !== "deck" || D.below || (SKYWARD && D.span) || Math.abs(D.cx - fx) > PL_NEAR + 31) continue;
     if (cap && plStreet(g, D).length >= cap) continue;
+    if (cap && tops.street) {
+      if (!loftSound(g, D)) continue;
+      var twin = skySidePlot(g, D, tops);
+      if (twin) return twin;
+      /* The bank may rise too far for a step. Keep the old short
+         ladder hop as a way to a plot above or below the street. */
+    }
     for (var jj = 0; jj < PL_WIDTHS.length; jj++) {
       var rj = plJoin(g, D, PL_WIDTHS[jj], tops);
-      if (!rj) continue;
+      if (!rj || (cap && tops.street && !rj.jl)) continue;
       var sj = -1000 + rj.tall + (rj.xb - rj.xa) * (cap ? -3 : 0.5) + Math.abs(rj.hx0 + 5.5 - fx) * 0.15;
       if (sj < bs) { bs = sj; best = rj; }
     }
@@ -338,20 +361,26 @@ function plFindAny(g: Game, fx: number, resident?: Peasant, tops: PlatformSearch
   var best = plFindJoin(g, fx, tops, cap), bs = 1e9;
   if (!best && resident) best = loftHome(g, resident);
   if (best) return best;
+  var pair = cap && tops.street;
+  function weigh(r, raised: boolean) {
+    var distance = Math.abs(r.hx0 + 5.5 - fx) * 0.15, sc;
+    if (pair) sc = skyStreetScore(g, r, tops) + distance;
+    else {
+      var street = plStreetReady(g, r, tops);
+      if (!street && raised) return;
+      sc = r.tall + (r.xb - r.xa) * 0.5 + distance - (street ? PL_STREET_UP + 2 : 0);
+    }
+    if (sc < bs) { bs = sc; best = r; }
+  }
   for (var xa = fx - PL_NEAR - 31; xa <= fx + PL_NEAR; xa++) for (var d = -1; d <= 1; d += 2) for (var j = 0; j < PL_WIDTHS.length; j++) for (var n = 0; n < 2; n++) {
     var r = plPlan(g, xa, PL_WIDTHS[j], d, n === 1, tops);
-    if (!r || hlOn(g, r.xa) || hlOn(g, r.xb)) continue;   /* (hill.ts) */
-    var sc = r.tall + (r.xb - r.xa) * 0.5 + Math.abs(r.hx0 + 5.5 - fx) * 0.15 - (plStreetReady(g, r, tops) ? PL_STREET_UP + 2 : 0);
-    if (sc < bs) { bs = sc; best = r; }
-    /* (and the same a few rows higher, if that is what it takes for the next deck along, run on from its far end, to
-       clear what is under it there: a deck that a high street can grow from is worth a longer ladder) */
+    if (!r || hlOn(g, r.xa) || hlOn(g, r.xb)) continue;
+    weigh(r, false);
+    /* A little higher, if the next plot needs it to clear a roof. */
     var Ps = plStreetRow(g, r, tops);
     if (Ps != null && Ps < r.P && r.P - Ps <= PL_STREET_UP) {
       var r2 = plPlan(g, xa, PL_WIDTHS[j], d, n === 1, tops, Ps);
-      if (r2 && r2.P === Ps && plStreetReady(g, r2, tops)) {
-        var sc2 = r2.tall + (r2.xb - r2.xa) * 0.5 + Math.abs(r2.hx0 + 5.5 - fx) * 0.15 - PL_STREET_UP - 2;
-        if (sc2 < bs) { bs = sc2; best = r2; }
-      }
+      if (r2 && r2.P === Ps) weigh(r2, true);
     }
   }
   return best || plWhy("no firm footing or clear ladder nearby");

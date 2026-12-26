@@ -321,10 +321,24 @@ function hardyKeepWalking(p: Peasant) {
   var k = p.task;
   return HARDY && p.cold > 200 && !!k && (k.kind === "shelter" || k.winterFire || k.kind === "huddle") && p.hunger < P_STARVE * 0.75;
 }
+/* Rain can collect on the washing between two flats, over the stairs
+   the builders take to a tower. A swimmer can duck into the dry flat
+   just as a walker can. Check all the way down and through the door. */
+function hardyDoor(g: Game, from: number, x: number, y: number) {
+  if (!HARDY || !SKYWARD || !SKY_TOWERS || !g.know.deck || pCell(g, x, y) !== MAT.DOOR) return 0;
+  var d = pDuckUnder(g, x, y);
+  if (!d || navStand(g, x, y + d) !== 1 || pBlocked(g, x, y + d) || pWater(g, x, y + d - 7)) return 0;
+  for (var k = 1; k <= d; k++) if (pBody(g, from, y + k)) return 0;
+  return d;
+}
 /* a swimmer short of breath, making for air they have found (pAirDir), with a lip of rock at head height in the way and
    water under it: down under it, as a walker ducks a lintel. (was: the lip turned them round, and round again, a few
    cells from the air, until they drowned: a pool in a cave off a mine's shaft, opening to it only low down) */
 function hardyDuck(g: Game, p: Peasant, x: number, y: number) {
+  if (p.breath < P_BREATH - 60) {
+    var door = hardyDoor(g, Math.floor(p.x), x, y);
+    if (door) return door;
+  }
   if (!HARDY || !(p.airDir === 1 || p.airDir === -1) || !(p.breath < P_BREATH - 60)) return 0;
   for (var d = 1; d <= 3; d++) if (pRoom(g, x, y + d) && LIQUID[pCell(g, x, y + d - 4)]) return d;
   return 0;

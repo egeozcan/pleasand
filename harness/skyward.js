@@ -106,10 +106,40 @@ function onTower(W, g, x, y) {
   });
 }
 
+/* The old pins count visits, once every 30 ticks. Also follow each
+   walker from one deck to the other, a column at a time. Losing a
+   board, jumping, or turning back never counts as a through walk. */
+function bridgeTraffic(M) {
+  var last = new Map(), walks = new Map();
+  function tick(g) {
+    var now = new Map();
+    for (var s of g.sites) {
+      if (!s.span || !s.done || s.repair || s.handH || s.handD || s.handX) continue;
+      var from = last.get(s.id), here = new Map();
+      now.set(s.id, here);
+      for (var p of g.peasants) {
+        if (p.dead || p.state !== "walk" || p.falling || p.swimming || p.climb || p.jumping || p.rope) continue;
+        var x = Math.floor(p.x);
+        if (x < s.xa - 1 || x > s.xb + 1 || Math.floor(p.y) !== s.P - 1) continue;
+        var board = g.m[s.P * g.gw + x];
+        if (board !== M.PLANK && board !== M.BRICK) continue;
+        var prev = from && from.get(p.id);
+        var start = prev && Math.abs(prev.x - x) <= 1 ? prev.start : 0;
+        var side = x < s.xa ? -1 : x > s.xb ? 1 : 0;
+        if (start && side === -start) walks.set(s.id, (walks.get(s.id) || 0) + 1);
+        if (side || start) here.set(p.id, { x: x, start: side || start });
+      }
+    }
+    last = now;
+  }
+  return { tick: tick, count: function (s) { return walks.get(s.id) || 0; } };
+}
+
 /* -------------------------------------------------------------------
    one village: spec {seed, ticks, gw, on, jitter, teach, preset}
    ------------------------------------------------------------------- */
 function village(spec) {
+  var traffic;
   var W = null, know = {}, maxOpen = 0, crossings = 0, onBridge = {}, bridgeT = null, sleep = { home: 0, away: 0, wHome: 0, wAway: 0 }, lives = food.watch(onTower);
   var res = require("./soak.js").worker(spec.seed, spec.ticks, spec.preset || "plain", {
     gw: spec.gw || 272,
@@ -137,12 +167,16 @@ function village(spec) {
       var open = 0;
       g.sites.forEach(function (s) { if (s.kind === "deck" && !s.done) open++; });
       if (open > maxOpen) maxOpen = open;
-      if (bridgeT == null && g.sites.some(function (s) { return s.span && s.done; })) bridgeT = g.tick;
+      if (bridgeT == null && g.sites.some(function (s) { return s.span && s.done; })) {
+        bridgeT = g.tick;
+        traffic = bridgeTraffic(W.MAT);
+        h.watch(traffic.tick, { max: 1 });
+      }
       /* (a crossing: somebody on a bridge's boards who was not, at the last look) */
       g.peasants.forEach(function (p) {
         if (p.dead || p.state !== "walk") return;
         var fx = Math.floor(p.x), fy = Math.floor(p.y);
-        var on = g.sites.some(function (s) { return s.kind === "deck" && s.span && fx >= s.xa && fx <= s.xb && fy === s.P - 1; });
+        var on = g.sites.some(function (s) { return s.kind === "deck" && s.done && s.span && fx >= s.xa && fx <= s.xb && fy === s.P - 1; });
         if (on && !onBridge[p.id]) crossings++;
         onBridge[p.id] = on;
       });
@@ -168,6 +202,7 @@ function village(spec) {
       out.maxOpen = maxOpen;
       out.bridges = done.filter(function (s) { return s.span; }).length;
       out.crossings = crossings;
+      out.walks = traffic ? done.reduce(function (n, s) { return n + traffic.count(s); }, 0) : 0;
       out.bridgeT = bridgeT;
       var homes = g.sites.filter(function (s) { return s.kind === "house" && s.deck && s.done && s.owner && (W.bSite(g, s.deck) || {}).level >= 2; });
       out.skyHomes = homes.length;
@@ -339,9 +374,9 @@ function gates(rs) {
     dirty.length + " villages with an audit finding" + (dirty.length ? " (" + dirty.map(function (r) { return r.set + " " + r.spec.seed + "/" + r.spec.jitter; }).join(", ") + ")" : "") +
     "; air under a foot " + aOn + " of " + dOn + " decks against " + aOff + " of " + dOff + "; touches " + tOn + " against " + tOff + "; early starts hanging " + hangEarly(true) + " against " + hangEarly(false) + "; wide hanging " + hangW(true) + " against " + hangW(false));
   /* J */
-  var crossed = on.filter(function (r) { return r.bridges && r.crossings; });
-  gate("J", crossed.length >= 3, crossed.length + " of " + on.length + " one-screen villages with a finished, crossed bridge (" +
-    crossed.map(function (r) { return "seed " + r.spec.seed + " run " + (r.spec.jitter + 1) + ": " + r.crossings; }).join(", ") + ")");
+  var crossed = on.filter(function (r) { return r.bridges && r.crossings && r.walks; });
+  gate("J", crossed.length >= 3, crossed.length + " of " + on.length + " one-screen villages with walks all the way across a finished bridge (" +
+    crossed.map(function (r) { return "seed " + r.spec.seed + " run " + (r.spec.jitter + 1) + ": " + r.walks; }).join(", ") + ")");
   /* K (raised in milestone 3) */
   var wOn = pick("wide", true), wOff = pick("wide", false);
   var wfz = function (set) { return sum(set, c("freeze")); };
@@ -416,4 +451,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { gates: gates, audit: audit, auditClean: auditClean, onTower: onTower, village: village, hardFails: hardFails };
+module.exports = { gates: gates, audit: audit, auditClean: auditClean, onTower: onTower, village: village, hardFails: hardFails, bridgeTraffic: bridgeTraffic };

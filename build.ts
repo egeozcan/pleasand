@@ -2098,6 +2098,8 @@ function bClimbOffTop(g: Game, p: Peasant, cx: number, fy: number) {
     var sd = s ? -p.dir : p.dir;
     if (only && sd !== only) continue;
     var y = bLanding(g, cx, fy, sd);
+    if (y === fy && SKYWARD && SKY_TOWERS && g.know.deck && WET[pCell(g, cx + 2 * sd, fy - 7)] &&
+        mLiftAt(g, cx, fy) && navLiftSurface(g, cx + 2 * sd, fy) < 0) continue;
     if (y >= 0) { p.x = cx + 2 * sd + 0.5; p.y += y - fy; p.dir = sd; p.climb = null; return true; }
   }
   return false;
