@@ -510,13 +510,11 @@ module.exports = function (test, check, sim) {
   test("skyward: winter access requires both ladder directions, a solid foot and a finished floor", () => {
     let { w, g, M, base, put } = town();
     for (let dir of [-1, 1]) {
-      let oneWay = {
-        MAT: M, NAV_WALK: w.NAV_WALK, NAV_LADDER: w.NAV_LADDER, navStand: w.navStand, pWater: w.pWater, navOnFoot: w.navOnFoot,
-        navEdges(g, x, y, add) {
-          w.navEdges(g, x, y, (nx, ny, cost, move) => {
-            if (move !== w.NAV_LADDER || Math.sign(ny - y) === dir) add(nx, ny, cost, move);
-          });
-        }
+      let oneWay = Object.create(w);
+      oneWay.navEdges = (g, x, y, add) => {
+        w.navEdges(g, x, y, (nx, ny, cost, move) => {
+          if (move !== w.NAV_LADDER || Math.sign(ny - y) === dir) add(nx, ny, cost, move);
+        });
       };
       check(!routes.survey(oneWay, g).connected, "accepted a one-way ladder " + dir);
     }
@@ -560,16 +558,20 @@ module.exports = function (test, check, sim) {
   });
 
   test("skyward: jumping off the end of a street is not a return by steps", () => {
-    let { w, g, M, put } = town(-1, 0), plan = [];
-    for (let x = 79; x <= 81; x++) for (let y = 106; y <= 111; y++) {
-      put(x, y, M.LADDER);
-      plan.push(w.plRung(g, x, y, x - 79, 111));
+    let { w, g, M, put, p } = town(-1, 0);
+    function street(lad, P) {
+      let plan = [], xa = lad + 2, xb = xa + 18;
+      for (let x = lad - 1; x <= lad + 1; x++) for (let y = P; y <= 111; y++) {
+        put(x, y, M.LADDER);
+        plan.push(w.plRung(g, x, y, x - lad + 1, 111));
+      }
+      for (let x = xa; x <= xb; x++) {
+        put(x, P, M.PLANK);
+        plan.push(w.bE(g, x, P, M.PLANK, 1));
+      }
+      w.bNew(g, "deck", null, plan, [lad - 1, P, xb, 111], { P, lad, fy: 111, xa, xb, done: true });
     }
-    for (let x = 82; x <= 100; x++) {
-      put(x, 106, M.PLANK);
-      plan.push(w.bE(g, x, 106, M.PLANK, 1));
-    }
-    w.bNew(g, "deck", null, plan, [79, 106, 100, 111], { P: 106, lad: 80, fy: 111, xa: 82, xb: 100, done: true });
+    street(80, 106);
     check(routes.survey(w, g).connected === 1, "missed the low deck");
     /* A low ceiling and a washed-out side rail leave a six-row fall
        at the far end as the only way back. navEdges calls it a walk. */
@@ -578,6 +580,17 @@ module.exports = function (test, check, sim) {
     let drop = false;
     w.navEdges(g, 101, 105, (x, y, cost, move) => { if (x === 102 && y === 111 && move === w.NAV_WALK) drop = true; });
     check(drop && !routes.survey(w, g).connected, "counted a six-row fall as a step");
+    /* A step up followed by three down looks like two down if the
+       survey compares only the heights at the ends of the edge. */
+    put(102, 97, M.STONE);
+    put(102, 108, M.STONE);
+    put(103, 110, M.STONE);
+    street(120, 100);
+    stand(p, 101, 105);
+    Object.assign(p, { x: 101.98, dir: 1, navMove: "walk" });
+    check(w.pStepX(g, p, 0.18) && p.y === 104 && !w.pGround(g, 102, 104), "missed the step up into air");
+    w.pStep(g, p);
+    check(p.falling && routes.survey(w, g).connected === 1, "counted a three-row fall after a step up");
   });
 
   test("skyward: winter ladders must let walkers off with their heads above water even before the great works", () => {
@@ -1327,6 +1340,8 @@ module.exports = function (test, check, sim) {
       w.eval("SKY_SAFETY = true");
       check(!route() && !w.pTryHook(g, p, x, 38, d), "hooked over a fatal drop beyond the ladder");
       water(105);
+      check(!route() && !w.pTryHook(g, p, x, 38, d), "a fast fall can skip the last two chances to swim");
+      water(104);
       check(route() && w.pTryHook(g, p, x, 38, d), "no hook with room to swim");
     }
   });
@@ -1342,6 +1357,25 @@ module.exports = function (test, check, sim) {
       let hook = false;
       w.navEdges(g, x, 38, (a, b, cost, move) => { if (a === x + d && move === w.NAV_HOOK) hook = true; });
       check(!hook && w.skyHookBad(g, x, 38, d) && !w.pTryHook(g, p, x, 38, d), "the bank ends before the drift");
+      for (let j = 9; j <= 28; j++) for (let y = 105; y < 112; y++) put(x + d * j, y, M.WATER);
+      check(w.skyHookBad(g, x, 38, d), "seven rows of water cannot catch every chute");
+      for (let j = 9; j <= 28; j++) put(x + d * j, 104, M.WATER);
+      check(!w.skyHookBad(g, x, 38, d), "missed deep water beyond the bank");
+    }
+  });
+
+  test("skyward: a chute can open below a rung or above the lip of a short drop", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, put } = town(d, 0), x = 135;
+      put(x, 39, M.PLANK); put(x + d, 39, M.PLANK); put(x + d, 29, M.PLANK);
+      function shelf(y, mat) { for (let j = 2; j <= 8; j++) put(x + d * j, y, mat); }
+      shelf(32, M.LADDER);
+      check(w.skyHookBad(g, x, 38, d), "the rungs would not catch a falling villager");
+      shelf(32, M.EMPTY);
+      shelf(57, M.STONE);
+      check(w.skyHookBad(g, x, 38, d), "overlooked the height of the hop");
+      shelf(54, M.STONE);
+      check(!w.skyHookBad(g, x, 38, d), "no space to open a chute here");
     }
   });
 

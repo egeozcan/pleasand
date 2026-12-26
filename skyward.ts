@@ -35,6 +35,7 @@ var CANE_BEDS = 2;       /* cane beds within CANE_REACH */
 var SKY_HUT = 170;       /* columns from which a hut-dweller is offered a plot */
 var SKY_KILL = 86;       /* rows of drop that kill (pLand, peasants.ts: more than 85) */
 var SKY_HOP = [2, 8];    /* columns beyond a lip looked at before a jump, a rope climb or a hook */
+var SKY_HOP_RISE = 3;    /* rows above the lip at the top of the hop */
 var SKY_GAP = 4;         /* the least gap a bridge spans (the most: PL_SPAN) */
 var SKY_TWIN_AT = 2;     /* floors a stack stands before a second tower is looked for across the way */
 
@@ -972,20 +973,31 @@ function skyLeapBad(g: Game, fx: number, fy: number, dir: number) {
 function skyNoLeap(g: Game, x: number, y: number) {
   return NAV_PLAIN || (SKYWARD && !!g.know.deck && y + SKY_KILL <= g.gh && (skyLeapBad(g, x, y, 1) || skyLeapBad(g, x, y, -1)));
 }
+/* A walker can open the chute at the top of the hop, or just after
+   falling past a rung. pDropBelow stops at the rung, pGround doesn't. */
+function skyChuteSpace(g: Game, x: number, yTop: number, drop: number) {
+  var end = yTop - SKY_HOP_RISE + P_CHUTE_H - 1;
+  for (var y = yTop + drop - 1; y < end; y++) if (pGround(g, x, y)) return false;
+  return true;
+}
 /* A failed chute keeps the hop's sideways speed. At 0.3 columns per
    tick, losing 3% each tick, that carries a walker about seven more
-   columns before impact. Count from the top of the hop. A rung below
-   stops pDropBelow's look, but a falling walker goes straight through
-   it. As in pChute, look for a floor or water deep enough to swim. */
+   columns before impact. Count from the top of the hop. As in pChute,
+   look for a floor or water deep enough to swim. */
 function skyDriftBad(g: Game, x: number, yTop: number, s: number, first: number, last: number) {
-  var limit = yTop - 3 + SKY_KILL;
+  var limit = yTop - SKY_HOP_RISE + SKY_KILL;
   /* The chute can open anywhere in the hop. The drift ranges overlap,
      so check each column just once, through the last possible drift. */
   for (var k = first; k <= last + 7; k++) {
     var col = x + s * k;
     if (col < 1 || col >= g.gw - 1) break;
-    var y = yTop;
-    while (y < limit && !pGround(g, col, y) && !LIQUID[pCell(g, col, y - 4)]) y++;
+    /* pChute checks ground before water. Even at full speed there
+       must be a whole tick with water at the chest before impact. */
+    for (var y = yTop, wet = 0; y < limit; y++) {
+      if (pGround(g, col, y)) break;
+      wet = WET[pCell(g, col, y - 4)] ? wet + 1 : 0;
+      if (wet >= Math.ceil(P_CHUTE_FAIL_V)) break;
+    }
     if (y === limit) return true;
   }
   return false;
@@ -993,14 +1005,14 @@ function skyDriftBad(g: Game, x: number, yTop: number, s: number, first: number,
 /* a jump, a rope climb or a hook up to row yTop ends in a hop sideways (s) of six or seven columns: none where the far
    side of the lip drops to kill. the planner's edges, and the walker's (skyJumpBad, skyRopeBad, skyHookBad) */
 function skyNoJump(g: Game, x: number, yTop: number, s: number) {
-  if (!(SKYWARD && g.know.deck) || yTop + SKY_KILL > g.gh + (SKY_SAFETY ? 3 : 0)) return false;
+  if (!(SKYWARD && g.know.deck) || yTop + SKY_KILL > g.gh + (SKY_SAFETY ? SKY_HOP_RISE : 0)) return false;
   var first = 0, last = 0;
   for (var d = SKY_HOP[0]; d <= SKY_HOP[1]; d++) {
     var c = x + s * d;
     if (c < 1 || c > g.gw - 2) break;
     var drop = pDropBelow(g, c, yTop, SKY_KILL);
     if (drop >= SKY_KILL) return true;
-    if (SKY_SAFETY && drop >= P_CHUTE_H) {
+    if (SKY_SAFETY && skyChuteSpace(g, c, yTop, drop)) {
       if (!first) first = d;
       last = d;
     }

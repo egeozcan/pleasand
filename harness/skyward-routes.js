@@ -13,6 +13,16 @@ function roundTrips(W, g) {
   /* Before the great works, navStand alone allows standing on the
      bottom of a pool. A villager with their head under would swim. */
   const standing = (x, y) => W.navStand(g, x, y) === 1 && !W.pWater(g, x, y - 7);
+  /* navSides labels falls of up to six rows NAV_WALK. Follow the
+     walker's actual step, including any rise before the step down. */
+  function step(x, from, to) {
+    const up = W.pStepUp(g, x, from);
+    if (up > 3) {
+      const down = W.pDuckUnder(g, x, from);
+      return down > 0 && from + down === to;
+    }
+    return from - up + W.pStepDown(g, x, from - up) === to;
+  }
   const floors = g.sites.filter(s => s.kind === "deck" && s.done && !s.repair && !s.span);
   const ground = [];
   for (const s of floors) {
@@ -30,9 +40,7 @@ function roundTrips(W, g) {
     const x = i % gw, y = (i - x) / gw;
     W.navEdges(g, x, y, (nx, ny, cost, move) => {
       if (move !== W.NAV_WALK && move !== W.NAV_LADDER) return;
-      /* navSides labels falls of up to six rows NAV_WALK. A step
-         down (pStepDown) or under a lintel reaches two rows. */
-      if (move === W.NAV_WALK && ny > y + 2) return;
+      if (move === W.NAV_WALK && !step(nx, y, ny)) return;
       if (!standing(nx, ny)) return;
       const j = ny * gw + nx;
       up.add(j);
