@@ -1041,6 +1041,11 @@ game's three sets of twelve, the measure of what one stray dice throw does.
 | M. Presets | `rich` and `chaos`, seeds 1 to 6: no invariant broken, no exception, no hang; stuck reports not above unmodified. Taught `chaos`: no stop that the unmodified game does not also make on the same invariant | 24 of 24 villages; 4 against 4. Taught `chaos`: inventory stops 2 of 6 against 1 of 6, all three at a furnace or a powder pocket (§4.6) |
 | N. Order and speed | never more than two unfinished decks; CPU time within 15% of unmodified | 2; +2%, +5% and +11% on seeds 11, 4 and 2 |
 
+**Inventory follow-up (#11).** The prototype table predates the pocket caps on hand-offs and repairs
+(`HARDY`, recording version 20) and the capacity check on arrival at the furnace (version 27). Gate G now
+checks invariants in both runs, including taught `chaos`. Gate M requires all twelve taught villages to
+finish without a stop, exception or timeout. A failure shared by both runs still needs fixing.
+
 Gate D's starving clause is a ceiling at the measured figure, so a rule set that starves ten fails it. Gates J
 and K are deliberately low and say so. At one-screen width the ground decides whether a village has two
 stacks (§4.9, §9). In wide valleys the measured rule set starts late (§4.7); gate K holds what it does do in

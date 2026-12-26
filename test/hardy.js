@@ -535,6 +535,55 @@ module.exports = function (test, check, sim) {
     check(p.ash === cap && p.firewood === 3, "a leaver overfilled a neighbour's pocket: " + p.ash + " ash, " + p.firewood + " firewood");
   });
 
+  function furnace(w, stock, repair = false) {
+    return w.bNew(w.g, "furnace", null, [w.bE(w.g, 100, 111, w.MAT.STONE, 1)], [100, 111, 100, 111],
+      { done: !repair, repair, sx: 100, sy: 110, stock });
+  }
+
+  test("hardy: a leaver and a furnace repair respect pockets with or without platforms", function () {
+    for (var sky of [true, false]) for (var hardy of [true, false]) {
+      var w = field(5, 2), g = w.g, [p, q] = g.peasants;
+      w.eval("SKYWARD = " + sky + "; HARDY = " + hardy);
+      p.sand = q.sand = 6; p.powder = 1.5; q.powder = 3;
+      w.sLeave(g, q);
+      check(!q.sand && !q.powder && p.sand === (hardy ? 6 : 12) && p.powder === (hardy ? 4 : 4.5),
+        "pockets after leaving: " + p.sand + " sand, " + p.powder + " charges");
+      var f = furnace(w, { salt: 8, ash: 15 }, true);
+      p.salt = p.ash = 5;
+      w.bFinish(g, f, p);
+      check(f.done && !f.repair && !f.stock.salt && !f.stock.ash, "the repair did not finish and empty its pile");
+      check(p.salt === (hardy ? 12 : 13) && p.ash === (hardy ? 12 : 20), "repair returned " + p.salt + " salt, " + p.ash + " ash");
+    }
+  });
+
+  test("hardy: a hand-off during a trip to the furnace leaves the surplus in the store", function () {
+    for (var [r, have, want, take] of [["salt", 11, 3, 1], ["ash", 12, 4, 0], ["glass", 10, 8, 2], ["iron", 20, 1.2, 1.2]]) {
+      var w = field(5, 2), g = w.g, [p, q] = g.peasants;
+      var f = furnace(w, { [r]: 8 });
+      p[r] = 0; q[r] = have;
+      p.task = { kind: "store", site: f.id, what: r, want, t: 0 };
+      w.sLeave(g, q);
+      check(p[r] === have, "the leaver did not hand over " + r);
+      w.lTaskStore(g, p, p.task);
+      check(!p.task && p[r] === have + take && f.stock[r] === 8 - take, r + ": " + p[r] + " carried, " + f.stock[r] + " stored");
+    }
+  });
+
+  test("hardy: furnace trips recorded before version 27 use the old withdrawal", function () {
+    var h = require("../harness").open({ seed: 5 }), p = h.g.peasants[0];
+    var f = { id: 510, kind: "furnace", done: true, stock: { salt: 4 }, sx: Math.floor(p.x), sy: Math.floor(p.y), plan: [] };
+    h.set("g.sites", [f]);
+    h.set("g.peasants[0].task", { kind: "store", site: f.id, what: "salt", want: 3, t: 0 });
+    h.set("g.peasants[0].salt", 11);
+    h.set("g.peasants[0].y", h.game.mSpotRow(h.g, f));
+    h.step(1);
+    var sc = h.scenario();
+    check(sc.version >= 27 && p.salt === 12, "new trip left " + p.salt + " salt, version " + sc.version);
+    h.replay({ ...sc, version: 26 });
+    check(h.g.peasants[0].salt === 14 && h.game.STORE_LIMITS, "old trip changed, or its rules leaked");
+    check(h.replay(sc).matches && h.g.peasants[0].salt === 12, "new trip did not replay");
+  });
+
   test("hardy: a room up a ledge only a jump reaches is a room for the warm, not for somebody chilled through", function () {
     for (var [cold, on] of [[100, true], [350, true], [450, true], [450, false]]) {
       var w = field(5), g = w.g, M = w.MAT, p = g.peasants[0];

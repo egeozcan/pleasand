@@ -130,7 +130,7 @@ Harness.prototype.compile = function (expr) {
 Harness.prototype.get = function (path) { return this._eval(String(path)); };
 Harness.prototype.set = function (path, value) {
   var args = { path: String(path), value: value };
-  if (args.path === "VARIED_SEASONS" || args.path === "MIXED_SEEDS" || args.path === "SEASONAL_PLANTS" || args.path === "RAISED_BUILDINGS") args.before = this._eval(args.path);
+  if (args.path === "VARIED_SEASONS" || args.path === "MIXED_SEEDS" || args.path === "SEASONAL_PLANTS" || args.path === "RAISED_BUILDINGS" || args.path === "STORE_LIMITS") args.before = this._eval(args.path);
   this._op("set", args);
   return this._doSet(path, value);
 };
@@ -1270,7 +1270,11 @@ Harness.prototype.scenario = function () {
   if (version === 24 && raised) version = 25;
   var sundries = this._eval("typeof SUNDRIES !== 'undefined' && SUNDRIES");
   if (version === 25 && sundries) version = 26;
+  var switchStore = this.ops.find(o => o.op === "set" && o.args.path === "STORE_LIMITS");
+  var storeLimits = switchStore ? switchStore.args.before : this._eval("typeof STORE_LIMITS !== 'undefined' && STORE_LIMITS");
+  if (version === 26 && storeLimits) version = 27;
   var sc = { version: version, seed: this.seed, gw: this.gw, ticks: this.ticks, hash: this.hash(), ops: this.ops.slice(), picks: this.pick.map(function (q) { return q.name; }) };
+  if (version < 27 && storeLimits) sc.storeLimits = true;
   if (version < 25 && raised) sc.raisedBuildings = true;
   if (version < 26 && sundries) sc.sundries = true;
   if (version < 24 && seasonal) sc.seasonalPlants = true;
@@ -1444,6 +1448,8 @@ Harness.prototype.replay = function (sc, opts) {
   if (raised != null) this._eval("RAISED_BUILDINGS = " + (this._scVersion >= 25 || sc.raisedBuildings === true));
   var sundriesOn = this._eval("typeof SUNDRIES !== 'undefined' ? SUNDRIES : null");
   if (sundriesOn != null) this._eval("SUNDRIES = " + (this._scVersion >= 26 || sc.sundries === true));
+  var storeLimits = this._eval("typeof STORE_LIMITS !== 'undefined' ? STORE_LIMITS : null");
+  if (storeLimits != null) this._eval("STORE_LIMITS = " + (this._scVersion >= 27 || sc.storeLimits === true));
   var oldRoad = this._scVersion < 10 && this._eval("typeof TRADER_VISITS !== 'undefined' && TRADER_VISITS");
   if (oldRoad) this._eval("TRADER_VISITS = false");
   try {
@@ -1471,6 +1477,7 @@ Harness.prototype.replay = function (sc, opts) {
     if (hardy != null) this._eval("HARDY = " + hardy);
     if (curios != null) this._eval("CURIOS = " + curios);
     if (sundriesOn != null) this._eval("SUNDRIES = " + sundriesOn);
+    if (storeLimits != null) this._eval("STORE_LIMITS = " + storeLimits);
     if (varied != null) this._eval("VARIED_SEASONS = " + varied);
     if (mixed != null) this._eval("MIXED_SEEDS = " + mixed);
     if (seasonal != null) this._eval("SEASONAL_PLANTS = " + seasonal);
