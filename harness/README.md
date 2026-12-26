@@ -410,7 +410,14 @@ even if the ladder later comes down or the walker had an earlier stall on
 the ground. The totals count each walker once.
 Across the four there may be at most one starvation, no fatal
 fall, no one stuck on a tower and at most 25% more freezing deaths than
-with SKYWARD off. `--repin` writes the pins only after the full run passes.
+with SKYWARD off.
+
+Gate N schedules each one-screen village next to its control, alternating
+which side goes first. We add up the CPU time (user and system) of the
+36 worker processes on each side and also compare their elapsed times.
+Neither total may grow by more than 15%. Both measurements start just
+after opening the game and end after reading its final state.
+`--repin` writes the pins only after the full run passes.
 
 The food table pairs the same seed and dice draw with SKYWARD off and on.
 Every 1,200 ticks it counts edible grid cells per living villager, standing

@@ -334,8 +334,13 @@ function quick(jobs) {
    ------------------------------------------------------------------- */
 function fullSpecs() {
   var out = [], s, j;
+  /* Time each village beside its control. Alternate who starts first
+     so a change in machine load doesn't favour one side of gate N. */
+  for (j = 0; j < 3; j++) for (s = 1; s <= 12; s++) {
+    var first = (s + j) % 2 === 1;
+    for (var enabled of [first, !first]) out.push({ set: "one", seed: s, ticks: TICKS, on: enabled, jitter: j });
+  }
   for (var on = 1; on >= 0; on--) {
-    for (j = 0; j < 3; j++) for (s = 1; s <= 12; s++) out.push({ set: "one", seed: s, ticks: TICKS, on: !!on, jitter: j });
     for (s of [3, 5]) out.push({ set: "early", seed: s, ticks: TICKS, on: !!on, teach: 20000 });
     for (s of [3, 5, 7, 11]) out.push({ set: "wide", seed: s, ticks: 200000, gw: 1088, on: !!on });
     for (var preset of ["rich", "chaos"]) for (s = 1; s <= 6; s++) out.push({ set: preset, seed: s, ticks: TICKS, on: !!on, preset: preset });
@@ -427,9 +432,17 @@ function gates(rs) {
   var tcBad = tc.concat(tcOff).filter(function (r) { return r.threw || r.timeout || r.stop; });
   gate("M", !preBad.length && stP(true) <= stP(false) && !tcBad.length,
     preBad.length + " preset villages in trouble; stuck " + stP(true) + " against " + stP(false) + "; taught chaos failures " + tcBad.length);
-  /* N */
-  var msOn = sum(on, function (r) { return r.ms; }), msOff = sum(off, function (r) { return r.ms; }), open = Math.max.apply(null, on.map(function (r) { return r.maxOpen || 0; }));
-  gate("N", open <= 2 && msOn <= 1.15 * msOff, "at most " + open + " unfinished decks at once; cpu " + (msOn / 1000).toFixed(0) + "s against " + (msOff / 1000).toFixed(0) + "s");
+  /* N. Each village runs in its own process. Keep the elapsed-time
+     ceiling as well as checking how much CPU those processes used. */
+  var open = Math.max(...on.map(r => r.maxOpen));
+  var timed = complete && on.concat(off).every(r => Number.isSafeInteger(r.ms) && r.ms > 0 &&
+    Number.isSafeInteger(r.cpuMicros) && r.cpuMicros > 0);
+  var cpuOn = sum(on, r => r.cpuMicros), cpuOff = sum(off, r => r.cpuMicros);
+  var msOn = sum(on, r => r.ms), msOff = sum(off, r => r.ms);
+  gate("N", open <= 2 && timed && 100 * cpuOn <= 115 * cpuOff && 100 * msOn <= 115 * msOff,
+    "at most " + open + " unfinished decks at once; " + (timed ?
+      "CPU " + (cpuOn / 1e6).toFixed(0) + "s against " + (cpuOff / 1e6).toFixed(0) + "s, elapsed " +
+      (msOn / 1000).toFixed(0) + "s against " + (msOff / 1000).toFixed(0) + "s" : "incomplete timing comparison"));
   return G;
 }
 function table(rs) {

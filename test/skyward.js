@@ -297,6 +297,25 @@ module.exports = function (test, check, sim) {
     }
   });
 
+  test("skyward: gate N measures CPU and keeps the elapsed-time limit for all 36 pairs", () => {
+    let rows = [];
+    for (let seed = 1; seed <= 12; seed++) for (let jitter = 0; jitter < 3; jitter++) for (let on of [true, false]) {
+      let ms = on ? 115 : 100;
+      rows.push({ ...oneScreen(seed, jitter, on), maxOpen: 2, ms, cpuMicros: ms * 900 });
+    }
+    let gate = () => SKY.gates(rows).find(g => g.id === "N").ok;
+    check(gate(), "both totals exactly 15% above the control");
+    let first = rows[0];
+    for (let patch of [{ maxOpen: 3 }, { ms: 116 }, { cpuMicros: first.cpuMicros + 1 },
+        { ms: 0 }, { cpuMicros: undefined }, { cpuMicros: -1 }, { ticks: 110000 }]) {
+      rows[0] = { ...first, ...patch };
+      check(!gate(), "accepted " + JSON.stringify(patch));
+    }
+    rows[0] = first;
+    rows.pop();
+    check(!gate(), "missing control");
+  });
+
   test("skyward: gate K times finished decks and checks occupied homes against all four wide controls", () => {
     function wide(seed, on, causes = {}) {
       let r = oneScreen(seed, 0, on, causes);
