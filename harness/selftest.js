@@ -424,18 +424,20 @@ test("the return cart keeps its old date in version 16, and new errands replay",
   check(h.game.VILLAGE_PASTIMES && h.replay(sc).matches && h.g.trader?.id === visit, "new errands didn't replay");
 });
 
-test("the village replays before platforms, before paired towers and with today's plots", function () {
+test("a version 17 village plans no platform of its own, and a version 18 one replays its first", function () {
   var h = open({ seed: 3, gw: 272 });
   h.give(["masonry", "storey", "deck", "forest"]);
   h.step(3000);
   var decks = function () { return h.g.sites.filter(function (s) { return s.kind === "deck"; }).length; };
   var sc = h.scenario();
-  check(sc.version >= 30 && decks() === 1, "the skyward village planned no platform");
+  check(sc.version >= 18 && decks() === 1, "the skyward village planned no platform");
   var old = { ...sc, version: 17, hash: "f9c8bc35" };  /* recorded at 1c9c650 */
   check(h.replay(old).matches && decks() === 0, "the version 17 village changed");
+  check(h.game.SKYWARD, "an older replay changed the next game's rules");
+  check(sc.version >= 30, "missing paired tower rules");
   var single = { ...sc, version: 29, hash: "46deb6fe" };  /* recorded at 266a267 */
   check(h.replay(single).matches && decks() === 1, "the first ladder moved in the version 29 village");
-  check(h.game.SKYWARD && h.game.SKY_TOWERS, "an older replay changed the next game's rules");
+  check(h.game.SKY_TOWERS, "an older replay changed the way the next village plans its towers");
   check(h.replay(sc).matches && decks() === 1, "the skyward village didn't replay");
 });
 

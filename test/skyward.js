@@ -336,6 +336,25 @@ module.exports = function (test, check, sim) {
     }
   });
 
+  test("skyward: a crowded village gives a waiting platform idea a turn after one gap", () => {
+    let { w, g, p, q } = town();
+    for (let idea of w.IDEAS) g.know[idea.id] = "TEST";
+    delete g.know.deck;
+    g.peasants.push(q);
+    g.noPlotT = g.tick;
+    g.ideaT = 0;
+    p.wspark = "deck";
+    w.eval("wRand = () => 0.99");   /* miss the usual roll */
+    check(w.plReady(g) && w.sCrowded(g), "the village needs to be ready and short of housing");
+    g.readyT.deck = g.tick - w.I_GAP + 1;
+    check(!w.iEureka(g, p), "promoted the idea too early");
+    g.readyT.deck--;
+    w.eval("SKY_TOWERS = false");
+    check(!w.iEureka(g, p), "changed an older recording");
+    w.eval("SKY_TOWERS = true");
+    check(w.iEureka(g, p) && g.know.deck === p.name, "the waiting idea lost another roll");
+  });
+
   /* ---------------- the same village before the idea ---------------- */
 
   for (let seed of [1, 4, 7]) test("skyward: seed " + seed + " is the same village with the flag on and off, every 1500 ticks, until the idea", () => {
