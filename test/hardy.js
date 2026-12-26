@@ -535,6 +535,11 @@ module.exports = function (test, check, sim) {
     check(p.ash === cap && p.firewood === 3, "a leaver overfilled a neighbour's pocket: " + p.ash + " ash, " + p.firewood + " firewood");
   });
 
+  function furnace(w, stock, repair = false) {
+    return w.bNew(w.g, "furnace", null, [w.bE(w.g, 100, 111, w.MAT.STONE, 1)], [100, 111, 100, 111],
+      { done: !repair, repair, sx: 100, sy: 110, stock });
+  }
+
   test("hardy: a leaver and a furnace repair respect pockets with or without platforms", function () {
     for (var sky of [true, false]) for (var hardy of [true, false]) {
       var w = field(5, 2), g = w.g, [p, q] = g.peasants;
@@ -543,8 +548,7 @@ module.exports = function (test, check, sim) {
       w.sLeave(g, q);
       check(!q.sand && !q.powder && p.sand === (hardy ? 6 : 12) && p.powder === (hardy ? 4 : 4.5),
         "pockets after leaving: " + p.sand + " sand, " + p.powder + " charges");
-      var f = w.bNew(g, "furnace", null, [w.bE(g, 100, 111, w.MAT.STONE, 1)], [100, 111, 100, 111],
-        { repair: true, stock: { salt: 8, ash: 15 } });
+      var f = furnace(w, { salt: 8, ash: 15 }, true);
       p.salt = p.ash = 5;
       w.bFinish(g, f, p);
       check(f.done && !f.repair && !f.stock.salt && !f.stock.ash, "the repair did not finish and empty its pile");
@@ -555,8 +559,7 @@ module.exports = function (test, check, sim) {
   test("hardy: a hand-off during a trip to the furnace leaves the surplus in the store", function () {
     for (var [r, have, want, take] of [["salt", 11, 3, 1], ["ash", 12, 4, 0], ["glass", 10, 8, 2], ["iron", 20, 1.2, 1.2]]) {
       var w = field(5, 2), g = w.g, [p, q] = g.peasants;
-      var f = w.bNew(g, "furnace", null, [w.bE(g, 100, 111, w.MAT.STONE, 1)], [100, 111, 100, 111],
-        { done: true, sx: 100, sy: 110, stock: { [r]: 8 } });
+      var f = furnace(w, { [r]: 8 });
       p[r] = 0; q[r] = have;
       p.task = { kind: "store", site: f.id, what: r, want, t: 0 };
       w.sLeave(g, q);
