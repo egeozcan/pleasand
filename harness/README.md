@@ -463,7 +463,9 @@ const sc = h.scenario();       // { seed, ticks, hash, ops: [{at, op, args}] }
 h.replay(sc);                  // resets, replays, compares hashes
 ```
 Every harness action that changes the world (paint, heat, spawn, input,
-`set`) is recorded with the tick it happened on. Version 30 adds the shared
+`set`) is recorded with the tick it happened on. Version 31 gives a neighbour
+at a dead end the room upstairs before starting a plot behind the ladder.
+Version 30 adds the shared
 ground ladder and twin tower search, the garden and cane choices that
 supply them, and ways out through a dry door or a flooded lift.
 Version 29 allows one step onto

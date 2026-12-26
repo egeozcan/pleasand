@@ -1153,6 +1153,22 @@ module.exports = function (test, check, sim) {
     }
   });
 
+  test("skyward: at a dead end a neighbour takes the room upstairs before a plot behind the ladder", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, q, base } = town(d);
+      for (let y = 1; y < 111; y++) w.sandPlace(g, y * g.gw + (d < 0 ? base.xb + 2 : base.xa - 2), M.INERT);
+      g.peasants.push(q);
+      let behind = r => r?.join === base.id && r.grow === d;
+      w.eval("SKY_UPSTAIRS = false");
+      check(behind(w.plFind(g, base.cx, q)), "the version 30 village needs a reverse plot");
+      w.eval("SKY_UPSTAIRS = true");
+      check(w.plFind(g, base.cx, q)?.below === base.id, "missed the upstairs home");
+      check(behind(w.skyJoin(g, base.cx)), "lost the spare plot");
+      base.summit = true;
+      check(behind(w.plFind(g, base.cx, q)), "left the neighbour homeless when the stairs ran out");
+    }
+  });
+
   test("skyward: the village still runs a street up or down a short ladder where no level plot fits", () => {
     for (let down of [false, true]) {
       let { w, g, M, base } = town();
