@@ -70,3 +70,32 @@ headroom and the way across again when they arrive. The sand stays in place.
 Playing that same saved state under version 28 rules, Wolfgang starved at tick 88,991.
 Under version 29 he ate at 87,038, with 1,454 ticks still to go on the hook, and was alive
 at 89,600. The original death occurred at 88,753 under the older rules in the table.
+
+### Matched village surveys
+
+Each row combines the same 36 villages. Food/head is the mean across 1,800 surveys in each
+half, including surveys with no food. The remaining columns describe the second half, when
+all 16 original starvation deaths occurred. Stalks and ripe ears are village means. The last
+two columns give the share of surveys with no ripe ear anywhere and the share with at least
+one field being resown.
+
+| Rules | SKYWARD | Starved | Food/head through 60k | Food/head after 60k | Stalks | Ripe ears | No ripe ears | Resowing |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| #7 | Off | 6 | 6.06 | 1.34 | 8.60 | 3.75 | 32.5% | 71.2% |
+| #7 | On | 10 | 6.13 | 1.78 | 7.77 | 3.34 | 34.3% | 73.3% |
+| Version 29 | Off | 1 | 6.78 | 1.36 | 11.37 | 7.75 | 6.2% | 43.6% |
+| Version 29 | On | 0 | 6.79 | 1.29 | 10.67 | 7.14 | 5.4% | 53.4% |
+
+Food was distributed unevenly. A high average across valleys could coexist with an empty
+valley late in the season, as it did on seed 10. Several changes landed between #7 and the
+new measurements, including [winter food and farming](https://github.com/egeozcan/pleasand/commit/a4892c93699fa8a74a22cdeb99cd3abaff79aa6a).
+The starvation count was already zero on and one off before the ladder change. All 72 version 29
+runs matched their version 28 final hashes. The saved state above isolates what the new
+step does for a villager who can see food across a gap.
+
+The one death in the version 29 comparison was Kevin on seed 7, run 3, with SKYWARD off.
+He lived on a deck 148 columns from the nearer field. His final 100 samples were walking
+43, fishing 33, idle 13 and lookout 11. His last three surveys at ticks 99,600, 100,800
+and 102,000 found 0.43, 0.29 and 0.14 edible cells per head and 3, 2 and 1 ripe ears.
+The matched village with SKYWARD on had 0.83, 0.67 and 0.67 edible cells per head and
+5, 4 and 4 ripe ears. Kevin died at tick 102,414.
