@@ -12,3 +12,58 @@ Each village gets 120,000 ticks. Every 1,200 ticks we count cells that pass the 
 per living villager. Distance is horizontal, from home to the centre of the nearest field.
 A ready ear must be on a planted stalk and pass the food test. A field awaiting resowing can
 still carry ripe ears in other furrows.
+
+### The sixteen deaths in the original comparison
+
+I reran the merge of [#7](https://github.com/egeozcan/pleasand/pull/7) at `f853c24` with
+the food surveys alongside the existing checks. Seed 6, run 1 stopped at the old inventory
+check on both sides (tick 56,750 off and 57,189 on). For that pair only, I also ran a
+diagnostic copy that recorded the first failure and kept observing. Nobody starved in either
+continuation. The current soak still fails on any inventory violation.
+
+Each row covers the last 3,000 ticks of one life. The work column gives counts from 100
+observations, 30 ticks apart. “Eat” includes travelling to food and waiting for a way to reach it.
+The food column averages the two or three village surveys in the same window. Distance uses
+the last home before death. A deck can belong to the older building rules with SKYWARD off.
+
+| Seed/run | SKYWARD | Villager | Tick | Home, field distance | Food/head | Work samples |
+| --- | --- | --- | ---: | --- | ---: | --- |
+| 2/3 | Off | Agatha | 114218 | house, 19.5 | 2.17 | idle 36, walk 35, explore 15, admire 14 |
+| 2/3 | Off | King Doris | 114629 | storey, 32 | 1.81 | sleep 32, walk 28, admire 15, visit 13, idle 10, explore 2 |
+| 4/3 | Off | King Fergus | 117798 | deck, 97 | 0 | walk 32, lookout 22, fish 15, visit 14, idle 13, explore 4 |
+| 4/3 | Off | King Baldrick | 119475 | deck, 97 | 0 | walk 42, lookout 27, fish 14, visit 10, idle 7 |
+| 4/3 | On | Sir Ivy | 112495 | house, 23.5 | 0 | visit 48, walk 21, idle 16, explore 10, fish 5 |
+| 4/3 | On | Iris | 116543 | deck, 92 | 0 | walk 36, admire 27, explore 19, idle 12, build 3, trade 3 |
+| 7/3 | On | Wolfgang | 88753 | deck, 15 | 8.45 | eat 66, walk 34 |
+| 8/1 | Off | Gertrude | 109555 | none | 0.04 | explore 36, walk 22, idle 17, eat 13, build 12 |
+| 8/1 | On | Gertrude | 109555 | none | 0.04 | explore 36, walk 22, idle 17, eat 13, build 12 |
+| 10/1 | Off | Rosa | 108978 | house, 83 | 0 | fish 37, chop 36, walk 13, idle 13, build 1 |
+| 10/1 | On | Pip | 91050 | house, 21.5 | 0 | forage 31, trade 24, walk 16, build 13, fish 9, idle 7 |
+| 10/1 | On | Sir Gunther | 104303 | deck, 16 | 0 | walk 47, fish 25, forage 16, explore 7, build 5 |
+| 10/1 | On | King Kevin | 113191 | house, 83 | 0 | explore 28, fish 25, walk 18, lookout 14, idle 10, sleep 5 |
+| 10/2 | On | Gordon | 111307 | deck, 66 | 0 | fish 66, explore 23, walk 6, idle 5 |
+| 10/3 | On | Ted | 80473 | house, 131.5 | 0 | explore 42, sleep 22, idle 18, eat 11, walk 7 |
+| 11/1 | On | Chad | 110531 | house, 81 | 0.13 | walk 62, eat 22, idle 10, fish 6 |
+
+Seven of the ten victims with SKYWARD on had **zero** edible cells, ripe ears, stored grain,
+carried sheaves, fish or dried berries at every survey in that window. Five of those seven
+lived on seed 10. Only two of the ten spent even a quarter of those samples at a tower or
+on a tower job (Pip 58, Wolfgang 38). Gertrude died at the same tick with the same activities
+in both villages. These observations give little reason to keep hungry cutters from work.
+
+### Seed 7 and the blocked landing
+
+The distance difference is real. At the end of run 1, the five occupied deck houses with
+SKYWARD on were 144 or 171 columns from the nearer field. The storeys with it off were
+4 or 15 columns away. Nobody starved in that pair. The victim in run 3 lived just **15**
+columns from a field. Both of his last surveys found ten ripe ears.
+
+At tick 86,400, Wolfgang had 2,092 ticks left to wait for his hook. A cane bed had spilt
+one cell of sand onto the landing at (168, 122). The ladder led to no exit as far as the
+route search and the climber were concerned. Removing that one cell in a diagnostic copy
+let him eat. The game now lets climbers step onto the sand and back down, checking the
+headroom and the way across again when they arrive. The sand stays in place.
+
+Playing that same saved state under version 28 rules, Wolfgang starved at tick 88,991.
+Under version 29 he ate at 87,038, with 1,454 ticks still to go on the hook, and was alive
+at 89,600. The original death occurred at 88,753 under the older rules in the table.
