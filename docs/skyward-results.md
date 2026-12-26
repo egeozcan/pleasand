@@ -76,8 +76,8 @@ at 89,600. The original death occurred at 88,753 under the older rules in the ta
 Each row combines the same 36 villages. Food/head is the mean across 1,800 surveys in each
 half, including surveys with no food. The remaining columns describe the second half, when
 all 16 original starvation deaths occurred. Stalks and ripe ears are village means. The last
-two columns give the share of surveys with no ripe ear anywhere and the share with at least
-one field being resown.
+two columns give the share of surveys with no ripe ear in any surveyed field and the share
+with at least one field being resown.
 
 | Rules | SKYWARD | Starved | Food/head through 60k | Food/head after 60k | Stalks | Ripe ears | No ripe ears | Resowing |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -93,7 +93,7 @@ The starvation count was already zero on and one off before the ladder change. A
 runs matched their version 28 final hashes. The saved state above isolates what the new
 step does for a villager who can see food across a gap.
 
-The one death in the version 29 comparison was Kevin on seed 7, run 3, with SKYWARD off.
+The only starvation death in version 29 was Kevin on seed 7, run 3, with SKYWARD off.
 He lived on a deck 148 columns from the nearer field. His final 100 samples were walking
 43, fishing 33, idle 13 and lookout 11. His last three surveys at ticks 99,600, 100,800
 and 102,000 found 0.43, 0.29 and 0.14 edible cells per head and 3, 2 and 1 ripe ears.
