@@ -97,10 +97,10 @@ function plFoot(g: Game, x: number, y0: number, most: number, roof?: boolean, se
     /* A player can drive the posts and rungs through snow. The village waits for the thaw.
        Test each column here, including both halves of a leg on a street extension. */
     if (SKYWARD && SKY_PLANS && (g.know.deck || search?.ordered)) {
-      if (search?.ordered && (c === MAT.SNOW || c === MAT.PACKSNOW)) {
-        /* plTrim sets deeper rungs aside. A post reaches all the way down from the boards. */
-        if (!roof) most = Math.min(most, y - y0 + PL_DIG - 2);
-        continue;
+      if (search?.ordered) {
+        /* Count the cover over snow too. plTrim sets deeper rungs aside. Posts reach down from the boards. */
+        if (!roof && plCover(c)) most = Math.min(most, plDigLimit(y) - y0);
+        if (c === MAT.SNOW || c === MAT.PACKSNOW) continue;
       }
       if (skyFootBad(c)) return -1;
     }
@@ -159,14 +159,15 @@ function plPlan(g: Game, xa: number, W: number, d: number, inside: boolean, tops
        holds the deck up there, as a leg would). never further in: the deck past it would be a pocket, reached only by
        climbing up and stepping off the wrong way, and back down the hatch, for ever */
     cx = inside ? (d > 0 ? xb - 1 : xa + 1) : (d > 0 ? xb + 2 : xa - 2);
-    fy = plLadder(g, cx, P, d, !!inside, tops0);
+    var rungs = tops0?.ordered ? [] : null;
+    fy = plLadder(g, cx, P, d, !!inside, tops0, rungs);
     if (fy < 0) return null;
   }
   var legs = plLegs(g, xa, xb, P, d, inside ? [cx - 1, cx, cx + 1] : [], tops0);
   if (!legs) return null;
   var low = fy + 1;
   legs.forEach(function (L) { if (L.gy > low) low = L.gy; });
-  var r = { xa: xa, xb: xb, P: P, d: d, inside: !!inside, lad: cx, fy: fy, legs: legs,
+  var r = { xa: xa, xb: xb, P: P, d: d, inside: !!inside, lad: cx, fy: fy, rungs: rungs, legs: legs,
            hx0: hx0,
            box: [Math.min(xa, cx - 1), P, Math.max(xb, cx + 1), low - 1], tall: low - P };
   if (SKYWARD && g.know.deck && skyPlanBad(g, r)) return plWhy("no safe way to the ladder foot");
@@ -197,18 +198,18 @@ function plLegs(g: Game, xa, xb: number, P, d: number, rest, search?: PlatformSe
   }
   return legs;
 }
-/* a ladder up to row P with its middle column cx, from the deck end d: the row its climber stands at the foot of it, or
-   -1 */
-function plLadder(g: Game, cx: number, P: number, d: number, inside: boolean, search?: PlatformSearch) {
+/* A ladder up to row P with its middle column cx, from deck end d. Return its lowest rung or -1.
+   For an order, keep the bottom row in each column so a slope under snow still has three firm feet. */
+function plLadder(g: Game, cx: number, P: number, d: number, inside: boolean, search?: PlatformSearch, rungs?: number[]) {
   var k, y, fy = -1;
   for (k = -1; k <= 1; k++) {
     var f = plFoot(g, cx + k, P + (inside ? 1 : 0), PL_LAD, false, search);
     if (f < 0) return plWhy("no clear ladder and firm footing"), -1;
-    /* An order can uncover a slope under the snow. All three columns share the bottom rung. */
-    if (search?.ordered && k > -1 && f !== fy + 1) return plWhy("uneven ladder foot"), -1;
-    if (k <= 0) fy = f - 1;
+    if (k === 0 && !pSolid(g, cx, f)) return plWhy("ladder foot"), -1;
+    if (rungs) { rungs.push(f - 1); fy = Math.max(fy, f - 1); }
+    else if (k === 0) fy = f - 1;
   }
-  if (!pSolid(g, cx, fy + 1)) return plWhy("ladder foot"), -1;
+  if (rungs && fy - Math.min(...rungs) > PL_STEP) return plWhy("uneven ladder foot"), -1;
   for (y = P - 10; y < P; y++) for (k = -1; k <= 1; k++) if (!AIRY[pCell(g, cx + k, y)] || bMarked(g, cx + k, y)) return plWhy("ladder top"), -1;
   /* nowhere to step off on the way up but at the top: nobody's anything beside it, the whole way */
   for (var s = -1; s <= 1; s += 2) {
@@ -417,7 +418,11 @@ function plFrame(g: Game, r, W: number) {
   var xl = r.lad - 1;
   /* (rd: a rung buried in a heap, after a fire, is put back by somebody stood on the heap. drive: knocked in through
      the loose stuff, not dug out first: dug, it only slumps back into the hole, for ever) */
-  if (r.lad >= 0) for (y = r.fy; y >= r.P; y--) for (k = 0; k < 3; k++) { e = bE(g, xl + k, y, MAT.LADDER, PL_PH_LAD + Math.min(80, r.fy - y), k); e.rd = PL_DIG; e.drive = true; plan.push(e); }
+  if (r.lad >= 0) for (y = r.fy; y >= r.P; y--) for (k = 0; k < 3; k++) {
+    if (r.rungs && y > r.rungs[k]) continue;
+    e = bE(g, xl + k, y, MAT.LADDER, PL_PH_LAD + Math.min(80, r.fy - y), k);
+    e.rd = PL_DIG; e.drive = true; plan.push(e);
+  }
   /* the legs: lowered from the deck once it is down, a length at a time, each under the last, by somebody kneeling at
      the edge (rd: a leg is at most PL_LEG rows). so every cell of them, on the ground or on somebody's roof, is in reach
      from the deck: for a repair too */
@@ -641,6 +646,8 @@ function plStep(g: Game) {
   }
 }
 var PL_DIG = 10;   /* how far down a builder stood on a heap digs for a buried rung */
+function plCover(c: number) { return !AIRY[c] && c !== MAT.LADDER; }
+function plDigLimit(surface: number) { return surface + PL_DIG - 2; }
 function plTrim(g: Game, s: Site) {
   var gw = g.gw, cut = 0, k, e;
   /* (a rung left waiting is still waiting while what is over it is loose stuff, the rungs over it put back or not) */
@@ -652,7 +659,7 @@ function plTrim(g: Game, s: Site) {
   }
   for (var x = s.lad - 1; x <= s.lad + 1; x++) {
     var surf = -1, y, c;
-    for (y = s.P + 1; y <= s.fy + 1; y++) { c = g.m[y * gw + x]; if (!AIRY[c] && c !== MAT.LADDER) { surf = y; break; } }
+    for (y = s.P + 1; y <= s.fy + 1; y++) { c = g.m[y * gw + x]; if (plCover(c)) { surf = y; break; } }
     if (surf < 0 || surf > s.fy) continue;
     /* (a heap, loose, from there down to the old foot: not something hard in the way, nor an overhang) */
     var heap = true;
@@ -660,7 +667,7 @@ function plTrim(g: Game, s: Site) {
     if (!heap) continue;
     /* (dug down to, and put back, as far as a spade reaches: the rungs under that wait, while the heap is over them
        (bOk: off). when it goes, they are missing, and put back from the foot up, as ever) */
-    var deep = surf + PL_DIG - 2;
+    var deep = plDigLimit(surf);
     for (k = 0; k < s.plan.length; k++) {
       e = s.plan[k];
       if (e.v !== MAT.LADDER || e.i % gw !== x) continue;
