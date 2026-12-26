@@ -57,7 +57,7 @@ var P_ABSEIL_STILL = 45;   /* ticks an abseiler can hang without getting any low
 /* the parachute: too fast to open it above P_CHUTE_V, not worth it with less than P_CHUTE_H below,
    comes down at P_CHUTE_SINK under a good canopy, and does not open at all one time in P_CHUTE_FAIL */
 var P_CHUTE_V = 1.6, P_CHUTE_H = 30, P_CHUTE_SINK = 0.35, P_CHUTE_FAIL = 0.15;
-var P_CHUTE_FAIL_V = 2.8;  /* top speed with a failed chute */
+var P_CHUTE_FAIL_V = 2.8, P_CHUTE_FAIL_G = P_GRAV * 0.9;  /* top speed and acceleration with a failed chute */
 /* chores and mischief: hungry enough to go looking for food, bored enough to go and chop wood, bored enough
    to light something (if it is no bigger than P_LIGHT_MAX cells), and how many logs they can carry */
 var P_STARVE = 18000;   /* ticks of hunger that kill */
@@ -1919,7 +1919,7 @@ function pChute(g: Game, p: Peasant) {
     p.fallY = p.y;
   } else {
     /* a streamer: barely slows them down */
-    p.vy = Math.min(p.vy + P_GRAV * 0.9, P_CHUTE_FAIL_V);
+    p.vy = Math.min(p.vy + P_CHUTE_FAIL_G, P_CHUTE_FAIL_V);
     p.vx *= 0.97;
     if (p.sayT <= 0 && Math.random() < 0.05) pSay(g, p, "chutefail", true);
     /* cut it away and try the rope */

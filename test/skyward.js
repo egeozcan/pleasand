@@ -911,7 +911,7 @@ module.exports = function (test, check, sim) {
   function auditedSoak() {
     return SKY.fullSpecs().map(({ set, ...spec }) => {
       let r = oneScreen(spec.seed, spec.jitter || 0, spec.on);
-      return { ...r, set, spec: { ...r.spec, ...spec }, ticks: spec.ticks,
+      return { ...r, set, spec: { ...r.spec, ...spec }, ticks: spec.ticks, falls: 0,
         audit: { decks: 0, airDecks: 0, orphans: 0, overlap: 0, missing: 0, hanging4: 0, touch: 0, touchUnder: 0 } };
     });
   }
@@ -950,7 +950,14 @@ module.exports = function (test, check, sim) {
       let r = rows.find(r => r.set === set && r.spec.on && r.spec.seed === 6);
       r.falls = 1;
       check(!gate(), "overlooked a fall in " + set);
+      delete r.falls;
+      check(!gate(), "missing fall count in " + set);
       r.falls = 0;
+      for (let cause of ["fall", "chute"]) {
+        r.causes[cause] = 1;
+        check(!gate(), "overlooked " + cause + " in the death totals for " + set);
+        delete r.causes[cause];
+      }
     }
   });
 
@@ -1386,17 +1393,22 @@ module.exports = function (test, check, sim) {
   });
 
   test("skyward: keep the rope over a narrow bank if letting go would clear it", () => {
-    for (let d of [-1, 1]) for (let end of [52, 72]) {
+    for (let d of [-1, 1]) for (let [bank, end] of [["narrow", 52], ["shelf", 52], ["rungs", 41], ["wide", 72]]) {
       let { w, g, M, p, put, x, y } = swingGap(d);
       for (let j = 36; j <= end; j++) put(x + j * d, y + 7, M.STONE);
+      if (bank === "shelf") for (let j = 53; j <= 61; j++) put(x + j * d, 108, M.STONE);
+      if (bank === "rungs") {
+        for (let j = 42; j <= 61; j++) put(x + j * d, 76, M.INERT);
+        for (let j = 62; j <= 64; j++) put(x + j * d, 76, M.LADDER);
+      }
       check(w.pTrySwing(g, p, x, y), "could not start a swing");
       let lowered = false;
       for (let k = 0; k < 300 && (p.rope || p.jumping || p.chute || p.falling) && !p.dead; k++) {
         w.pStep(g, p);
         if (p.rope?.mode === "abseil") lowered = true;
       }
-      check(lowered === (end === 52), "wrong release over a bank ending at " + end);
-      check(!p.dead && p.y === y + 6 && (p.x - x) * d >= 36, "missed the far bank");
+      check(lowered === (bank !== "wide"), "wrong release over " + bank);
+      check(!p.dead && p.y === y + 6 && (p.x - x) * d >= 36, "missed " + bank);
     }
   });
 

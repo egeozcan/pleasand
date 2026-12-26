@@ -450,7 +450,8 @@ function gates(rs) {
   gate("L", eOn.length && eOn.every(function (r) { return r.decks >= 5 && r.floors >= 4; }) && eOn.every(function (r) { var o = eOff.filter(function (q) { return q.spec.seed === r.spec.seed; })[0]; return !o || c("freeze")(r) <= c("freeze")(o) + 2; }),
     eOn.map(function (r) { var o = eOff.filter(function (q) { return q.spec.seed === r.spec.seed; })[0] || {}; return "seed " + r.spec.seed + ": " + r.decks + " decks, " + r.floors + " floors, freezing " + c("freeze")(r) + " against " + c("freeze")(o); }).join("; "));
   /* M */
-  var trouble = r => r.stop || r.threw || r.timeout || (r.spec.on && r.falls);
+  var trouble = r => r.stop || r.threw || r.timeout ||
+    (r.spec.on && (r.falls !== 0 || r.causes?.fall || r.causes?.chute));
   var pre = rs.filter(r => r.set === "rich" || r.set === "chaos"), preBad = pre.filter(r => r.spec.on && trouble(r));
   var stP = function (o) { return sum(pre.filter(function (r) { return r.spec.on === o; }), function (r) { return (r.stuck || []).length; }); };
   var tc = pick("taught chaos", true), tcOff = pick("taught chaos", false);
