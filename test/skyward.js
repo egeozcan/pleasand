@@ -427,10 +427,11 @@ module.exports = function (test, check, sim) {
   }
 
   test("skyward: a CURSOR platform reaches firm ground through snow while the village waits", () => {
-    for (let snow of ["SNOW", "PACKSNOW", "EMPTY"]) for (let depth of [() => 1, x => x % 2 ? 1 : 2, () => 8]) {
+    for (let snow of ["SNOW", "PACKSNOW", "EMPTY"]) for (let depth of [() => 1, x => x % 2 ? 1 : 2, x => x % 2 ? 2 : 1, () => 8]) {
       let { w, g, M, s } = snowOrder(snow, depth), p = g.peasants[0];
       check(s?.commissioned && s.fy === 110 + Math.max(...[s.lad - 1, s.lad, s.lad + 1].map(depth)), "order did not find ground through " + snow + " " + w.PL_WHY);
-      check(g.m[s.fy * g.gw + s.lad] === M[snow], "planning cleared snow before construction");
+      for (let x = s.lad - 1; x <= s.lad + 1; x++)
+        check(g.m[(110 + depth(x)) * g.gw + x] === M[snow], "planning cleared snow before construction");
       /* RAISE would replace a rock in a rung's way. Let the builder choose and pay for each cell. */
       s.stock = { wood: s.plan.length };
       for (let k = 0; k < s.plan.length; k++) {
