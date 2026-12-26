@@ -11,6 +11,7 @@
 
 const H = require("../harness");
 const SKY = require("../harness/skyward.js");
+const foodSurvey = require("../harness/skyward-food.js");
 module.exports = function (test, check, sim) {
   function act(w, s, what) { w.curDo(w.g, "cur:" + what + ":s:" + s.id); }
   function finish(w, s) {
@@ -41,6 +42,79 @@ module.exports = function (test, check, sim) {
     return { w, g, M, p, q, z, base, house };
   }
   function decks(g) { return g.sites.filter(s => s.kind === "deck"); }
+  test("skyward: hunger traces cover the last 3000 ticks, with the work and home of the right victim", () => {
+    let { w, g, p, q, house } = town();
+    let watch = foodSurvey.watch(SKY.onTower), field = { id: 501, kind: "farm", cx: 250, plan: [] };
+    g.sites.push(field);
+    g.peasants.push(q);
+    let id = p.id;
+    for (let i = 0; i < 110; i++) {
+      g.tick += 30;
+      p.task = i < 10 ? { kind: "build" } : i < 85 ? { kind: "fish" } : { kind: "idea", job: "meal", sky: true };
+      q.task = { kind: "visit" };
+      watch.sample(w, g);
+    }
+    g.peasants = [q];
+    watch.sample(w, g);
+    let out = watch.finish([{ id: q.id, cause: "old" }, { id, tick: g.tick, name: p.name, cause: "starve" }]);
+    let victim = out.starved[0];
+    check(out.blame.length === 1 && out.blame[0] === 0.25, "gate E attribution changed");
+    check(out.starved.length === 1 && victim.id === id && victim.tasks.fish === 75 && victim.tasks.meal === 25 &&
+      !victim.tasks.build && !victim.tasks.visit, "wrong task window: " + JSON.stringify(victim));
+    check(victim.home === "deck" && victim.distance === 250 - house.cx, "lost the distance to the field");
+  });
+
+  test("skyward: the food survey counts edible ears, tracks resowing and leaves the village alone", () => {
+    let { w, g, M, p, q } = town(), watch = foodSurvey.watch(SKY.onTower);
+    g.peasants.push(q);
+    let i = 111 * g.gw + 190;
+    let farm = { id: 501, kind: "farm", cx: 190.5, plan: [{ i, v: M.CROP }, { i: i + 2, v: M.CROP }] };
+    g.sites.push(farm);
+    g.m[i] = g.m[i - g.gw] = M.WHEAT;
+    g.m[i + 2] = M.CROP;
+    q.home = 999;
+    watch.sample(w, g);
+    check(q.home === 999 && g.m[i] === M.WHEAT, "the survey repaired a home or picked a crop");
+    g.tick += 1200;
+    farm.sow = true;
+    g.m[i] = g.m[i - g.gw] = M.EMPTY;
+    watch.sample(w, g);
+    let food = watch.finish([]).food;
+    check(food.samples === 2 && food.perHead === 0.25 && food.stalks === 1.5 && food.ripe === 0.5 &&
+      food.resowing === 1 && food.bare === 1, JSON.stringify(food));
+  });
+
+  test("skyward: the food report pairs identical dice draws, identifies deaths and marks partial controls", () => {
+    let row = (jitter, on, perHead) => ({
+      set: "one", spec: { seed: 7, jitter, on, ticks: 120000 }, ticks: 120000, causes: {},
+      food: { samples: 100, perHead, stalks: 9, ripe: 4, resowing: 3, bare: 6, distance: null }
+    });
+    let r = row(2, true, 1.5);
+    r.starved = [{ name: "ANN", tick: 84000, home: "deck", distance: 161, tasks: { fish: 100 }, samples: 100, sky: 0 }];
+    let text = foodSurvey.report([r, { ...row(1, false, 9), ticks: 90000 }, row(2, false, 2.5), row(1, true, 4)]);
+    check(/7\/3 +2\.50.*1\.50/.test(text) && /7\/2 +incomplete +4\.00/.test(text), text);
+    check(/on ANN starved at 84000.*161 columns.*fish 100/.test(text), text);
+  });
+
+  test("skyward: gate D keeps the starvation ceiling and also checks all 36 matching controls", () => {
+    let rows = [];
+    for (let seed = 1; seed <= 12; seed++) for (let jitter = 0; jitter < 3; jitter++) for (let on of [true, false])
+      rows.push({ set: "one", spec: { seed, jitter, on, ticks: 120000 }, ticks: 120000, causes: {} });
+    let gate = () => SKY.gates(rows).find(g => g.id === "D").ok;
+    rows[0].causes = { starve: 2 };
+    rows[1].causes = { starve: 1, drown: 1 };
+    check(!gate(), "more starvation than the control, even though total deaths are level");
+    rows[1].causes.starve = rows[0].causes.starve = 10;
+    check(!gate(), "more than nine starved");
+    rows[0].causes.starve = 9;
+    check(gate(), "a complete comparison within both limits");
+    rows[1].ticks = 90000;
+    check(!gate(), "short control counted as a complete village");
+    rows[1].ticks = 120000;
+    rows[1].spec.seed = 2;
+    check(!gate(), "duplicate control took a missing one's place");
+  });
+
   /* a cane bed run on from the town's deck, finished */
   function bed(T) {
     let { w, g } = T, r = w.plFindJoin(g, T.base.cx, {});
