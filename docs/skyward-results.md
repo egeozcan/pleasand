@@ -265,3 +265,64 @@ of 258 floors accessible (47.7%). The same villages finished with air
 under a foot on 14 of 218 decks. All 14 gaps were under side rungs above
 sand. The separate early start on seed 3 ended with five, four and three
 empty rows under the three columns of the same ladder.
+
+### What the separate trials caught
+
+The first full run with only the sweep passed the one-screen checks on
+lives and stalls. In wide seed 3, six villagers drowned in one flooded
+gallery. A swimmer looking for air could see past a dry ladder in the
+shaft. The first run with only the repairs left air under just one of
+220 decks, but there was a fatal fall, two deaths from hunger against
+one in the controls, and seven people stuck on towers. We rejected both
+builds and replayed the failures.
+
+One builder kept taking the same short ladder down to boards still too
+high above the work. Others tried to descend a ladder whose side rails
+went farther down the bank than its middle. Builders now take the route
+across the boards or walk off the foot. A newcomer landed on a falling
+flake as high as an upstairs room and fell to her death. The game now
+checks what holds up a loose surface before putting someone there. A
+walker considering a hook climb also checks where a failed parachute
+could drift, including the space underneath the next deck.
+
+The swimmers can follow a clear route to a dry flight, dive under a
+flooded lintel or find the bank where the water gets shallow under a
+bridge. Meltwater on a washing line can cover a builder's head while
+both boots are dry. A walker short of air there can step into a dry
+doorway. Two villagers spent over 2,400 ticks each paddling across a
+flooded lift opening. The route now takes the ladder from beside the
+opening. These changes leave the breath and fall limits alone.
+
+In wide seed 7, a ground plot at the other end of the valley held up
+work through the thaw. A group of three near an existing cane bed can
+start an upstairs home after the distant plot has stood idle for two
+looks. The village must be fed, the two plots must be outside each
+other's hiring ranges and there can still be at most two open decks.
+The same movement and building rules apply throughout the comparison.
+
+### What the village maintains
+
+Every 300 ticks the village can clear settled snow from a finished
+ladder, the four rows over its head and the two boards on each side.
+A cane bed on its own waits until a pole is ready. A joined street
+or a higher floor needs the way kept clear even before the harvest.
+
+Every 600 ticks a fed village between deck jobs can open one repair.
+It follows each rail and each half of a post down through one to six
+empty rows to a dry, firm bank. A single row gets 1,200 ticks after
+building to settle. If the only cane bed is idle, that shallow repair
+can also wait for spring. A field, a reserved approach, water or
+unsupported sand can prevent a repair. In the erosion test a builder
+spends three units of wood on six braces and leaves the crop under the
+other half of the post alone. Two posts meeting in the same column
+now claim each brace once, including in an older saved village.
+
+We also tested the loss of a bank directly in a saved wide seed 3.
+At tick 100,199 we removed the unclaimed sand in columns 1,000 through
+1,007 and rows 139 through 142 underneath a finished post. Both copies
+started with the same four-row gap. With repairs enabled the village
+ordered eight braces for four units of wood at tick 100,200. The last
+brace went in at 102,502 and the deck was finished again at 102,503.
+At 112,000 both halves of the post still reached the bank. With repairs
+disabled one half still hung four rows clear. This deliberate cut is
+separate from the hands-off runs.

@@ -113,6 +113,31 @@ module.exports = function (test, check, sim) {
     }
   });
 
+  test("skyward: after the thaw take the lift down instead of paddling across its head", () => {
+    for (let d of [-1, 1]) {
+      let { w, g, M, p, put } = town(-1, 0);
+      stand(p, 160, 111);
+      check(w.mPlanTower(g, p), "no lookout");
+      finish(w, g.sites.at(-1));
+      check(w.mPlanLift(g, p), "no lift");
+      let lift = finish(w, g.sites.at(-1)), x = lift.col, y = lift.top - 1;
+      let down = () => w.navFind(g, x + d, y, (a, b) => a === x && b === lift.bot, x, lift.bot, 12000)?.[0].m;
+      check(down() === w.NAV_DROP, "lost the dry shortcut");
+      for (let a = x - 2; a <= x + 2; a++) for (let b = y; b >= y - 2; b--)
+        if (w.pCell(g, a, b) === M.EMPTY) put(a, b, M.WATER);
+      w.eval("SKY_SAFETY = false");
+      check(down() === w.NAV_DROP, "missing the old shortcut");
+      w.eval("SKY_SAFETY = true");
+      check(down() === w.NAV_LADDER, "tried to fall through the flooded shaft");
+      stand(p, x + d, y);
+      Object.assign(p, { dir: -d, hunger: 15000, ropeCD: 3000 });
+      put(x + 10 * d, 111, M.BREAD);
+      check(w.pFoodTask(g, p) && p.task.kind === "eat", "missed the loaf below");
+      for (let t = 0; t < 600 && p.hunger >= 15000 && !p.dead; t++) sim.step(w, 1);
+      check(!p.dead && p.hunger < 15000 && p.y === 111, "still at the head of the lift");
+    }
+  });
+
   test("skyward: builders cross the lower landing when the work is farther down", () => {
     for (let d of [-1, 1]) {
       let T = town(d), { w, g, M, base, p } = T;

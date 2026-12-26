@@ -253,14 +253,14 @@ function navLiftSurface(g: Game, x: number, y: number) {
   }
   return -1;
 }
-/* A walker cannot drop through a lift's top rung. With water over a
-   narrow hatch they paddle onto the far edge before they fall through.
-   Take the ladder from beside the opening in either case. */
+/* With water over a narrow hatch a walker paddles onto the far edge
+   before falling through. Take the ladder from beside the opening,
+   including at a lookout lift. Wide valleys always use the lift. */
 function navNoDrop(g: Game, x: number, y: number) {
   if (pCell(g, x, y + 1) !== MAT.LADDER || !g.know.deck) return false;
-  if (SKYWARD && SKY_SAFETY && WET[pCell(g, x, y)] && pGround(g, x - 1, y) &&
-      pGround(g, x + 1, y) && bDeckHead(g, x, y + 1)) return true;
-  if (!skyWide(g)) return false;
+  var wet = SKYWARD && SKY_SAFETY && WET[pCell(g, x, y)] && pGround(g, x - 1, y) && pGround(g, x + 1, y);
+  if (wet && bDeckHead(g, x, y + 1)) return true;
+  if (!skyWide(g) && !wet) return false;
   var lift = mLiftAt(g, x, y);
   return lift && lift.top === y + 1;
 }
