@@ -2071,6 +2071,9 @@ function drawBar(c, line, rd, season, preferState = false) {
   /* On a narrow touch screen the forecast and the cell under a finger
      can fill the bar. Give those two priority over the tool description. */
   var available = readoutRight - (PANEL + 5);
+  /* If a lid is melting under pressure, fit both percentages before cutting the line. */
+  if (iconOnly && c.measureText(rd).width > available)
+    rd = rd.replace("  straining ", " strain ").replace("  melting ", " melt ");
   if (rd && c.measureText(rd).width > available) {
     while (rd && c.measureText(rd + "...").width > available) rd = rd.slice(0, -1);
     rd += "...";

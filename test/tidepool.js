@@ -509,6 +509,10 @@ module.exports = function (test, check) {
       g.lat[i] = w.heatLat(g, i, w.HEAT_HI_L[v]) / 2;
       lines.length = 0; w.drawPanel(g, c);
       check(lines.some(s => s.includes("melting 50%")), "missing or wrong melt progress: " + lines);
+      g.prHot = [{ i, strain: w.PR_HOLD / 4 }];
+      lines.length = 0; w.drawPanel(g, c);
+      check(lines.some(s => /strain(ing)? 25% +melt(ing)? 50%/.test(s)), "hidden lid progress: " + lines);
+      delete g.prHot;
     }
     w.sandPlace(g, i, w.MAT.EMPTY); lines.length = 0; w.drawPanel(g, c);
     check(lines.includes("SUMMER > HARSH WINTER"), "did not restore the forecast");
