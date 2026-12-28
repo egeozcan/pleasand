@@ -132,6 +132,10 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
   def(MAT.TAR, 1.0, 0.05); def(MAT.ROAD, 1.0, 0.1);
   def(MAT.STINK, 0.5, 0.03);
   def(MAT.THERMITE, 1.5, 0.2); def(MAT.BURNTHERMITE, 1.5, 0.2, 2500);
+  /* tidepool.ts. a dry sponge and a drop trade places with a wet sponge and a pocket of air. */
+  def(MAT.CORAL, 2, 0.1); def(MAT.OYSTER, 2, 0.08); def(MAT.PEARL, 1, 0.08); def(MAT.SEAGLASS, 1.5, 0.1);
+  def(MAT.SPONGE, 1.5, 0.04); def(MAT.WETSPONGE, HEAT_C[MAT.SPONGE] + HEAT_C[MAT.WATER] - HEAT_C[MAT.EMPTY], 0.15);
+  def(MAT.KELP, 2.5, 0.06); def(MAT.BLOWHOLE, 2, 0.12); def(MAT.PUMICE, 2, 0.04);
 
   function hi(v: number, t: number, l: number) { HEAT_HI[v] = t; HEAT_HI_L[v] = l; }
   function lo(v: number, t: number, l: number) { HEAT_LO[v] = t; HEAT_LO_L[v] = l; }
@@ -191,6 +195,8 @@ LAVA_LO[MAT.GLASS] = 1150; LAVA_LO[MAT.METAL] = 1400;
   lo(MAT.INK, 0, 640); hi(MAT.INK, 100, 1200);
   hi(MAT.TAR, 480, 0); hi(MAT.ROAD, 450, 0);
   hi(MAT.SULFUR, 230, 0); hi(MAT.THERMITE, 500, 0);
+  hi(MAT.CORAL, 200, 0); hi(MAT.OYSTER, 200, 0); hi(MAT.PEARL, 800, 0); hi(MAT.SEAGLASS, 1400, 450);
+  hi(MAT.SPONGE, 220, 0); hi(MAT.KELP, 220, 0); hi(MAT.BLOWHOLE, 1150, 4500); hi(MAT.PUMICE, 1150, 4500);
 
   HEAT_SRC[MAT.FIRE] = 750; HEAT_SRC[MAT.EMBER] = 700; HEAT_SRC[MAT.TORCH] = 1000;
   HEAT_POW[MAT.FIRE] = 200; HEAT_POW[MAT.EMBER] = 40; HEAT_POW[MAT.TORCH] = 400;
@@ -275,6 +281,7 @@ var HEAT_HS = new Float32Array(NMAT), HEAT_HLAT = new Float32Array(NMAT);
   HEAT_HLAT[MAT.MUD] = HEAT_HLAT[MAT.STEAM] - HEAT_HI_L[MAT.MUD];
   /* (sundries.ts) ink is the same water, dyed: blooming and fading change nothing on the books */
   HEAT_HS[MAT.INK] = HEAT_HS[MAT.WATER]; HEAT_HLAT[MAT.INK] = HEAT_HLAT[MAT.WATER];
+  HEAT_HS[MAT.WETSPONGE] = HEAT_HS[MAT.WATER]; HEAT_HLAT[MAT.WETSPONGE] = HEAT_HLAT[MAT.WATER];
 })();
 function heatF(sh) { return 0.7 + (sh & 63) / 105; }
 function heatLat(g: Game, i: number, L) { return L * heatF(g.sh[i]); }
@@ -377,12 +384,14 @@ function heatUp(g: Game, i: number, v: number) {
     case MAT.ROCKSALT: m[i] = MAT.SALT; g.aux[i] = 0; return 0;
     case MAT.STONE: case MAT.GLASS: case MAT.METAL:
       m[i] = MAT.LAVA; g.aux[i] = v === MAT.STONE ? 0 : v; return 0;
+    case MAT.CORAL: case MAT.OYSTER: m[i] = MAT.STONE; g.aux[i] = 0; return 0;
+    case MAT.BLOWHOLE: case MAT.PUMICE:
     case MAT.RUBBLE: case MAT.BRICK: case MAT.CONCRETE: case MAT.FIREBRICK: case MAT.MOONROCK: m[i] = MAT.LAVA; g.aux[i] = 0; return 0;
-    case MAT.STAINED: m[i] = MAT.LAVA; g.aux[i] = MAT.GLASS; return 0;
+    case MAT.SEAGLASS: case MAT.STAINED: m[i] = MAT.LAVA; g.aux[i] = MAT.GLASS; return 0;
     case MAT.MORTAR: m[i] = MAT.CONCRETE; g.aux[i] = 0; g.vy[i] = 0; return 0;
     case MAT.ORE: case MAT.GIRDER: case MAT.VALVE: m[i] = MAT.LAVA; g.aux[i] = MAT.METAL; return 0;
     case MAT.COAL: m[i] = MAT.EMBER; g.aux[i] = 1; return 0;
-    case MAT.SAND: case MAT.SOIL: m[i] = MAT.GLASS; g.aux[i] = 0; g.score++; return 0;
+    case MAT.PEARL: case MAT.SAND: case MAT.SOIL: m[i] = MAT.GLASS; g.aux[i] = 0; g.score++; return 0;
     case MAT.WOOD: case MAT.PLANK: case MAT.DOOR: case MAT.LADDER: case MAT.STAIRS: case MAT.TRESTLE: case MAT.GRATE: case MAT.KINDLING: m[i] = MAT.EMBER; g.aux[i] = 0; return 0;
     case MAT.ACID: m[i] = MAT.SMOKE; g.aux[i] = 0; return 0;
     case MAT.GAS: case MAT.SPORES: m[i] = MAT.FIRE; g.sh[i] = SAND_CLEAN; g.aux[i] = 0; g.fx.whoosh++; return 0;
@@ -1261,8 +1270,9 @@ function heatTaken(g: Game, j: number) {
   return true;
 }
 function heatVacate(g: Game, j: number) {
-  /* (mud and foam carry water's melting heat on their books: taken away, it goes with them. curios.ts) */
-  if (g.m[j] === MAT.MUD || g.m[j] === MAT.FOAM || g.hm[j] === MAT.MUD || g.hm[j] === MAT.FOAM) { heatVanish(g, j); return; }
+  /* Water's melting heat goes with the material taken away. */
+  if (g.m[j] === MAT.MUD || g.m[j] === MAT.FOAM || g.m[j] === MAT.WETSPONGE ||
+      g.hm[j] === MAT.MUD || g.hm[j] === MAT.FOAM || g.hm[j] === MAT.WETSPONGE) { heatVanish(g, j); return; }
   if (!heatTaken(g, j)) { g.m[j] = MAT.EMPTY; heatSync(g, j); }
 }
 function heatVanish(g: Game, j: number) {

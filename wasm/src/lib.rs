@@ -146,6 +146,17 @@ const STINK: u8 = 99;
 const THERMITE: u8 = 100;
 const BURNSULFUR: u8 = 101;
 const BURNTHERMITE: u8 = 102;
+const CORAL: u8 = 103;
+const OYSTER: u8 = 104;
+const PEARL: u8 = 105;
+const SEAGLASS: u8 = 106;
+/* Dry sponge (107) and kelp (109) use the ordinary leaf rules and the JS beat. */
+const WETSPONGE: u8 = 108;
+const BLOWHOLE: u8 = 110;
+const PUMICE: u8 = 111;
+/* tidepool.ts. A travelling pulse followed by two beats of fading light. */
+const TIDE_REACH: u8 = 32;
+const TIDE_REST: u8 = 42;
 /* sundries.ts SUN_SULFUR_BURN, SUN_THERMITE_BURN: how long each burns, in its own turns */
 const SULFUR_BURN: u8 = 180;
 const THERMITE_BURN: u8 = 90;
@@ -163,8 +174,8 @@ fn plant_tip(a: u8) -> bool {
 }
 
 /* how many kinds of thing this port knows the rules of */
-const KNOWN_MATS: i32 = BURNTHERMITE as i32 + 1;
-const ABI: i32 = 15;
+const KNOWN_MATS: i32 = PUMICE as i32 + 1;
+const ABI: i32 = 16;
 const FIRE_CAP: usize = 4096;
 static mut FIRE_BUF: [i32; FIRE_CAP] = [0; FIRE_CAP];
 
@@ -849,12 +860,17 @@ fn heat_up(g: &G, i: i32, v: u8) -> f64 {
             g.aux.s(i, if v == STONE { 0 } else { v });
             0.0
         }
-        RUBBLE | BRICK | CONCRETE | FIREBRICK | MOONROCK => {
+        CORAL | OYSTER => {
+            m.s(i, STONE);
+            g.aux.s(i, 0);
+            0.0
+        }
+        BLOWHOLE | PUMICE | RUBBLE | BRICK | CONCRETE | FIREBRICK | MOONROCK => {
             m.s(i, LAVA);
             g.aux.s(i, 0);
             0.0
         }
-        STAINED => {
+        SEAGLASS | STAINED => {
             m.s(i, LAVA);
             g.aux.s(i, GLASS);
             0.0
@@ -875,7 +891,7 @@ fn heat_up(g: &G, i: i32, v: u8) -> f64 {
             g.aux.s(i, 1);
             0.0
         }
-        SAND | SOIL => {
+        PEARL | SAND | SOIL => {
             m.s(i, GLASS);
             g.aux.s(i, 0);
             score(C_SCORE);
@@ -6043,7 +6059,8 @@ fn liquid(g: &G, i: i32, x: i32, y: i32) {
             }
             let t = m.g(j);
             let mut p = 0.0;
-            if t == STONE || t == RUBBLE || t == BRICK || t == ORE || t == COAL || t == CONCRETE || t == FIREBRICK || t == MOONROCK || t == ROAD {
+            if t == STONE || t == RUBBLE || t == BRICK || t == ORE || t == COAL || t == CONCRETE || t == FIREBRICK || t == MOONROCK || t == ROAD
+                || matches!(t, CORAL | BLOWHOLE | PUMICE) {
                 p = 0.006;
             } else if t == METAL || t == GIRDER || t == VALVE {
                 p = 0.003;
@@ -6060,12 +6077,12 @@ fn liquid(g: &G, i: i32, x: i32, y: i32) {
                 || t == FOAM
                 || t == PACKSNOW
                 || t == MORTAR
-                || matches!(t, FLOUR | DOUGH | BREAD | SUGAR | CANDY | PEPPER | SULFUR | THERMITE)
+                || matches!(t, FLOUR | DOUGH | BREAD | SUGAR | CANDY | PEPPER | SULFUR | THERMITE | OYSTER | PEARL | WETSPONGE)
             {
                 p = 0.04;
             }
             if p != 0.0 && rnd() < p {
-                if t == MUD || t == FOAM {
+                if t == MUD || t == FOAM || t == WETSPONGE {
                     heat_vanish(g, j);
                 } else {
                     g.lat.s(j, 0.0);
@@ -6452,7 +6469,7 @@ fn turn(g: &G, i: i32, x: i32, y: i32, v: u8) {
             fall(g, i, x, y, v);
         }
         SAND | ASH | GUNPOWDER | SALT | SEED | PIP | SNOW | LITTER | SOAP | FOAM | MUD => powder(g, i, x, y),
-        SUGAR | SULFUR | THERMITE | DOUGH | BREAD => powder(g, i, x, y),
+        SUGAR | SULFUR | THERMITE | DOUGH | BREAD | PEARL | PUMICE => powder(g, i, x, y),
         FIREWORK | NUKE | BLASTGUM | POPSEED => unsafe { js_turn(i, x, y, v as i32) },
         STINK => stink(g, i, x, y),
         FLOUR => flour(g, i, x, y),
@@ -7577,6 +7594,16 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                 let a = aux.g(i);
                 let c = if (a & 7) < 1 || (a & 7) > 6 { 3 } else { (a & 7) as usize };
                 px.s(i, unsafe { *INKP.get_unchecked(((c - 1) * 8 + ((a >> 3) & 7) as usize) * 256 + s as usize) });
+            } else if v == PEARL {
+                px.s(i, if ((x * 7 + y * 13 + flick) & 31) < 2 { 0xffffffff } else { pal(v, s) });
+            } else if v == SEAGLASS && aux.g(i) != 0 && (aux.g(i) <= TIDE_REACH || aux.g(i) >= TIDE_REST - 1) {
+                /* tideLit and tideLight (tidepool.ts) */
+                let a = aux.g(i);
+                let light = lit(PEARL, s);
+                let c = if a <= TIDE_REACH { light } else { blend32(pal(v, s), light, if a == TIDE_REST { 0.7 } else { 0.35 }) };
+                px.s(i, c);
+                gp.s(i, c);
+                hot += 1;
             } else if v == BURNSULFUR || v == BURNTHERMITE {
                 /* (sundries.ts) a flicker, by the shade and the clock */
                 let c = pal(v, (s + flick) & 3);
@@ -8044,10 +8071,10 @@ pub extern "C" fn sim_find(start: u32, kind: u32) -> i32 {
         -1
     }
 }
-/* the meadow's beat looks at the meadow, the curios and four of the sundries (meadow.ts MEADOW_SKIP: sundries.ts) */
+/* The tide pool also takes a turn on the meadow's beat. See MEADOW_SKIP in sundries.ts. */
 #[inline(always)]
 fn meadow_skip(v: u8) -> bool {
-    v >= FLOUR && !matches!(v, FLOUR | DOUGH | INK | TAR)
+    (FLOUR..=BURNTHERMITE).contains(&v) && !matches!(v, FLOUR | DOUGH | INK | TAR)
 }
 #[cfg(target_feature = "simd128")]
 #[inline(always)]
@@ -8055,7 +8082,7 @@ fn meadow_hit(v: v128) -> v128 {
     let lo = v128_and(u8x16_ge(v, u8x16_splat(BREADBERRY)), u8x16_lt(v, u8x16_splat(FLOUR)));
     let some = v128_or(v128_or(i8x16_eq(v, u8x16_splat(FLOUR)), i8x16_eq(v, u8x16_splat(DOUGH))),
                        v128_or(i8x16_eq(v, u8x16_splat(INK)), i8x16_eq(v, u8x16_splat(TAR))));
-    v128_or(lo, some)
+    v128_or(v128_or(lo, some), u8x16_ge(v, u8x16_splat(CORAL)))
 }
 /* scan live g.m for FIRE or EMBER cells into FIRE_BUF in row-major order; returns count (0..=FIRE_CAP) or -1 on overflow */
 #[no_mangle]

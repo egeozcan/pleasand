@@ -234,6 +234,23 @@ var BRUSH_ICONS = (function () {
        ["hhhhhhhh", "bbbbbbbb", ".bbbbbs.", "..bbs...", "..bbs...", "...bs...", "...bs...", "....a..."]);
   tile(MAT.ROAD, "#5c5c62", "#3a3a3e", "#222226", "#f0c840",
        ["........", "........", "........", "hhhhhhhh", "bbbbbbbb", "baabbaab", "bbbbbbbb", "ssssssss"]);
+  /* (tidepool.ts) */
+  tile(MAT.CORAL, "#ffb18e", "#fc5262", "#be3352", "#fff3c8",
+       ["...a..a.", "a..h..h.", "h..b.bba", "bh.bbs.h", ".bbs..ab", "a..bhbs.", "hbbbs...", "...bs..."]);
+  tile(MAT.OYSTER, "#c79eea", "#9274cd", "#423478", "#fff7e2",
+       ["..hhhh..", ".hbbbbh.", "hbs..sbh", "bs.aa.sb", "ss.aa.ss", "hbbbbbbh", ".shbbhs.", "..ssss.."]);
+  tile(MAT.PEARL, "#ffffff", "#faefff", "#aa8ad2", "#78e4ee",
+       ["......h.", "...a.hhh", "..hbb.h.", ".hhbbbs.", ".hbbbbs.", ".abbass.", "..asss..", "........"]);
+  tile(MAT.SEAGLASS, "#b0ffdd", "#56baac", "#2d6d7f", "#ffefaf",
+       ["....hh..", "..hhbbh.", ".hbbbbs.", ".hbbass.", ".hbabbs.", "haabbbs.", ".bbsss..", ".ss....."]);
+  tile(MAT.SPONGE, "#ffdb6c", "#f3bf37", "#9e5421", "#25c6c2",
+       [".hhhhhh.", "hhbhsbhb", "hbsbbbbb", "hbbbbsbb", "hbbbsbbs", ".ssssss.", "..a..a..", "..a....."]);
+  tile(MAT.KELP, "#c8ff90", "#53ae5e", "#247454", "#8fffea",
+       ["...a....", "...a..h.", ".h..hbb.", ".bb.bs..", "..bbs.hh", ".h.bsbb.", "hbbsbs..", "..sbs..."]);
+  tile(MAT.BLOWHOLE, "#e0fdff", "#65748b", "#36365a", "#40bfff",
+       ["..h..h..", ".h.aa.h.", "a..aa..a", "...ha...", "..baab..", ".bbsbbb.", "bbbsbbbs", "bsssssss"]);
+  tile(MAT.PUMICE, "#ebd0b1", "#c18e78", "#674f58", "#61cdff",
+       ["........", "..hhhb..", ".hbbsbh.", "hbsbbbbs", "bbbsbsbs", ".bssssb.", "aa..aa..", "..aa..aa"]);
   tile(MAT.WOOD, "#ffce79", "#ba6c3e", "#764332", "#804123",
        [".....bb.", "...bbhbs", ".bbhhbbs", "hhbbbbbs", "bbhbbss.", "hahbss..", "hbhss...", "sbs....."]);
   tile(MAT.PLANT, "#bcef70", "#60b94e", "#288650", "#325c3a",
@@ -596,6 +613,7 @@ function sandDab(g: Game, cx: number, cy: number, v: number, solid: boolean) {
     if (g.m[j] === MAT.INERT && v !== MAT.EMPTY) continue;   /* only erasing moves it */
     if (!pour) {
       if ((v === MAT.STAINED || v === MAT.BLASTGUM) && g.m[j] === v) continue;   /* keep pane colours and burning fuses */
+      if (tideIs(v) && (g.m[j] === v || (v === MAT.SPONGE && g.m[j] === MAT.WETSPONGE))) continue;
       sandPlace(g, j, v);
       if (v === MAT.STAINED) g.aux[j] = irnd(3);   /* (a pane of its own colour to a grain) */
     }
@@ -628,12 +646,14 @@ MAT_NAME[MAT.CONCRETE] = "CONCRETE"; MAT_NAME[MAT.STAINED] = "STAINED GLASS"; MA
 MAT_NAME[MAT.FOAM] = "FOAM"; MAT_NAME[MAT.FUMES] = "QUICKSILVER FUMES"; MAT_NAME[MAT.SPORES] = "GIGGLE SPORES";   /* (earned: curios.ts) */
 MAT_NAME[MAT.DOUGH] = "DOUGH"; MAT_NAME[MAT.BREAD] = "BREAD"; MAT_NAME[MAT.CARAMEL] = "CARAMEL"; MAT_NAME[MAT.CANDY] = "CANDY";
 MAT_NAME[MAT.STINK] = "SULFUR STINK"; MAT_NAME[MAT.BURNSULFUR] = "BURNING SULFUR"; MAT_NAME[MAT.BURNTHERMITE] = "BURNING THERMITE";   /* (made: sundries.ts) */
+MAT_NAME[MAT.WETSPONGE] = "WET SPONGE";
 /* a cell partway through melting, boiling or setting says so */
 var MAT_UP = [], MAT_DOWN = [];
 MAT_UP[MAT.WATER] = MAT_UP[MAT.SALTWATER] = MAT_UP[MAT.FIZZ] = MAT_UP[MAT.FOAM] = "boiling"; MAT_UP[MAT.MUD] = "drying"; MAT_UP[MAT.ICE] = MAT_UP[MAT.SNOW] = MAT_UP[MAT.PACKSNOW] = "melting";
 MAT_UP[MAT.RUBBLE] = MAT_UP[MAT.STONE] = MAT_UP[MAT.GLASS] = MAT_UP[MAT.METAL] = MAT_UP[MAT.ORE] = MAT_UP[MAT.BRICK] = MAT_UP[MAT.GIRDER] = MAT_UP[MAT.VALVE] = "melting";
 MAT_UP[MAT.CONCRETE] = MAT_UP[MAT.STAINED] = MAT_UP[MAT.FIREBRICK] = MAT_UP[MAT.MOONROCK] = "melting"; MAT_UP[MAT.SAND] = MAT_UP[MAT.SOIL] = "fusing"; MAT_UP[MAT.ACID] = "boiling";
 MAT_UP[MAT.INK] = "boiling"; MAT_UP[MAT.BREAD] = "toasting";   /* (sundries.ts) */
+MAT_UP[MAT.SEAGLASS] = MAT_UP[MAT.BLOWHOLE] = MAT_UP[MAT.PUMICE] = "melting";
 MAT_DOWN[MAT.INK] = "freezing";
 MAT_DOWN[MAT.WATER] = MAT_DOWN[MAT.SALTWATER] = MAT_DOWN[MAT.FIZZ] = MAT_DOWN[MAT.FOAM] = "freezing"; MAT_DOWN[MAT.STEAM] = "condensing"; MAT_DOWN[MAT.LAVA] = "setting";
 function cellReadout(g: Game, j: number) {
@@ -652,6 +672,7 @@ function cellReadout(g: Game, j: number) {
   else if (v === MAT.PIP) s += "  needs wet earth and room";
   if (curiosIs(v)) s += curiosReadout(g, j, v);
   if (sundriesIs(v)) s += sundriesReadout(g, j, v);
+  if (tideIs(v)) s += tideReadout(g, j, v);
   if (v === MAT.BLASTGUM) s += g.aux[j] ? "  lit · " + (Math.ceil(g.aux[j] / 6) / 10).toFixed(1) + "s" : "  sticks · light with fire";
   if (v === MAT.POPSEED) s += g.aux[j] ? "  swelling!" : "  dry · add water";
   if (v === MAT.HONEY || v === MAT.FIZZ) {
@@ -747,6 +768,7 @@ function sandEyedrop(g: Game) {
   else if (v === MAT.FOAM) v = MAT.SOAP;
   else if (v === MAT.FUMES) v = MAT.QUICKSILVER;
   else if (v === MAT.SPORES) v = MAT.PUFFBALL;
+  else if (v === MAT.WETSPONGE) v = MAT.SPONGE;
   /* (the sundries: dough and bread are flour's, caramel and candy sugar's, stink sulfur's, the burning ones their own.
      ink: its colour is the next stroke's. sundries.ts) */
   else if (v === MAT.DOUGH || v === MAT.BREAD) v = MAT.FLOUR;
@@ -796,7 +818,7 @@ var BRUSH_MENU: BrushRow[] = (function () {
   var menu: BrushRow[] = [], section = "", y = ROW0, groupHeight = 14;
   function heading(name: string) { section = name; y += 12; }
   function row(k: number, group = 0) {
-    var h = group ? groupHeight : 12;
+    var h = group ? groupHeight : 11;
     menu.push({ k, group, y, h, section });
     y += h; section = "";
   }
@@ -820,6 +842,7 @@ var BRUSH_MENU: BrushRow[] = (function () {
   heading("LIFE");
   brush("PEASANT"); brush("DUCK");
   group(4, "PLANTS", ["PLANT", "SEED", "BREADBERRY", "BALM", "BRIAR", "MATCHRUSH", "FRAMECANE", "HONEYBELL", "RAINCUP", "SPRINGMOSS", "GLOWCAP", "PUFFBALL", "LEAPOD", "SKIFF", "DUET", "SPLITCAP"]);
+  group(9, "TIDE POOL", TIDE_POOL.map(v => MAT_NAME[v]));
   heading("ELEMENTS");
   brush("SAND"); brush("WATER");
   group(5, "POWDERS", ["GUNPOWDER", "BLASTGUM", "POPSEED", "ASH", "SALT", "SOAP", "MUD", "SULFUR", "THERMITE",
@@ -1329,6 +1352,10 @@ function drawWorld(g: Game, all?) {
         gp[i] = SAND_PAL[v][((x + y + (flick >> 2)) & 7) < 4 ? 0 : 3]; hot++;
       } else if (v === MAT.INK) {
         px[i] = inkColour(g.aux[i], sh[i]);   /* (sundries.ts) */
+      } else if (v === MAT.PEARL) {
+        px[i] = ((x * 7 + y * 13 + flick) & 31) < 2 ? 0xffffffff : SAND_PAL[v][sh[i]];
+      } else if (v === MAT.SEAGLASS && tideLit(g.aux[i])) {
+        px[i] = gp[i] = tideLight(g.aux[i], sh[i]); hot++;
       } else if (v === MAT.BURNSULFUR || v === MAT.BURNTHERMITE) {
         /* a flicker, by the shade and the clock (sundries.ts) */
         px[i] = gp[i] = SAND_PAL[v][(sh[i] + flick) & 3]; hot++;
@@ -1893,13 +1920,18 @@ function drawPanel(g: Game, c) {
   else if (inMore && mh < 0) line = BRUSH_GROUPS[g.moreOpen].title + "  pick a brush or press Esc to close";
   else if (g.mx < PANEL && hov < 0 && !tui) line = tipLine(g);
   else if (g.camNote > g.t) line = "G  nobody lives here. this is the middle of the valley";
-  else if (hov < 0 && mh < 0 && !tui && !(g.mx >= PANEL && g.my >= MAP_Y) && (cl = sundriesBanner(g.t))) line = cl;   /* (a new brush to try: sundries.ts) */
+  else if (hov < 0 && mh < 0 && !tui && !tideIs(info.m) && !(g.mx >= PANEL && g.my >= MAP_Y) && (cl = sundriesBanner(g.t))) line = cl;   /* (a new brush to try: sundries.ts) */
   else if (g.mx >= PANEL && ((g.my >= MAP_Y && g.my < BAR_Y) || g.stripDrag)) line = tui ? "THE VALLEY  drag it to look along. or two fingers on the field. VILLAGE goes home" : "THE VALLEY  drag to look along it. swipe sideways, Shift-wheel or \u2190/\u2192. G goes home";
   else line = info.name + "  " + (SUNDRIES && info.m === MAT.INK && !info.tool ? "next stroke: " + INK_NAMES[inkComing(g)] + ". " : "") + info.desc;   /* (sundries.ts) */
   /* what is under the cursor, and how hot it is, on the right (over the strip: what is along there) */
   var rd = TUI.open && tui ? "" : inPlay(g) && !hp && !hd && !cart ? cellReadout(g, cellAt(g)) : (g.mx >= PANEL && g.my >= MAP_Y && g.my < BAR_Y ? stripReadout(g, stripCol(g, g.mx)) : "");
   var season = seasonStatus(g);
-  if (info.tool === "pump" && pumpGuides(g) && !tb && !row && !hot && !handle && !blueprintActive()) {
+  if (tui && !TUI.open && tideIs(info.m) && TUI.hintUntil > g.t && !blueprintActive()) {
+    /* No hover on a phone. Show the whole recipe until the next tap. */
+    drawFieldHint(g, c, info.desc, 3);
+    line = info.name;
+    rd = "";
+  } else if (info.tool === "pump" && pumpGuides(g) && !tb && !row && !hot && !handle && !blueprintActive()) {
     var prompt = pumpPrompt(g);
     c.font = "bold 7px " + UI_FONT;
     var space = VW - PANEL - c.measureText(season.name).width - season.icon.width - 30;
@@ -1907,16 +1939,19 @@ function drawPanel(g: Game, c) {
       line = prompt;
       if (c.measureText(line + rd).width + 8 > space) rd = "";
     } else {
-      var lines = curWrap(prompt, Math.floor((VW - PANEL - 20) / 5.5), 2);
-      var captionEnd = PLAY_B - (g.thermal ? 19 : g.debug ? 12 : 0);
-      if (g.curCard?.y > PLAY_B - 100) captionEnd = Math.min(captionEnd, g.curCard.y);
-      var y = captionEnd - lines.length * 12 - 6;
-      rct(c, PANEL + 4, y, VW - PANEL - 8, lines.length * 12 + 3, "#080f1cee");
-      for (var s of lines) { txt(c, s, PANEL + 9, y + 11, 9, "#ffda69", "left", true); y += 12; }
+      drawFieldHint(g, c, prompt, 2);
       line = "PUMP";
     }
   }
   uiCached(c, "bar", line + "\u0001" + rd + "\u0001" + season.name + VW, PANEL, BAR_Y, VW - PANEL, BAR_H, function (c) { drawBar(c, line, rd, season); });
+}
+function drawFieldHint(g: Game, c, prompt: string, rows: number) {
+  var lines = curWrap(prompt, Math.floor((VW - PANEL - 20) / 5.5), rows);
+  var captionEnd = PLAY_B - (g.thermal ? 19 : g.debug ? 12 : 0);
+  if (g.curCard?.y > PLAY_B - 100) captionEnd = Math.min(captionEnd, g.curCard.y);
+  var y = captionEnd - lines.length * 12 - 6;
+  rct(c, PANEL + 4, y, VW - PANEL - 8, lines.length * 12 + 3, "#080f1cee");
+  for (var s of lines) { txt(c, s, PANEL + 9, y + 11, 9, "#ffda69", "left", true); y += 12; }
 }
 function drawPanelPicker(g: Game, c, hovered: BrushRow) {
   rct(c, 0, PLAY_Y, PANEL - 1, VH - PLAY_Y, "#0a0d16");
@@ -1924,7 +1959,7 @@ function drawPanelPicker(g: Game, c, hovered: BrushRow) {
   for (var row of BRUSH_MENU) {
     if (row.section) brushHeading(c, row.section, 5, row.y - 3, PANEL - 6);
     var sel = brushSelected(row, g.sel), fun = brushTool(row.k), pk = PICK[sel ? g.sel : row.k];
-    var open = row.group && g.moreOpen === row.group, ry = row.y + (row.h - ROWH) / 2;
+    var open = row.group && g.moreOpen === row.group, ry = row.y + ((row.h - ROWH) >> 1);
     if (sel || open || row === hovered || row.group) {
       var fill = sel ? (fun && !row.group ? "#5a3a14" : "#2a3d5e") : (open || row === hovered ? "#17202f" : "#101826");
       rct(c, 2, row.y + 1, PANEL - (open ? 2 : 5), row.h - 2, fill);

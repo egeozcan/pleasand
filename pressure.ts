@@ -59,6 +59,8 @@ var PR_S = new Float32Array(NMAT).fill(Infinity);
         MAT.FLOUR, MAT.DOUGH, MAT.BREAD, MAT.SUGAR, MAT.PEPPER, MAT.SULFUR, MAT.THERMITE]);   /* (sundries.ts: as sand) */
   s(0.5, [MAT.LINEN]); s(1.5, [MAT.LAMP, MAT.TURF]); s(2, [MAT.ICE]); s(2.5, [MAT.RUBBLE, MAT.PACKSNOW, MAT.GLASS, MAT.STAINED, MAT.CANDY]);
   s(6, [MAT.ROAD]);   /* (candy breaks as glass does, road holds as stone: sundries.ts) */
+  s(1, [MAT.SPONGE, MAT.WETSPONGE, MAT.KELP, MAT.PEARL, MAT.PUMICE]);
+  s(2.5, [MAT.CORAL, MAT.OYSTER, MAT.SEAGLASS]); s(6, [MAT.BLOWHOLE]);
   s(3, [MAT.WOOD, MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.TRESTLE, MAT.GRATE]);
   s(4, [MAT.GOLD]); s(5, [MAT.BRICK, MAT.FIREBRICK, MAT.MOONROCK]); s(6, [MAT.STONE, MAT.COAL, MAT.ORE, MAT.ROCKSALT]);
   s(9, [MAT.METAL, MAT.GIRDER, MAT.VALVE]);   /* (a valve with no air beyond it is only iron) */

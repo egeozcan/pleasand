@@ -411,7 +411,8 @@ function meadowStepCell(g: Game, i: number, echoes: number[], rushes: number[]) 
   if (v < MAT.BREADBERRY) return;
   if (v === MAT.PIP) { if (!plantWinter(g)) meadowPip(g, i); return; }
   if (curiosIs(v)) { if (CURIOS) curiosNote(i); return; }   /* (their turn comes after: curios.ts) */
-  if (v >= MAT.FLOUR) { if (SUNDRIES && !MEADOW_SKIP[v]) sundriesNote(i); return; }   /* (and so do these: sundries.ts) */
+  if (tideIs(v)) { tideNote(i); return; }
+  if (sundriesIs(v)) { if (SUNDRIES && !MEADOW_SKIP[v]) sundriesNote(i); return; }   /* (and so do these: sundries.ts) */
   if (!meadowPlant(v)) return;
   var age = aux[i], root = meadowRoot(g, i);
   if (root < 0 || (age < MEADOW_STEM && !meadowGround(g, i)) || meadowStressed(g, i, root)) {

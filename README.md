@@ -19,6 +19,11 @@ move; fire and salt turn it back to sand; wet sand next to it greens over, and f
 painted on the ground is a grass fire waiting to happen: set one end alight and watch it go. To lift a patch of it,
 pick **Hand** under **Tools**.
 
+Open **Life → Tide Pool** and drop a Pearl on a line of Sea Glass. Run
+the other end to a wet Sponge. A few seconds later, it rains indoors.
+There are [three little machines to try](#the-tide-pool), including one
+that makes dough with oysters.
+
 Open **Plants** and draw **Honeybell** along a bare bank. Draw **Breadberry** over the
 same line. Give them five seconds, then pour a little water on the first gold bell.
 Watch the flash run along the row. The bells drip honey and the fruit turns red.
@@ -1140,7 +1145,8 @@ see `harness/README.md`) say whether the two still agree.
   An arrow opens a group. Hover over it on desktop to see the contents in the bottom bar.
   Pick a brush or press **Esc** to close. Shortcuts work with the groups closed.
   - **Tools** has Cursor, Hand and Erase.
-  - **Life** has Peasant, Duck and **Plants** (Plant, Seed, eleven meadow brushes, Springmoss, Glowcap and Puffball).
+  - **Life** has Peasant, Duck, **Plants** (Plant, Seed, eleven meadow brushes, Springmoss, Glowcap and Puffball)
+    and **Tide Pool** (Coral, Oyster, Pearl, Sea Glass, Sponge, Kelp, Blowhole and Pumice).
   - **Elements** has Sand, Water, **Powders** (gunpowder, blastgum, popseed, ash, salt, soap, mud, sulfur
     and thermite, and under **Pantry** flour, sugar and pepper),
     **Fluids** (oil, salt water, honey, fizz, acid, gas, wet concrete, quicksilver, ink and tar),
@@ -1222,6 +1228,56 @@ Grabbing a racer or scaring it into flight takes it out of the running.
 Pick a finalist and choose **Rematch**. Give the flock a clear path to
 the flag. Once everyone lines up there, they race back to the start.
 **Stop** calls off a race and **New race** lets you choose fresh rivals.
+
+## The tide pool
+
+Pick **Life → Tide Pool**. On a phone, start with **All Brushes**. Hover
+over a brush for a hint, or tap one to see the recipe. A size 1 brush is
+three cells across. For finer work, draw in **Plans**.
+
+To try a finished experiment, download one of the blueprint files below.
+Choose **Plans → Import**, select the file, then **Place in valley**.
+Aim in empty sky, **Stamp** once and choose **Done**. If the game was
+paused, press **Play**.
+
+### [Pearl Mill](docs/tide-pool/pearl-mill.blueprint.json)
+
+Watch the purple **Oysters** on the left. Keep sand and water touching
+the same shell for two seconds and it blushes, flashes and turns a grain
+into a **Pearl**. A little sand on top works too, up to three grains deep.
+Fresh or salt water will do.
+
+The pearls light the **Sea Glass** under them. Follow the white wave to
+the yellow **Sponges** on the right. Each cell takes in one drop of fresh
+water from above or the side and turns turquoise. The light squeezes the
+water out into the flour below. Watch for dough. Cut the strand in the
+middle and the next wave stops at the gap.
+
+Try a strand of your own, up to 32 cells long. Join the corners edge to
+edge. A spoonful of **Ink** lights it too. Stain a pearl with ink to send
+the same colour over and over. Drain the dish and sprinkle **Soap** on
+the pearl to get white light back. To squeeze a sponge by hand, drop
+**Sand** on it or warm it to 50°C. Leave an empty space below the pad.
+
+### [Fountain Garden](docs/tide-pool/fountain-garden.blueprint.json)
+
+Plant a dab of **Coral** low in a bowl of salt water. A pale tip can climb
+up to twelve cells through brine. A glass partition stops a branch.
+Fresh water does too.
+
+The green **Kelp** next door lifts fresh water from the bottom of its
+stem to the air above it. Draw straight up from the water, at most
+sixteen cells. Watch the bright band climb. The **Blowhole** in the
+last pool turns the drop above it into rising fizz. Look for the
+golden speck of honey riding the spray. Try a low roof over it.
+
+### [Pumice Roadworks](docs/tide-pool/pumice-roadworks.blueprint.json)
+
+The pale grains of **Pumice** float. Pour a thin layer of **Oil** across
+the pool. Each grain takes one drop of oil down with it, leaving rubble
+and tar on the sand. Let them settle. With a wide **Heat** brush, give
+the bottom a short tap or two. Tar at 80–300°C sets into **Road** where
+it touches sand. Leave some sand showing between the lumps of rubble.
 
 ## Blueprints
 
@@ -1407,6 +1463,7 @@ flowing and sand will start falling when time resumes.
 - `gardens.ts` handles planting at ground level and on kitchen garden floors
 - `meadow.ts` grows meadow plants, carries the ring between bells and handles picking, cutting and winter dormancy
 - `blossoms.ts` guides leaping pips, little sails, singing pairs and rolling caps to their new roots
+- `tidepool.ts` grows coral, makes and dyes pearls, carries light through sea glass and moves water through pads, wicks and vents
 - `heat.ts`: temperature: conduction, convection, melting, boiling, freezing and burning points, and how hot things look
 - `pressure.ts`: steam shut in, and what it does about it: pots that rattle, strain and burst, safety valves that sing, and water pushed up a pipe
 - `peasants.ts`: the villagers, what they say, how they die, and how they are drawn
