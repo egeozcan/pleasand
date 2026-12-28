@@ -1366,6 +1366,13 @@ function sandFloat(g: Game, i: number, x: number, y: number) {
   return false;
 }
 
+/* Resting grains and pools still roll for the moves they skipped. A bare
+   Math.random() with no result gets dropped from the production build.
+   Call the current generator explicitly to keep the JS and wasm dice in step. */
+function sandRestRolls(count: number) {
+  while (count-- > 0) Math.random.call(Math);
+}
+
 /* sand, ash, gunpowder, salt, seeds, fireworks, nukes: fall, slide off piles, sink */
 function sandPowder(g: Game, i: number, x: number, y: number) {
   var m = g.m, v = m[i], j, t, nx, ny, dd, sp, gw, r;
@@ -1375,7 +1382,7 @@ function sandPowder(g: Game, i: number, x: number, y: number) {
     gw = g.gw; r = v << MAT_SHIFT; j = i + gw;
     if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) &&
         (x === 0 || SAND_CANT[r | m[j - 1]]) && (x === gw - 1 || SAND_CANT[r | m[j + 1]])) {
-      g.vy[i] = 0; Math.random(); return;
+      g.vy[i] = 0; sandRestRolls(1); return;
     }
   }
   if (v === MAT.GUNPOWDER) {
@@ -1529,7 +1536,7 @@ function sandLiquid(g: Game, i: number, x: number, y: number) {
     if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) &&
         (x === 0 || (SAND_NOFLOW[r | m[j - 1]] && SAND_NOFLOW[r | m[i - 1]])) &&
         (x === gw - 1 || (SAND_NOFLOW[r | m[j + 1]] && SAND_NOFLOW[r | m[i + 1]]))) {
-      g.vy[i] = 0; Math.random(); Math.random(); Math.random();
+      g.vy[i] = 0; sandRestRolls(3);
       if (y > 0 && m[i - gw] === MAT.EMPTY) sandPressureCandidate(g, i);
       return;
     }
@@ -1889,13 +1896,13 @@ function sandStepJs(g: Game) {
           if (st[i] === T) continue;
           if (REST_KIND[v] === 1) {
             if (y + 1 < gh) { r = v << MAT_SHIFT; j = i + gw;
-              if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) && (x === 0 || SAND_CANT[r | m[j - 1]]) && (x === gw - 1 || SAND_CANT[r | m[j + 1]])) { vy[i] = 0; Math.random(); continue; } }
+              if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) && (x === 0 || SAND_CANT[r | m[j - 1]]) && (x === gw - 1 || SAND_CANT[r | m[j + 1]])) { vy[i] = 0; sandRestRolls(1); continue; } }
           } else if (REST_KIND[v] === 2 && LIQUID[v]) {
             if (y + 1 < gh) { r = v << MAT_SHIFT; j = i + gw;
               if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) &&
                   (x === 0 || (SAND_NOFLOW[r | m[j - 1]] && SAND_NOFLOW[r | m[i - 1]])) &&
                   (x === gw - 1 || (SAND_NOFLOW[r | m[j + 1]] && SAND_NOFLOW[r | m[i + 1]]))) {
-                vy[i] = 0; Math.random(); Math.random(); Math.random();
+                vy[i] = 0; sandRestRolls(3);
                 if (y > 0 && m[i - gw] === MAT.EMPTY) sandPressureCandidate(g, i);
                 continue;
               } }
@@ -1920,13 +1927,13 @@ function sandStepJs(g: Game) {
           if (st[i] === T) continue;
           if (REST_KIND[v] === 1) {
             if (y + 1 < gh) { r = v << MAT_SHIFT; j = i + gw;
-              if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) && (x === 0 || SAND_CANT[r | m[j - 1]]) && (x === gw - 1 || SAND_CANT[r | m[j + 1]])) { vy[i] = 0; Math.random(); continue; } }
+              if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) && (x === 0 || SAND_CANT[r | m[j - 1]]) && (x === gw - 1 || SAND_CANT[r | m[j + 1]])) { vy[i] = 0; sandRestRolls(1); continue; } }
           } else if (REST_KIND[v] === 2 && LIQUID[v]) {
             if (y + 1 < gh) { r = v << MAT_SHIFT; j = i + gw;
               if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) &&
                   (x === 0 || (SAND_NOFLOW[r | m[j - 1]] && SAND_NOFLOW[r | m[i - 1]])) &&
                   (x === gw - 1 || (SAND_NOFLOW[r | m[j + 1]] && SAND_NOFLOW[r | m[i + 1]]))) {
-                vy[i] = 0; Math.random(); Math.random(); Math.random();
+                vy[i] = 0; sandRestRolls(3);
                 if (y > 0 && m[i - gw] === MAT.EMPTY) sandPressureCandidate(g, i);
                 continue;
               } }

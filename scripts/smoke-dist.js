@@ -287,6 +287,40 @@ async function checkBlueprints(cdp, sid, relayOnly) {
   });
 }
 
+/* Run a saved Pearl Mill on the built page. The production optimiser can remove
+   unused random draws even when the source and WebAssembly pass every test. */
+async function checkTidePool(cdp, sid, modeName) {
+  var h = require("../harness").open({ seed: 7, gw: 272 }), w = h.game;
+  h.key("c"); h.g.peasants = []; h.g.ducks = [];
+  for (var [name, x] of [["pearl-mill", 65], ["fountain-garden", 105], ["pumice-roadworks", 145]]) {
+    var file = path.join(ROOT, "docs/tide-pool", name + ".blueprint.json");
+    var plan = w.blueprintImport(fs.readFileSync(file, "utf8"));
+    var error = w.blueprintStamp(h.g, w.blueprintInk(plan), { x, y: 45 }, true);
+    if (error) throw Error(error);
+  }
+  h.step(300); h.g.paused = 1;
+  async function resume(text) {
+    var g = PLEASAND.game(), drop = new Event("drop");
+    drop.dataTransfer = { files: [new File([text], "tide-pool.json")] };
+    window.dispatchEvent(drop);
+    for (var n = 0; n < 120 && !(g.paused && g.tick === 300); n++) await new Promise(requestAnimationFrame);
+    if (!g.paused || g.tick !== 300) throw Error("Tide Pool save did not load");
+    for (var i = 0; i < 60; i++) {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "." }));
+      window.dispatchEvent(new KeyboardEvent("keyup", { key: "." }));
+    }
+    return { tick: g.tick, grid: String(g.m), next: Math.random() };
+  }
+  var result = await cdp.send("Runtime.evaluate", {
+    expression: "(" + resume + ")(" + JSON.stringify(JSON.stringify(h.saveDoc())) + ")", awaitPromise: true, returnByValue: true
+  }, sid);
+  if (result.exceptionDetails) throw Error(result.exceptionDetails.exception.description);
+  for (var i = 0; i < 60; i++) h.key(".");
+  var actual = result.result.value;
+  if (actual.tick !== h.g.tick || actual.grid !== String(h.g.m) || actual.next !== h.eval("Math.random()"))
+    throw Error(modeName + ": Tide Pool cells or random sequence diverged at tick " + actual.tick);
+}
+
 async function runMode(cdp, url, modeName, expect) {
   var t = await cdp.send("Target.createTarget", { url: "about:blank" });
   var att = await cdp.send("Target.attachToTarget", { targetId: t.targetId, flatten: true });
@@ -356,6 +390,7 @@ async function runMode(cdp, url, modeName, expect) {
     if (expect.blueprints && width === expect.sizes[0][0]) await checkBlueprints(cdp, sid);
     if (expect.blueprints || modeName === "offline load") await checkBlueprints(cdp, sid, true);
   }
+  if (modeName === "default" || modeName === "2d+js") await checkTidePool(cdp, sid, modeName);
   await cdp.send("Target.closeTarget", { targetId: t.targetId });
   if (errors.length) throw new Error(modeName + ": browser errors: " + errors.join("; "));
   if (warnings.length) throw new Error(modeName + ": browser warnings: " + warnings.join("; "));

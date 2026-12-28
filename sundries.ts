@@ -54,7 +54,7 @@ function sundriesAtRest(g: Game, i: number, x: number, y: number, v: number) {
   var m = g.m, gw = g.gw, r = v << MAT_SHIFT, j = i + gw;
   if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) &&
       (x === 0 || SAND_CANT[r | m[j - 1]]) && (x === gw - 1 || SAND_CANT[r | m[j + 1]])) {
-    g.vy[i] = 0; Math.random(); return true;
+    g.vy[i] = 0; sandRestRolls(1); return true;
   }
   return false;
 }
