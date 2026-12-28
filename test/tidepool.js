@@ -348,6 +348,19 @@ module.exports = function (test, check) {
     check(h.at(120, 30) === M.STEAM, "blast left the stored water in the books");
   });
 
+  test("tidepool: villagers keep fires clear of kelp and dry sponge, and the cursor agrees", function () {
+    var h = pool(false), g = h.g, w = h.game, p = { x: 35, y: 70 };
+    h.place(40, 70, "WOOD");
+    for (var v of ["KELP", "SPONGE", "WETSPONGE"]) {
+      h.fill(41, 70, w.P_LIGHT_MAX, 1, v);
+      h.fill(130, 71, 21, 1, v);
+      var burns = v !== "WETSPONGE";
+      check(!!w.pSafeToLight(g, p, 40, 70) === !burns, "wrong fire clearance beside " + v);
+      check(w.pCampGround(g, { x: 135, y: 70 }, 140, 70, false, true) === !burns, "wrong camp clearance on " + v);
+      check(!!w.curBurnable(g, { plan: [{ i: h.i(41, 70) }] }).length === burns, "wrong burn option on " + v);
+    }
+  });
+
   experiment("a steam burst sends the drops in a wet lid flying with the sponge", (h, g, M, w) => {
     h.fill(19, 30, 9, 7, "INERT"); h.fill(20, 31, 7, 5, "STEAM"); h.fill(20, 30, 7, 1, "WETSPONGE");
     for (var y = 31; y < 36; y++) for (var x = 20; x < 27; x++) g.T[h.i(x, y)] = 550;
