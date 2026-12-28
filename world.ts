@@ -1741,7 +1741,11 @@ function sandStatic(g: Game, i: number, x: number, y: number) {
         if (t !== MAT.EMPTY && t !== MAT.CLONER && t !== MAT.FAUCET && t !== MAT.DRAIN && t !== MAT.STONE &&
             t !== MAT.WOOD && t !== MAT.GLASS && t !== MAT.EMBER && t !== MAT.TORCH && t !== MAT.FLOWER && t !== MAT.METAL &&
             t !== MAT.INERT && (t < MAT.PLANK || t === MAT.HONEY || t === MAT.FIZZ || t === MAT.SOAP || t === MAT.MUD || t === MAT.QUICKSILVER ||
-                                CLONE_EXTRA[t])) { g.aux[i] = t; break; }
+                                CLONE_EXTRA[t])) {
+          g.aux[i] = t;
+          if (t === MAT.PEARL) g.sh[i] &= ~7;   /* the checkerboard previews a fresh, undyed grain */
+          break;
+        }
       }
     } else if (Math.random() < (a === MAT.NUKE ? 0.004 : 0.35)) {
       j = sandNb(g, x, y, irnd(4));

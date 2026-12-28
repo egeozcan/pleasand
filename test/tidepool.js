@@ -252,6 +252,17 @@ module.exports = function (test, check) {
     for (var x = 161; x <= 167; x += 2) check(h.at(x, 71) === M.WETSPONGE, "disconnected dispenser lost a drop");
   });
 
+  experiment("warm pumice and oil keep their heat when they turn to rubble and tar", (h, g, M, w) => {
+    h.step(1);
+    h.place(20, 25, "PUMICE"); h.place(21, 25, "OIL");
+    var i = h.i(20, 25), j = i + 1;
+    g.T[i] = 60; g.T[j] = 70;
+    var q = w.heatQ(g, i) + w.heatQ(g, j);
+    w.meadowStep(g); w.tidePoolStep(g);
+    check(g.m[i] === M.RUBBLE && g.m[j] === M.TAR && g.T[j] > 70, "expected warmer tar after the change in heat capacity");
+    check(Math.abs(w.heatQ(g, i) + w.heatQ(g, j) - q) < 0.001, "heat changed during the oil reaction");
+  });
+
   experiment("Pumice Roadworks floats, trades one drop of oil for tar and paves the hot bed", (h, g, M) => {
     h.plan("pumice-roadworks", 85, 75); h.step(90);
     var grains = h.count(M.PUMICE);
@@ -325,15 +336,19 @@ module.exports = function (test, check) {
     check(w.sandFling(g, left, -0.1, -0.4) && (g.ps[g.np - 1] & 7) === 3, "lost the dye in flight");
   });
 
-  experiment("cloners copy loose grains, with white pearls, and cannot copy a dispenser", (h, g, M) => {
+  experiment("cloners copy loose grains, with white pearls, and cannot copy a dispenser", (h, g, M, w) => {
     [M.PEARL, M.PUMICE, M.WETSPONGE, M.BLOWHOLE].forEach((v, n) => {
       var x = 20 + 20 * n;
       h.fill(x - 2, 60, 5, 1, "GLASS"); h.place(x, 60, "CLONER"); h.place(x, 59, v);
     });
+    var cloner = h.i(20, 60);
+    g.sh[cloner] = 44;   /* orange if mistaken for dye */
     g.sh[h.i(20, 59)] |= 6; h.step(90);
     check(h.count(M.PEARL) > 1 && h.count(M.PUMICE) > 1, "missing loose grains");
     check(g.m.every((v, i) => v !== M.PEARL || i === h.i(20, 59) || !(g.sh[i] & 7)), "the cloner made free dye");
     check(!g.aux[h.i(60, 60)] && !g.aux[h.i(80, 60)], "the cloner learned a machine");
+    g.t = 0.125; w.drawWorld(g, true);   /* checkerboard showing the output */
+    check(g.px[cloner] === w.SAND_PAL[M.PEARL][g.sh[cloner] & ~7], "the cloner promised a coloured pearl");
   });
 
   test("tidepool: both pictures agree on the glint, travelling colour, fading light and rest (wasm)", function () {
