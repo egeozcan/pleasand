@@ -352,6 +352,12 @@ module.exports = function (test, check) {
     w.heatVacate(g, h.i(100, 30)); w.heatStep(g);
     changes.forEach(([name, v], k) => check(h.at(20 + k * 5, 30) === v, "wrong transition for " + name));
     check(g.aux[h.i(35, 30)] === M.GLASS && !g.aux[h.i(50, 30)], "wrong molten material");
+    for (var [x, solid] of [[35, M.GLASS], [50, M.STONE], [55, M.STONE]]) {
+      var j = h.i(x, 30);
+      g.T[j] = w.LAVA_LO[solid];
+      g.lat[j] = -w.heatLat(g, j, w.HEAT_HI_L[solid]) / 2;
+      check(/setting 50%/.test(h.read(x, 30)), "wrong cooling progress for " + h.read(x, 30));
+    }
     check(h.at(100, 30) === M.EMPTY && g.T[h.i(100, 30)] < 30, "wet pad left a burn");
     w.sandBoom(g, h.i(119, 30), 3, 1);
     check(h.at(120, 30) === M.STEAM, "blast left the stored water in the books");
@@ -486,10 +492,11 @@ module.exports = function (test, check) {
     c.fillText = (s, x, y) => { if (y === w.BAR_Y + 10) lines.push(s); };
     w.drawPanel(g, c);
     check(lines.includes(w.cellReadout(g, i)) && lines.some(s => s.includes("blocked below")), "hidden condition: " + lines);
-    for (var v of [w.MAT.PUMICE, w.MAT.BLOWHOLE, w.MAT.SEAGLASS]) {
-      w.sandPlace(g, i, v); g.T[i] = w.HEAT_HI[v]; g.lat[i] = w.HEAT_HI_L[v] / 2;
+    for (var shade of [0, 63]) for (var v of [w.MAT.PUMICE, w.MAT.BLOWHOLE, w.MAT.SEAGLASS]) {
+      w.sandPlace(g, i, v); g.T[i] = w.HEAT_HI[v]; g.sh[i] = shade;
+      g.lat[i] = w.heatLat(g, i, w.HEAT_HI_L[v]) / 2;
       lines.length = 0; w.drawPanel(g, c);
-      check(lines.some(s => s.includes("melting 50%")), "hidden phase change: " + lines);
+      check(lines.some(s => s.includes("melting 50%")), "missing or wrong melt progress: " + lines);
     }
     w.sandPlace(g, i, w.MAT.EMPTY); lines.length = 0; w.drawPanel(g, c);
     check(lines.includes("SUMMER > HARSH WINTER"), "did not restore the forecast");

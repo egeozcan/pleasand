@@ -687,10 +687,11 @@ function cellReadout(g: Game, j: number) {
   var hotW = prHotAt(g, j);
   if (hotW) s += hotW.strain > 0 ? "  straining " + Math.min(99, Math.round(hotW.strain / PR_HOLD * 100)) + "%" : "  rattling";
   else if (v === MAT.VALVE && prVenting(g, j)) s += "  venting";
-  if (e > 0 && MAT_UP[v]) s += "  " + MAT_UP[v] + " " + Math.min(99, Math.round(e / HEAT_HI_L[v] * 100)) + "%";
+  /* Each grain melts and sets at its own share of the nominal latent heat. */
+  if (e > 0 && MAT_UP[v]) s += "  " + MAT_UP[v] + " " + Math.min(99, Math.round(e / heatLat(g, j, HEAT_HI_L[v]) * 100)) + "%";
   else if (e < 0 && MAT_DOWN[v]) {
     var L = v === MAT.LAVA ? HEAT_HI_L[g.aux[j] || MAT.STONE] : HEAT_LO_L[v];
-    s += "  " + MAT_DOWN[v] + " " + Math.min(99, Math.round(-e / L * 100)) + "%";
+    s += "  " + MAT_DOWN[v] + " " + Math.min(99, Math.round(-e / heatLat(g, j, L) * 100)) + "%";
   }
   return s + evaporationReadout(g, j);
 }
