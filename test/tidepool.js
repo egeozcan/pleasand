@@ -155,16 +155,20 @@ module.exports = function (test, check) {
     check(/lit white/.test(h.read(46, 60)), "a repaired strand did not light");
   });
 
-  experiment("a sponge stores one drop, refuses brine and squeezes through a thick pad only with a clear outlet", (h, g, M) => {
+  experiment("a sponge stores one drop, refuses brine and squeezes through a thick pad only with a clear outlet", (h, g, M, w) => {
     h.fill(17, 26, 7, 4, "GLASS"); h.fill(17, 30, 7, 16, "SPONGE");
     h.fill(20, 27, 1, 3, "WATER"); h.place(18, 29, "SALTWATER");
-    h.place(20, 46, "GLASS"); h.step(30);
+    h.place(20, 46, "GLASS");
+    var imports = w.showerAllowance(g);
+    h.step(30);
     check(h.count(M.WETSPONGE) === 1 && h.count(M.WATER) === 2 && h.at(18, 29) === M.SALTWATER, "wrong intake");
+    check(imports > 0 && w.showerAllowance(g) === imports, "stored water made room for extra rain");
     check(/blocked/.test(h.read(20, 30)), "blocked outlet not reported");
     h.place(20, 27, "SAND"); h.step(30);
     check(h.count(M.WETSPONGE) === 1 && h.at(20, 46) === M.GLASS, "squeezed into a wall");
     h.place(20, 46, "EMPTY"); h.step(15);
     check(h.at(20, 46) === M.WATER && /squeezed/.test(h.read(20, 30)), "no drop under the load");
+    check(w.showerAllowance(g) === imports, "the same drop counted twice after release");
     h.step(45);
     check(!h.count(M.WETSPONGE) && h.count(M.WATER) === 3, "refilled under load or lost water");
     h.place(20, 29, "EMPTY"); h.step(45);
@@ -378,6 +382,33 @@ module.exports = function (test, check) {
       check(h.pick[g.sel].m === (v === w.MAT.WETSPONGE ? w.MAT.SPONGE : v), "eyedropper " + v);
     }
     check(!w.BP_PALETTE.includes(w.MAT.WETSPONGE), "could stamp an already full pad");
+  });
+
+  test("tidepool: ready setups give useful feedback even before the first beat", function () {
+    var h = pool(false);
+    h.place(30, 30, "KELP"); h.place(30, 31, "WATER");
+    h.place(40, 30, "BLOWHOLE"); h.place(40, 29, "WATER");
+    h.place(50, 30, "SPONGE"); h.place(51, 30, "WATER");
+    h.place(60, 30, "OYSTER"); h.place(60, 29, "SAND"); h.place(60, 28, "SALTWATER");
+    h.place(70, 30, "SEAGLASS"); h.place(71, 30, "PEARL");
+    for (var x of [30, 40, 50, 60, 70]) check(/ready/.test(h.read(x, 30)), h.read(x, 30));
+    h.place(30, 31, "SALTWATER"); h.place(40, 29, "EMPTY"); h.place(50, 29, "SAND");
+    h.place(60, 28, "GLASS"); h.place(71, 30, "EMPTY");
+    for (var x of [30, 40, 50, 60, 70]) check(!/ready/.test(h.read(x, 30)), h.read(x, 30));
+  });
+
+  test("tidepool: the live condition fits beside the weather icon on a narrow phone", function () {
+    var h = pool(false), g = h.g, w = h.game, lines = [], c = h._eval("cv.getContext('2d')");
+    h._eval("TOUCH_UI = true"); w.layoutFit(320, 936);
+    g.weatherSeed = 2; g.tick = w.SEASON_TICKS - 5400;
+    g.mx = 40; g.my = 80; g.cx = g.camI + 20; g.cy = 33;
+    var i = w.cellAt(g);
+    w.sandPlace(g, i, w.MAT.WETSPONGE); w.sandPlace(g, i + g.gw, w.MAT.GLASS);
+    c.fillText = (s, x, y) => { if (y === w.BAR_Y + 10) lines.push(s); };
+    w.drawPanel(g, c);
+    check(lines.includes(w.cellReadout(g, i)) && lines.some(s => s.includes("blocked below")), "hidden condition: " + lines);
+    w.sandPlace(g, i, w.MAT.EMPTY); lines.length = 0; w.drawPanel(g, c);
+    check(lines.includes("SUMMER > HARSH WINTER"), "did not restore the forecast");
   });
 
   test("tidepool: old saves and recordings keep their brush with or without a picker list", function () {

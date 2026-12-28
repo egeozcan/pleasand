@@ -1924,7 +1924,8 @@ function drawPanel(g: Game, c) {
   else if (g.mx >= PANEL && ((g.my >= MAP_Y && g.my < BAR_Y) || g.stripDrag)) line = tui ? "THE VALLEY  drag it to look along. or two fingers on the field. VILLAGE goes home" : "THE VALLEY  drag to look along it. swipe sideways, Shift-wheel or \u2190/\u2192. G goes home";
   else line = info.name + "  " + (SUNDRIES && info.m === MAT.INK && !info.tool ? "next stroke: " + INK_NAMES[inkComing(g)] + ". " : "") + info.desc;   /* (sundries.ts) */
   /* what is under the cursor, and how hot it is, on the right (over the strip: what is along there) */
-  var rd = TUI.open && tui ? "" : inPlay(g) && !hp && !hd && !cart ? cellReadout(g, cellAt(g)) : (g.mx >= PANEL && g.my >= MAP_Y && g.my < BAR_Y ? stripReadout(g, stripCol(g, g.mx)) : "");
+  var cell = inPlay(g) && !hp && !hd && !cart ? cellAt(g) : -1;
+  var rd = TUI.open && tui ? "" : cell >= 0 ? cellReadout(g, cell) : (g.mx >= PANEL && g.my >= MAP_Y && g.my < BAR_Y ? stripReadout(g, stripCol(g, g.mx)) : "");
   var season = seasonStatus(g);
   if (tui && !TUI.open && tideIs(info.m) && TUI.hintUntil > g.t && !blueprintActive()) {
     /* No hover on a phone. Show the whole recipe until the next tap. */
@@ -1943,7 +1944,9 @@ function drawPanel(g: Game, c) {
       line = "PUMP";
     }
   }
-  uiCached(c, "bar", line + "\u0001" + rd + "\u0001" + season.name + VW, PANEL, BAR_Y, VW - PANEL, BAR_H, function (c) { drawBar(c, line, rd, season); });
+  uiCached(c, "bar", line + "\u0001" + rd + "\u0001" + season.name + VW, PANEL, BAR_Y, VW - PANEL, BAR_H, function (c) {
+    drawBar(c, line, rd, season, tui && cell >= 0 && tideIs(g.m[cell]));
+  });
 }
 function drawFieldHint(g: Game, c, prompt: string, rows: number) {
   var lines = curWrap(prompt, Math.floor((VW - PANEL - 20) / 5.5), rows);
@@ -2051,13 +2054,16 @@ function drawHeader(g: Game, c, segs) {
   }
 }
 /* the description bar: line on the left (cut short if it must be), rd on the right */
-function drawBar(c, line, rd, season) {
+function drawBar(c, line, rd, season, preferState = false) {
   var by = BAR_Y;
   rct(c, PANEL, by, VW - PANEL, BAR_H, "#0a0d16");
   rct(c, PANEL, by, VW - PANEL, 1, "#26344e");
   c.font = "bold 7px " + UI_FONT;
-  var iconX = Math.floor(VW - 6 - c.measureText(season.name).width) - 3 - season.icon.width;
-  var readoutRight = iconX - 8;
+  var readoutRight = VW - 6 - season.icon.width - 8, label = Math.ceil(c.measureText(season.name).width) + 3;
+  /* A long forecast can hide the entire condition of a tide pool cell
+     on a phone. Keep the weather icon while inspecting that cell. */
+  var iconOnly = preferState && rd && c.measureText(rd).width + label > readoutRight - (PANEL + 5);
+  if (!iconOnly) readoutRight -= label;
   /* On a narrow touch screen the forecast and the cell under a finger
      can fill the bar. Give those two priority over the tool description. */
   var available = readoutRight - (PANEL + 5);
@@ -2075,9 +2081,9 @@ function drawBar(c, line, rd, season) {
   if (rd) txt(c, rd, readoutRight, by + 10, 7, "#ffd94a", "right", true);
   c.save();
   c.imageSmoothingEnabled = false;
-  c.drawImage(season.icon, iconX, by + 2);
+  c.drawImage(season.icon, readoutRight + 8, by + 2);
   c.restore();
-  txt(c, season.name, VW - 6, by + 10, 7, season.color, "right", true);
+  if (!iconOnly) txt(c, season.name, VW - 6, by + 10, 7, season.color, "right", true);
 }
 /* how a peasant is doing, in a word or six */
 function pMood(g: Game, p: Peasant) {

@@ -187,17 +187,18 @@ function tideSqueezed(g: Game, i: number, x: number, y: number) {
   }
   return false;
 }
-function tideSponge(g: Game, i: number, x: number, y: number) {
-  var wet = g.m[i] === MAT.WETSPONGE, j = -1;
-  if (tideSqueezed(g, i, x, y) !== wet) return;   /* dry under a load, or full and at rest */
-  if (wet) j = tideOutlet(g, i);
-  else {
-    for (var k = 0; k < 4; k++) {
-      if (k === 1) continue;  /* don't drink back the drop below */
-      var p = sandNb(g, x, y, k);
-      if (p >= 0 && g.m[p] === MAT.WATER && !g.lat[p]) { j = p; break; }
-    }
+function tideIntake(g: Game, x: number, y: number) {
+  for (var k = 0; k < 4; k++) {
+    if (k === 1) continue;  /* don't drink back the drop below */
+    var p = sandNb(g, x, y, k);
+    if (p >= 0 && g.m[p] === MAT.WATER && !g.lat[p]) return p;
   }
+  return -1;
+}
+function tideSponge(g: Game, i: number, x: number, y: number) {
+  var wet = g.m[i] === MAT.WETSPONGE;
+  if (tideSqueezed(g, i, x, y) !== wet) return;   /* dry under a load, or full and at rest */
+  var j = wet ? tideOutlet(g, i) : tideIntake(g, x, y);
   if (j < 0) return;
   /* Wet pad + air has the same capacity as dry pad + water. The
      melting heat depends on the drop's shade, so carry it both ways. */
@@ -247,7 +248,7 @@ function tideVent(g: Game, i: number) {
 }
 
 function tideReadout(g: Game, i: number, v: number) {
-  var a = g.aux[i], colour = INK_NAMES[g.sh[i] & 7] || "white";
+  var a = g.aux[i], colour = INK_NAMES[g.sh[i] & 7] || "white", x = i % g.gw, y = (i / g.gw) | 0;
   switch (v) {
     case MAT.CORAL:
       if (a >= REEF_STEM) return "  old stem";
@@ -256,18 +257,30 @@ function tideReadout(g: Game, i: number, v: number) {
       return tideRoom(g, i - g.gw) ? "  growing" : "  waiting for room";
     case MAT.OYSTER:
       if (a >= OYSTER_READY) return a === OYSTER_READY ? "  pearl!" : "  resting";
-      return a ? "  pearl " + a + "/" + OYSTER_READY : "  needs water and sand";
+      if (a) return "  pearl " + a + "/" + OYSTER_READY;
+      if (sandHas(g, x, y, MAT.SAND) < 0) return "  needs sand";
+      return tideOysterWet(g, i, x, y) ? "  ready for a pearl" : "  needs water";
     case MAT.PEARL: return "  " + colour + (g.sh[i] & 7 ? " · wash with soap" : " · dip in ink");
-    case MAT.SEAGLASS: return tideLit(a) ? "  lit " + colour : a ? "  resting" : "  add pearl or ink";
-    case MAT.SPONGE: return tideSqueezed(g, i, i % g.gw, (i / g.gw) | 0) ? "  squeezed" : "  dry · add water";
-    case MAT.WETSPONGE: return tideOutlet(g, i) < 0 ? "  blocked below" : "  full · add sand";
+    case MAT.SEAGLASS:
+      if (a) return tideLit(a) ? "  lit " + colour : "  resting";
+      return tideNext(g, i) ? "  ready to light" : "  add pearl or ink";
+    case MAT.SPONGE:
+      if (tideSqueezed(g, i, x, y)) return "  squeezed";
+      return tideIntake(g, x, y) >= 0 ? "  ready to soak" : "  dry · add water";
+    case MAT.WETSPONGE:
+      if (tideOutlet(g, i) < 0) return "  blocked below";
+      return tideSqueezed(g, i, x, y) ? "  ready to drip" : "  full · add sand";
     case MAT.KELP:
       if (a) return "  lifting " + a + "/4";
       if (g.sh[i] & 4) return "  lifting";
       if (g.m[i - g.gw] === MAT.KELP) return "  water below · air above";
       if (g.m[i - g.gw] !== MAT.EMPTY) return "  tip blocked";
-      return g.m[tideSource(g, i)] === MAT.KELP ? "  too tall · 16 max" : "  needs water below";
-    case MAT.BLOWHOLE: return a === 4 ? "  spray!" : a ? "  bubbling " + a + "/4" : "  add water above";
+      var source = g.m[tideSource(g, i)];
+      if (source === MAT.KELP) return "  too tall · 16 max";
+      return source === MAT.WATER ? "  ready to lift" : "  needs water below";
+    case MAT.BLOWHOLE:
+      if (a) return a === 4 ? "  spray!" : "  bubbling " + a + "/4";
+      return g.m[i - g.gw] === MAT.WATER ? "  ready to bubble" : "  add water above";
     case MAT.PUMICE: return "  floats · oil makes tar";
   }
 }
