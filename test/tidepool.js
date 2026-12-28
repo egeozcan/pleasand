@@ -306,6 +306,15 @@ module.exports = function (test, check) {
     check(made > 0 && h.count(M.ROAD) === 2 * made && h.count(M.SAND) === sand - made, "warm tar and sand did not set");
   });
 
+  experiment("the three plans keep working without the meadow scan", (h, g, M) => {
+    h.eval("MEADOWS = false");
+    h.plan("pearl-mill", 68, 75); h.plan("fountain-garden", 105, 75); h.plan("pumice-roadworks", 142, 75);
+    h.step(120);
+    check(h.count(M.PEARL) === 4 && h.count(M.WETSPONGE) === 4 && h.count(M.CORAL) > 10, "missed a bed or pad");
+    h.fill(132, 67, 20, 1, "OIL"); h.step(450);
+    check(h.count(M.DOUGH) > 0 && h.count(M.TAR) === 7 && !h.count(M.PUMICE), "missed a pulse or raft");
+  });
+
   experiment("wet sponge, charging wick, dye, shell and moving light survive a save and switch of engines", (h, g, M, w) => {
     h.plan("pearl-mill", 85, 75); h.plan("fountain-garden", 125, 75);
     h.fill(158, 60, 16, 1, "SEAGLASS"); h.place(159, 59, "PEARL");
@@ -477,6 +486,11 @@ module.exports = function (test, check) {
     c.fillText = (s, x, y) => { if (y === w.BAR_Y + 10) lines.push(s); };
     w.drawPanel(g, c);
     check(lines.includes(w.cellReadout(g, i)) && lines.some(s => s.includes("blocked below")), "hidden condition: " + lines);
+    for (var v of [w.MAT.PUMICE, w.MAT.BLOWHOLE, w.MAT.SEAGLASS]) {
+      w.sandPlace(g, i, v); g.T[i] = w.HEAT_HI[v]; g.lat[i] = w.HEAT_HI_L[v] / 2;
+      lines.length = 0; w.drawPanel(g, c);
+      check(lines.some(s => s.includes("melting 50%")), "hidden phase change: " + lines);
+    }
     w.sandPlace(g, i, w.MAT.EMPTY); lines.length = 0; w.drawPanel(g, c);
     check(lines.includes("SUMMER > HARSH WINTER"), "did not restore the forecast");
   });

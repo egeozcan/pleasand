@@ -672,7 +672,8 @@ function cellReadout(g: Game, j: number) {
   else if (v === MAT.PIP) s += "  needs wet earth and room";
   if (curiosIs(v)) s += curiosReadout(g, j, v);
   if (sundriesIs(v)) s += sundriesReadout(g, j, v);
-  if (tideIs(v)) s += tideReadout(g, j, v);
+  /* While melting, leave room for the percentage below even on a narrow phone. */
+  if (tideIs(v) && !(e > 0 && MAT_UP[v])) s += tideReadout(g, j, v);
   if (v === MAT.BLASTGUM) s += g.aux[j] ? "  lit · " + (Math.ceil(g.aux[j] / 6) / 10).toFixed(1) + "s" : "  sticks · light with fire";
   if (v === MAT.POPSEED) s += g.aux[j] ? "  swelling!" : "  dry · add water";
   if (v === MAT.HONEY || v === MAT.FIZZ) {
