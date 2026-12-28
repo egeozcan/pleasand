@@ -676,7 +676,7 @@ function cellReadout(g: Game, j: number) {
   if (v === MAT.BLASTGUM) s += g.aux[j] ? "  lit · " + (Math.ceil(g.aux[j] / 6) / 10).toFixed(1) + "s" : "  sticks · light with fire";
   if (v === MAT.POPSEED) s += g.aux[j] ? "  swelling!" : "  dry · add water";
   if (v === MAT.HONEY || v === MAT.FIZZ) {
-    var lift = g.aux[j];
+    var lift = fizzClock(g.aux[j]);
     if (lift) s += lift > FIZZ_RISE ? "  ripple" : lift > FIZZ_PAUSE ? "  rising" : "  hanging";
     else if (v === MAT.HONEY) s += g.T[j] >= 60 ? "  runny" : "  thick";
   }
@@ -1187,7 +1187,7 @@ function drawWorld(g: Game, all?) {
         /* Fine bubbles rise through still fizz. A white ripple runs ahead of the spray.
            At the top the light fades, leaving water blue and honey amber. */
         if (v === MAT.FIZZ || v === MAT.HONEY) {
-          a = g.aux[i];
+          a = fizzClock(g.aux[i]);
           if (a > FIZZ_RISE) { px[i] = gp[i] = 0xffffffff; hot++; }
           else if (a) {
             f = blend32(SAND_PAL[v][sh[i]], v === MAT.FIZZ ? 0xffffe8ff : 0xffbbffff, 0.62);

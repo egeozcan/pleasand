@@ -1031,7 +1031,7 @@ function pBoots(g: Game, p: Peasant, x: number, y: number, c: number) {
   }
   /* Only the white ripple startles them. Leave a full five cells above the hat,
      go straight up and let the usual jump land them back on the same road. */
-  if (!steady || g.aux[j] <= FIZZ_RISE || g.tick - p.fizzHopT < 120 || y < 14) return false;
+  if (!steady || fizzClock(g.aux[j]) <= FIZZ_RISE || g.tick - p.fizzHopT < 120 || y < 14) return false;
   for (var rise = 1; rise <= 5; rise++) if (navHazard(g, x, y - rise)) return false;
   for (var h = 9; h <= 14; h++)
     if (pBody(g, x, y - h) || navBad(pCell(g, x, y - h)) || pHotAt(g, x, y - h)) return false;

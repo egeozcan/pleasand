@@ -241,6 +241,29 @@ module.exports = function (test, check) {
     check(!h.count(M.FIZZ) && h.count(M.WATER) === 3 && h.count(M.HONEY) === 1, "the fountain made or lost drops");
   });
 
+  experiment("a cloud counts a blowhole's spray as water but leaves painted fizz alone", (h, g, M, w) => {
+    g.seasonStart = g.tick - 1140; /* the first cloud arrives with the burst */
+    h.fill(0, 49, g.gw, 5, "GLASS");
+    h.fill(0, 50, g.gw, 1, "WATER"); h.fill(0, 52, g.gw, 1, "WATER");
+    h.fill(0, 51, g.gw, 1, "BLOWHOLE");
+    h.step(60);
+    check(h.count(M.FIZZ) === g.gw && g.shower.imports === 0, "spray made room for extra rain");
+    w.drawWorld(g, true);
+    check(g.gpx[h.i(0, 50)] === 0xffffffff, "the first ripple did not flash");
+    h.place(0, 52, "FIZZ"); w.sandPrimeFizz(g, h.i(0, 52));
+    h.step(10);
+    check(w.showerAllowance(g) === 1 && /rising/.test(h.read(0, 50)), "charged painted fizz counted as rainwater");
+    w.drawWorld(g, true);
+    check(!g.gpx[h.i(0, 50)], "the spray kept flashing after the ripple ended");
+    var other = pool(h.eval("!SIM_WASM"));
+    other.load(JSON.stringify(h.saveDoc()));
+    check(other.game.showerAllowance(other.g) === 1, "loading a burst lost the source of the drops");
+    h.step(28);
+    check(w.showerAllowance(g) === 1 && /hanging/.test(h.read(0, 50)), "lost the spray before it fell");
+    h.step(8);
+    check(!h.count(M.FIZZ) && h.count(M.WATER) === 2 * g.gw && !w.showerAllowance(g), "fizz did not settle into water");
+  });
+
   experiment("Pearl Mill makes pearls, lights the dispenser and kneads dough only across an intact strand", (h, g, M, w) => {
     h.plan("pearl-mill", 85, 75); h.plan("pearl-mill", 155, 75);
     h.place(155, 71, "EMPTY");  /* break the second strand */
@@ -448,9 +471,11 @@ module.exports = function (test, check) {
   test("tidepool: the terminal map distinguishes all eight brushes and a wet sponge", function () {
     var h = pool(false), ids = [...h.game.TIDE_POOL, h.mat.WETSPONGE];
     ids.forEach((v, k) => h.place(12 + k, 10, v));
-    var map = h.map({ x: 12, y: 10, w: ids.length, h: 1, overlay: false });
-    var row = map.split("\n")[1].trim().split(/\s+/)[1];
+    h.place(10, 10, "FRAMECANE"); h.place(11, 10, "SPRINGMOSS");
+    var map = h.map({ x: 10, y: 10, w: ids.length + 2, h: 1, overlay: false });
+    var row = map.split("\n")[1].trim().split(/\s+/)[1].slice(2);
     check(new Set(row).size === ids.length && !row.includes("?"), map);
+    check(map.includes("FRAMECANE") && map.includes("SPRINGMOSS"), "hid a material sharing a glyph: " + map);
     ids.forEach((v, k) => check(map.includes(row[k] + " " + h.matName[v]), "missing map key for " + h.matName[v]));
   });
 

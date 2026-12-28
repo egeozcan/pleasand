@@ -162,6 +162,7 @@ const SULFUR_BURN: u8 = 180;
 const THERMITE_BURN: u8 = 90;
 const MAT_SHIFT: usize = 7;
 const FIZZ_RISE: u8 = 42;
+const FIZZ_VENT: u8 = 128; /* water from a blowhole, separate from the countdown */
 /* curios.ts CURIO_SOAP_T: ash sinking through oil this hot turns to soap */
 const SOAP_T: f64 = 60.0;
 const FIZZ_PAUSE: u8 = 10;
@@ -5910,7 +5911,8 @@ fn flat(g: &G, i: i32) {
     heat_accept(g, i);
 }
 fn fizz_turn(g: &G, i: i32, x: i32, y: i32, v: u8) -> bool {
-    let a = g.aux.g(i);
+    let raw = g.aux.g(i);
+    let a = raw & !FIZZ_VENT;
     let m = g.m;
     if a == 0 {
         for k in 0..4 {
@@ -5920,7 +5922,7 @@ fn fizz_turn(g: &G, i: i32, x: i32, y: i32, v: u8) -> bool {
             }
             let t = m.g(j);
             if v == HONEY {
-                if t == FIZZ && (g.aux.g(j) == 0 || g.aux.g(j) > FIZZ_RISE) {
+                if t == FIZZ && (g.aux.g(j) == 0 || (g.aux.g(j) & !FIZZ_VENT) > FIZZ_RISE) {
                     prime_fizz(g, j);
                     g.vy.s(i, 0);
                     return true;
@@ -5931,7 +5933,7 @@ fn fizz_turn(g: &G, i: i32, x: i32, y: i32, v: u8) -> bool {
         }
         return false;
     }
-    g.aux.s(i, a - 1);
+    g.aux.s(i, raw - 1);
     if a == FIZZ_RISE + 1 && v == FIZZ {
         score(C_POP);
         let mut honey = -1;
@@ -7349,7 +7351,7 @@ fn draw(g: &G, d: &D, x0: i32, x1: i32, t: f64, flick: i32) -> i32 {
                 let k = (if glint { 16 << 8 } else { dd << 8 }) | s;
                 let mut c = unsafe { *DEEP.get_unchecked((slot as usize - 1) * 17 * 256 + k as usize) };   /* (slot 1 to 7, k under 17 * 256) */
                 if v == FIZZ || v == HONEY {
-                    let a = aux.g(i);
+                    let a = aux.g(i) & !FIZZ_VENT;
                     if a > FIZZ_RISE {
                         c = 0xffffffff;
                         gp.s(i, c);

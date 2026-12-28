@@ -1436,8 +1436,11 @@ function sandPowder(g: Game, i: number, x: number, y: number) {
 }
 
 /* Three ticks to pass the ripple on. Then 32 steps up and ten ticks hanging in the air.
-   The clock is on the drop, so it travels through a swap, a save or a lift in the hand. */
-const FIZZ_RISE = 42, FIZZ_PAUSE = 10;
+   The clock is on the drop, so it travels through a swap, a save or a lift in the hand.
+   The high bit marks fresh water on a ride from a blowhole. It still counts
+   towards the valley's rain allowance, unlike fizz poured from a brush. */
+const FIZZ_RISE = 42, FIZZ_PAUSE = 10, FIZZ_VENT = 128;
+function fizzClock(a: number) { return a & ~FIZZ_VENT; }
 function sandPrimeFizz(g: Game, j: number) {
   if (g.m[j] !== MAT.FIZZ || g.aux[j]) return false;
   g.aux[j] = FIZZ_RISE + 3; g.vy[j] = 0; g.stamp[j] = g.tick;
@@ -1479,7 +1482,7 @@ function sandFlat(g: Game, i: number) {
   g.m[i] = MAT.WATER; g.aux[i] = 0; heatAccept(g, i);
 }
 function sandFizzTurn(g: Game, i: number, x: number, y: number, v: number) {
-  var a = g.aux[i], m = g.m, k, j, t;
+  var a = fizzClock(g.aux[i]), m = g.m, k, j, t;
   if (!a) {
     for (k = 0; k < 4; k++) {
       j = sandNb(g, x, y, k);
@@ -1487,7 +1490,7 @@ function sandFizzTurn(g: Game, i: number, x: number, y: number, v: number) {
       t = m[j];
       if (v === MAT.HONEY) {
         /* Don't sink through the ripple while waiting to be picked up. */
-        if (t === MAT.FIZZ && (!g.aux[j] || g.aux[j] > FIZZ_RISE)) {
+        if (t === MAT.FIZZ && (!g.aux[j] || fizzClock(g.aux[j]) > FIZZ_RISE)) {
           sandPrimeFizz(g, j); g.vy[i] = 0; return true;
         }
       } else if (t === MAT.SALT || t === MAT.SALTWATER || (t === MAT.HONEY && !g.aux[j])) {
@@ -1496,7 +1499,7 @@ function sandFizzTurn(g: Game, i: number, x: number, y: number, v: number) {
     }
     return false;
   }
-  g.aux[i] = a - 1;
+  g.aux[i]--;
   if (a === FIZZ_RISE + 1 && v === MAT.FIZZ) {
     g.fx.pop++;
     var honey = -1;

@@ -241,6 +241,7 @@ function tideVent(g: Game, i: number) {
     heatSync(g, j);
     g.m[j] = MAT.FIZZ; g.aux[j] = 0;
     sandPrimeFizz(g, j);
+    g.aux[j] |= FIZZ_VENT;
     heatAccept(g, j);
   }
   g.aux[i] = a;
