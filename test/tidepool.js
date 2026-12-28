@@ -37,11 +37,13 @@ module.exports = function (test, check) {
     h.fill(19, 29, 43, 22, "GLASS");
     h.fill(20, 30, 20, 20, "SALTWATER"); h.fill(41, 30, 20, 20, "WATER");
     for (var x of [30, 51, 72]) h.place(x, 49, "CORAL");
+    check(g.m.every((v, i) => v !== M.CORAL || (g.sh[i] & 4)), "a newly painted tip looked spent");
     h.step(29);
     check(h.count(M.CORAL) === 3, "a tip grew too soon");
     h.step(61);
     check(h.at(29, 46) === M.CORAL && h.at(31, 46) === M.CORAL && /growing/.test(h.read(30, 46)), "no fork");
-    check(/stem/.test(h.read(30, 49)) && (g.sh[h.i(30, 46)] & 7) === 7, "tips are not distinct from stems");
+    check(/stem/.test(h.read(30, 49)) && !(g.sh[h.i(30, 49)] & 4) && (g.sh[h.i(30, 46)] & 7) === 7,
+          "tips are not distinct from stems");
     h.step(300);
     var size = h.count(M.CORAL);
     check(h.at(29, 42) === M.CORAL && h.at(31, 42) === M.CORAL, "second fork missing");
@@ -318,6 +320,20 @@ module.exports = function (test, check) {
     check(h.at(100, 30) === M.EMPTY && g.T[h.i(100, 30)] < 30, "wet pad left a burn");
     w.sandBoom(g, h.i(119, 30), 3, 1);
     check(h.at(120, 30) === M.STEAM, "blast left the stored water in the books");
+  });
+
+  experiment("a steam burst sends the drops in a wet lid flying with the sponge", (h, g, M, w) => {
+    h.fill(19, 30, 9, 7, "INERT"); h.fill(20, 31, 7, 5, "STEAM"); h.fill(20, 30, 7, 1, "WETSPONGE");
+    for (var y = 31; y < 36; y++) for (var x = 20; x < 27; x++) g.T[h.i(x, y)] = 550;
+    var lid = h.i(20, 30), shades = Array.from(g.sh.slice(lid, lid + 7)), left = [];
+    for (var t = 0; t < 30 && !g.booms?.some(b => b.steam); t++) h.step(1);
+    for (var k = 0; k < g.np; k++) if (g.pk[k] === w.PK_DEBRIS && g.pm[k] === M.WETSPONGE) {
+      check(g.pt[k] >= w.heatH0(M.WETSPONGE, 0, g.ps[k]), "a flying pad lost the drop's melting heat");
+      left.push(g.ps[k]);
+    }
+    check(left.length && g.booms.some(b => b.steam), "the lid did not burst");
+    for (var i = lid; i < lid + 7; i++) if (g.m[i] === M.WETSPONGE) left.push(g.sh[i]);
+    check(left.sort().join() === shades.sort().join(), "the burst lost or duplicated a drop");
   });
 
   experiment("the hand carries the glow and a real drop, and debris carries a pearl's dye", (h, g, M, w) => {

@@ -632,6 +632,7 @@ function sandPlace(g: Game, j: number, v: number) {
   /* (ink: the stroke's colour, at full strength. sundries.ts) */
   if (v === MAT.INK) g.aux[j] = inkNext(g) | (7 << 3);
   if (v === MAT.PEARL) g.sh[j] &= ~7;   /* new pearls are white */
+  if (v === MAT.CORAL) g.sh[j] |= 4;   /* only spent stems have the dark shades */
   if (v === MAT.OYSTER || v === MAT.KELP || v === MAT.BLOWHOLE) g.sh[j] &= ~4;
   heatAccept(g, j);
 }
