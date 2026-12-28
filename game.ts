@@ -103,11 +103,12 @@ function tipLine(g: Game) {
 /* -------------------------------------------------------------------
    1. SMALL DRAWING HELPERS
    ------------------------------------------------------------------- */
-function txt(c: CanvasRenderingContext2D, s: any, x: number, y: number, size: number, col: string, align?: CanvasTextAlign, bold?: boolean) {
+function txt(c: CanvasRenderingContext2D, s: any, x: number, y: number, size: number, col: string, align?: CanvasTextAlign, bold?: boolean, maxWidth?: number) {
   c.fillStyle = col || "#fff";
   c.font = (bold ? "bold " : "") + (size || 8) + "px " + UI_FONT;
   c.textAlign = align || "left";
-  c.fillText(s, x, y);
+  if (maxWidth === undefined) c.fillText(s, x, y);
+  else c.fillText(s, x, y, maxWidth);
   c.textAlign = "left";
 }
 function rct(c, x: number, y: number, w, h: number, col) { c.fillStyle = col; c.fillRect(x, y, w, h); }
@@ -2070,12 +2071,16 @@ function drawBar(c, line, rd, season, preferState = false) {
   if (!iconOnly) readoutRight -= label;
   /* On a narrow touch screen the forecast and the cell under a finger
      can fill the bar. Give those two priority over the tool description. */
-  var available = readoutRight - (PANEL + 5);
-  /* If a lid is melting under pressure, fit both percentages before cutting the line. */
-  if (iconOnly && c.measureText(rd).width > available)
-    rd = rd.replace("  straining ", " strain ").replace("  melting ", " melt ");
-  if (rd && c.measureText(rd).width > available) {
-    while (rd && c.measureText(rd + "...").width > available) rd = rd.slice(0, -1);
+  var available = readoutRight - (PANEL + 5), limit = available;
+  /* A lid can show a recipe or melt progress and strain at the same time.
+     Use short labels and let the canvas fit up to seven letters in the
+     space of six before cutting the line. Keep the full letter height. */
+  if (iconOnly && c.measureText(rd).width > available) {
+    rd = rd.replace("  straining ", " strain ").replace("  melting ", " melt ").replace(/  +/g, " ");
+    limit = available * 7 / 6;
+  }
+  if (rd && c.measureText(rd).width > limit) {
+    while (rd && c.measureText(rd + "...").width > limit) rd = rd.slice(0, -1);
     rd += "...";
   }
   var room = available - (rd ? c.measureText(rd).width + 8 : 0);
@@ -2085,7 +2090,7 @@ function drawBar(c, line, rd, season, preferState = false) {
     line += "...";
   }
   if (c.measureText(line).width <= room) txt(c, line, PANEL + 5, by + 10, 7, "#c8d0dc");
-  if (rd) txt(c, rd, readoutRight, by + 10, 7, "#ffd94a", "right", true);
+  if (rd) txt(c, rd, readoutRight, by + 10, 7, "#ffd94a", "right", true, available);
   c.save();
   c.imageSmoothingEnabled = false;
   c.drawImage(season.icon, readoutRight + 8, by + 2);

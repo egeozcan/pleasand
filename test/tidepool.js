@@ -349,6 +349,35 @@ module.exports = function (test, check) {
     check(h.count(M.DOUGH) && h.count(M.CORAL) > 50 && h.count(M.PEARL) === 6, "unfinished after reload");
   });
 
+  experiment("a passing wave and a changing vent leave partial melting and the heat of the melt alone", (h, g, M, w) => {
+    h.fill(15, 30, 6, 3, "INERT"); h.place(16, 31, "PEARL"); h.fill(17, 31, 3, 1, "SEAGLASS");
+    h.step(15); h.place(16, 31, "INERT");
+    h.fill(28, 30, 3, 3, "INERT"); h.place(29, 31, "BLOWHOLE");
+    var glass = h.i(18, 31), vent = h.i(29, 31);
+    g.T[glass - 1] = g.T[glass + 1] = w.HEAT_HI[M.SEAGLASS];
+    var cells = [glass, vent].map(i => {
+      var v = g.m[i], high = w.HEAT_HI[v];
+      g.sh[i] = 63; g.T[i] = high;
+      var needed = w.heatLat(g, i, w.HEAT_HI_L[v]);
+      g.lat[i] = 0.99 * needed;
+      return { i, v, high, needed };
+    });
+    h.step(15);
+    check(w.tideLit(g.aux[glass]) && !(g.sh[glass] & 7) && (g.sh[vent] & 7) < 4, "no animation");
+    h.place(17, 31, "INERT"); h.place(19, 31, "INERT");
+    for (var { i, v, high, needed } of cells) {
+      check(w.heatLat(g, i, w.HEAT_HI_L[v]) === needed, "the animation changed the threshold");
+      g.T[i] = high + 0.005 * needed / w.HEAT_C[v];
+      w.heatStep(g);
+      check(g.m[i] === v && g.lat[i] > 0.99 * needed, "the animation melted the lid early");
+      g.T[i] = high + 0.01 * needed / w.HEAT_C[v];
+      var before = w.heatQ(g, i);
+      w.heatStep(g);
+      check(g.m[i] === M.LAVA && w.heatLat(g, i, w.HEAT_HI_L[v]) === needed, "the melt lost its original shade");
+      check(Math.abs(w.heatQ(g, i) - before) < 0.01, "the melt changed the total heat");
+    }
+  });
+
   experiment("melting, burning, bleaching and clearing wet material all keep the right heat books", (h, g, M, w) => {
     var changes = [
       ["CORAL", M.STONE], ["OYSTER", M.STONE], ["PEARL", M.GLASS], ["SEAGLASS", M.LAVA],
@@ -358,7 +387,7 @@ module.exports = function (test, check) {
       var x = 20 + k * 5, j = h.i(x, 30);
       h.fill(x - 1, 29, 3, 3, "INERT"); h.place(x, 30, name);
       g.T[j] = w.HEAT_HI[M[name]] + 30;
-      g.lat[j] = w.HEAT_HI_L[M[name]] * w.heatF(g.sh[j]);
+      g.lat[j] = w.heatLat(g, j, w.HEAT_HI_L[M[name]]);
     });
     h.place(100, 30, "WETSPONGE"); h.place(120, 30, "WETSPONGE");
     w.heatVacate(g, h.i(100, 30)); w.heatStep(g);
@@ -504,6 +533,12 @@ module.exports = function (test, check) {
     c.fillText = (s, x, y) => { if (y === w.BAR_Y + 10) lines.push(s); };
     w.drawPanel(g, c);
     check(lines.includes(w.cellReadout(g, i)) && lines.some(s => s.includes("blocked below")), "hidden condition: " + lines);
+    for (var v of [w.MAT.WETSPONGE, w.MAT.BLOWHOLE, w.MAT.SEAGLASS]) {
+      w.sandPlace(g, i, v); g.prHot = [{ i, strain: w.PR_HOLD / 4 }];
+      lines.length = 0; w.drawPanel(g, c);
+      check(lines.some(s => /strain(ing)? 25%/.test(s)), "a recipe hid the pressure: " + lines);
+      delete g.prHot;
+    }
     for (var shade of [0, 63]) for (var v of [w.MAT.PUMICE, w.MAT.BLOWHOLE, w.MAT.SEAGLASS]) {
       w.sandPlace(g, i, v); g.T[i] = w.HEAT_HI[v]; g.sh[i] = shade;
       g.lat[i] = w.heatLat(g, i, w.HEAT_HI_L[v]) / 2;

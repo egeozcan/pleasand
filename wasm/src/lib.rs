@@ -680,6 +680,11 @@ const C_POP: usize = 4;
 fn heat_f(sh: u8) -> f64 {
     0.7 + ((sh & 63) as f64) / 105.0
 }
+/* heatMeltShade: the animation in the low three bits cannot change the cost of melting. */
+#[inline(always)]
+fn heat_melt_shade(v: u8, sh: u8) -> u8 {
+    if v == SEAGLASS || v == BLOWHOLE { (sh & !7) | ((sh >> 3) & 7) } else { sh }
+}
 fn heat_h0(v: u8, aux: u8, sh: u8) -> f64 {
     unsafe {
         if v == LAVA {
@@ -866,12 +871,18 @@ fn heat_up(g: &G, i: i32, v: u8) -> f64 {
             g.aux.s(i, 0);
             0.0
         }
-        BLOWHOLE | PUMICE | RUBBLE | BRICK | CONCRETE | FIREBRICK | MOONROCK => {
+        BLOWHOLE | SEAGLASS => {
+            g.sh.s(i, heat_melt_shade(v, g.sh.g(i)));
+            m.s(i, LAVA);
+            g.aux.s(i, if v == SEAGLASS { GLASS } else { 0 });
+            0.0
+        }
+        PUMICE | RUBBLE | BRICK | CONCRETE | FIREBRICK | MOONROCK => {
             m.s(i, LAVA);
             g.aux.s(i, 0);
             0.0
         }
-        SEAGLASS | STAINED => {
+        STAINED => {
             m.s(i, LAVA);
             g.aux.s(i, GLASS);
             0.0
@@ -4966,7 +4977,7 @@ fn heat_phase_step(g: &G, bq_neg_mask: u128, empty_no_phase: bool) {
                 }
                 let e = lat.g(i) as f64 + (t - hi) * cv;
                 tt.s(i, hi as f32);
-                if e >= l * heat_f(g.sh.g(i)) {
+                if e >= l * heat_f(heat_melt_shade(v, g.sh.g(i))) {
                     if !pure_rng || v == GUNPOWDER || v == FIREWORK || v == NUKE {
                         still = false;
                     } else if v == SALTWATER || v == MUD {

@@ -284,7 +284,12 @@ var HEAT_HS = new Float32Array(NMAT), HEAT_HLAT = new Float32Array(NMAT);
   HEAT_HS[MAT.WETSPONGE] = HEAT_HS[MAT.WATER]; HEAT_HLAT[MAT.WETSPONGE] = HEAT_HLAT[MAT.WATER];
 })();
 function heatF(sh) { return 0.7 + (sh & 63) / 105; }
-function heatLat(g: Game, i: number, L) { return L * heatF(g.sh[i]); }
+/* The low three bits on glass strands and vents change with the light.
+   Repeat the next three bits for a stable melting heat, including in the lava. */
+function heatMeltShade(v: number, sh: number) {
+  return v === MAT.SEAGLASS || v === MAT.BLOWHOLE ? (sh & ~7) | ((sh >> 3) & 7) : sh;
+}
+function heatLat(g: Game, i: number, L) { return L * heatF(heatMeltShade(g.m[i], g.sh[i])); }
 /* what being v (with aux, and shade sh) is worth. lava is worth the heat it took to melt whatever it sets back into */
 function heatH0(v: number, aux, sh) {
   if (v === MAT.LAVA) {
@@ -385,9 +390,12 @@ function heatUp(g: Game, i: number, v: number) {
     case MAT.STONE: case MAT.GLASS: case MAT.METAL:
       m[i] = MAT.LAVA; g.aux[i] = v === MAT.STONE ? 0 : v; return 0;
     case MAT.CORAL: case MAT.OYSTER: m[i] = MAT.STONE; g.aux[i] = 0; return 0;
-    case MAT.BLOWHOLE: case MAT.PUMICE:
+    case MAT.BLOWHOLE: case MAT.SEAGLASS:
+      g.sh[i] = heatMeltShade(v, g.sh[i]);
+      m[i] = MAT.LAVA; g.aux[i] = v === MAT.SEAGLASS ? MAT.GLASS : 0; return 0;
+    case MAT.PUMICE:
     case MAT.RUBBLE: case MAT.BRICK: case MAT.CONCRETE: case MAT.FIREBRICK: case MAT.MOONROCK: m[i] = MAT.LAVA; g.aux[i] = 0; return 0;
-    case MAT.SEAGLASS: case MAT.STAINED: m[i] = MAT.LAVA; g.aux[i] = MAT.GLASS; return 0;
+    case MAT.STAINED: m[i] = MAT.LAVA; g.aux[i] = MAT.GLASS; return 0;
     case MAT.MORTAR: m[i] = MAT.CONCRETE; g.aux[i] = 0; g.vy[i] = 0; return 0;
     case MAT.ORE: case MAT.GIRDER: case MAT.VALVE: m[i] = MAT.LAVA; g.aux[i] = MAT.METAL; return 0;
     case MAT.COAL: m[i] = MAT.EMBER; g.aux[i] = 1; return 0;
