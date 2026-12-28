@@ -200,24 +200,27 @@ module.exports = function (test, check) {
     check(w.tideOutlet(g, h.i(30, 30)) < 0 && w.tideOutlet(g, h.i(30, g.gh - 1)) < 0, "outlet out of range");
   });
 
-  experiment("kelp lifts a drop intact but cannot cross a gap, a lid, brine or a seventeenth cell", (h, g, M) => {
-    for (var x of [21, 31, 41, 51, 61]) {
+  experiment("kelp can relay a drop across a one-cell gap but stops at a wider gap, a lid, brine or a seventeenth cell", (h, g, M) => {
+    for (var x of [21, 31, 41, 51, 61, 71]) {
       h.fill(x - 1, 39, 3, 19, "GLASS");
       h.fill(x, 40, 1, 16, "KELP"); h.place(x, 39, "EMPTY"); h.place(x, 56, "WATER");
     }
     h.place(31, 48, "EMPTY"); h.place(41, 39, "STONE");
     h.place(51, 56, "SALTWATER"); h.place(61, 39, "KELP");
+    h.fill(71, 48, 1, 2, "EMPTY");
+    var relayShade = g.sh[h.i(31, 56)];
     h.step(45);
     var src = h.i(21, 56), dest = h.i(21, 39), shade = g.sh[src];
     check(/3\/4/.test(h.read(21, 40)) && (g.sh[h.i(21, 46)] & 4), "missing upward pulse");
     check(/blocked/.test(h.read(41, 40)) && /too tall/.test(h.read(61, 39)), "no hint for a stalled wick");
     h.step(15);
     check(h.at(21, 56) === M.EMPTY && g.m[dest] === M.WATER && g.sh[dest] === shade, "the wrong drop arrived");
-    /* A cut exposes the lower stem's own tip. Its drop stops in the gap. */
-    check(h.count(M.WATER) === 4 && h.at(31, 48) === M.WATER && h.at(41, 56) === M.WATER &&
+    /* Each lower stem leaves its drop in the gap. Only one touches the upper stem. */
+    check(h.count(M.WATER) === 5 && h.at(31, 48) === M.WATER && h.at(71, 49) === M.WATER && h.at(41, 56) === M.WATER &&
           h.at(51, 56) === M.SALTWATER && h.at(61, 56) === M.WATER, "crossed a barrier or took brine");
     h.step(60);
-    check(h.count(M.WATER) === 4 && !g.aux[h.i(21, 40)], "pumped an empty base");
+    check(h.at(31, 39) === M.WATER && g.sh[h.i(31, 39)] === relayShade && h.at(31, 48) === M.EMPTY, "lost the relayed drop");
+    check(h.count(M.WATER) === 5 && h.at(71, 49) === M.WATER && !g.aux[h.i(21, 40)], "pumped an empty base");
   });
 
   experiment("a blowhole flashes, lofts honey, turns fizz back to water and cannot jet through a roof", (h, g, M) => {
@@ -440,6 +443,15 @@ module.exports = function (test, check) {
     check(lines.includes(w.cellReadout(g, i)) && lines.some(s => s.includes("blocked below")), "hidden condition: " + lines);
     w.sandPlace(g, i, w.MAT.EMPTY); lines.length = 0; w.drawPanel(g, c);
     check(lines.includes("SUMMER > HARSH WINTER"), "did not restore the forecast");
+  });
+
+  test("tidepool: the terminal map distinguishes all eight brushes and a wet sponge", function () {
+    var h = pool(false), ids = [...h.game.TIDE_POOL, h.mat.WETSPONGE];
+    ids.forEach((v, k) => h.place(12 + k, 10, v));
+    var map = h.map({ x: 12, y: 10, w: ids.length, h: 1, overlay: false });
+    var row = map.split("\n")[1].trim().split(/\s+/)[1];
+    check(new Set(row).size === ids.length && !row.includes("?"), map);
+    ids.forEach((v, k) => check(map.includes(row[k] + " " + h.matName[v]), "missing map key for " + h.matName[v]));
   });
 
   test("tidepool: old saves and recordings keep their brush with or without a picker list", function () {

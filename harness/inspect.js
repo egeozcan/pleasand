@@ -23,7 +23,8 @@ var GLYPH = {
   HONEYBELL: "O", RAINCUP: "U", PIP: ";", KINDLING: "/",
   SOAP: "q", FOAM: "'", MUD: "m", QUICKSILVER: "Q", FUMES: "?", SPRINGMOSS: "V", GLOWCAP: "T", PUFFBALL: "P", SPORES: "0", BLASTGUM: "@", POPSEED: "Z",
   FLOUR: "1", DOUGH: "2", BREAD: "3", SUGAR: "4", CARAMEL: "5", CANDY: "6", PEPPER: "7", INK: "8", TAR: "9", ROAD: "-",
-  SULFUR: "J", STINK: "K", THERMITE: "d", BURNSULFUR: "<", BURNTHERMITE: ">"
+  SULFUR: "J", STINK: "K", THERMITE: "d", BURNSULFUR: "<", BURNTHERMITE: ">",
+  CORAL: "{", OYSTER: "(", PEARL: ")", SEAGLASS: "\\", SPONGE: "[", WETSPONGE: "]", KELP: "|", BLOWHOLE: "V", PUMICE: "}"
 };
 var HEAT_RAMP = " .:-=+*#%@";
 
