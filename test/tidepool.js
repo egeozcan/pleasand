@@ -143,6 +143,18 @@ module.exports = function (test, check) {
     check(g.m.every((v, i) => v !== M.SEAGLASS || !g.aux[i]), "the loop kept itself alive");
   });
 
+  experiment("two colours arriving together use the same neighbour order in both engines", (h, g, M, w) => {
+    h.fill(115, 59, 13, 3, "STONE");
+    h.fill(117, 60, 9, 1, "SEAGLASS");
+    h.place(116, 60, "PEARL"); g.sh[h.i(116, 60)] |= 2;
+    h.place(126, 60, "PEARL"); g.sh[h.i(126, 60)] |= 6;
+    h.step(75);
+    check(/lit yellow/.test(h.read(120, 60)) && /lit purple/.test(h.read(122, 60)), "missing front");
+    check(/lit yellow/.test(h.read(121, 60)) && g.aux[h.i(121, 60)] === 28, "left front should win the tie");
+    h.place(116, 60, "EMPTY"); h.place(126, 60, "EMPTY"); h.step(180);
+    check(g.m.every((v, i) => v !== M.SEAGLASS || !g.aux[i]), "the collision restarted a wave");
+  });
+
   experiment("ink lights a strand directly, a cut stops it and a standing source repeats", (h, g, M, w) => {
     h.fill(42, 60, 13, 1, "SEAGLASS"); h.place(45, 60, "EMPTY");
     h.place(45, 61, "SEAGLASS"); h.place(44, 59, "STONE"); h.place(42, 59, "STONE");
@@ -500,6 +512,18 @@ module.exports = function (test, check) {
     }
     w.sandPlace(g, i, w.MAT.EMPTY); lines.length = 0; w.drawPanel(g, c);
     check(lines.includes("SUMMER > HARSH WINTER"), "did not restore the forecast");
+  });
+
+  test("tidepool: a building plan leaves the sponge hint visible on a narrow phone", function () {
+    var h = H.open({ seed: 3, gw: 272 }), g = h.g, w = h.game, lines = [], c = h._eval("cv.getContext('2d')");
+    h._eval("TOUCH_UI = true"); w.layoutFit(320, 936);
+    var i = g.sites.find(s => s.kind === "house").plan[0].i;
+    g.mx = 40; g.my = 80; g.cx = i % g.gw; g.cy = (i / g.gw) | 0; g.size = 1;
+    w.sandDab(g, g.cx, g.cy, w.MAT.SPONGE, true);
+    check(w.cellReadout(g, i).includes("PLANNED"), "expected a site label");
+    c.fillText = (s, x, y) => { if (y === w.BAR_Y + 10) lines.push(s); };
+    w.drawPanel(g, c);
+    check(lines.some(s => s.includes("dry · add water")), "the site hid the condition: " + lines);
   });
 
   test("tidepool: the terminal map distinguishes all eight brushes and a wet sponge", function () {

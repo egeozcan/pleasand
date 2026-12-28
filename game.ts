@@ -664,8 +664,8 @@ function cellReadout(g: Game, j: number) {
   else if (v === MAT.STAINED) name = ["RUBY", "GREEN", "AMBER"][g.aux[j] % 3] + " GLASS";
   if (plantFoliage(v) && g.aux[j] >= PLANT_WILT) name = "WITHERING " + name;
   /* part of something they built, or are building */
-  var site = bReadout(g, j);
-  if (site) name = name + " · " + site;
+  var site = bReadout(g, j), tide = tideIs(v);
+  if (site && !tide) name = name + " · " + site;
   s = name + "  " + heatLabel(g.T[j]);
   if (meadowPlant(v)) s += "  " + meadowReadout(g, j);
   if (plantWinter(g) && (v === MAT.SEED || v === MAT.PIP)) s += "  dormant until summer";
@@ -673,7 +673,7 @@ function cellReadout(g: Game, j: number) {
   if (curiosIs(v)) s += curiosReadout(g, j, v);
   if (sundriesIs(v)) s += sundriesReadout(g, j, v);
   /* While melting, leave room for the percentage below even on a narrow phone. */
-  if (tideIs(v) && !(e > 0 && MAT_UP[v])) s += tideReadout(g, j, v);
+  if (tide && !(e > 0 && MAT_UP[v])) s += tideReadout(g, j, v);
   if (v === MAT.BLASTGUM) s += g.aux[j] ? "  lit · " + (Math.ceil(g.aux[j] / 6) / 10).toFixed(1) + "s" : "  sticks · light with fire";
   if (v === MAT.POPSEED) s += g.aux[j] ? "  swelling!" : "  dry · add water";
   if (v === MAT.HONEY || v === MAT.FIZZ) {
@@ -693,6 +693,8 @@ function cellReadout(g: Game, j: number) {
     var L = v === MAT.LAVA ? HEAT_HI_L[g.aux[j] || MAT.STONE] : HEAT_LO_L[v];
     s += "  " + MAT_DOWN[v] + " " + Math.min(99, Math.round(-e / heatLat(g, j, L) * 100)) + "%";
   }
+  /* A long building label can push the whole condition off a phone. */
+  if (site && tide) s += " · " + site;
   return s + evaporationReadout(g, j);
 }
 function sandBrush(g: Game) { return g.btn === 2 ? MAT.EMPTY : curPick(g).m; }   /* right button always erases */
