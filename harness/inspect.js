@@ -23,7 +23,8 @@ var GLYPH = {
   HONEYBELL: "O", RAINCUP: "U", PIP: ";", KINDLING: "/",
   SOAP: "q", FOAM: "'", MUD: "m", QUICKSILVER: "Q", FUMES: "?", SPRINGMOSS: "V", GLOWCAP: "T", PUFFBALL: "P", SPORES: "0", BLASTGUM: "@", POPSEED: "Z",
   FLOUR: "1", DOUGH: "2", BREAD: "3", SUGAR: "4", CARAMEL: "5", CANDY: "6", PEPPER: "7", INK: "8", TAR: "9", ROAD: "-",
-  SULFUR: "J", STINK: "K", THERMITE: "d", BURNSULFUR: "<", BURNTHERMITE: ">"
+  SULFUR: "J", STINK: "K", THERMITE: "d", BURNSULFUR: "<", BURNTHERMITE: ">",
+  CORAL: "{", OYSTER: "(", PEARL: ")", SEAGLASS: "\\", SPONGE: "[", WETSPONGE: "]", KELP: "|", BLOWHOLE: "V", PUMICE: "}"
 };
 var HEAT_RAMP = " .:-=+*#%@";
 
@@ -219,7 +220,6 @@ function map(h, opts) {
   var mode = opts.mode || "mat", G = matTable(h), rows = [], legend = {}, i, x, y;
   var overlay = opts.overlay !== false;
   var blocks = Math.ceil(w / scale), lines = Math.ceil(ht / scale);
-  var ch = [];
 
   for (var by = 0; by < lines; by++) {
     var line = "";
@@ -236,9 +236,13 @@ function map(h, opts) {
         var t = n ? sum / n : 0;
         var f = Math.max(0, Math.min(1, (t + 50) / 1250));
         c2 = HEAT_RAMP[Math.round(f * (HEAT_RAMP.length - 1))];
-      } else c2 = G[best] || "?";
+      } else {
+        c2 = G[best] || "?";
+        /* There are more materials than printable ASCII characters.
+           Key by material so shared glyphs keep both names, in id order. */
+        if (best) legend[best] = c2;
+      }
       line += c2;
-      ch.push({ c: c2, v: best });
     }
     rows.push(line);
   }
@@ -274,11 +278,6 @@ function map(h, opts) {
     });
   }
 
-  /* glyphs actually on the map, in material order */
-  for (i = 0; i < ch.length; i++) legend[ch[i].c] = ch[i].v;
-  var order = Object.keys(legend).filter(function (c) { return c !== "." && c !== "0" && c !== " "; });
-  order.sort(function (a, b) { return legend[a] - legend[b]; });
-
   var head = "seed " + h.seed + " · tick " + g.tick + " · " + w + "x" + ht + " cells at " + x0 + "," + y0 + (scale > 1 ? " · 1:" + scale : "") +
     " · valley " + gw + " wide, view from " + Math.round(g.camX || 0) + (g.vrange ? ", range " + g.vrange.x0 + ".." + g.vrange.x1 : "");
   var out = [head];
@@ -289,7 +288,7 @@ function map(h, opts) {
   }
   if (opts.legend !== false) {
     if (mode === "heat") out.push("heat   '" + HEAT_RAMP + "' = cold to hot (about -50 to 1200 degrees)");
-    else out.push("key   " + order.map(function (c) { return c + " " + matName(h, legend[c]); }).join(" · "));
+    else out.push("key   " + Object.keys(legend).map(function (v) { return legend[v] + " " + matName(h, v); }).join(" · "));
     if (marks.length) out.push("who   " + marks.join(" · "));
   }
   return out.join("\n");

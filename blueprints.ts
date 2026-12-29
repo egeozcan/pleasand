@@ -17,6 +17,7 @@ var BP_GROUPS: [string, number[]][] = [
     MAT.INK, MAT.TAR]],
   ["Heat & cold", [MAT.TORCH, MAT.FIRE, MAT.LAVA, MAT.ICE, MAT.FIREWORK]],
   ["Growing", [MAT.PLANT, MAT.SEED, MAT.SPRINGMOSS, MAT.GLOWCAP, MAT.PUFFBALL]],
+  ["Tide pool", TIDE_POOL],
   ["Utilities", [MAT.FAUCET, MAT.DRAIN, MAT.CLONER]]
 ];
 var BP_PALETTE = BP_GROUPS.flatMap(group => group[1]);

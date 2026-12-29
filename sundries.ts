@@ -31,7 +31,7 @@ var SUNDRIES = true;
 const SUN_SULFUR_BURN = 180, SUN_THERMITE_BURN = 90;
 /* the meadow walk passes these over: they have nothing to do on the beat (flour, dough, ink and tar do) */
 var MEADOW_SKIP = new Uint8Array(NMAT);
-for (var v = MAT.FLOUR; v < NMAT; v++) MEADOW_SKIP[v] = v === MAT.FLOUR || v === MAT.DOUGH || v === MAT.INK || v === MAT.TAR ? 0 : 1;
+for (var v = MAT.FLOUR; v <= MAT.BURNTHERMITE; v++) MEADOW_SKIP[v] = v === MAT.FLOUR || v === MAT.DOUGH || v === MAT.INK || v === MAT.TAR ? 0 : 1;
 function sundriesIs(v: number) { return v >= MAT.FLOUR && v <= MAT.BURNTHERMITE; }
 
 /* -------------------------------------------------------------------
@@ -54,7 +54,7 @@ function sundriesAtRest(g: Game, i: number, x: number, y: number, v: number) {
   var m = g.m, gw = g.gw, r = v << MAT_SHIFT, j = i + gw;
   if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) &&
       (x === 0 || SAND_CANT[r | m[j - 1]]) && (x === gw - 1 || SAND_CANT[r | m[j + 1]])) {
-    g.vy[i] = 0; Math.random(); return true;
+    g.vy[i] = 0; sandRestRolls(1); return true;
   }
   return false;
 }
@@ -174,7 +174,7 @@ function sundriesStep(g: Game) {
   if (!MEADOWS) {
     SUN_N = 0;
     var m = g.m;
-    for (var i = 0; i < m.length; i++) if (m[i] >= MAT.FLOUR && !MEADOW_SKIP[m[i]]) sundriesNote(i);
+    for (var i = 0; i < m.length; i++) if (sundriesIs(m[i]) && !MEADOW_SKIP[m[i]]) sundriesNote(i);
   }
   var n = SUN_N;
   SUN_N = 0;
@@ -372,7 +372,6 @@ function sundriesNear(g: Game, x: number, y: number, r: number, set: Uint8Array,
   }
   return -1;
 }
-var SUN_ANY = new Uint8Array(NMAT); for (var v = MAT.FLOUR; v < NMAT; v++) SUN_ANY[v] = 1;
 var SUN_PEPPER = new Uint8Array(NMAT); SUN_PEPPER[MAT.PEPPER] = 1;
 var SUN_STINK = new Uint8Array(NMAT); SUN_STINK[MAT.STINK] = 1;
 var SUN_CARAMEL = new Uint8Array(NMAT); SUN_CARAMEL[MAT.CARAMEL] = 1;
@@ -390,7 +389,8 @@ var SUN_BLOWN = new Uint8Array(NMAT);
 function sundriesBody(g: Game, p: Peasant, fx: number, fy: number, cf: number, cm: number, ch: number, cb: number) {
   var t = g.tick, side = pCell(g, fx + p.dir, fy), look = ((t + p.id) & 7) === 0;
   /* nothing of ours at hand or on them, and not a look round this tick: the usual (and no dice drawn) */
-  if (cf < MAT.FLOUR && cm < MAT.FLOUR && ch < MAT.FLOUR && cb < MAT.FLOUR && side < MAT.FLOUR && !look && !sundriesOn(g, p) && !p.dyeCol) return false;
+  if (!sundriesIs(cf) && !sundriesIs(cm) && !sundriesIs(ch) && !sundriesIs(cb) && !sundriesIs(side) &&
+      !look && !sundriesOn(g, p) && !p.dyeCol) return false;
   /* the look round: one pass over the box that holds every one of its looks, and the close looks only if that finds any.
      the same answers, for a fifth of the cells (in a valley with none of these, which is most of them) */
   var seen = look && sundriesNear(g, fx, fy - 5, 3, SUN_LOOK, 5) >= 0;

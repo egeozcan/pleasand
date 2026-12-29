@@ -103,11 +103,12 @@ function tipLine(g: Game) {
 /* -------------------------------------------------------------------
    1. SMALL DRAWING HELPERS
    ------------------------------------------------------------------- */
-function txt(c: CanvasRenderingContext2D, s: any, x: number, y: number, size: number, col: string, align?: CanvasTextAlign, bold?: boolean) {
+function txt(c: CanvasRenderingContext2D, s: any, x: number, y: number, size: number, col: string, align?: CanvasTextAlign, bold?: boolean, maxWidth?: number) {
   c.fillStyle = col || "#fff";
   c.font = (bold ? "bold " : "") + (size || 8) + "px " + UI_FONT;
   c.textAlign = align || "left";
-  c.fillText(s, x, y);
+  if (maxWidth === undefined) c.fillText(s, x, y);
+  else c.fillText(s, x, y, maxWidth);
   c.textAlign = "left";
 }
 function rct(c, x: number, y: number, w, h: number, col) { c.fillStyle = col; c.fillRect(x, y, w, h); }
@@ -234,6 +235,23 @@ var BRUSH_ICONS = (function () {
        ["hhhhhhhh", "bbbbbbbb", ".bbbbbs.", "..bbs...", "..bbs...", "...bs...", "...bs...", "....a..."]);
   tile(MAT.ROAD, "#5c5c62", "#3a3a3e", "#222226", "#f0c840",
        ["........", "........", "........", "hhhhhhhh", "bbbbbbbb", "baabbaab", "bbbbbbbb", "ssssssss"]);
+  /* (tidepool.ts) */
+  tile(MAT.CORAL, "#ffb18e", "#fc5262", "#be3352", "#fff3c8",
+       ["...a..a.", "a..h..h.", "h..b.bba", "bh.bbs.h", ".bbs..ab", "a..bhbs.", "hbbbs...", "...bs..."]);
+  tile(MAT.OYSTER, "#c79eea", "#9274cd", "#423478", "#fff7e2",
+       ["..hhhh..", ".hbbbbh.", "hbs..sbh", "bs.aa.sb", "ss.aa.ss", "hbbbbbbh", ".shbbhs.", "..ssss.."]);
+  tile(MAT.PEARL, "#ffffff", "#faefff", "#aa8ad2", "#78e4ee",
+       ["......h.", "...a.hhh", "..hbb.h.", ".hhbbbs.", ".hbbbbs.", ".abbass.", "..asss..", "........"]);
+  tile(MAT.SEAGLASS, "#b0ffdd", "#56baac", "#2d6d7f", "#ffefaf",
+       ["....hh..", "..hhbbh.", ".hbbbbs.", ".hbbass.", ".hbabbs.", "haabbbs.", ".bbsss..", ".ss....."]);
+  tile(MAT.SPONGE, "#ffdb6c", "#f3bf37", "#9e5421", "#25c6c2",
+       [".hhhhhh.", "hhbhsbhb", "hbsbbbbb", "hbbbbsbb", "hbbbsbbs", ".ssssss.", "..a..a..", "..a....."]);
+  tile(MAT.KELP, "#c8ff90", "#53ae5e", "#247454", "#8fffea",
+       ["...a....", "...a..h.", ".h..hbb.", ".bb.bs..", "..bbs.hh", ".h.bsbb.", "hbbsbs..", "..sbs..."]);
+  tile(MAT.BLOWHOLE, "#e0fdff", "#65748b", "#36365a", "#40bfff",
+       ["..h..h..", ".h.aa.h.", "a..aa..a", "...ha...", "..baab..", ".bbsbbb.", "bbbsbbbs", "bsssssss"]);
+  tile(MAT.PUMICE, "#ebd0b1", "#c18e78", "#674f58", "#61cdff",
+       ["........", "..hhhb..", ".hbbsbh.", "hbsbbbbs", "bbbsbsbs", ".bssssb.", "aa..aa..", "..aa..aa"]);
   tile(MAT.WOOD, "#ffce79", "#ba6c3e", "#764332", "#804123",
        [".....bb.", "...bbhbs", ".bbhhbbs", "hhbbbbbs", "bbhbbss.", "hahbss..", "hbhss...", "sbs....."]);
   tile(MAT.PLANT, "#bcef70", "#60b94e", "#288650", "#325c3a",
@@ -596,6 +614,7 @@ function sandDab(g: Game, cx: number, cy: number, v: number, solid: boolean) {
     if (g.m[j] === MAT.INERT && v !== MAT.EMPTY) continue;   /* only erasing moves it */
     if (!pour) {
       if ((v === MAT.STAINED || v === MAT.BLASTGUM) && g.m[j] === v) continue;   /* keep pane colours and burning fuses */
+      if (tideIs(v) && (g.m[j] === v || (v === MAT.SPONGE && g.m[j] === MAT.WETSPONGE))) continue;
       sandPlace(g, j, v);
       if (v === MAT.STAINED) g.aux[j] = irnd(3);   /* (a pane of its own colour to a grain) */
     }
@@ -628,12 +647,14 @@ MAT_NAME[MAT.CONCRETE] = "CONCRETE"; MAT_NAME[MAT.STAINED] = "STAINED GLASS"; MA
 MAT_NAME[MAT.FOAM] = "FOAM"; MAT_NAME[MAT.FUMES] = "QUICKSILVER FUMES"; MAT_NAME[MAT.SPORES] = "GIGGLE SPORES";   /* (earned: curios.ts) */
 MAT_NAME[MAT.DOUGH] = "DOUGH"; MAT_NAME[MAT.BREAD] = "BREAD"; MAT_NAME[MAT.CARAMEL] = "CARAMEL"; MAT_NAME[MAT.CANDY] = "CANDY";
 MAT_NAME[MAT.STINK] = "SULFUR STINK"; MAT_NAME[MAT.BURNSULFUR] = "BURNING SULFUR"; MAT_NAME[MAT.BURNTHERMITE] = "BURNING THERMITE";   /* (made: sundries.ts) */
+MAT_NAME[MAT.WETSPONGE] = "WET SPONGE";
 /* a cell partway through melting, boiling or setting says so */
 var MAT_UP = [], MAT_DOWN = [];
 MAT_UP[MAT.WATER] = MAT_UP[MAT.SALTWATER] = MAT_UP[MAT.FIZZ] = MAT_UP[MAT.FOAM] = "boiling"; MAT_UP[MAT.MUD] = "drying"; MAT_UP[MAT.ICE] = MAT_UP[MAT.SNOW] = MAT_UP[MAT.PACKSNOW] = "melting";
 MAT_UP[MAT.RUBBLE] = MAT_UP[MAT.STONE] = MAT_UP[MAT.GLASS] = MAT_UP[MAT.METAL] = MAT_UP[MAT.ORE] = MAT_UP[MAT.BRICK] = MAT_UP[MAT.GIRDER] = MAT_UP[MAT.VALVE] = "melting";
 MAT_UP[MAT.CONCRETE] = MAT_UP[MAT.STAINED] = MAT_UP[MAT.FIREBRICK] = MAT_UP[MAT.MOONROCK] = "melting"; MAT_UP[MAT.SAND] = MAT_UP[MAT.SOIL] = "fusing"; MAT_UP[MAT.ACID] = "boiling";
 MAT_UP[MAT.INK] = "boiling"; MAT_UP[MAT.BREAD] = "toasting";   /* (sundries.ts) */
+MAT_UP[MAT.SEAGLASS] = MAT_UP[MAT.BLOWHOLE] = MAT_UP[MAT.PUMICE] = "melting";
 MAT_DOWN[MAT.INK] = "freezing";
 MAT_DOWN[MAT.WATER] = MAT_DOWN[MAT.SALTWATER] = MAT_DOWN[MAT.FIZZ] = MAT_DOWN[MAT.FOAM] = "freezing"; MAT_DOWN[MAT.STEAM] = "condensing"; MAT_DOWN[MAT.LAVA] = "setting";
 function cellReadout(g: Game, j: number) {
@@ -644,18 +665,20 @@ function cellReadout(g: Game, j: number) {
   else if (v === MAT.STAINED) name = ["RUBY", "GREEN", "AMBER"][g.aux[j] % 3] + " GLASS";
   if (plantFoliage(v) && g.aux[j] >= PLANT_WILT) name = "WITHERING " + name;
   /* part of something they built, or are building */
-  var site = bReadout(g, j);
-  if (site) name = name + " · " + site;
+  var site = bReadout(g, j), tide = tideIs(v);
+  if (site && !tide) name = name + " · " + site;
   s = name + "  " + heatLabel(g.T[j]);
   if (meadowPlant(v)) s += "  " + meadowReadout(g, j);
   if (plantWinter(g) && (v === MAT.SEED || v === MAT.PIP)) s += "  dormant until summer";
   else if (v === MAT.PIP) s += "  needs wet earth and room";
   if (curiosIs(v)) s += curiosReadout(g, j, v);
   if (sundriesIs(v)) s += sundriesReadout(g, j, v);
+  /* While melting, leave room for the percentage below even on a narrow phone. */
+  if (tide && !(e > 0 && MAT_UP[v])) s += tideReadout(g, j, v);
   if (v === MAT.BLASTGUM) s += g.aux[j] ? "  lit · " + (Math.ceil(g.aux[j] / 6) / 10).toFixed(1) + "s" : "  sticks · light with fire";
   if (v === MAT.POPSEED) s += g.aux[j] ? "  swelling!" : "  dry · add water";
   if (v === MAT.HONEY || v === MAT.FIZZ) {
-    var lift = g.aux[j];
+    var lift = fizzClock(g.aux[j]);
     if (lift) s += lift > FIZZ_RISE ? "  ripple" : lift > FIZZ_PAUSE ? "  rising" : "  hanging";
     else if (v === MAT.HONEY) s += g.T[j] >= 60 ? "  runny" : "  thick";
   }
@@ -665,11 +688,14 @@ function cellReadout(g: Game, j: number) {
   var hotW = prHotAt(g, j);
   if (hotW) s += hotW.strain > 0 ? "  straining " + Math.min(99, Math.round(hotW.strain / PR_HOLD * 100)) + "%" : "  rattling";
   else if (v === MAT.VALVE && prVenting(g, j)) s += "  venting";
-  if (e > 0 && MAT_UP[v]) s += "  " + MAT_UP[v] + " " + Math.min(99, Math.round(e / HEAT_HI_L[v] * 100)) + "%";
+  /* Each grain melts and sets at its own share of the nominal latent heat. */
+  if (e > 0 && MAT_UP[v]) s += "  " + MAT_UP[v] + " " + Math.min(99, Math.round(e / heatLat(g, j, HEAT_HI_L[v]) * 100)) + "%";
   else if (e < 0 && MAT_DOWN[v]) {
     var L = v === MAT.LAVA ? HEAT_HI_L[g.aux[j] || MAT.STONE] : HEAT_LO_L[v];
-    s += "  " + MAT_DOWN[v] + " " + Math.min(99, Math.round(-e / L * 100)) + "%";
+    s += "  " + MAT_DOWN[v] + " " + Math.min(99, Math.round(-e / heatLat(g, j, L) * 100)) + "%";
   }
+  /* A long building label can push the whole condition off a phone. */
+  if (site && tide) s += " · " + site;
   return s + evaporationReadout(g, j);
 }
 function sandBrush(g: Game) { return g.btn === 2 ? MAT.EMPTY : curPick(g).m; }   /* right button always erases */
@@ -747,6 +773,7 @@ function sandEyedrop(g: Game) {
   else if (v === MAT.FOAM) v = MAT.SOAP;
   else if (v === MAT.FUMES) v = MAT.QUICKSILVER;
   else if (v === MAT.SPORES) v = MAT.PUFFBALL;
+  else if (v === MAT.WETSPONGE) v = MAT.SPONGE;
   /* (the sundries: dough and bread are flour's, caramel and candy sugar's, stink sulfur's, the burning ones their own.
      ink: its colour is the next stroke's. sundries.ts) */
   else if (v === MAT.DOUGH || v === MAT.BREAD) v = MAT.FLOUR;
@@ -796,7 +823,7 @@ var BRUSH_MENU: BrushRow[] = (function () {
   var menu: BrushRow[] = [], section = "", y = ROW0, groupHeight = 14;
   function heading(name: string) { section = name; y += 12; }
   function row(k: number, group = 0) {
-    var h = group ? groupHeight : 12;
+    var h = group ? groupHeight : 11;
     menu.push({ k, group, y, h, section });
     y += h; section = "";
   }
@@ -820,6 +847,7 @@ var BRUSH_MENU: BrushRow[] = (function () {
   heading("LIFE");
   brush("PEASANT"); brush("DUCK");
   group(4, "PLANTS", ["PLANT", "SEED", "BREADBERRY", "BALM", "BRIAR", "MATCHRUSH", "FRAMECANE", "HONEYBELL", "RAINCUP", "SPRINGMOSS", "GLOWCAP", "PUFFBALL", "LEAPOD", "SKIFF", "DUET", "SPLITCAP"]);
+  group(9, "TIDE POOL", TIDE_POOL.map(v => MAT_NAME[v]));
   heading("ELEMENTS");
   brush("SAND"); brush("WATER");
   group(5, "POWDERS", ["GUNPOWDER", "BLASTGUM", "POPSEED", "ASH", "SALT", "SOAP", "MUD", "SULFUR", "THERMITE",
@@ -1164,7 +1192,7 @@ function drawWorld(g: Game, all?) {
         /* Fine bubbles rise through still fizz. A white ripple runs ahead of the spray.
            At the top the light fades, leaving water blue and honey amber. */
         if (v === MAT.FIZZ || v === MAT.HONEY) {
-          a = g.aux[i];
+          a = fizzClock(g.aux[i]);
           if (a > FIZZ_RISE) { px[i] = gp[i] = 0xffffffff; hot++; }
           else if (a) {
             f = blend32(SAND_PAL[v][sh[i]], v === MAT.FIZZ ? 0xffffe8ff : 0xffbbffff, 0.62);
@@ -1329,6 +1357,10 @@ function drawWorld(g: Game, all?) {
         gp[i] = SAND_PAL[v][((x + y + (flick >> 2)) & 7) < 4 ? 0 : 3]; hot++;
       } else if (v === MAT.INK) {
         px[i] = inkColour(g.aux[i], sh[i]);   /* (sundries.ts) */
+      } else if (v === MAT.PEARL) {
+        px[i] = ((x * 7 + y * 13 + flick) & 31) < 2 ? 0xffffffff : SAND_PAL[v][sh[i]];
+      } else if (v === MAT.SEAGLASS && tideLit(g.aux[i])) {
+        px[i] = gp[i] = tideLight(g.aux[i], sh[i]); hot++;
       } else if (v === MAT.BURNSULFUR || v === MAT.BURNTHERMITE) {
         /* a flicker, by the shade and the clock (sundries.ts) */
         px[i] = gp[i] = SAND_PAL[v][(sh[i] + flick) & 3]; hot++;
@@ -1893,13 +1925,19 @@ function drawPanel(g: Game, c) {
   else if (inMore && mh < 0) line = BRUSH_GROUPS[g.moreOpen].title + "  pick a brush or press Esc to close";
   else if (g.mx < PANEL && hov < 0 && !tui) line = tipLine(g);
   else if (g.camNote > g.t) line = "G  nobody lives here. this is the middle of the valley";
-  else if (hov < 0 && mh < 0 && !tui && !(g.mx >= PANEL && g.my >= MAP_Y) && (cl = sundriesBanner(g.t))) line = cl;   /* (a new brush to try: sundries.ts) */
+  else if (hov < 0 && mh < 0 && !tui && !tideIs(info.m) && !(g.mx >= PANEL && g.my >= MAP_Y) && (cl = sundriesBanner(g.t))) line = cl;   /* (a new brush to try: sundries.ts) */
   else if (g.mx >= PANEL && ((g.my >= MAP_Y && g.my < BAR_Y) || g.stripDrag)) line = tui ? "THE VALLEY  drag it to look along. or two fingers on the field. VILLAGE goes home" : "THE VALLEY  drag to look along it. swipe sideways, Shift-wheel or \u2190/\u2192. G goes home";
   else line = info.name + "  " + (SUNDRIES && info.m === MAT.INK && !info.tool ? "next stroke: " + INK_NAMES[inkComing(g)] + ". " : "") + info.desc;   /* (sundries.ts) */
   /* what is under the cursor, and how hot it is, on the right (over the strip: what is along there) */
-  var rd = TUI.open && tui ? "" : inPlay(g) && !hp && !hd && !cart ? cellReadout(g, cellAt(g)) : (g.mx >= PANEL && g.my >= MAP_Y && g.my < BAR_Y ? stripReadout(g, stripCol(g, g.mx)) : "");
+  var cell = inPlay(g) && !hp && !hd && !cart ? cellAt(g) : -1;
+  var rd = TUI.open && tui ? "" : cell >= 0 ? cellReadout(g, cell) : (g.mx >= PANEL && g.my >= MAP_Y && g.my < BAR_Y ? stripReadout(g, stripCol(g, g.mx)) : "");
   var season = seasonStatus(g);
-  if (info.tool === "pump" && pumpGuides(g) && !tb && !row && !hot && !handle && !blueprintActive()) {
+  if (tui && !TUI.open && tideIs(info.m) && TUI.hintUntil > g.t && !blueprintActive()) {
+    /* No hover on a phone. Show the whole recipe until the next tap. */
+    drawFieldHint(g, c, info.desc, 3);
+    line = info.name;
+    rd = "";
+  } else if (info.tool === "pump" && pumpGuides(g) && !tb && !row && !hot && !handle && !blueprintActive()) {
     var prompt = pumpPrompt(g);
     c.font = "bold 7px " + UI_FONT;
     var space = VW - PANEL - c.measureText(season.name).width - season.icon.width - 30;
@@ -1907,16 +1945,21 @@ function drawPanel(g: Game, c) {
       line = prompt;
       if (c.measureText(line + rd).width + 8 > space) rd = "";
     } else {
-      var lines = curWrap(prompt, Math.floor((VW - PANEL - 20) / 5.5), 2);
-      var captionEnd = PLAY_B - (g.thermal ? 19 : g.debug ? 12 : 0);
-      if (g.curCard?.y > PLAY_B - 100) captionEnd = Math.min(captionEnd, g.curCard.y);
-      var y = captionEnd - lines.length * 12 - 6;
-      rct(c, PANEL + 4, y, VW - PANEL - 8, lines.length * 12 + 3, "#080f1cee");
-      for (var s of lines) { txt(c, s, PANEL + 9, y + 11, 9, "#ffda69", "left", true); y += 12; }
+      drawFieldHint(g, c, prompt, 2);
       line = "PUMP";
     }
   }
-  uiCached(c, "bar", line + "\u0001" + rd + "\u0001" + season.name + VW, PANEL, BAR_Y, VW - PANEL, BAR_H, function (c) { drawBar(c, line, rd, season); });
+  uiCached(c, "bar", line + "\u0001" + rd + "\u0001" + season.name + VW, PANEL, BAR_Y, VW - PANEL, BAR_H, function (c) {
+    drawBar(c, line, rd, season, tui && cell >= 0 && tideIs(g.m[cell]));
+  });
+}
+function drawFieldHint(g: Game, c, prompt: string, rows: number) {
+  var lines = curWrap(prompt, Math.floor((VW - PANEL - 20) / 5.5), rows);
+  var captionEnd = PLAY_B - (g.thermal ? 19 : g.debug ? 12 : 0);
+  if (g.curCard?.y > PLAY_B - 100) captionEnd = Math.min(captionEnd, g.curCard.y);
+  var y = captionEnd - lines.length * 12 - 6;
+  rct(c, PANEL + 4, y, VW - PANEL - 8, lines.length * 12 + 3, "#080f1cee");
+  for (var s of lines) { txt(c, s, PANEL + 9, y + 11, 9, "#ffda69", "left", true); y += 12; }
 }
 function drawPanelPicker(g: Game, c, hovered: BrushRow) {
   rct(c, 0, PLAY_Y, PANEL - 1, VH - PLAY_Y, "#0a0d16");
@@ -1924,7 +1967,7 @@ function drawPanelPicker(g: Game, c, hovered: BrushRow) {
   for (var row of BRUSH_MENU) {
     if (row.section) brushHeading(c, row.section, 5, row.y - 3, PANEL - 6);
     var sel = brushSelected(row, g.sel), fun = brushTool(row.k), pk = PICK[sel ? g.sel : row.k];
-    var open = row.group && g.moreOpen === row.group, ry = row.y + (row.h - ROWH) / 2;
+    var open = row.group && g.moreOpen === row.group, ry = row.y + ((row.h - ROWH) >> 1);
     if (sel || open || row === hovered || row.group) {
       var fill = sel ? (fun && !row.group ? "#5a3a14" : "#2a3d5e") : (open || row === hovered ? "#17202f" : "#101826");
       rct(c, 2, row.y + 1, PANEL - (open ? 2 : 5), row.h - 2, fill);
@@ -2016,18 +2059,28 @@ function drawHeader(g: Game, c, segs) {
   }
 }
 /* the description bar: line on the left (cut short if it must be), rd on the right */
-function drawBar(c, line, rd, season) {
+function drawBar(c, line, rd, season, preferState = false) {
   var by = BAR_Y;
   rct(c, PANEL, by, VW - PANEL, BAR_H, "#0a0d16");
   rct(c, PANEL, by, VW - PANEL, 1, "#26344e");
   c.font = "bold 7px " + UI_FONT;
-  var iconX = Math.floor(VW - 6 - c.measureText(season.name).width) - 3 - season.icon.width;
-  var readoutRight = iconX - 8;
+  var readoutRight = VW - 6 - season.icon.width - 8, label = Math.ceil(c.measureText(season.name).width) + 3;
+  /* A long forecast can hide the entire condition of a tide pool cell
+     on a phone. Keep the weather icon while inspecting that cell. */
+  var iconOnly = preferState && rd && c.measureText(rd).width + label > readoutRight - (PANEL + 5);
+  if (!iconOnly) readoutRight -= label;
   /* On a narrow touch screen the forecast and the cell under a finger
      can fill the bar. Give those two priority over the tool description. */
-  var available = readoutRight - (PANEL + 5);
-  if (rd && c.measureText(rd).width > available) {
-    while (rd && c.measureText(rd + "...").width > available) rd = rd.slice(0, -1);
+  var available = readoutRight - (PANEL + 5), limit = available;
+  /* A lid can show a recipe or melt progress and strain at the same time.
+     Use short labels and let the canvas fit up to seven letters in the
+     space of six before cutting the line. Keep the full letter height. */
+  if (iconOnly && c.measureText(rd).width > available) {
+    rd = rd.replace("  straining ", " strain ").replace("  melting ", " melt ").replace(/  +/g, " ");
+    limit = available * 7 / 6;
+  }
+  if (rd && c.measureText(rd).width > limit) {
+    while (rd && c.measureText(rd + "...").width > limit) rd = rd.slice(0, -1);
     rd += "...";
   }
   var room = available - (rd ? c.measureText(rd).width + 8 : 0);
@@ -2037,12 +2090,12 @@ function drawBar(c, line, rd, season) {
     line += "...";
   }
   if (c.measureText(line).width <= room) txt(c, line, PANEL + 5, by + 10, 7, "#c8d0dc");
-  if (rd) txt(c, rd, readoutRight, by + 10, 7, "#ffd94a", "right", true);
+  if (rd) txt(c, rd, readoutRight, by + 10, 7, "#ffd94a", "right", true, available);
   c.save();
   c.imageSmoothingEnabled = false;
-  c.drawImage(season.icon, iconX, by + 2);
+  c.drawImage(season.icon, readoutRight + 8, by + 2);
   c.restore();
-  txt(c, season.name, VW - 6, by + 10, 7, season.color, "right", true);
+  if (!iconOnly) txt(c, season.name, VW - 6, by + 10, 7, season.color, "right", true);
 }
 /* how a peasant is doing, in a word or six */
 function pMood(g: Game, p: Peasant) {

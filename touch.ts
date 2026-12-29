@@ -21,7 +21,7 @@ var TP = { x: 0, y: 0, w: 0, h: 0, btns: [] };
 /* the touch panel's own state, none of it the village's (so none of it in a save): the box of brushes open, the four
    brushes kept to hand (slots, with when each was last picked), a CLEAR or NEW waiting to be tapped again, and what is to
    be done when the finger lets go (what a browser lets only a finger's lifting do: fullscreen, a file to open) */
-var TUI = { open: false, group: 0, slots: [], used: [], lastSel: -1, sure: null, sureT: 0, deferred: null, clock: 0, pan: false, drag: null };
+var TUI = { open: false, group: 0, slots: [], used: [], lastSel: -1, sure: null, sureT: 0, deferred: null, clock: 0, pan: false, drag: null, hintUntil: 0 };
 var LAST_FIT = { w: 0, h: 0 };
 /* two fingers have hold of the view (game.ts): the camera journals where it is when they let go, not every step */
 var CAM_HELD = false;
@@ -155,7 +155,10 @@ function tpTap(g: Game, x: number, y: number) {
   if (id === "brush") { TUI.open = !TUI.open; TUI.group = 0; g.pop = null; }
   else if (id === "draw") TUI.pan = false;
   else if (id === "pan") TUI.pan = true;
-  else if (id.charAt(0) === "r" && id.length === 2) { var k = tpSlots(g)[+id.charAt(1)]; if (k >= 0) { panelDo(g, "row:" + k); TUI.pan = false; } }
+  else if (id.charAt(0) === "r" && id.length === 2) {
+    var k = tpSlots(g)[+id.charAt(1)];
+    if (k >= 0) { panelDo(g, "row:" + k); TUI.pan = false; TUI.hintUntil = now + 4; }
+  }
   else if (TP_DO[id]) panelDo(g, TP_DO[id]);
   else if (id === "clear" || id === "new") {
     /* (a whole valley is a lot to lose to a stray thumb: tapped twice) */
@@ -343,12 +346,13 @@ function drawBrushTiles(g: Game, c, P: typeof PAL, hov: BrushTile) {
    ------------------------------------------------------------------- */
 function tuiTap(g: Game, x: number, y: number) {
   if (!tuiOn()) return false;
+  TUI.hintUntil = 0;
   if (TUI.open) {
     g.eaten = 1;
     var tile = palAt(x, y);
     if (tile) {
       if (tile.group || tile.k < 0) { TUI.group = tile.group; return true; }
-      g.sel = tile.k; moreNote(g); TUI.open = false; TUI.sure = null; TUI.pan = false; return true;
+      g.sel = tile.k; moreNote(g); TUI.open = false; TUI.sure = null; TUI.pan = false; TUI.hintUntil = g.t + 4; return true;
     }
     if (tpIn(x, y)) { tpTap(g, x, y); return true; }
     if (!palIn(x, y)) TUI.open = false;   /* (outside it: shut, and the press is used up) */

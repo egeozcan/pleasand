@@ -93,6 +93,7 @@ var B_KINDS = ["wood", "stone", "iron", "gold", "glass", "firebrick", "stained",
 var B_DIG = new Uint8Array(NMAT);
 [...MEADOW, MAT.PIP, MAT.KINDLING, MAT.SAND, MAT.ASH, MAT.SNOW, MAT.SALT, MAT.SEED, MAT.PLANT, MAT.FLOWER, MAT.PACKSNOW, MAT.TURF, MAT.RUBBLE,
  MAT.SOAP, MAT.MUD, MAT.SPRINGMOSS, MAT.GLOWCAP, MAT.PUFFBALL,
+ MAT.PEARL, MAT.PUMICE,
  MAT.FLOUR, MAT.SUGAR, MAT.PEPPER, MAT.DOUGH, MAT.BREAD, MAT.SULFUR, MAT.THERMITE].forEach(function (v) { B_DIG[v] = 1; });   /* (the sundries' powders: sundries.ts) */
 /* where a board can go: thin air. not into a flame */
 var B_AIR = new Uint8Array(NMAT);

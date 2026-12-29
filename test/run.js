@@ -3930,6 +3930,7 @@ require("./fluids.js")(test, check, sim);
 require("./fizz.js")(test, check);
 require("./curios.js")(test, check);
 require("./sundries.js")(test, check);
+require("./tidepool.js")(test, check);
 require("./explosives.js")(test, check, sim);
 require("./honey-boots.js")(test, check, sim);
 require("./rescue.js")(test, check);

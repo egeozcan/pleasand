@@ -66,6 +66,7 @@ var P_HUNGRY = 2500, P_BORED_CHOP = 1200, P_BORED_FIRE = 2700, P_LIGHT_MAX = 40,
 var P_BITES = 5, P_CHOPS = 3, P_CHOP_CD = 2400;
 /* things a buried peasant cannot dig up through */
 var P_HARD = new Uint8Array(NMAT);
+P_HARD[MAT.SEAGLASS] = P_HARD[MAT.BLOWHOLE] = 1;
 [MAT.STONE, MAT.GLASS, MAT.ICE, MAT.CLONER, MAT.FAUCET, MAT.DRAIN, MAT.TORCH, MAT.RIMESTONE, MAT.METAL, MAT.INERT, MAT.PLANK, MAT.STAIRS,
  MAT.COAL, MAT.ORE, MAT.GOLD, MAT.BRICK, MAT.CONCRETE, MAT.STAINED, MAT.FIREBRICK, MAT.MOONROCK, MAT.VALVE].forEach(function (v) { P_HARD[v] = 1; });
 /* things a peasant walks straight through, though nothing else can: doors (they open them) and ladders (they climb them) */
@@ -1030,7 +1031,7 @@ function pBoots(g: Game, p: Peasant, x: number, y: number, c: number) {
   }
   /* Only the white ripple startles them. Leave a full five cells above the hat,
      go straight up and let the usual jump land them back on the same road. */
-  if (!steady || g.aux[j] <= FIZZ_RISE || g.tick - p.fizzHopT < 120 || y < 14) return false;
+  if (!steady || fizzClock(g.aux[j]) <= FIZZ_RISE || g.tick - p.fizzHopT < 120 || y < 14) return false;
   for (var rise = 1; rise <= 5; rise++) if (navHazard(g, x, y - rise)) return false;
   for (var h = 9; h <= 14; h++)
     if (pBody(g, x, y - h) || navBad(pCell(g, x, y - h)) || pHotAt(g, x, y - h)) return false;
@@ -2517,7 +2518,7 @@ var P_WOOD = new Uint8Array(NMAT); P_WOOD[MAT.WOOD] = 1;
 var P_FLAM = new Uint8Array(NMAT);
 [...MEADOW, MAT.PIP, MAT.KINDLING, MAT.WOOD, MAT.PLANT, MAT.FLOWER, MAT.SEED, MAT.OIL, MAT.HONEY, MAT.GAS, MAT.GUNPOWDER, MAT.BLASTGUM, MAT.FIREWORK, MAT.NUKE, MAT.EMBER,
  MAT.PLANK, MAT.DOOR, MAT.LADDER, MAT.STAIRS, MAT.BED, MAT.SAPLING, MAT.CROP, MAT.WHEAT, MAT.LAMP, MAT.COAL, MAT.TRESTLE,
- MAT.FLOUR, MAT.BREAD, MAT.PEPPER, MAT.TAR, MAT.SULFUR, MAT.THERMITE].forEach(function (v) { P_FLAM[v] = 1; });   /* (and the sundries that catch: sundries.ts) */
+ MAT.FLOUR, MAT.BREAD, MAT.PEPPER, MAT.TAR, MAT.SULFUR, MAT.THERMITE, MAT.KELP, MAT.SPONGE].forEach(function (v) { P_FLAM[v] = 1; });
 var P_BANG = new Uint8Array(NMAT); P_BANG[MAT.GAS] = P_BANG[MAT.GUNPOWDER] = P_BANG[MAT.BLASTGUM] = P_BANG[MAT.FIREWORK] = P_BANG[MAT.NUKE] = 1;
 P_BANG[MAT.FLOUR] = P_BANG[MAT.THERMITE] = 1;   /* (flour flashes; thermite melts iron: sundries.ts) */
 var P_TINDER = new Uint8Array(NMAT); P_TINDER[MAT.KINDLING] = P_TINDER[MAT.WOOD] = P_TINDER[MAT.PLANT] = P_TINDER[MAT.FLOWER] = P_TINDER[MAT.SEED] = P_TINDER[MAT.OIL] = 1;

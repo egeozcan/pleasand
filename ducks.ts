@@ -345,7 +345,7 @@ function dStep(g: Game, d: Duck) {
       if (d.state === "walk" || d.state === "swim") dTakeOff(g, d, true);
     }
   } else if (tb > P_SCALD && (d.state === "walk" || d.state === "swim")) dTakeOff(g, d, true);
-  if (SUNDRIES && (cf >= MAT.FLOUR || cb >= MAT.FLOUR || ch >= MAT.FLOUR)) sundriesDuck(g, d, fx, fy, cf, cb, ch);   /* (pepper, ink: sundries.ts) */
+  if (SUNDRIES && (sundriesIs(cf) || sundriesIs(cb) || sundriesIs(ch))) sundriesDuck(g, d, fx, fy, cf, cb, ch);   /* (pepper, ink: sundries.ts) */
 
   /* unable to get its head above water: count the actual condition, not
      swimming updates. trying to take off under the ceiling is not a breath */

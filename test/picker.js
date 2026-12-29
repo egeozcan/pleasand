@@ -69,7 +69,8 @@ module.exports = function (test, check) {
     }
     var expected = [
       "TOOLS|CURSOR|HAND|ERASE",
-      "LIFE|PEASANT|DUCK|PLANTS(PLANT,SEED,BREADBERRY,BALM,BRIAR,MATCHRUSH,FRAMECANE,HONEYBELL,RAINCUP,SPRINGMOSS,GLOWCAP,PUFFBALL,LEAPOD,SKIFF,DUET,SPLITCAP)",
+      "LIFE|PEASANT|DUCK|PLANTS(PLANT,SEED,BREADBERRY,BALM,BRIAR,MATCHRUSH,FRAMECANE,HONEYBELL,RAINCUP,SPRINGMOSS,GLOWCAP,PUFFBALL,LEAPOD,SKIFF,DUET,SPLITCAP)|" +
+        "TIDE POOL(CORAL,OYSTER,PEARL,SEA GLASS,SPONGE,KELP,BLOWHOLE,PUMICE)",
       "ELEMENTS|SAND|WATER|POWDERS(GUNPOWDER,BLASTGUM,POPSEED,ASH,SALT,SOAP,MUD,SULFUR,THERMITE,FLOUR,SUGAR,PEPPER)|FLUIDS(OIL,SALT WATER,HONEY,FIZZ,ACID,GAS,WET CONCRETE,QUICKSILVER,INK,TAR)|" +
         "HEAT & COLD(HEAT,COOL,FIRE,LAVA,TORCH,ICE,SNOW)|DISASTERS(LIGHTNING,FIREWORK,NUKE)",
       "BUILD & MINE|WOOD|STONE|GLASS|METAL|ROCK & ORE(COAL,IRON ORE,GOLD,ROCK SALT,RUBBLE,RIMESTONE)|" +
@@ -97,7 +98,14 @@ module.exports = function (test, check) {
     var h = open(), w = h.game, g = h.g;
     h._eval("TOUCH_UI = true");
     function tap(tile) { w.tuiTap(g, tile.x + tile.w / 2, tile.y + tile.h / 2); }
-    for (var [width, height] of [[320, 568], [390, 844], [844, 390]]) {
+    var c = h._eval("cv.getContext('2d')"), hint = [];
+    c.fillText = (text, x, y) => {
+      if (x === w.PANEL + 9 && y >= w.PLAY_Y && y < w.PLAY_B) {
+        check(x + text.length * 5.5 <= w.VW, "touch hint overflow: " + text);
+        hint.push(text);
+      }
+    };
+    for (var [width, height] of [[320, 568], [390, 844], [844, 390], [320, 960]]) {
       w.layoutFit(width, height - 24);
       var toggle = w.TP.btns.find(b => b.id === "brush");
       for (var [k, pk] of h.pick.entries()) {
@@ -114,6 +122,13 @@ module.exports = function (test, check) {
           tap(child);
         }
         check(!w.TUI.open && g.sel === k && w.tpSlots(g).includes(k), "could not tap " + pk.name + " at " + width);
+        if (w.tideIs(pk.m)) {
+          hint.length = 0; w.drawPanel(g, c);
+          check(hint.join(" ") === pk.desc, "missing recipe for " + pk.name + " at " + width);
+          w.tuiTap(g, w.PANEL + 10, w.PLAY_Y + 10);
+          hint.length = 0; w.drawPanel(g, c);
+          check(!hint.length, "hint stayed over the field while drawing");
+        }
       }
     }
   });

@@ -104,10 +104,15 @@ var MAT = { EMPTY: 0, SAND: 1, WATER: 2, OIL: 3, WOOD: 4, FIRE: 5, LAVA: 6, STON
                melts into, pepper), ink, tar and the road it sets into, sulfur and its stink, thermite, and the two that are
                burning */
             FLOUR: 88, DOUGH: 89, BREAD: 90, SUGAR: 91, CARAMEL: 92, CANDY: 93, PEPPER: 94, INK: 95, TAR: 96, ROAD: 97,
-            SULFUR: 98, STINK: 99, THERMITE: 100, BURNSULFUR: 101, BURNTHERMITE: 102 };
+            SULFUR: 98, STINK: 99, THERMITE: 100, BURNSULFUR: 101, BURNTHERMITE: 102,
+            /* tidepool.ts. a wet sponge holds one real drop, including the heat that melted it. */
+            CORAL: 103, OYSTER: 104, PEARL: 105, SEAGLASS: 106, SPONGE: 107, WETSPONGE: 108,
+            KELP: 109, BLOWHOLE: 110, PUMICE: 111 };
 /* Material pairs have a power-of-two stride, also used in wasm/src/lib.rs. */
-var NMAT = MAT.BURNTHERMITE + 1;
+var NMAT = MAT.PUMICE + 1;
 const MAT_SHIFT = 7, MAT_PAIRS = NMAT << MAT_SHIFT;
+var TIDE_POOL = [MAT.CORAL, MAT.OYSTER, MAT.PEARL, MAT.SEAGLASS, MAT.SPONGE, MAT.KELP, MAT.BLOWHOLE, MAT.PUMICE];
+function tideIs(v: number) { return v >= MAT.CORAL && v <= MAT.PUMICE; }
 var SEED_MEADOW = [MAT.BREADBERRY, MAT.BALM, MAT.BRIAR, MAT.MATCHRUSH, MAT.FRAMECANE, MAT.HONEYBELL, MAT.RAINCUP];
 var MEADOW = [...SEED_MEADOW, MAT.LEAPOD, MAT.SKIFF, MAT.DUET, MAT.SPLITCAP];
 function meadowSpecial(v: number) { return v >= MAT.LEAPOD && v <= MAT.SPLITCAP; }
@@ -179,6 +184,14 @@ var PICK = [
   { m: MAT.ROAD,      name: "ROAD",      key: "", desc: "asphalt. peasants hurry along it. past 450 it is tar again." },
   { m: MAT.SULFUR,    name: "SULFUR",    key: "", desc: "burns slow and blue, and stinks. lay a line of it and light one end." },
   { m: MAT.THERMITE,  name: "THERMITE",  key: "", desc: "needs real heat to light: a TORCH, LAVA, or a fire held under it. then it burns through iron." },
+  { m: MAT.CORAL,     name: "CORAL",     key: "", desc: "grows forks in SALT WATER. put a dab on the bottom and leave room above." },
+  { m: MAT.OYSTER,    name: "OYSTER",    key: "", desc: "sprinkle SAND on a wet bed. two seconds later, a pearl." },
+  { m: MAT.PEARL,     name: "PEARL",     key: "", desc: "dip in INK. light a strand of SEA GLASS. drain and wash with SOAP." },
+  { m: MAT.SEAGLASS,  name: "SEA GLASS", key: "", desc: "a PEARL or INK lights the line. run it to a full SPONGE to squeeze it." },
+  { m: MAT.SPONGE,    name: "SPONGE",    key: "", desc: "soaks up WATER. drop SAND on top or warm it to 50. leave room below." },
+  { m: MAT.KELP,      name: "KELP",      key: "", desc: "draw up from WATER. lifts drops up to 16 cells. leave the tip clear." },
+  { m: MAT.BLOWHOLE,  name: "BLOWHOLE",  key: "", desc: "put it under WATER for a fountain. add HONEY and watch it fly." },
+  { m: MAT.PUMICE,    name: "PUMICE",    key: "", desc: "floats on WATER. add OIL for sinking rubble and tar. warm the tar on SAND." },
   { m: MAT.EMPTY,      name: "ERASE",     key: "E", desc: "removes whatever it touches. right-drag erases from anywhere, too." },
   /* Keep the original MORE tags and order for old recordings. The menus in game.ts
      now give these brushes their own places in Tools and Build & Mine. */
@@ -205,10 +218,11 @@ if (PICK_N < 0) PICK_N = PICK.length;
 
 var SAND_MAXSIZE = 16;
 var CLONE_PEASANT = 255;   /* what a cloner remembers when it has touched a peasant */
-/* (and the sundries it learns: not ink, whose colour it could not keep, nor stink or the burning ones. sundries.ts) */
-var CLONE_SUNDRY = new Uint8Array(256);
-[MAT.FLOUR, MAT.DOUGH, MAT.BREAD, MAT.SUGAR, MAT.CARAMEL, MAT.CANDY, MAT.PEPPER, MAT.TAR, MAT.ROAD, MAT.SULFUR, MAT.THERMITE]
-  .forEach(function (v) { CLONE_SUNDRY[v] = 1; });
+/* Other recipes the cloner can learn. A fresh pearl comes out white. */
+var CLONE_EXTRA = new Uint8Array(256);
+[MAT.FLOUR, MAT.DOUGH, MAT.BREAD, MAT.SUGAR, MAT.CARAMEL, MAT.CANDY, MAT.PEPPER, MAT.TAR, MAT.ROAD, MAT.SULFUR, MAT.THERMITE,
+ MAT.PEARL, MAT.PUMICE]
+  .forEach(function (v) { CLONE_EXTRA[v] = 1; });
 var SAND_CLEAN = 200;   /* a fire whose shade is at least this leaves no ash */
 var SAND_VMAX = 12;     /* top speed: 1 + (12 >> 2) = 4 cells a tick */
 
@@ -256,6 +270,11 @@ for (var v of [MAT.SPRINGMOSS, MAT.GLOWCAP, MAT.PUFFBALL]) { SAND_DENS[v] = 9; S
  [MAT.CANDY, 9, 0, 0], [MAT.PEPPER, 1.2, 1, 0.12], [MAT.INK, 2, 1, 0.35], [MAT.TAR, 3.5, 1, 0.25], [MAT.ROAD, 9, 0, 0],
  [MAT.SULFUR, 4, 1, 0.3], [MAT.STINK, 0.25, 1, 0], [MAT.THERMITE, 6.5, 1, 0.3], [MAT.BURNSULFUR, 4, 1, 0],
  [MAT.BURNTHERMITE, 6.5, 1, 0]].forEach(function (d) { SAND_DENS[d[0]] = d[1]; SAND_FREE[d[0]] = d[2]; SAND_POUR[d[0]] = d[3]; });
+for (var v of [...TIDE_POOL, MAT.WETSPONGE]) {
+  SAND_DENS[v] = v === MAT.PUMICE ? 1.5 : v === MAT.PEARL ? 5 : 9;
+  SAND_FREE[v] = v === MAT.PUMICE || v === MAT.PEARL ? 1 : 0;
+  SAND_POUR[v] = SAND_FREE[v] ? 0.25 : 0;
+}
 
 /* colours. several shades per thing; each grain is dealt one and keeps it */
 var SAND_SHADES = [
@@ -375,7 +394,18 @@ var SAND_SHADES = [
   ["#a8b45a", "#9aa64e", "#b4c066", "#8f9a46"],  /* stink */
   ["#7a4a44", "#8e5a50", "#6a3c38", "#a0645a"],  /* thermite */
   ["#5a8cff", "#3a6cf0", "#8ab0ff", "#2a4ad0"],  /* sulfur, burning blue */
-  ["#ffffff", "#fff6d0", "#ffe8a0", "#ffffe8"]   /* thermite, burning white */
+  ["#ffffff", "#fff6d0", "#ffe8a0", "#ffffe8"],  /* thermite, burning white */
+  /* tidepool.ts uses the low shade bits for the growing tips, shells, wicks and vents.
+     The pearl's colours are in ink order, starting with white. */
+  ["#ff795c", "#e74157", "#be3352", "#fc5262", "#ff9476", "#ffb18e", "#ffce91", "#fff3c8"],
+  ["#9274cd", "#7056aa", "#c79eea", "#423478", "#f0809e", "#ffb0ac", "#ffd6cd", "#fff7e2"],
+  ["#faefff", "#ff4968", "#ffe253", "#618cff", "#ff8c43", "#5beb92", "#c276ff", "#dbf6ff"],
+  ["#56baac", "#398d94", "#2d6d7f", "#7ee2c1"],
+  ["#f3bf37", "#ffd759", "#df8923", "#fdd471", "#ffdb6c", "#d77a27", "#f9c14d", "#9e5421"],
+  ["#25a6b0", "#50decd", "#1580a0", "#52c8c0", "#70ece0", "#1a809e", "#48acbe", "#12587c"],
+  ["#53ae5e", "#247454", "#93ce50", "#2d9555", "#9dee78", "#c8ff90", "#8fffea", "#ddfff4"],
+  ["#546180", "#313956", "#65748b", "#36365a", "#4589c8", "#40bfff", "#81e6ff", "#e0fdff"],
+  ["#d9b7a5", "#8c736c", "#c18e78", "#ebd0b1", "#af8579", "#d4af9c", "#674f58", "#bd9988"]
 ];
 
 /* every (thing, shade) pair is worked out once, up here, not sixty times a second */
@@ -473,6 +503,11 @@ LEAFY[MAT.SPRINGMOSS] = LEAFY[MAT.GLOWCAP] = 1;
 for (var v of [MAT.FLOUR, MAT.DOUGH, MAT.BREAD, MAT.SUGAR, MAT.PEPPER, MAT.SULFUR, MAT.THERMITE, MAT.BURNSULFUR, MAT.BURNTHERMITE,
                MAT.CANDY, MAT.ROAD]) SOLID[v] = 1;
 STILL[MAT.CANDY] = STILL[MAT.ROAD] = 1;
+for (var v of [...TIDE_POOL, MAT.WETSPONGE]) {
+  SOLID[v] = 1;
+  if (!SAND_FREE[v]) STILL[v] = 1;
+}
+LEAFY[MAT.KELP] = LEAFY[MAT.SPONGE] = 1;
 /* (wet concrete is a liquid, but not a fluid: nothing sinks into it, it sinks into nothing but water. sand sits on it) */
 [MAT.WATER, MAT.OIL, MAT.ACID, MAT.LAVA, MAT.SALTWATER, MAT.MORTAR, MAT.HONEY, MAT.FIZZ, MAT.QUICKSILVER,
  MAT.CARAMEL, MAT.INK, MAT.TAR].forEach(function (v) { LIQUID[v] = 1; });
@@ -596,6 +631,9 @@ function sandPlace(g: Game, j: number, v: number) {
   if (v === MAT.TURF) { g.sh[j] &= ~4; g.aux[j] = 6; turfMark(g, j); }
   /* (ink: the stroke's colour, at full strength. sundries.ts) */
   if (v === MAT.INK) g.aux[j] = inkNext(g) | (7 << 3);
+  if (v === MAT.PEARL) g.sh[j] &= ~7;   /* new pearls are white */
+  if (v === MAT.CORAL) g.sh[j] |= 4;   /* only spent stems have the dark shades */
+  if (v === MAT.OYSTER || v === MAT.KELP || v === MAT.BLOWHOLE) g.sh[j] &= ~4;
   heatAccept(g, j);
 }
 
@@ -691,8 +729,10 @@ function partDrop(g: Game, q: number, x: number, y: number) {
 function partHand(g: Game, q: number, x: number, y: number) {
   return handLand(g, g.pm[q], 0, g.ps[q], g.pt[q], Math.floor(x), y);
 }
-/* Loose grains have no aux byte. Bursting a bubble spends it, so it can't rise twice. */
+/* Loose grains have no aux byte. A bubble can't rise twice and broken
+   coral can't start another twelve rows of growth. */
 function sandFragment(v: number, aux: number) {
+  if (v === MAT.CORAL) return MAT.RUBBLE;
   return v === MAT.FIZZ && aux ? MAT.WATER : plantFragment(v, aux);
 }
 /* A running fuse needs its aux byte. Loose debris can't carry one. */
@@ -839,7 +879,7 @@ function sandBoom(g: Game, i: number, R?: number, P?: number) {
     if (gum && t === MAT.STONE && d2 <= 9) { heatVanish(g, j); continue; }
     if (t === MAT.POPSEED && g.aux[j]) continue;   /* keep a wet seed's countdown */
     if (t === MAT.COAL && !big) { if (r < 0.3) m[j] = MAT.EMBER; continue; }   /* a seam of coal catches; it does not shatter */
-    if (t === MAT.STONE || t === MAT.FAUCET || t === MAT.DRAIN || t === MAT.CLONER || t === MAT.TORCH || t === MAT.RIMESTONE || t === MAT.LAVA ||
+    if (t === MAT.STONE || t === MAT.BLOWHOLE || t === MAT.FAUCET || t === MAT.DRAIN || t === MAT.CLONER || t === MAT.TORCH || t === MAT.RIMESTONE || t === MAT.LAVA ||
         t === MAT.METAL || ROCK[t] || t === MAT.BRICK || t === MAT.GIRDER || t === MAT.VALVE || t === MAT.CONCRETE || t === MAT.FIREBRICK || t === MAT.MOONROCK) {
       /* only a big one digs a crater, and the middle of it is molten. (concrete stands it: a third as much of it goes) */
       if (big && (inner || r < 0.35 * (1 - d2 / R2)) && !(t === MAT.CONCRETE && Math.random() >= 1 / 3)) {
@@ -855,7 +895,7 @@ function sandBoom(g: Game, i: number, R?: number, P?: number) {
     /* (sundries.ts) a bang lights sulfur and thermite, burning their whole lives; ink boils off as water does; stink is left be */
     if (t === MAT.SULFUR) { m[j] = MAT.BURNSULFUR; g.aux[j] = SUN_SULFUR_BURN; continue; }
     if (t === MAT.THERMITE) { m[j] = MAT.BURNTHERMITE; g.aux[j] = SUN_THERMITE_BURN; continue; }
-    if (t === MAT.INK) { heatForce(g, j, MAT.STEAM); continue; }
+    if (t === MAT.INK || t === MAT.WETSPONGE) { heatForce(g, j, MAT.STEAM); continue; }
     if (t === MAT.STINK) continue;
     if (big && inner) {
       if (t !== MAT.RUBBLE) m[j] = r < 0.2 ? MAT.FIRE : MAT.EMPTY;
@@ -870,7 +910,7 @@ function sandBoom(g: Game, i: number, R?: number, P?: number) {
       continue;
     }
     if (t === MAT.RUBBLE) continue;
-    if (t === MAT.GLASS || t === MAT.STAINED) { if (r < 0.5) m[j] = MAT.SAND; }
+    if (t === MAT.GLASS || t === MAT.STAINED || t === MAT.SEAGLASS) { if (r < 0.5) m[j] = MAT.SAND; }
     else if (t === MAT.WATER || t === MAT.FIZZ || t === MAT.FOAM) heatForce(g, j, MAT.STEAM);
     else if (t === MAT.MUD) heatForce(g, j, MAT.SAND);   /* (its water blown off as steam would be: sand) */
     else if (t === MAT.SALTWATER) heatForce(g, j, MAT.SALT);
@@ -1326,6 +1366,13 @@ function sandFloat(g: Game, i: number, x: number, y: number) {
   return false;
 }
 
+/* Resting grains and pools still roll for the moves they skipped. A bare
+   Math.random() with no result gets dropped from the production build.
+   Call the current generator explicitly to keep the JS and wasm dice in step. */
+function sandRestRolls(count: number) {
+  while (count-- > 0) Math.random.call(Math);
+}
+
 /* sand, ash, gunpowder, salt, seeds, fireworks, nukes: fall, slide off piles, sink */
 function sandPowder(g: Game, i: number, x: number, y: number) {
   var m = g.m, v = m[i], j, t, nx, ny, dd, sp, gw, r;
@@ -1335,7 +1382,7 @@ function sandPowder(g: Game, i: number, x: number, y: number) {
     gw = g.gw; r = v << MAT_SHIFT; j = i + gw;
     if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) &&
         (x === 0 || SAND_CANT[r | m[j - 1]]) && (x === gw - 1 || SAND_CANT[r | m[j + 1]])) {
-      g.vy[i] = 0; Math.random(); return;
+      g.vy[i] = 0; sandRestRolls(1); return;
     }
   }
   if (v === MAT.GUNPOWDER) {
@@ -1396,8 +1443,11 @@ function sandPowder(g: Game, i: number, x: number, y: number) {
 }
 
 /* Three ticks to pass the ripple on. Then 32 steps up and ten ticks hanging in the air.
-   The clock is on the drop, so it travels through a swap, a save or a lift in the hand. */
-const FIZZ_RISE = 42, FIZZ_PAUSE = 10;
+   The clock is on the drop, so it travels through a swap, a save or a lift in the hand.
+   The high bit marks fresh water on a ride from a blowhole. It still counts
+   towards the valley's rain allowance, unlike fizz poured from a brush. */
+const FIZZ_RISE = 42, FIZZ_PAUSE = 10, FIZZ_VENT = 128;
+function fizzClock(a: number) { return a & ~FIZZ_VENT; }
 function sandPrimeFizz(g: Game, j: number) {
   if (g.m[j] !== MAT.FIZZ || g.aux[j]) return false;
   g.aux[j] = FIZZ_RISE + 3; g.vy[j] = 0; g.stamp[j] = g.tick;
@@ -1439,7 +1489,7 @@ function sandFlat(g: Game, i: number) {
   g.m[i] = MAT.WATER; g.aux[i] = 0; heatAccept(g, i);
 }
 function sandFizzTurn(g: Game, i: number, x: number, y: number, v: number) {
-  var a = g.aux[i], m = g.m, k, j, t;
+  var a = fizzClock(g.aux[i]), m = g.m, k, j, t;
   if (!a) {
     for (k = 0; k < 4; k++) {
       j = sandNb(g, x, y, k);
@@ -1447,7 +1497,7 @@ function sandFizzTurn(g: Game, i: number, x: number, y: number, v: number) {
       t = m[j];
       if (v === MAT.HONEY) {
         /* Don't sink through the ripple while waiting to be picked up. */
-        if (t === MAT.FIZZ && (!g.aux[j] || g.aux[j] > FIZZ_RISE)) {
+        if (t === MAT.FIZZ && (!g.aux[j] || fizzClock(g.aux[j]) > FIZZ_RISE)) {
           sandPrimeFizz(g, j); g.vy[i] = 0; return true;
         }
       } else if (t === MAT.SALT || t === MAT.SALTWATER || (t === MAT.HONEY && !g.aux[j])) {
@@ -1456,7 +1506,7 @@ function sandFizzTurn(g: Game, i: number, x: number, y: number, v: number) {
     }
     return false;
   }
-  g.aux[i] = a - 1;
+  g.aux[i]--;
   if (a === FIZZ_RISE + 1 && v === MAT.FIZZ) {
     g.fx.pop++;
     var honey = -1;
@@ -1486,7 +1536,7 @@ function sandLiquid(g: Game, i: number, x: number, y: number) {
     if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) &&
         (x === 0 || (SAND_NOFLOW[r | m[j - 1]] && SAND_NOFLOW[r | m[i - 1]])) &&
         (x === gw - 1 || (SAND_NOFLOW[r | m[j + 1]] && SAND_NOFLOW[r | m[i + 1]]))) {
-      g.vy[i] = 0; Math.random(); Math.random(); Math.random();
+      g.vy[i] = 0; sandRestRolls(3);
       if (y > 0 && m[i - gw] === MAT.EMPTY) sandPressureCandidate(g, i);
       return;
     }
@@ -1543,18 +1593,19 @@ function sandLiquid(g: Game, i: number, x: number, y: number) {
       j = sandNb(g, x, y, k);
       if (j < 0) continue;
       t = m[j]; p = 0;
-      if (t === MAT.STONE || t === MAT.RUBBLE || t === MAT.BRICK || t === MAT.ORE || t === MAT.COAL || t === MAT.CONCRETE || t === MAT.FIREBRICK || t === MAT.MOONROCK || t === MAT.ROAD) p = 0.006;
+      if (t === MAT.STONE || t === MAT.RUBBLE || t === MAT.BRICK || t === MAT.ORE || t === MAT.COAL || t === MAT.CONCRETE || t === MAT.FIREBRICK || t === MAT.MOONROCK || t === MAT.ROAD ||
+          t === MAT.CORAL || t === MAT.BLOWHOLE || t === MAT.PUMICE) p = 0.006;
       else if (t === MAT.METAL || t === MAT.GIRDER || t === MAT.VALVE) p = 0.003;   /* (and gold not at all: that is what gold is for) */
       else if (t === MAT.SAND || t === MAT.SOIL || WOODY[t] || LEAFY[t] || t === MAT.ICE ||
                t === MAT.GUNPOWDER || t === MAT.ASH || t === MAT.SNOW || t === MAT.PACKSNOW || t === MAT.MORTAR ||
                t === MAT.SOAP || t === MAT.MUD || t === MAT.FOAM ||
                t === MAT.FLOUR || t === MAT.DOUGH || t === MAT.BREAD || t === MAT.SUGAR || t === MAT.CANDY || t === MAT.PEPPER ||
-               t === MAT.SULFUR || t === MAT.THERMITE) p = 0.04;
+               t === MAT.SULFUR || t === MAT.THERMITE || t === MAT.OYSTER || t === MAT.PEARL || t === MAT.WETSPONGE) p = 0.04;
       if (p && Math.random() < p) {
         /* the air left behind keeps its heat, but not the half-melted ice's melting heat: that is a couple of hundred
            degrees, in a cell of air */
         /* (mud and foam are water's family, worth its melting heat: that goes with them, not into the air. curios.ts) */
-        if (t === MAT.MUD || t === MAT.FOAM) heatVanish(g, j);
+        if (t === MAT.MUD || t === MAT.FOAM || t === MAT.WETSPONGE) heatVanish(g, j);
         else { g.lat[j] = 0; m[j] = MAT.EMPTY; }
         if (Math.random() < 0.3) gone = true;   /* acid is used up eating things */
       }
@@ -1701,7 +1752,11 @@ function sandStatic(g: Game, i: number, x: number, y: number) {
         if (t !== MAT.EMPTY && t !== MAT.CLONER && t !== MAT.FAUCET && t !== MAT.DRAIN && t !== MAT.STONE &&
             t !== MAT.WOOD && t !== MAT.GLASS && t !== MAT.EMBER && t !== MAT.TORCH && t !== MAT.FLOWER && t !== MAT.METAL &&
             t !== MAT.INERT && (t < MAT.PLANK || t === MAT.HONEY || t === MAT.FIZZ || t === MAT.SOAP || t === MAT.MUD || t === MAT.QUICKSILVER ||
-                                CLONE_SUNDRY[t])) { g.aux[i] = t; break; }
+                                CLONE_EXTRA[t])) {
+          g.aux[i] = t;
+          if (t === MAT.PEARL) g.sh[i] &= ~7;   /* the checkerboard previews a fresh, undyed grain */
+          break;
+        }
       }
     } else if (Math.random() < (a === MAT.NUKE ? 0.004 : 0.35)) {
       j = sandNb(g, x, y, irnd(4));
@@ -1776,14 +1831,15 @@ function sandTurn(g: Game, i: number, x: number, y: number, v: number) {
   if (v === MAT.FIRE || v === MAT.EMBER || v === MAT.LAVA) sandPrimeBeside(g, i, v);   /* can go out in place */
   if (v === MAT.FIRE) sandFire(g, i, x, y);
   else if (v === MAT.BLASTGUM || v === MAT.POPSEED) sandCharge(g, i, x, y, v);
-  else if (v >= MAT.FLOUR && sundriesTurn(g, i, x, y, v)) return;   /* (flour, pepper, stink, the burning ones: sundries.ts) */
+  else if (sundriesIs(v) && sundriesTurn(g, i, x, y, v)) return;   /* (flour, pepper, stink, the burning ones: sundries.ts) */
   else if (v === MAT.RUBBLE) sandFall(g, i, x, y, v);
   else if (v === MAT.SMOKE) sandSmoke(g, i, x, y);
   else if (v === MAT.STEAM) sandSteam(g, i, x, y);
   else if (v === MAT.GAS || v === MAT.FUMES || v === MAT.SPORES) sandGas(g, i, x, y);
   else if (v === MAT.SAND || v === MAT.ASH || v === MAT.GUNPOWDER || v === MAT.SALT || v === MAT.SEED || v === MAT.PIP || v === MAT.LITTER ||
            v === MAT.FIREWORK || v === MAT.NUKE || v === MAT.SNOW || v === MAT.SOAP || v === MAT.FOAM || v === MAT.MUD ||
-           v === MAT.SUGAR || v === MAT.SULFUR || v === MAT.THERMITE || v === MAT.DOUGH || v === MAT.BREAD) sandPowder(g, i, x, y);
+           v === MAT.SUGAR || v === MAT.SULFUR || v === MAT.THERMITE || v === MAT.DOUGH || v === MAT.BREAD ||
+           v === MAT.PEARL || v === MAT.PUMICE) sandPowder(g, i, x, y);
   else if (LIQUID[v]) sandLiquid(g, i, x, y);
   else sandStatic(g, i, x, y);
 }
@@ -1809,6 +1865,7 @@ REST_KIND[MAT.SOAP] = REST_KIND[MAT.FOAM] = REST_KIND[MAT.MUD] = 1; REST_KIND[MA
    turns, which begin with the same look and the same die) */
 for (var v of [MAT.FLOUR, MAT.DOUGH, MAT.BREAD, MAT.SUGAR, MAT.PEPPER, MAT.SULFUR, MAT.THERMITE]) REST_KIND[v] = 1;
 REST_KIND[MAT.INK] = 2;
+REST_KIND[MAT.PEARL] = REST_KIND[MAT.PUMICE] = 1;
 /* (the JS step: simwasm.ts sandStep plays it by WebAssembly where it can, the same world, and this where it cannot) */
 function sandStepJs(g: Game) {
   var gw = g.gw, gh = g.gh, m = g.m, st = g.stamp, T = ++g.tick, y, xi, x, i, v, k, w, row, m32, r, j, q, q0, q1, vy = g.vy, aux = g.aux;
@@ -1839,13 +1896,13 @@ function sandStepJs(g: Game) {
           if (st[i] === T) continue;
           if (REST_KIND[v] === 1) {
             if (y + 1 < gh) { r = v << MAT_SHIFT; j = i + gw;
-              if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) && (x === 0 || SAND_CANT[r | m[j - 1]]) && (x === gw - 1 || SAND_CANT[r | m[j + 1]])) { vy[i] = 0; Math.random(); continue; } }
+              if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) && (x === 0 || SAND_CANT[r | m[j - 1]]) && (x === gw - 1 || SAND_CANT[r | m[j + 1]])) { vy[i] = 0; sandRestRolls(1); continue; } }
           } else if (REST_KIND[v] === 2 && LIQUID[v]) {
             if (y + 1 < gh) { r = v << MAT_SHIFT; j = i + gw;
               if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) &&
                   (x === 0 || (SAND_NOFLOW[r | m[j - 1]] && SAND_NOFLOW[r | m[i - 1]])) &&
                   (x === gw - 1 || (SAND_NOFLOW[r | m[j + 1]] && SAND_NOFLOW[r | m[i + 1]]))) {
-                vy[i] = 0; Math.random(); Math.random(); Math.random();
+                vy[i] = 0; sandRestRolls(3);
                 if (y > 0 && m[i - gw] === MAT.EMPTY) sandPressureCandidate(g, i);
                 continue;
               } }
@@ -1870,13 +1927,13 @@ function sandStepJs(g: Game) {
           if (st[i] === T) continue;
           if (REST_KIND[v] === 1) {
             if (y + 1 < gh) { r = v << MAT_SHIFT; j = i + gw;
-              if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) && (x === 0 || SAND_CANT[r | m[j - 1]]) && (x === gw - 1 || SAND_CANT[r | m[j + 1]])) { vy[i] = 0; Math.random(); continue; } }
+              if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) && (x === 0 || SAND_CANT[r | m[j - 1]]) && (x === gw - 1 || SAND_CANT[r | m[j + 1]])) { vy[i] = 0; sandRestRolls(1); continue; } }
           } else if (REST_KIND[v] === 2 && LIQUID[v]) {
             if (y + 1 < gh) { r = v << MAT_SHIFT; j = i + gw;
               if (SAND_CANT[r | m[j]] && (y === 0 || SAND_NOFLOAT[r | m[i - gw]]) &&
                   (x === 0 || (SAND_NOFLOW[r | m[j - 1]] && SAND_NOFLOW[r | m[i - 1]])) &&
                   (x === gw - 1 || (SAND_NOFLOW[r | m[j + 1]] && SAND_NOFLOW[r | m[i + 1]]))) {
-                vy[i] = 0; Math.random(); Math.random(); Math.random();
+                vy[i] = 0; sandRestRolls(3);
                 if (y > 0 && m[i - gw] === MAT.EMPTY) sandPressureCandidate(g, i);
                 continue;
               } }

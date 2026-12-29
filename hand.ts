@@ -54,6 +54,7 @@ var H_PANE = 4;       /* a window this near to where a hard lump hits is knocked
 /* what a lump has to be made of to break what it hits: the rock, the stonework, the metal, the glass and the ice, the
    timber, and the machines. not a bed, a flower, wheat, a lamp, linen or packed snow, or loose sand */
 var H_HARDM = new Uint8Array(NMAT);
+H_HARDM[MAT.SEAGLASS] = H_HARDM[MAT.BLOWHOLE] = 1;
 [MAT.RUBBLE, MAT.BRICK, MAT.CONCRETE, MAT.FIREBRICK, MAT.MOONROCK, MAT.METAL, MAT.GIRDER, MAT.VALVE, MAT.GLASS, MAT.STAINED, MAT.ICE,
  MAT.TORCH, MAT.RIMESTONE, MAT.FAUCET, MAT.DRAIN, MAT.CLONER].forEach(function (v) { H_HARDM[v] = 1; });
 ROCK.forEach(function (on, v) { if (on || WOODY[v]) H_HARDM[v] = 1; });
@@ -712,7 +713,7 @@ function handCrash(g: Game, sx?: number, sy?: number) {
   var order = handOrder(c);
   for (var o = 0; o < order.length; o++) {
     k = order[o]; v = c[k + 2]; X = f.x + c[k]; Y = f.y + c[k + 1];
-    if (v === MAT.GLASS || v === MAT.STAINED) { c[k + 2] = MAT.SAND; c[k + 3] = 0; }
+    if (v === MAT.GLASS || v === MAT.STAINED || v === MAT.SEAGLASS) { c[k + 2] = MAT.SAND; c[k + 3] = 0; }
     else if (v === MAT.ICE) c[k + 2] = MAT.SNOW;
     else if (v === MAT.STONE) c[k + 2] = MAT.RUBBLE;
     else if (v === MAT.GUNPOWDER && boom < 0 && Y >= 0 && AIRY[g.m[Y * gw + X]]) {
@@ -775,7 +776,7 @@ function handHit(g: Game, f, sx: number, sy: number) {
     if (X < 0 || X >= gw || Y < 0 || Y >= gh) continue;
     j = Y * gw + X; t = g.m[j];
     if ((AIRY[t] || LIQUID[t]) && !sandHeld(g, j)) continue;   /* (not what stopped it) */
-    if (t === MAT.GLASS || t === MAT.STAINED) { if ((s = handWinOf(g, j, true))) hurt.push(s); heatSync(g, j); heatBecome(g, j, MAT.SAND); continue; }
+    if (t === MAT.GLASS || t === MAT.STAINED || t === MAT.SEAGLASS) { if ((s = handWinOf(g, j, true))) hurt.push(s); heatSync(g, j); heatBecome(g, j, MAT.SAND); continue; }
     /* (a window in the house it hit: not one behind something else it hit, a wall or a screen standing in front of it) */
     for (y = Math.max(0, Y - R); y <= Math.min(gh - 1, Y + R); y++) for (x = Math.max(0, X - R); x <= Math.min(gw - 1, X + R); x++) {
       j = y * gw + x;
@@ -1279,6 +1280,7 @@ function handDraw(g: Game, X0, X1, thermal?: boolean) {
     else if (v === MAT.DOOR && c[k + 3] === 5) col = DOOR_KNOB;
     else if (v === MAT.QUICKSILVER && c[k + 3]) col = blend32(SAND_PAL[v][c[k + 4]], SAND_PAL[MAT.GOLD][c[k + 4]], 0.45);   /* (with gold in it: curios.ts) */
     else if (v === MAT.INK) col = inkColour(c[k + 3], c[k + 4]);   /* (its colour: sundries.ts) */
+    else if (v === MAT.SEAGLASS && tideLit(c[k + 3])) { col = gp[i] = tideLight(c[k + 3], c[k + 4]); hot++; }
     else col = SAND_PAL[v][c[k + 4]];
     if (v === MAT.EMBER || v === MAT.LAMP || v === MAT.TORCH || v === MAT.GLOWCAP || v === MAT.BURNSULFUR || v === MAT.BURNTHERMITE) { gp[i] = col; hot++; }
     else if (t > 450) { f = glowMix(t); col = blend32(col, glowCol(t), f); if (t > 560) { gp[i] = blend32(0xff000000, col, f); hot++; } }

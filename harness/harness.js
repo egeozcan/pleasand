@@ -1352,7 +1352,7 @@ Harness.prototype.replay = function (sc, opts) {
   this._replaying = true;
   var wasPicks = this._scPicks, wasLayout = this._scLayout, wasVersion = this._scVersion;
   this._scVersion = sc.version || 1;
-  this._scPicks = sc.picks || this.pick.filter(this._eval("q => !q.more && (typeof meadowPlant === 'undefined' || !meadowPlant(q.m)) && (typeof curiosIs === 'undefined' || !curiosIs(q.m)) && (typeof sundriesIs === 'undefined' || !sundriesIs(q.m))")).map(function (q) { return q.name; }).filter(function (n) {
+  this._scPicks = sc.picks || this.pick.filter(this._eval("q => !q.more && (typeof meadowPlant === 'undefined' || !meadowPlant(q.m)) && (typeof curiosIs === 'undefined' || !curiosIs(q.m)) && (typeof sundriesIs === 'undefined' || !sundriesIs(q.m)) && (typeof tideIs === 'undefined' || !tideIs(q.m))")).map(function (q) { return q.name; }).filter(function (n) {
     return n !== "WET CONCRETE" && n !== "CURSOR" && n !== "HONEY" && n !== "FIZZ" && n !== "BLASTGUM" && n !== "POPSEED";
   });
   /* (a list recorded with MORE's brushes in it: the panel's rows are the ones before them, and MORE's row is under) */
