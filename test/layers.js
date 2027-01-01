@@ -110,6 +110,21 @@ module.exports = function (test, check) {
     h.step(560); copy.step(560);
     check(h.hash() === copy.hash() && w.layerComplete(front) && p.x >= 110 && !p.crossing, "never built the far end");
   });
+  test("layers: refuse duplicate workers, invalid job clocks and mid-span walk mounts", function () {
+    var h = gap(), w = h.game, p = person(h, 55);
+    walk(h, "background", true);
+    check(w.layerPick(h.g, p), "no order");
+    person(h, 25);
+    for (var change of [
+      (k, s) => s.peasants[1].task = { ...k }, k => k.t = -1, k => k.act = 42, k => k.t = 1201,
+      k => { k.mount = 1; k.x = 61; }, (k, s) => s.works[0].built = s.works[0].cells.length
+    ]) {
+      var doc = h.saveDoc(), rejected = false;
+      change(doc.state.peasants[0].task, doc.state);
+      try { h.load(doc); } catch { rejected = true; }
+      check(rejected, "loaded invalid installer");
+    }
+  });
   test("layers: a worker can step off an icy bank, and thorns still sting on a walk", function () {
     var h = gap(), g = h.g, w = h.game;
     h.fill(1, 100, 60, 25, "ICE");
@@ -157,6 +172,55 @@ module.exports = function (test, check) {
     check(upper.crossing?.id === back.id && upper.y === 99 && lower.y === 124 && lower.x > 78 && drop.y > 105, "selective footing failed");
     button(h, "background"); tap(h, 80, 100); button(h, "remove"); button(h, "remove"); h.step(20);
     check(!g.works && !upper.crossing && upper.y > 105, "still walking on air");
+  });
+  test("layers: a partial route keeps its completed span when the worker is sinking through wood", function () {
+    var h = valley(1088), w = h.game, g = h.g;
+    h.fill(1, 100, 60, 78, "STONE");
+    for (var y = 100; y <= 172; y += 12) h.fill(110, y, 978, 1, "WOOD");
+    h.fill(39, 100, 3, 6, "WOOD");
+    var span = walk(h, "background"), order = walk(h, "foreground", true, 145, 185);
+    var p = person(h, 40);
+    check(w.layerPick(g, p) && p.task.work === order.id && w.pTrySink(g, p, 40, 99, 10), "missing errand or sink");
+    h.fill(39, 100, 3, 6, "STONE");
+    h.fill(139, 82, 13, 36, "STONE");
+    h.step(1);
+    check(p.nav?.part && p.nav.path.some(step => step.walk === span.id), "lost partial route across wood");
+  });
+  test("layers: spray passes through the boards without dropping the rider, deep water closes the walk", function () {
+    var h = gap(), w = h.game, g = h.g, span = walk(h, "background");
+    var p = person(h, 80);
+    p.crossing = { id: span.id, dir: 1 };
+    h.place(80, 93, "WATER");
+    w.pStep(g, p);
+    check(p.crossing?.id === span.id && p.x > 80.5 && p.y === 99 && !p.falling, "a raindrop caused a fall");
+    var before = p.x, sparks = g.np;
+    p.sneezeT = p.sunT = g.tick + 1;
+    w.pStep(g, p);
+    check(p.x === before && g.np > sparks && p.crossing, "missed a sneeze");
+    h.fill(84, 92, 1, 8, "WATER");
+    check(!w.walkReady(g, span), "underwater crossing offered");
+    h.fill(84, 92, 1, 8, "EMPTY"); h.place(84, 93, "ACID");
+    check(!w.walkReady(g, span), "acid treated as rain");
+  });
+  test("layers: a flyout dismissal cannot activate the hidden confirmation or enter a draft", function () {
+    var h = gap(), w = h.game, g = h.g, span = walk(h, "background");
+    button(h, "remove");
+    var b = w.layerBar(g).buttons.find(b => b.action === "remove");
+    var x = b.x + b.w / 2, y = b.y + b.h / 2;
+    w.panelDo(g, "group:FLUIDS");
+    check(g.moreOpen && !w.moreIn(g, x, y), "need a field click outside the menu");
+    g.mx = x; g.my = y; g.btn = 0;
+    w.gameTap(g, x, y); w.sandRelease(g);
+    check(!g.moreOpen && g.works?.[0] === span, "hidden Confirm removed a walk");
+    button(h, "pipe");
+    h.place(175, 75, "WATER");
+    w.panelDo(g, "group:FLUIDS");
+    var saved = h.saveDoc();
+    tap(h, 175, 75);
+    check(!g.moreOpen && !g.layerTool.pins.length, "dismissal placed a pump");
+    var copy = valley();
+    copy.load(saved); copy._apply(h.scenario().ops.at(-1));
+    check(!copy.g.layerTool.pins.length, "replayed dismissal placed a pump");
   });
   test("layers: a new wall turns the walker back and a removed span never reassigns its rider", function () {
     var h = gap(), w = h.game, g = h.g, back = walk(h, "background"), front = walk(h, "foreground");

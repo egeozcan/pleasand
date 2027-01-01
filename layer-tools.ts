@@ -18,6 +18,9 @@ interface Game {
   layerNote?: { message: string; until: number };
 }
 function layerOn(g: Game) { return curPick(g).tool === "layers"; }
+function layerVisible(g: Game) {
+  return layerOn(g) && !g.pop && !g.moreOpen && !(tuiOn() && (TUI.open || TUI.pan));
+}
 function layerView(g: Game): LayerTool {
   return g.layerTool || { layer: "background", mode: "pipe", bottom: false, pins: [] };
 }
@@ -44,9 +47,10 @@ function layerBegin(g: Game, act?: string) {
   g.layerPress = { mx: g.mx, my: g.my, act: a };
 }
 function layerReleaseAct(g: Game) {
-  return g.layerPress && !g.layerPress.moved && layerOn(g) && inPlay(g) ? g.layerPress.act : "layer:cancel";
+  return g.layerPress && !g.layerPress.moved && layerVisible(g) && inPlay(g) ? g.layerPress.act : "layer:cancel";
 }
 function layerHit(g: Game, x: number, y: number) {
+  if (!layerVisible(g)) return "layer:cancel";
   var bar = layerBar(g);
   if (x >= bar.x && x < bar.x + bar.w && y >= bar.y && y < bar.y + bar.h) {
     var b = bar.buttons.find(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);

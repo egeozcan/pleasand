@@ -1543,7 +1543,7 @@ function gameDraw(g: Game, c) {
   if (blueprintActive()) { villageRefresh(g); return; }
   drawOverlays(g, c);
   drawCur(g, c);   /* (cursor.ts) */
-  if (layerOn(g) && !g.pop && !g.moreOpen && !(tuiOn() && (TUI.open || TUI.pan))) drawLayerTool(g, c);
+  if (layerVisible(g)) drawLayerTool(g, c);
   drawMore(g, c);
   if (tuiOn()) drawPalette(g, c);
 }
@@ -2320,6 +2320,8 @@ function gameTap(g: Game, x: number, y: number, act?) {
     }
     g.pop = null; return;
   }
+  /* Resolve the editor target before dismissing a menu can reveal a hidden button. */
+  if (act == null && x >= PANEL && layerOn(g) && inPlay(g)) act = layerHit(g, x, y);
   /* The flyout consumes the whole press. An outside click closes it and carries on.
      Group rows handle their own toggle or switch. */
   if (g.moreOpen) {

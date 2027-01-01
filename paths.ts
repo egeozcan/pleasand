@@ -652,7 +652,11 @@ function navTrace(g: Game, best: number, start: number) {
   for (var i = best; i !== start && i >= 0 && path.length < n; i = from[i]) {
     var st: PathStep = { x: i % gw, y: (i / gw) | 0, m: how[i], c: cost[i] };
     if (st.m === NAV_CROSS) {
-      st.walk = g.works.find(w => walkOther(w, from[i] + gw) === i + gw && walkReady(g, w)).id;
+      /* The search checked both banks with P_SINK off. A partial route can
+         be traced after restoring the walker's own footing rules. */
+      var span = g.works?.find(w => w.kind === "walk" && layerComplete(w) && walkOther(w, from[i] + gw) === i + gw);
+      if (!span) return null;
+      st.walk = span.id;
     }
     if (lad && how[i] === NAV_LADDER && lad[i] >= 0) st.lc = lad[i];   /* (the great works' villages: the ladder it goes by) */
     /* Remember which descents depend on the raised step, even if the

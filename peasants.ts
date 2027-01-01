@@ -2244,12 +2244,15 @@ function pWinterSnack(g: Game, p: Peasant) {
     p.hunger -= BERRY_MEAL;
   }
 }
+function pWalkHeld(g: Game, p: Peasant) {
+  if (p.stun > 0) { p.stun--; return true; }
+  if (CURIOS && curiosHold(g, p)) return true;   /* (a fit of the giggles, a woozy moment: curios.ts) */
+  return SUNDRIES && p.sunT > g.tick && sundriesHold(g, p);   /* (a sneeze coming, boots in the tar, a tummy ache: sundries.ts) */
+}
 function pWalk(g: Game, p: Peasant, wading: number) {
   iPail(g, p);   /* (a full bucket and nothing to throw it at: it gets put down. ideas.ts) */
   tCarry(g, p);  /* (and an armful of sweepings, the same: tidy.ts) */
-  if (p.stun > 0) { p.stun--; return; }
-  if (CURIOS && curiosHold(g, p)) return;   /* (a fit of the giggles, a woozy moment: curios.ts) */
-  if (SUNDRIES && p.sunT > g.tick && sundriesHold(g, p)) return;   /* (a sneeze coming, boots in the tar, a tummy ache: sundries.ts) */
+  if (pWalkHeld(g, p)) return;
   if (p.sleep > 0 && bSleeping(g, p)) return;
   /* down on the ice: sliding along on their back until they stop, then up again */
   if (p.slip > 0) { pSlide(g, p); return; }

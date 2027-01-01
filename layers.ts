@@ -30,7 +30,7 @@ interface Peasant {
   crossing?: { id: number; dir: number };
   workRetry?: number;
 }
-var WORK_LIMIT = 24, RUN_LIMIT = 2048, PIN_LIMIT = 24;
+var WORK_LIMIT = 24, RUN_LIMIT = 2048, PIN_LIMIT = 24, INSTALL_TIMEOUT = 1200;
 
 function layerWork(g: Game, id: number) { return g.works?.find(w => w.id === id); }
 function layerComplete(w: LayerWork) { return w.built === w.cells.length; }
@@ -139,7 +139,7 @@ function layerInstall(g: Game, p: Peasant, k: Task) {
   var w = layerWork(g, k.work);
   if (!w || layerComplete(w)) return iDone(p, true);
   var j = w.cells[k.mount];
-  if (++k.t > 1200 || !pCanPause(g, p)) { p.workRetry = g.tick + 180; return iDone(p, false); }
+  if (++k.t > INSTALL_TIMEOUT || !pCanPause(g, p)) { p.workRetry = g.tick + 180; return iDone(p, false); }
   if (!bReach(g, p, { i: j })) {
     var left = pathGo(g, p, "install" + w.id + "/" + k.mount, k.x, k.y, (x, y) =>
       Math.abs(k.x - x) <= 4 && k.y >= y - B_REACH_UP && k.y <= y + B_REACH_DOWN &&
@@ -163,9 +163,13 @@ function layerInstall(g: Game, p: Peasant, k: Task) {
 function walkClear(g: Game, j: number) {
   var x = j % g.gw, y = Math.floor(j / g.gw) - 1;
   if (x < 1 || x >= g.gw - 1 || y < 9 || navHazard(g, x, y)) return false;
+  /* Isolated drops of rain or spray pass through. A pool closes the crossing. */
+  var wet = false;
   for (var h = 0; h <= 8; h++) {
     var c = pCell(g, x, y - h);
-    if (pBody(g, x, y - h) || HOT[c] || LIQUID[c] || c === MAT.DRAIN) return false;
+    if (pBody(g, x, y - h) || navBad(c)) return false;
+    if (LIQUID[c] && (!WET[c] || wet || pHotAt(g, x, y - h))) return false;
+    wet = !!WET[c];
   }
   return true;
 }
@@ -232,7 +236,7 @@ function walkAcross(g: Game, p: Peasant, x: number, y: number) {
   }
   p.dir = ride.dir;
   if (MEADOWS) meadowSting(g, p, x, y);
-  if (p.stun > 0) { p.stun--; return true; }
+  if (pWalkHeld(g, p)) return true;
   var scared = p.fire || p.panic > 0;
   if (p.panic > 0) p.panic--;
   p.x += p.dir * pWalkPace(g, p, 0, scared);
@@ -287,6 +291,7 @@ function layerValidate(g: Game) {
       if (t.mode !== "edit" || chosen?.layer !== t.layer || !index(t.at, chosen)) invalid();
     }
   }
+  var claimed = new Set<number>();
   for (var p of g.peasants) {
     if (p.crossing !== undefined) {
       var span = layerWork(g, p.crossing?.id);
@@ -295,8 +300,11 @@ function layerValidate(g: Game) {
     var k = pReservedTask(p);
     if (k?.kind === "install") {
       var job = layerWork(g, k.work);
-      if (!job || !index(k.mount, job) || k.x !== job.cells[k.mount] % g.gw ||
-          k.y !== Math.floor(job.cells[k.mount] / g.gw) || !Number.isInteger(k.t) || !Number.isInteger(k.act)) invalid();
+      if (!job || layerComplete(job) || claimed.has(job.id) || !index(k.mount, job) ||
+          (job.kind === "walk" && k.mount !== 0 && k.mount !== job.cells.length - 1) ||
+          k.x !== job.cells[k.mount] % g.gw || k.y !== Math.floor(job.cells[k.mount] / g.gw) ||
+          !Number.isInteger(k.t) || k.t > INSTALL_TIMEOUT || !Number.isInteger(k.act) || k.act < 0 || k.act > k.t) invalid();
+      claimed.add(job.id);
     }
   }
 }
