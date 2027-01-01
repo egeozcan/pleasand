@@ -108,34 +108,36 @@ function layerWorker(g: Game, w: LayerWork) {
 }
 function layerPick(g: Game, p: Peasant) {
   if (p.workRetry > g.tick || !g.works.some(w => !layerComplete(w)) || !pCanPause(g, p)) return false;
+  /* Search once for the nearest reachable mount among all unclaimed orders. */
+  var cols = new Map<number, { work: LayerWork; i: number }[]>();
   for (var w of g.works) {
     if (layerComplete(w) || layerWorker(g, w)) continue;
-    var cols = new Map<number, number[]>();
     for (var i = 0; i < w.cells.length; i++) {
       if (w.kind === "walk" && i && i !== w.cells.length - 1) continue;
       var x = w.cells[i] % g.gw;
       if (!cols.has(x)) cols.set(x, []);
-      cols.get(x).push(i);
+      cols.get(x).push({ work: w, i });
     }
-    var mount = -1;
-    function reach(x: number, y: number) {
-      if (navStand(g, x, y) !== 1 || LIQUID[pCell(g, x, y)]) return false;
-      for (var col = x - 4; col <= x + 4; col++) {
-        for (var i of cols.get(col) || []) {
-          var row = Math.floor(w.cells[i] / g.gw);
-          if (row >= y - B_REACH_UP && row <= y + B_REACH_DOWN) { mount = i; return true; }
-        }
-      }
-      return false;
-    }
-    if (!reach(Math.floor(p.x), Math.floor(p.y)) &&
-        !navFind(g, Math.floor(p.x), Math.floor(p.y), reach, null, null, 600)) continue;
-    var j = w.cells[mount];
-    p.task = { kind: "install", work: w.id, mount, x: j % g.gw, y: Math.floor(j / g.gw), t: 0, act: 0 };
-    return true;
   }
-  p.workRetry = g.tick + 180;
-  return false;
+  var job: LayerWork, mount: number;
+  function reach(x: number, y: number) {
+    if (navStand(g, x, y) !== 1 || LIQUID[pCell(g, x, y)]) return false;
+    for (var col = x - 4; col <= x + 4; col++) {
+      for (var { work, i } of cols.get(col) || []) {
+        var row = Math.floor(work.cells[i] / g.gw);
+        if (row >= y - B_REACH_UP && row <= y + B_REACH_DOWN) { job = work; mount = i; return true; }
+      }
+    }
+    return false;
+  }
+  var px = Math.floor(p.x), py = Math.floor(p.y);
+  if (!cols.size || (!reach(px, py) && !navFind(g, px, py, reach, null, null, 600))) {
+    p.workRetry = g.tick + 180;
+    return false;
+  }
+  var j = job.cells[mount];
+  p.task = { kind: "install", work: job.id, mount, x: j % g.gw, y: Math.floor(j / g.gw), t: 0, act: 0 };
+  return true;
 }
 function layerInstall(g: Game, p: Peasant, k: Task) {
   var w = layerWork(g, k.work);
@@ -152,6 +154,8 @@ function layerInstall(g: Game, p: Peasant, k: Task) {
   p.hold = true; p.dir = k.x + .5 < p.x ? -1 : 1;
   p.pose = ++k.act % 14 < 7 ? "hammerA" : "hammerB";
   if (k.act % 14 === 7) {
+    /* A replacement can crank the kit from either end. The laid section
+       stays attached to its original mount. */
     if (!w.built) w.mount = k.mount;
     w.built = Math.min(w.cells.length, w.built + Math.max(2, Math.ceil(w.cells.length / 16)));
     g.fx.hammer++;
@@ -285,6 +289,7 @@ function layerValidate(g: Game) {
   var t = g.layerTool;
   if (t !== undefined) {
     if (!side(t?.layer) || !["walk", "pipe", "edit"].includes(t.mode) || typeof t.bottom !== "boolean" ||
+        (t.tap !== undefined && (!cell(t.tap) || t.selected === undefined)) ||
         (t.confirm !== undefined && typeof t.confirm !== "boolean") ||
         !Array.isArray(t.pins) || t.pins.length > PIN_LIMIT || !t.pins.every(cell) ||
         (t.mode === "edit" && t.pins.length) || (t.mode === "walk" && t.pins.length > 2) ||

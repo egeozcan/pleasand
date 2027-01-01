@@ -10,6 +10,7 @@ interface LayerTool {
   liquid?: number;
   selected?: number;
   at?: number;
+  tap?: number;   /* world cell of the last pick, for cycling nearby lines */
   confirm?: boolean;
 }
 interface Game {
@@ -92,11 +93,11 @@ function layerPin(g: Game, t: LayerTool, j: number) {
       if (at >= 0) near.push({ id: w.id, d: best, at });
     }
     near.sort((a, b) => a.d - b.d);
-    var old = near.findIndex(hit => hit.id === t.selected && Math.abs(hit.at - t.at) <= 2);
+    var old = t.tap === j ? near.findIndex(hit => hit.id === t.selected) : -1;
     layerMode(g, t.layer, "edit");
     if (!near.length) return layerNote(g, "No line here · check the layer");
     var hit = near[(old + 1) % near.length];
-    g.layerTool.selected = hit.id; g.layerTool.at = hit.at;
+    g.layerTool.selected = hit.id; g.layerTool.at = hit.at; g.layerTool.tap = j;
     if (near.length > 1) layerNote(g, "#" + hit.id + " · tap again to cycle lines");
     return;
   }

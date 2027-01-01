@@ -362,6 +362,34 @@ module.exports = function (test, check) {
     h.select("GLASS"); h.select("PIPES"); check(!g.layerTool, "kept old selection");
     h.key("r"); check(!g.works && !g.workSerial, "new valley inherited lines");
   });
+  test("layers: a fresh tap cuts the nearest parallel pipe, only a repeated tap cycles", function () {
+    var h = valley(), g = h.g;
+    for (var y of [65, 70, 75]) {
+      button(h, "pipe");
+      h.place(10, y, "WATER"); tap(h, 10, y); tap(h, 70, y); button(h, "build");
+    }
+    button(h, "clear"); tap(h, 40, 65); tap(h, 40, 70); button(h, "cut");
+    check(g.works[1].cut === 30 && g.works[2].cut === -1, "cut a neighbour");
+    var copy = valley(); copy.load(h.saveDoc());
+    tap(copy, 40, 70);
+    check(copy.g.layerTool.selected !== g.works[1].id, "lost cycle on restore");
+  });
+  test("layers: one route search considers all open orders and skips claimed jobs", function () {
+    var h = gap(), w = h.game, g = h.g;
+    for (var y of [40, 50, 60, 99]) {
+      button(h, "pipe");
+      h.place(42, y, "WATER"); tap(h, 42, y); tap(h, 65, y); button(h, "order");
+    }
+    var a = person(h, 12), b = person(h, 21);
+    var count = h.eval("var searches = 0, realSearch = navFind; navFind = function(...args) { searches++; return realSearch(...args); }; () => searches");
+    check(w.layerPick(g, a) && a.task.work === g.works[3].id && !w.layerPick(g, b), "wrong job or duplicate");
+    check(count() === 2, "repeated a search for each order");
+    a.task.t = w.INSTALL_TIMEOUT;
+    w.layerInstall(g, a, a.task);
+    check(!a.task && !w.layerWorker(g, g.works[3]) && a.workRetry > g.tick && !w.layerPick(g, a), "no timeout or backoff");
+    g.tick = a.workRetry;
+    check(w.layerPick(g, a), "never retried the timed out order");
+  });
   test("layers: touch toolbar moves off a high outlet, cancelled gestures, pan and right button never paint", function () {
     var h = valley(1088), w = h.game, g = h.g, events = {};
     h.eval("TOUCH_UI = true; layoutFit(320, 544)");
