@@ -2189,7 +2189,6 @@ function pStepDown(g: Game, x: number, y: number) {
 function pStepX(g: Game, p: Peasant, sp: number, swim?: boolean) {
   var nx = p.x + p.dir * sp, nfx = Math.floor(nx), fx = Math.floor(p.x), fy = Math.floor(p.y), k;
   if (nx < 1 || nx > g.gw - 1) { p.dir = -p.dir; return false; }
-  if (g.works && !swim && walkEnter(g, p, fx, fy)) return true;
   if (nfx !== fx) {
     k = pStepUp(g, nfx, fy);
     /* (a lintel, or a low overhang, at head height: and room under it, a step or two down. ducking under it, down
@@ -2382,16 +2381,9 @@ function pWalk(g: Game, p: Peasant, wading: number) {
       if (Math.random() < 0.002) pTrySink(g, p, fx, fy, 20);
       else if (P_SOFT[pCell(g, fx, fy)] && Math.random() < 0.004) { var up = navUp(g, fx, fy); if (up >= 0 && fy - up <= P_JUMP) pTryUp(g, p, fx, fy, up); }
     }
-    var rush = p.task && ((p.task.kind === "bucket" && p.task.site) || p.task.kind === "chase");   /* (the bucket brigade runs. so does somebody after their house: hand.ts) */
-    /* (frozen stiff, they slow down. not on the way to a warm room or a fire, though: then they hurry. hardy.ts) */
-    var homeward = HARDY && p.task && (p.task.kind === "shelter" || p.task.winterFire);
-    var pace = (p.fire ? 0.5 : (p.panic || rush ? 0.4 : (wading ? 0.12 : P_WALK_SPEED))) * (p.cold > 200 && !homeward ? 0.5 : 1);
-    if (p.stingUntil > g.tick && !scared && !rush) pace *= 0.6;
-    if (CURIOS || SUNDRIES) {
-      /* (mud on their boots, fumes in their head: curios.ts. the road, sugar: sundries.ts. never past these bounds together) */
-      var cp = CURIOS ? curiosPace(g, p) : 1, sp = SUNDRIES && p.sunT > g.tick ? sundriesPace(g, p) : 1;
-      pace *= sp === 1 ? cp : clamp(cp * sp, 0.35, 1.7);
-    }
+    var pace = pWalkPace(g, p, wading, scared);
+    /* Step off an icy bank before the next glide can carry us past the boards. */
+    if (!p.hold && g.works && !wading && walkEnter(g, p, fx, fy)) p.hold = true;
     if (p.hold) { if (p.ivx) pGlide(g, p); }
     else if (!wading && pOnIce(g, fx, fy)) pIceStep(g, p, pace);
     /* (never a step into what a great work has made hot, for anybody: the other way, or, hot both ways, stay put till it
@@ -2404,6 +2396,19 @@ function pWalk(g: Game, p: Peasant, wading: number) {
     }
   }
   pWalkClocks(g, p, wading, scared);
+}
+function pWalkPace(g: Game, p: Peasant, wading: number, scared: boolean | number) {
+  var rush = p.task && ((p.task.kind === "bucket" && p.task.site) || p.task.kind === "chase");   /* (the bucket brigade runs. so does somebody after their house: hand.ts) */
+  /* (frozen stiff, they slow down. not on the way to a warm room or a fire, though: then they hurry. hardy.ts) */
+  var homeward = HARDY && p.task && (p.task.kind === "shelter" || p.task.winterFire);
+  var pace = (p.fire ? 0.5 : (p.panic || rush ? 0.4 : (wading ? 0.12 : P_WALK_SPEED))) * (p.cold > 200 && !homeward ? 0.5 : 1);
+  if (p.stingUntil > g.tick && !scared && !rush) pace *= 0.6;
+  if (CURIOS || SUNDRIES) {
+    /* (mud on their boots, fumes in their head: curios.ts. the road, sugar: sundries.ts. never past these bounds together) */
+    var cp = CURIOS ? curiosPace(g, p) : 1, sp = SUNDRIES && p.sunT > g.tick ? sundriesPace(g, p) : 1;
+    pace *= sp === 1 ? cp : clamp(cp * sp, 0.35, 1.7);
+  }
+  return pace;
 }
 function pWalkClocks(g: Game, p: Peasant, wading: number, scared: boolean | number) {
   /* time passes. stomachs rumble, and nothing happens, and nothing goes on happening */

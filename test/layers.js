@@ -110,6 +110,23 @@ module.exports = function (test, check) {
     h.step(560); copy.step(560);
     check(h.hash() === copy.hash() && w.layerComplete(front) && p.x >= 110 && !p.crossing, "never built the far end");
   });
+  test("layers: a worker can step off an icy bank, and thorns still sting on a walk", function () {
+    var h = gap(), g = h.g, w = h.game;
+    h.fill(1, 100, 60, 25, "ICE");
+    g.m.forEach((v, i) => { if (v === w.MAT.ICE) g.T[i] = -30; });
+    w.heatAcceptAll(g);
+    var p = person(h, 46), span = walk(h, "background"), far = walk(h, "foreground", true, 132, 162);
+    h.step(200);
+    check(p.crossing?.id === span.id, "skated past the entrance");
+    h.step(600);
+    check(w.layerComplete(far), "never reached the far order");
+    h.fill(80, 100, 1, 25, "STONE"); h.place(80, 99, "BRIAR");
+    g.aux[h.i(80, 99)] = 12;
+    var rider = person(h, 80);
+    rider.crossing = { id: span.id, dir: 1 };
+    w.pStep(g, rider);
+    check(rider.stingUntil === g.tick + 600 && rider.x > 80.5 && rider.x < 80.5 + w.P_WALK_SPEED, "rode through thorns unscathed");
+  });
   test("layers: a villager installs a pump, an abandoned order waits for help", function () {
     var h = gap(), w = h.game, g = h.g;
     h.place(37, 100, "WATER"); tap(h, 37, 100); tap(h, 78, 70); button(h, "order");
@@ -170,11 +187,40 @@ module.exports = function (test, check) {
       try { h.load(bad); } catch { rejected = true; }
       check(rejected && before === h.hash(), "accepted or partially loaded a bad line");
     }
+    var damaged = h.saveDoc(), doc = h.saveDoc();
+    damaged.state.works[0].cells[1] += 5;
+    doc.keyframes = [{ state: damaged.state }, { state: doc.state }];
+    copy.load(doc);
+    check(!copy.checkpointList.some(c => c.id === "kf0") && copy.checkpointList.some(c => c.id === "kf1"), "offered a broken checkpoint");
+    button(h, "remove");
+    w.saveLoad(g, h.saveDoc(), { keepPointer: true });
+    button(h, "remove");
+    check(g.works?.length === 1 && g.layerTool.confirm, "browser loaded an armed removal");
     h.key("escape"); h.key("escape"); check(!g.layerTool && w.curOn(g), "Escape didn't return to Game");
     var old = H.open(); old.select("HAND"); old.key("arrowdown");
     var prior = old.scenario(); prior.picks.pop(); delete prior.ops.at(-1).args.sel;
     var play = H.open(); play.replay(prior);
     check(play.pick[play.g.sel].name === "CURSOR", "old list wrapped to PIPES");
+  });
+  test("layers: replaying a cancelled first press and a pre-Pipes picker step preserves tool state", function () {
+    var h = valley();
+    h.mouse(100, 100); h.down(0);
+    var saved = h.saveDoc();
+    h.key("escape"); h.up();
+    var copy = valley();
+    copy.load(saved);
+    for (var op of h.scenario().ops.slice(-2)) copy._apply(op);
+    check(h.game.layerOn(h.g) && copy.hash() === h.hash(), "Escape exited instead of cancelling the press");
+    for (var wheel of [true, false]) {
+      var old = H.open({ seed: 6, gw: 1088 });
+      old.pick.pop(); old.select("CURSOR"); old.set("g.cur", { k: "p", id: 1 }); old.set("g.curFollow", true);
+      old.mouse(-20, 50);
+      if (wheel) old.wheel(-1); else old.key("arrowup");
+      old.step(5);
+      var play = H.open();
+      check(play.replay(old.scenario()).matches && play.pick[play.g.sel].name === "HAND" &&
+        play.g.cur?.id === 1 && play.g.curFollow, "a brush absent from the recording interrupted Follow");
+    }
   });
   test("layers: full-length pressure, offscreen pins, adjacent routes and targeted editing", function () {
     var h = valley(1088), w = h.game, g = h.g;

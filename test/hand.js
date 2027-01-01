@@ -1635,7 +1635,8 @@ module.exports = function (test, check, sim) {
     pre.ops.forEach(function (o) { if (o.op === "key") o.args.sel = "PEASANT"; });
     var f4 = H.open({ seed: 5 }); f4.replay(pre);
     /* (and Y, then an arrow at once, before the next tick: MORE's row remembers HAND, and opens on it, then and replayed) */
-    var k5 = H.open({ seed: 5 }); k5.key("y"); k5.key("arrowdown"); tapMore(k5); k5.tap(sky.x, sky.y); k5.step(2);
+    var k5 = H.open({ seed: 5 }); k5.pick.pop();   /* the list before PIPES, ending in HAND */
+    k5.key("y"); k5.key("arrowdown"); tapMore(k5); k5.tap(sky.x, sky.y); k5.step(2);
     var r5 = H.open({ seed: 5 }).replay(k5.scenario());
     check(k5.pick[k5.g.sel].name === "HAND" && r5.matches, "Y and an arrow, then MORE and a press in the sky: picked " + k5.pick[k5.g.sel].name + ", replayed to " + r5.hash + " not " + k5.hash());
     check(f4.pick[f4.g.sel].name === "TRESTLE" && f4.g.m[js] === w.MAT.TRESTLE && !f4.g.hand, "an arrow from before the hand, replayed, and MORE opened on " + f4.pick[f4.g.sel].name + ", the sky " + f4.g.m[js] + (f4.g.hand ? ", and the hand lifted" : ""));

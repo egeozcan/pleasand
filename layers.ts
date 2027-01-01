@@ -196,7 +196,7 @@ function walkAhead(g: Game, x: number, y: number, ahead: number) {
   });
 }
 function walkEnter(g: Game, p: Peasant, x: number, y: number) {
-  if (p.falling || p.jumping || p.swimming || p.sink || p.slip || p.ivx) return false;
+  if (p.falling || p.jumping || p.swimming || p.sink || p.slip) return false;
   var step: PathStep = p.navMove === "cross" && p.nav?.path[p.nav.i];
   if (!step && (p.fire || p.navMove || p.task)) return false;
   var j = (y + 1) * g.gw + x;
@@ -231,15 +231,18 @@ function walkAcross(g: Game, p: Peasant, x: number, y: number) {
     ride.dir *= -1; pathStale(p);
   }
   p.dir = ride.dir;
-  if (!p.stun) p.x += p.dir * P_WALK_SPEED;
-  else p.stun--;
+  if (MEADOWS) meadowSting(g, p, x, y);
+  if (p.stun > 0) { p.stun--; return true; }
+  var scared = p.fire || p.panic > 0;
+  if (p.panic > 0) p.panic--;
+  p.x += p.dir * pWalkPace(g, p, 0, scared);
   p.fallY = p.y; p.vy = 0;
   var end = p.dir > 0 ? Math.max(a, b) : Math.min(a, b);
   if ((p.x - end % g.gw - .5) * p.dir >= 0) {
     p.x = end % g.gw + .5;
     delete p.crossing;
   }
-  pWalkClocks(g, p, 0, p.fire || p.panic > 0);
+  pWalkClocks(g, p, 0, scared);
   return true;
 }
 
@@ -273,6 +276,7 @@ function layerValidate(g: Game) {
   var t = g.layerTool;
   if (t !== undefined) {
     if (!side(t?.layer) || !["walk", "pipe", "edit"].includes(t.mode) || typeof t.bottom !== "boolean" ||
+        (t.confirm !== undefined && typeof t.confirm !== "boolean") ||
         !Array.isArray(t.pins) || t.pins.length > PIN_LIMIT || !t.pins.every(cell) ||
         (t.mode === "edit" && t.pins.length) || (t.mode === "walk" && t.pins.length > 2) ||
         (t.mode === "pipe" && (t.layer !== "background" || (t.pins.length && !fluid(t.liquid)))) ||

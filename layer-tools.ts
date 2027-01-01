@@ -28,9 +28,9 @@ function layerMode(g: Game, layer: OuterLayer, mode: LayerTool["mode"]) {
   g.layerTool = { layer, mode, bottom: layerView(g).bottom, pins: [] };
   delete g.layerNote;
 }
-function layerEscape(g: Game) {
+function layerEscape(g: Game, pressed = !!g.layerPress) {
   var t = layerView(g);
-  if (t.pins.length || t.selected || g.layerPress) {
+  if (t.pins.length || t.selected || pressed) {
     layerMode(g, t.layer, t.mode);
     delete g.layerPress;
   } else {
@@ -52,7 +52,7 @@ function layerHit(g: Game, x: number, y: number) {
     var b = bar.buttons.find(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
     return "layer:" + (b?.action || "cancel");
   }
-  var col = clamp(Math.round((x - PANEL) / CELL + g.camI), 0, g.gw - 1);
+  var col = clamp(Math.round((x - PANEL) / CELL + g.camI), g.camI, Math.min(g.camI + SCR_GW, g.gw) - 1);
   var row = clamp(Math.round((y - PLAY_Y) / CELL), 0, g.gh - 1);
   return "layer:pin:" + (row * g.gw + col);
 }

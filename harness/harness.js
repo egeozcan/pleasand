@@ -1040,7 +1040,7 @@ Harness.prototype.key = function (k) {
 Harness.prototype._escWhat = function () {
   var g = this.g, tui = false;
   try { tui = !!this._eval("TUI").open; } catch (e) {}
-  return g.moreOpen || g.pop || tui ? "ui" : this.pick[g.sel]?.tool === "layers" ? "layers" : g.pumpDraft || g.pumpPress ? "pump" : g.cur ? "cur" : "";
+  return g.moreOpen || g.pop || tui ? "ui" : this.pick[g.sel]?.tool === "layers" ? (g.layerPress ? "layerPress" : "layers") : g.pumpDraft || g.pumpPress ? "pump" : g.cur ? "cur" : "";
 };
 Harness.prototype._doKey = function (k, sel, esc) {
   var g = this.g, kk = String(k).toLowerCase();
@@ -1048,18 +1048,21 @@ Harness.prototype._doKey = function (k, sel, esc) {
     this.game.moreNote(g);
     if (esc === "ui") { this.game.moreClose(g); g.pop = null; try { this._eval("TUI").open = false; } catch (e) {} }
     else if (esc === "cur") this.game.curDo(g, "cur:close");
-    else if (esc === "layers") this.game.layerEscape(g);
+    else if (esc === "layers" || esc === "layerPress") this.game.layerEscape(g, esc === "layerPress");
     else if (esc === "pump") this.game.pumpCancel(g);
     return this;
   }
   this.game.moreNote(g);   /* (as gameKey does first: what was picked since the last tick is remembered) */
+  /* Replaying a step through today's list can enter a tool the recording never
+     selected. In particular PIPES clears Cursor's selection and Follow. */
+  if (kk === "arrowup" || kk === "arrowdown") {
+    if (sel != null) return this._doSelect(sel);
+    if (this._replaying && this._stepSel(kk === "arrowup" ? -1 : 1)) return this;
+  }
   var was = g.sel, wasMore = g.moreLast;   /* (and what MORE's row remembered) */
   this.game.gameKey(g, kk);
   /* (Q, recorded before CURSOR was in the list: then it picked nothing) */
   if (this._replaying && this._scPicks && g.sel !== was && this.pick[g.sel].name === "CURSOR" && this._scPicks.indexOf("CURSOR") < 0) { g.sel = was; g.moreLast = wasMore; }
-  if (kk !== "arrowup" && kk !== "arrowdown") return this;
-  if (sel != null) { g.moreLast = wasMore; this._doSelect(sel); }   /* (and MORE's row remembers what it did then, not where the list's step came to now) */
-  else if (this._replaying && this._scPicks) { g.sel = was; g.moreLast = wasMore; if (!this._stepSel(kk === "arrowup" ? -1 : 1)) this.game.gameKey(g, kk); }
   return this;
 };
 
@@ -1073,11 +1076,9 @@ Harness.prototype.wheel = function (d) {
 Harness.prototype._doWheel = function (d, sel) {
   var g = this.g, over = g.mx < this.PANEL || this.game.moreIn(g, g.mx, g.my);
   this.game.moreNote(g);   /* (as gameWheel does first) */
-  var was = g.sel, wasMore = g.moreLast;
+  if (over && sel != null) return this._doSelect(sel);
+  if (over && this._replaying && this._stepSel(d)) return this;
   this.game.gameWheel(g, d);
-  if (!over) return this;
-  if (sel != null) { g.moreLast = wasMore; this._doSelect(sel); }
-  else if (this._replaying && this._scPicks) { g.sel = was; g.moreLast = wasMore; if (!this._stepSel(d)) this.game.gameWheel(g, d); }
   return this;
 };
 
