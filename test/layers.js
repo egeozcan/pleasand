@@ -207,6 +207,32 @@ module.exports = function (test, check) {
       check(idle.crossing?.id === span.id && idle.y === 99, "missed a step down on a stroll");
     }
   });
+  test("layers: a raised bank still offers a way over a drain far below the walk", function () {
+    for (var dir of [1, -1]) for (var rise of [1, 3]) {
+      var h = gap(), w = h.game, g = h.g;
+      h.fill(61, 124, 49, 1, "DRAIN");
+      h.fill(dir === 1 ? 1 : 111, 100, 59, rise, "EMPTY");
+      var span = walk(h, "background");
+      var order = dir === 1 ? walk(h, "foreground", true, 132, 162) : walk(h, "foreground", true, 10, 40);
+      var p = person(h, dir === 1 ? 42 : 128, 99 + rise);
+      p.dir = dir;
+      h.step(1000);
+      check(w.layerComplete(order), "turned away at a raised entrance " + dir + " step " + rise);
+      h.place(63, 99, "FIRE");
+      check(!w.walkReady(g, span) && !w.walkAhead(g, 59, 99, 63), "ignored a fire on the boards");
+    }
+  });
+  test("layers: a rider retreats from a hot beam at head height", function () {
+    var h = gap(), w = h.game, g = h.g, span = walk(h, "background");
+    var p = person(h, 80);
+    p.x = 80.91; p.crossing = { id: span.id, dir: 1 };
+    h.place(81, 92, "WOOD");
+    check(w.walkReady(g, span), "ordinary branches blocked the walk");
+    h.setTemp(81, 92, 270);
+    check(!w.walkReady(g, span), "offered a scalding crossing");
+    h.step(2);
+    check(!p.fire && p.crossing?.dir === -1 && p.x < 80.91, "walked into the hot beam");
+  });
   test("layers: a partial route keeps its completed span when the worker is sinking through wood", function () {
     var h = valley(1088), w = h.game, g = h.g;
     h.fill(1, 100, 60, 78, "STONE");

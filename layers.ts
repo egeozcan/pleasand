@@ -169,8 +169,8 @@ function walkClear(g: Game, j: number) {
   var wet = false;
   for (var h = 0; h <= 8; h++) {
     var c = pCell(g, x, y - h);
-    if (pBody(g, x, y - h) || navBad(c)) return false;
-    if (LIQUID[c] && (!WET[c] || wet || pHotAt(g, x, y - h))) return false;
+    if (pBody(g, x, y - h) || navBad(c) || pHotAt(g, x, y - h)) return false;
+    if (LIQUID[c] && (!WET[c] || wet)) return false;
     wet = !!WET[c];
   }
   return true;
@@ -196,7 +196,7 @@ function walkAhead(g: Game, x: number, y: number, ahead: number) {
   /* A drain far under a sound span isn't in the way. A fire on top is. */
   return g.works.some(w => {
     var row = Math.floor(w.cells[0] / g.gw);
-    if (w.kind !== "walk" || row < y + 1 || row > y + 4 || !w.cells.includes(row * g.gw + ahead)) return false;
+    if (w.kind !== "walk" || Math.abs(row - 1 - y) > 3 || !w.cells.includes(row * g.gw + ahead)) return false;
     var start = ahead > x ? Math.min(w.cells[0], w.cells.at(-1)) : Math.max(w.cells[0], w.cells.at(-1));
     return (start % g.gw - x) * (ahead - x) >= 0 && walkReady(g, w);
   });
