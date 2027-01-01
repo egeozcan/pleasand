@@ -31,7 +31,7 @@ interface Peasant {
   crossing?: { id: number; dir: number };
   workRetry?: number;
 }
-var WORK_LIMIT = 24, RUN_LIMIT = 2048, PIN_LIMIT = 24, INSTALL_TIMEOUT = 1200;
+var WORK_LIMIT = 24, RUN_LIMIT = 2048, PIN_LIMIT = 24, INSTALL_TIMEOUT = 1200, INSTALL_RETRY = 180;
 
 function layerWork(g: Game, id: number) { return g.works?.find(w => w.id === id); }
 function layerComplete(w: LayerWork) { return w.built === w.cells.length; }
@@ -132,7 +132,7 @@ function layerPick(g: Game, p: Peasant) {
   }
   var px = Math.floor(p.x), py = Math.floor(p.y);
   if (!cols.size || (!reach(px, py) && !navFind(g, px, py, reach, null, null, 600))) {
-    p.workRetry = g.tick + 180;
+    p.workRetry = g.tick + INSTALL_RETRY;
     return false;
   }
   var j = job.cells[mount];
@@ -143,12 +143,12 @@ function layerInstall(g: Game, p: Peasant, k: Task) {
   var w = layerWork(g, k.work);
   if (!w || layerComplete(w)) return iDone(p, true);
   var j = w.cells[k.mount];
-  if (++k.t > INSTALL_TIMEOUT || !pCanPause(g, p)) { p.workRetry = g.tick + 180; return iDone(p, false); }
+  if (++k.t > INSTALL_TIMEOUT || !pCanPause(g, p)) { p.workRetry = g.tick + INSTALL_RETRY; return iDone(p, false); }
   if (!bReach(g, p, { i: j })) {
     var left = pathGo(g, p, "install" + w.id + "/" + k.mount, k.x, k.y, (x, y) =>
       Math.abs(k.x - x) <= 4 && k.y >= y - B_REACH_UP && k.y <= y + B_REACH_DOWN &&
       navStand(g, x, y) === 1 && !LIQUID[pCell(g, x, y)]);
-    if (left < 0) { p.workRetry = g.tick + 180; return iDone(p, false); }
+    if (left < 0) { p.workRetry = g.tick + INSTALL_RETRY; return iDone(p, false); }
     return false;
   }
   p.hold = true; p.dir = k.x + .5 < p.x ? -1 : 1;
@@ -264,6 +264,7 @@ function layerValidate(g: Game) {
   function invalid() { throw Error("Invalid layer plan."); }
   function cell(j: number) { return Number.isInteger(j) && j >= 0 && j < g.m.length; }
   function index(i: number, w: LayerWork) { return Number.isInteger(i) && i >= 0 && i < w.cells.length; }
+  function walkCell(j: number) { return j % g.gw >= 1 && j % g.gw < g.gw - 1 && j >= 10 * g.gw; }
   function fluid(v: number) { return Number.isInteger(v) && !!LIQUID[v]; }
   function side(l: string) { return l === "background" || l === "foreground"; }
   if (g.workSerial !== undefined && (!Number.isSafeInteger(g.workSerial) || g.workSerial < 1 || g.workSerial >= Number.MAX_SAFE_INTEGER)) invalid();
@@ -276,12 +277,13 @@ function layerValidate(g: Game) {
     id = w.id;
     if (w.kind === "pipe") {
       if (w.layer !== "background" || !fluid(w.liquid) || typeof w.shut !== "boolean" || !index(w.pulse, w) ||
+          (!layerComplete(w) && (w.pulse || w.last !== undefined)) ||
           (w.last !== undefined && (!Number.isInteger(w.last) || w.last < 0 || w.last > g.tick)) ||
           (w.cut !== -1 && (!index(w.cut, w) || !w.cut || w.cut === w.cells.length - 1 || w.pulse || !layerComplete(w)))) invalid();
-    } else if (w.kind !== "walk") invalid();
+    } else if (w.kind !== "walk" || (w.mount !== 0 && w.mount !== w.cells.length - 1)) invalid();
     for (var [i, j] of w.cells.entries()) {
       if (!cell(j) || taken[w.layer].has(j) || (i && pumpDistance(g, w.cells[i - 1], j) !== 1)) invalid();
-      if (w.kind === "walk" && (j % g.gw < 1 || j % g.gw >= g.gw - 1 || j < 10 * g.gw ||
+      if (w.kind === "walk" && (!walkCell(j) ||
           Math.floor(j / g.gw) !== Math.floor(w.cells[0] / g.gw))) invalid();
       taken[w.layer].add(j);
     }
@@ -292,7 +294,7 @@ function layerValidate(g: Game) {
         (t.tap !== undefined && (!cell(t.tap) || t.selected === undefined)) ||
         (t.confirm !== undefined && typeof t.confirm !== "boolean") ||
         !Array.isArray(t.pins) || t.pins.length > PIN_LIMIT || !t.pins.every(cell) ||
-        (t.mode === "edit" && t.pins.length) || (t.mode === "walk" && t.pins.length > 2) ||
+        (t.mode === "edit" && t.pins.length) || (t.mode === "walk" && (t.pins.length > 2 || !t.pins.every(walkCell))) ||
         (t.mode === "pipe" && (t.layer !== "background" || (t.pins.length && !fluid(t.liquid)))) ||
         layerConflict(g, t.layer, layerRoute(g, t.pins))) invalid();
     if (t.mode === "walk" && t.pins.length === 2 && Math.floor(t.pins[0] / g.gw) !== Math.floor(t.pins[1] / g.gw)) invalid();
@@ -303,6 +305,7 @@ function layerValidate(g: Game) {
   }
   var claimed = new Set<number>();
   for (var p of g.peasants) {
+    if (p.workRetry !== undefined && (!Number.isInteger(p.workRetry) || p.workRetry < 0 || p.workRetry > g.tick + INSTALL_RETRY)) invalid();
     if (p.crossing !== undefined) {
       var span = layerWork(g, p.crossing?.id);
       if (span?.kind !== "walk" || !layerComplete(span) || ![1, -1].includes(p.crossing.dir)) invalid();

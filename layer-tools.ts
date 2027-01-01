@@ -57,9 +57,14 @@ function layerHit(g: Game, x: number, y: number) {
     var b = bar.buttons.find(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
     return "layer:" + (b?.action || "cancel");
   }
-  var col = clamp(Math.round((x - PANEL) / CELL + g.camI), g.camI, Math.min(g.camI + SCR_GW, g.gw) - 1);
-  var row = clamp(Math.round((y - PLAY_Y) / CELL), 0, g.gh - 1);
-  return "layer:pin:" + (row * g.gw + col);
+  return "layer:pin:" + layerCellAt(g, x, y);
+}
+/* Lines and pins run through pixel centres. The entire painted pixel
+   belongs to the same cell, even when two pipes are one cell apart. */
+function layerCellAt(g: Game, x: number, y: number) {
+  var col = clamp(Math.floor((x - PANEL) / CELL) + g.camI, g.camI, Math.min(g.camI + SCR_GW, g.gw) - 1);
+  var row = clamp(Math.floor((y - PLAY_Y) / CELL), 0, g.gh - 1);
+  return row * g.gw + col;
 }
 function layerNote(g: Game, message: string) { g.layerNote = { message, until: g.t + 2.8 }; }
 function layerBank(g: Game, j: number, first?: number) {

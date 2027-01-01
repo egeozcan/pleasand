@@ -10,11 +10,11 @@ module.exports = function (test, check) {
     h.count = m => h.g.m.filter(v => v === m).length;
     return h;
   }
-  function tap(h, x, y) { h.tap(x - .5, y - .5); }
+  function tap(h, x, y) { h.tap(x, y); }
   function button(h, action) {
     var w = h.game, b = w.layerBar(h.g).buttons.find(b => b.action === action);
     check(b, "missing " + action + " in " + JSON.stringify(h.g.layerTool));
-    tap(h, (b.x + b.w / 2 - w.PANEL) / 2 + h.g.camI, (b.y + b.h / 2 - w.PLAY_Y) / 2);
+    tap(h, (b.x + b.w / 2 - w.PANEL) / 2 + h.g.camI - .5, (b.y + b.h / 2 - w.PLAY_Y) / 2 - .5);
   }
   function pool(h) {
     h.fill(40, 120, 80, 2, "GLASS"); h.fill(40, 92, 2, 28, "GLASS"); h.fill(118, 92, 2, 28, "GLASS");
@@ -89,7 +89,7 @@ module.exports = function (test, check) {
   test("layers: two pumps at the same inlet take one drop, loop first", function () {
     var h = valley(), w = h.game, g = h.g;
     h.fill(70, 100, 8, 8, "GLASS"); h.place(73, 103, "WATER");
-    h.select("PUMP"); tap(h, 73, 103); tap(h, 58, 60);
+    h.select("PUMP"); h.tap(72.5, 102.5); h.tap(57.5, 59.5);
     h.select("PIPES"); tap(h, 73, 103); tap(h, 100, 50); button(h, "build");
     var line = g.works[0]; line.pulse = line.cells.length - 1;
     h.step(1);
@@ -133,6 +133,8 @@ module.exports = function (test, check) {
     person(h, 25);
     for (var change of [
       (k, s) => s.peasants[1].task = { ...k }, k => k.t = -1, k => k.act = 42, k => k.t = 1201,
+      (k, s) => s.peasants[0].workRetry = Number.MAX_SAFE_INTEGER, (k, s) => s.works[0].mount = 10,
+      (k, s) => s.layerTool = { layer: "foreground", mode: "walk", pins: [0, 1], bottom: false },
       k => { k.mount = 1; k.x = 61; }, (k, s) => s.works[0].built = s.works[0].cells.length
     ]) {
       var doc = h.saveDoc(), rejected = false;
@@ -305,6 +307,7 @@ module.exports = function (test, check) {
     check(!copy.g.layerPress && copy.hash() === h.hash() && H.open().replay(sc).matches, "keyframe release");
     button(h, "build");
     for (var corrupt of [s => s.works[0].cells[2]++, s => s.works[0].liquid = 0, s => s.works[0].layer = "game",
+      s => { s.works[0].built = 0; s.works[0].pulse = 1; },
       s => s.works[0].pulse = -1, s => s.layerTool.selected = 10, s => s.works[0].cells = [271, 272, 273, 274, 275]]) {
       var bad = h.saveDoc(), rejected = false, before = h.hash();
       corrupt(bad.state);
@@ -364,14 +367,16 @@ module.exports = function (test, check) {
   });
   test("layers: a fresh tap cuts the nearest parallel pipe, only a repeated tap cycles", function () {
     var h = valley(), g = h.g;
-    for (var y of [65, 70, 75]) {
+    for (var y of [65, 66, 67]) {
       button(h, "pipe");
       h.place(10, y, "WATER"); tap(h, 10, y); tap(h, 70, y); button(h, "build");
     }
-    button(h, "clear"); tap(h, 40, 65); tap(h, 40, 70); button(h, "cut");
+    button(h, "clear");
+    h.tap(40, 65); h.tap(40, 66);   /* exact centres of the painted pixels */
+    button(h, "cut");
     check(g.works[1].cut === 30 && g.works[2].cut === -1, "cut a neighbour");
     var copy = valley(); copy.load(h.saveDoc());
-    tap(copy, 40, 70);
+    copy.tap(40, 66);
     check(copy.g.layerTool.selected !== g.works[1].id, "lost cycle on restore");
   });
   test("layers: one route search considers all open orders and skips claimed jobs", function () {

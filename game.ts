@@ -630,7 +630,11 @@ function sandStroke(g: Game, ax, ay, bx, by, v: number, solid: boolean) {
 }
 function curPick(g: Game) { return PICK[g.sel]; }
 /* the cell under the cursor */
-function cellAt(g: Game) { var p = sandCell(g); return Math.round(p.y) * g.gw + Math.round(p.x); }
+function cellAt(g: Game) {
+  if (layerOn(g)) return layerCellAt(g, g.mx, g.my);
+  var p = sandCell(g);
+  return Math.round(p.y) * g.gw + Math.round(p.x);
+}
 /* what a cell is called, for the readout */
 var MAT_NAME = [];
 PICK.forEach(function (p) { if (!p.tool) MAT_NAME[p.m] = p.name; });
