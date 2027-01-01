@@ -814,7 +814,7 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
     /* (the bottom of a way down through a bush, too: three rows under the top of it, as it can be, is not there yet. the
        top of it: a row over it will do, held up there by the bush beside it, as they can be: pTrySink goes from the top) */
     var vtol = (next && (next.m === NAV_UP || next.m === NAV_HOOK)) || here.m === NAV_DOWN ? 0.75 : next && next.m === NAV_DOWN ? 1.25 : 3.5;   /* (a hook, too: thrown from a row off, it does not catch) */
-    if (next?.m === NAV_CROSS && (Math.floor(p.x) !== here.x || Math.floor(py) !== here.y)) break;
+    if (next?.m === NAV_CROSS && (Math.floor(p.x) !== here.x || Math.floor(py) > here.y)) break;
     if (!(Math.abs(p.x - here.x - 0.5) < 0.7 && Math.abs(py - here.y) < vtol)) break;
     /* (the top of a step up, two or three rows over their feet: in that column, not at the foot of it in the one before.
        counted from the foot, the place on from the top was made for from there, under it: back off the step, at it again,

@@ -17,6 +17,7 @@ interface PipeRun extends LayerRun {
   layer: "background";
   liquid: number;
   pulse: number;
+  last?: number;   /* last successful delivery, for the gauge */
   shut: boolean;
   cut: number;   /* index along the run, or -1 */
 }
@@ -91,6 +92,7 @@ function layerStep(g: Game) {
     if (w.pulse >= n) {
       sandSwap(g, w.cells[0], w.cells[n - 1]);
       w.pulse = 0;
+      w.last = g.tick;
     }
   }
 }
@@ -192,9 +194,9 @@ function walkEdges(g: Game, x: number, y: number, add) {
 }
 function walkAhead(g: Game, x: number, y: number, ahead: number) {
   /* A drain far under a sound span isn't in the way. A fire on top is. */
-  var j = (y + 1) * g.gw + ahead;
   return g.works.some(w => {
-    if (w.kind !== "walk" || !w.cells.includes(j)) return false;
+    var row = Math.floor(w.cells[0] / g.gw);
+    if (w.kind !== "walk" || row < y + 1 || row > y + 4 || !w.cells.includes(row * g.gw + ahead)) return false;
     var start = ahead > x ? Math.min(w.cells[0], w.cells.at(-1)) : Math.max(w.cells[0], w.cells.at(-1));
     return (start % g.gw - x) * (ahead - x) >= 0 && walkReady(g, w);
   });
@@ -203,14 +205,16 @@ function walkEnter(g: Game, p: Peasant, x: number, y: number) {
   if (p.falling || p.jumping || p.swimming || p.sink || p.slip) return false;
   var step: PathStep = p.navMove === "cross" && p.nav?.path[p.nav.i];
   if (!step && (p.fire || p.navMove || p.task)) return false;
-  var j = (y + 1) * g.gw + x;
   for (var w of g.works) {
     if (w.kind !== "walk" || (step && w.id !== step.walk)) continue;
+    /* pGround can still be holding them up on the previous column.
+       Step down onto the actual bank, within the usual three-cell stride. */
+    var bank = Math.floor(w.cells[0] / g.gw) - 1, j = (bank + 1) * g.gw + x;
     var end = walkOther(w, j);
-    if (end < 0 || Math.sign(end - j) !== p.dir || !walkReady(g, w)) continue;
-    if (!step && !w.cells.some(i => !pFoot(g, i % g.gw, y))) continue;
+    if (bank < y || bank > y + 3 || end < 0 || Math.sign(end - j) !== p.dir || !walkReady(g, w)) continue;
+    if (!step && !w.cells.some(i => !pFoot(g, i % g.gw, bank))) continue;
     p.crossing = { id: w.id, dir: p.dir };
-    p.y = y; p.ivx = 0; p.idle = 0;
+    p.y = bank; p.ivx = 0; p.idle = 0;
     return true;
   }
   return false;
@@ -268,6 +272,7 @@ function layerValidate(g: Game) {
     id = w.id;
     if (w.kind === "pipe") {
       if (w.layer !== "background" || !fluid(w.liquid) || typeof w.shut !== "boolean" || !index(w.pulse, w) ||
+          (w.last !== undefined && (!Number.isInteger(w.last) || w.last < 0 || w.last > g.tick)) ||
           (w.cut !== -1 && (!index(w.cut, w) || !w.cut || w.cut === w.cells.length - 1 || w.pulse || !layerComplete(w)))) invalid();
     } else if (w.kind !== "walk") invalid();
     for (var [i, j] of w.cells.entries()) {

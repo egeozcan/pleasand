@@ -32,6 +32,11 @@ function drawLayerPixels(g: Game, layer: OuterLayer, x0: number, x1: number) {
   }
 }
 
+function pipeStatus(g: Game, w: PipeRun) {
+  /* Right after a stroke the empty inlet and full spout are evidence of flow. */
+  if (w.last === g.tick && !w.shut && w.cut === -1 && !g.m[w.cells[0]] && g.m[w.cells.at(-1)] === w.liquid) return "";
+  return pipeStop(g, w);
+}
 function layerPrompt(g: Game, t: LayerTool) {
   if (g.layerNote?.until > g.t) return g.layerNote.message;
   var w = layerWork(g, t.selected);
@@ -44,7 +49,7 @@ function layerPrompt(g: Game, t: LayerTool) {
         "Waiting for a builder in reach");
     }
     if (w.kind === "walk") return tag + (walkReady(g, w) ? "Open for crossing" : "Check banks and headroom");
-    return tag + (pipeStop(g, w) || (g.paused ? "Paused · play to pump" : "Pumping →"));
+    return tag + (pipeStatus(g, w) || (g.paused ? "Paused · play to pump" : "Pumping →"));
   }
   if (t.mode === "edit") return "Tap a line to inspect · tap again to cycle";
   if (t.pins.length >= 2) {
@@ -105,7 +110,7 @@ function drawPipeEnds(g: Game, c: CanvasRenderingContext2D, cells: number[], run
 }
 function drawPipePorts(g: Game, c: CanvasRenderingContext2D) {
   for (var w of g.works) if (w.kind === "pipe" && layerComplete(w)) {
-    var stop = pipeStop(g, w);
+    var stop = pipeStatus(g, w);
     drawPipeEnds(g, c, w.cells, !stop, stop ? "#f69477" : "#79ecff");
   }
 }
@@ -144,7 +149,7 @@ function drawLayerTool(g: Game, c: CanvasRenderingContext2D) {
       line(cells.slice(lo, lo + w.built), gold, 5);
     }
     if (w.kind === "pipe") {
-      var stop = pipeStop(g, w);
+      var stop = pipeStatus(g, w);
       if (layerComplete(w)) line(cells, stop ? "#733f3a" : "#285671", selected ? 3 : 1);
       if (!stop && w.pulse) {
         line(cells.slice(Math.max(0, w.pulse - 9), w.pulse + 1), SAND_SHADES[w.liquid][0], 3);

@@ -49,6 +49,22 @@ module.exports = function (test, check) {
     }
     check(hashes[0] === hashes[1], "engine mismatch");
   });
+  test("layers: a short pump reports delivery on the tick it empties the inlet", function () {
+    var h = valley(), g = h.g, w = h.game;
+    h.fill(42, 105, 76, 15, "WATER");
+    tap(h, 80, 108); tap(h, 80, 101); button(h, "build");
+    var run = g.works[0];
+    h.step(2);
+    check(!h.at(80, 108) && h.at(80, 101) === w.MAT.WATER, "no delivery");
+    check(/Pumping/.test(w.layerPrompt(g, g.layerTool)), "flashed dry after delivery");
+    var copy = valley(); copy.load(h.saveDoc());
+    check(/Pumping/.test(copy.game.layerPrompt(copy.g, copy.g.layerTool)), "lost delivery on load");
+    button(h, "valve");
+    check(/Valve shut/.test(w.layerPrompt(g, g.layerTool)), "delivery hid a closed valve");
+    button(h, "valve");
+    h.fill(42, 105, 76, 15, "EMPTY"); h.step(1);
+    check(!run.pulse && /Dry/.test(w.layerPrompt(g, g.layerTool)), "no warning on actual starvation");
+  });
   test("layers: a dry, busy, frozen or plugged final stroke waits, then delivers all of one drop", function () {
     for (var name of ["WATER", "OIL", "INK", "WET CONCRETE", "HONEY", "FIZZ", "LAVA"]) {
       var h = valley(), g = h.g, w = h.game, m = name === "WET CONCRETE" ? w.MAT.MORTAR : w.MAT[name];
@@ -172,6 +188,24 @@ module.exports = function (test, check) {
     check(upper.crossing?.id === back.id && upper.y === 99 && lower.y === 124 && lower.x > 78 && drop.y > 105, "selective footing failed");
     button(h, "background"); tap(h, 80, 100); button(h, "remove"); button(h, "remove"); h.step(20);
     check(!g.works && !upper.crossing && upper.y > 105, "still walking on air");
+  });
+  test("layers: step down from a sloping approach onto either end of a chosen walk", function () {
+    for (var dir of [1, -1]) for (var drop of [1, 3]) {
+      var h = gap(), w = h.game, g = h.g;
+      h.fill(dir === 1 ? 1 : 111, 100 - drop, 59, drop, "STONE");
+      var span = walk(h, "background");
+      var order = dir === 1 ? walk(h, "foreground", true, 132, 162) : walk(h, "foreground", true, 10, 40);
+      var p = person(h, dir === 1 ? 42 : 128, 99 - drop);
+      p.dir = dir;
+      h.step(170);
+      check(p.crossing?.id === span.id && p.y === 99, "paced at lip " + dir + " step " + drop);
+      h.step(650);
+      check(w.layerComplete(order), "could not finish the far order");
+      var idle = person(h, dir === 1 ? 60 : 110, 99 - drop);
+      idle.dir = dir; idle.taskCD = 500;
+      h.step(1);
+      check(idle.crossing?.id === span.id && idle.y === 99, "missed a step down on a stroll");
+    }
   });
   test("layers: a partial route keeps its completed span when the worker is sinking through wood", function () {
     var h = valley(1088), w = h.game, g = h.g;
