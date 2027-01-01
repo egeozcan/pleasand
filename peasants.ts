@@ -832,6 +832,7 @@ function peasantsStep(g: Game) {
 
 function pStep(g: Game, p: Peasant) {
   PATH_NOWAY = null;
+  if (p.crossing && (p.state !== "walk" || p.jumping || p.rope || p.climb || p.chute)) delete p.crossing;
   if (p.sayT > 0) p.sayT--;
   if (p.zap > 0) p.zap--;
   if (p.immune > 0) p.immune--;
@@ -969,6 +970,7 @@ function pStep(g: Game, p: Peasant) {
   if (p.chute) { pChute(g, p); return; }
   /* in the air on purpose: a jump, or a hop for fireworks */
   if (p.jumping) { pJump(g, p); return; }
+  if (p.crossing && walkAcross(g, p, fx, fy)) return;
   var ground = pGround(g, fx, fy);
   /* in deep water, or standing on the bottom with your head under: swim */
   var swam = p.swimming;
@@ -1118,6 +1120,7 @@ function pHeld(g: Game, p: Peasant) {
 }
 function peasantGrab(g: Game, p: Peasant, fresh: boolean) {
   if (p.ride) delete p.ride;   /* (off a lump in the air, into the other hand: hand.ts) */
+  if (p.crossing) delete p.crossing;
   p.state = "held"; g.held = p;
   if (!fresh || p.sayT <= 0) pSay(g, p, "grab", true);
 }
@@ -2186,6 +2189,7 @@ function pStepDown(g: Game, x: number, y: number) {
 function pStepX(g: Game, p: Peasant, sp: number, swim?: boolean) {
   var nx = p.x + p.dir * sp, nfx = Math.floor(nx), fx = Math.floor(p.x), fy = Math.floor(p.y), k;
   if (nx < 1 || nx > g.gw - 1) { p.dir = -p.dir; return false; }
+  if (g.works && !swim && walkEnter(g, p, fx, fy)) return true;
   if (nfx !== fx) {
     k = pStepUp(g, nfx, fy);
     /* (a lintel, or a low overhang, at head height: and room under it, a step or two down. ducking under it, down
@@ -2288,7 +2292,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
         a0 = pCell(g, ax, fy); a1 = pCell(g, ax, fy - 3); a2 = pCell(g, ax, fy + 1); a3 = pCell(g, ax, fy - 7);
       }
       if (HOT[a0] || HOT[a1] || HOT[a2] || HOT[a3] || a2 === MAT.ACID || a0 === MAT.ACID || (!brave && (pHotAt(g, ax, fy + 1) || pHotAt(g, ax, fy - 3))) ||
-          (!p.fire && !SOLID[a2] && pNasty(g, ax, fy)) || (P_BURNERS && !p.pail && pBurnerAhead(g, p))) {
+          (!p.fire && !SOLID[a2] && pNasty(g, ax, fy) && !(g.works && walkAhead(g, fx, fy, ax))) || (P_BURNERS && !p.pail && pBurnerAhead(g, p))) {
         /* a fire they lit themselves is not frightening. just hot */
         p.dir = -p.dir; p.task = null;
         if (!p.calmT) { p.panic = Math.max(p.panic, 50); p.bored = 0; if (Math.random() < 0.3) pSay(g, p, "nope"); }
@@ -2399,6 +2403,9 @@ function pWalk(g: Game, p: Peasant, wading: number) {
       else if (Math.random() < 0.0015) p.dir = -p.dir;
     }
   }
+  pWalkClocks(g, p, wading, scared);
+}
+function pWalkClocks(g: Game, p: Peasant, wading: number, scared: boolean | number) {
   /* time passes. stomachs rumble, and nothing happens, and nothing goes on happening */
   /* Winter rations last three times as long. Stings cost just as much. */
   p.hunger = (p.hunger || 0) + (plantWinter(g) && g.tick % 3 ? 0 : 1) + (p.stingUntil > g.tick ? 1 : 0);
@@ -2980,6 +2987,7 @@ function pPickTask(g: Game, p: Peasant) {
   /* a neighbour starving, who could not find anything, and a sheaf or a fish in their pocket: that first (hardy.ts) */
   if (HARDY && hardyBite(g, p)) return;
   if ((p.stingUntil > g.tick || p.acid > 0) && p.cold < SHELTER_COLD && meadowFind(g, p, MAT.BALM)) return;
+  if (g.works && layerPick(g, p)) return;
   if (g.trader && traderShop(g, p)) return;
   /* iron in their pocket and oil in a tank: a rocket pack (oil.ts) */
   if (oFirst(g, p)) return;
@@ -3074,6 +3082,7 @@ function pGiveUp(g: Game, p: Peasant, x: number) {
 function pAvoid(g: Game, p: Peasant, x: number) { return p.avoidT > g.tick && Math.abs(x - p.avoidX) < 10; }
 /* one tick of a task. true if they spent it working; false to keep walking (towards the job, or away from it) */
 function pTask(g: Game, p: Peasant) {
+  if (p.task.kind === "install") return layerInstall(g, p, p.task);
   var k = p.task, b: any = bTask(g, p, k);
   if (b !== undefined) return b;
   if (k.kind === "trade") return traderTask(g, p, k);

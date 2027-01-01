@@ -156,6 +156,8 @@ function seasonStatus(g: Game) {
   return { name, color: status.color, icon: status.icon };
 }
 var ICONS = {
+  layers: iconCanvas(["..ggggg.", "..dbbbdg", "..dbgdgg", "gggbgd..", "dbbbgd..", "dggggd..", "......bb", "......b."],
+                     { g: "#ffbf77", d: "#985036", b: "#73e7ed" }),
   pump: iconCanvas([".ggggg..", ".gdddg..", ".gd.gg..", ".gd....b", ".gd..b..", "gggg.bb.", ".g.g.bb.", "........"],
                    { g: "#ffda69", d: "#aa7030", b: "#72d9ff" }),
   /* an arrow, the pointer of any screen: the one tool that looks, and touches nothing it is not asked to (cursor.ts) */
@@ -702,7 +704,7 @@ function sandBrush(g: Game) { return g.btn === 2 ? MAT.EMPTY : curPick(g).m; }  
 /* (the cell under the cursor is one in view: past the edge of it, while a stroke is carried along, the edge's) */
 function sandCell(g: Game) { var c = g.camI || 0; return { x: clamp(g.cx, c, Math.min(g.gw, c + SCR_GW) - 1), y: clamp(g.cy, 0, g.gh - 1) }; }
 function inPlay(g: Game) { return g.mx >= PANEL && g.mx < VW && g.my >= PLAY_Y && g.my < PLAY_B && !moreIn(g, g.mx, g.my); }   /* (a flyout covers the field) */
-function painting(g: Game) { var p = curPick(g); if (p.tool === "cursor") return false; return g.btn === 2 || (!p.tool && p.m !== MAT.NUKE); }   /* (CURSOR paints nothing, with any button: cursor.ts) */
+function painting(g: Game) { var p = curPick(g); if (p.tool === "cursor" || p.tool === "layers") return false; return g.btn === 2 || (!p.tool && p.m !== MAT.NUKE); }   /* (CURSOR paints nothing, with any button: cursor.ts) */
 
 function sandPaint(g: Game) {
   if (!g.down || g.btn === 1 || g.keys.alt || g.ax != null || !painting(g) || g.stripDrag || g.eaten) { g.lx = null; return; }
@@ -726,11 +728,13 @@ function sandRelease(g: Game, act?: string) {
   if (camMax(g) > 0) { g.cx = (g.mx - PANEL) / CELL + (g.camI || 0); g.cy = (g.my - PLAY_Y) / CELL; g.lx = null; }
   g.stripDrag = null; g.eaten = 0;
   /* (what CURSOR's press comes to, let go: a pick, as an act, journalled with it. cursor.ts) */
-  var cact = act != null ? act : g.curGrab ? curReleaseAct(g) : g.pumpPress ? pumpReleaseAct(g) : "";
+  var cact = act != null ? act : g.curGrab ? curReleaseAct(g) : g.pumpPress ? pumpReleaseAct(g) : g.layerPress ? layerReleaseAct(g) : "";
   camJournal(g);
   saveInput(g, "up", { x: saveR(g.cx), y: saveR(g.cy), pick: curPick(g).name, held: g.held ? g.held.name : undefined, act: cact || undefined });
   if (g.pumpPress) delete g.pumpPress;
-  if (cact.startsWith("pump:")) pumpTap(g, cact);
+  if (g.layerPress) delete g.layerPress;
+  if (cact.startsWith("layer:")) layerAct(g, cact);
+  else if (cact.startsWith("pump:")) pumpTap(g, cact);
   else if (g.curGrab) curRelease(g, cact);
   else if (cact) curDo(g, cact);   /* (a replay from a keyframe taken while it was held: the press is gone, its pick is not) */
   if (g.held) peasantThrow(g, g.held);
@@ -816,11 +820,11 @@ interface BrushGroup {
   top: number; h: number; step: number; headH?: number; tab: number; tabH: number;
 }
 var BRUSH_GROUPS: BrushGroup[] = [null, {
-  title: "MORE", picks: PICK.slice(PICK_N).map((_, i) => PICK_N + i), rows: MORE_ROWS,
+  title: "MORE", picks: MORE_ROWS.filter(r => r.k != null).map(r => r.k), rows: MORE_ROWS,
   get top() { return MORE_TOP; }, get h() { return MORE_H; }, step: ROWH, get tab() { return MORE_Y; }, tabH: ROWH
 }];
 var BRUSH_MENU: BrushRow[] = (function () {
-  var menu: BrushRow[] = [], section = "", y = ROW0, groupHeight = 14;
+  var menu: BrushRow[] = [], section = "", y = ROW0, groupHeight = 13;
   function heading(name: string) { section = name; y += 12; }
   function row(k: number, group = 0) {
     var h = group ? groupHeight : 11;
@@ -863,7 +867,7 @@ var BRUSH_MENU: BrushRow[] = (function () {
   group(8, "BUILDING", ["STONEWORK", "CONCRETE", "FIREBRICK", "STAINED GLASS", "TRESTLE", "TURF", "SAFETY VALVE", "ROAD"],
         "road, stonework, concrete, firebrick, stained glass, trestle, turf, safety valve");
   heading("UTILITIES");
-  brush("FAUCET"); brush("DRAIN"); brush("CLONER"); brush("INERT"); brush("PUMP");
+  brush("FAUCET"); brush("DRAIN"); brush("CLONER"); brush("INERT"); brush("PUMP"); brush("PIPES");
   return menu;
 })();
 function brushRowAt(x: number, y: number) {
@@ -883,6 +887,9 @@ function isMore(k: number) { return k >= PICK_N && k < PICK.length; }
    in the drawing, so a village played headless remembers what one played on the screen does) */
 function moreNote(g: Game) {
   if (isMore(g.sel)) g.moreLast = g.sel;
+  if (layerOn(g)) {
+    if (g.cur || g.curCard || g.curGone) { g.cur = g.curCard = g.curGone = null; g.curFollow = false; }
+  } else if (g.layerTool || g.layerPress || g.layerNote) layerClose(g);
   if ((g.pumpPress || g.pumpDraft || g.pumpNote) && curPick(g).tool !== "pump") pumpCancel(g);
 }
 function moreSlot(g: Game) { return isMore(g.sel) ? g.sel : (isMore(g.moreLast) ? g.moreLast : -1); }
@@ -964,6 +971,7 @@ function gameUpdate(g: Game, dt: number) {
 function gameTick(g: Game) {
   sandStep(g);
   if (g.pumps) pumpStep(g);
+  if (g.works) layerStep(g);
   partStep(g);
   turfStep(g);
   plantStep(g);
@@ -1383,6 +1391,7 @@ function drawWorld(g: Game, all?) {
     }
   }
   skyTwinkle(g, X0, X1);
+  if (g.works) drawLayerPixels(g, "background", X0, X1);
   drawShower(g, X0, X1);
   /* electrified water, for a moment */
   if (g.zt > 0) {
@@ -1421,6 +1430,7 @@ function drawWorld(g: Game, all?) {
   oDrawOver(g);
   lDrawOver(g);
   wDrawOver(g);
+  if (g.works) drawLayerPixels(g, "foreground", X0, X1);
   return hot;
   } finally {
     if (typeof SIM_BUSY !== "undefined") SIM_BUSY = wasBusy;
@@ -1515,6 +1525,7 @@ function gameDraw(g: Game, c) {
   c.translate(sx, sy);
   if (!R) gameDrawField(g, c, C, cam, hot);
   if (!blueprintActive() && (g.pumps || g.pumpDraft)) drawPumps(g, c);
+  if (g.works && !layerOn(g) && !blueprintActive()) drawPipePorts(g, c);
   peasantsBubbles(g, c, 0, 0);
   ducksBubbles(g, c);
   if (!blueprintActive() && (g.derby || g.cur?.k === "d")) drawDerby(g, c);
@@ -1532,6 +1543,7 @@ function gameDraw(g: Game, c) {
   if (blueprintActive()) { villageRefresh(g); return; }
   drawOverlays(g, c);
   drawCur(g, c);   /* (cursor.ts) */
+  if (layerOn(g) && !g.pop && !g.moreOpen && !(tuiOn() && (TUI.open || TUI.pan))) drawLayerTool(g, c);
   drawMore(g, c);
   if (tuiOn()) drawPalette(g, c);
 }
@@ -1650,7 +1662,7 @@ function drawCursor(g: Game, c) {
   if (!inPlay(g) && g.ax == null) return;
   if (tuiOn() && TUI.pan) return;   /* (PAN: the finger holds the view, not a brush) */
   var pk = curPick(g), cx = g.mx, cy = g.my;
-  if (pk.tool === "cursor") return;   /* (the screen's own arrow: cursor.ts draws what is under it) */
+  if (pk.tool === "cursor" || pk.tool === "layers") return;   /* (the screen's own arrow: cursor.ts draws what is under it) */
   c.save();
   c.lineWidth = 1;
   if (g.ax != null) {
@@ -1932,7 +1944,9 @@ function drawPanel(g: Game, c) {
   var cell = inPlay(g) && !hp && !hd && !cart ? cellAt(g) : -1;
   var rd = TUI.open && tui ? "" : cell >= 0 ? cellReadout(g, cell) : (g.mx >= PANEL && g.my >= MAP_Y && g.my < BAR_Y ? stripReadout(g, stripCol(g, g.mx)) : "");
   var season = seasonStatus(g);
-  if (tui && !TUI.open && tideIs(info.m) && TUI.hintUntil > g.t && !blueprintActive()) {
+  if (layerOn(g) && info.tool === "layers" && !g.moreOpen && !TUI.open && !tb && !handle) {
+    line = (g.paused ? "PAUSED · " : "") + layerView(g).layer.toUpperCase() + "  ·  " + layerView(g).mode.toUpperCase();
+  } else if (tui && !TUI.open && tideIs(info.m) && TUI.hintUntil > g.t && !blueprintActive()) {
     /* No hover on a phone. Show the whole recipe until the next tap. */
     drawFieldHint(g, c, info.desc, 3);
     line = info.name;
@@ -2124,6 +2138,8 @@ function pMood(g: Game, p: Peasant) {
   if (p.rope) return "is abseiling";
   if (p.chute && p.chute.fail) return "is falling. the parachute did not open";
   if (p.chute) return "is parachuting";
+  if (p.crossing) return "is crossing the " + layerWork(g, p.crossing.id)?.layer + " walk";
+  if (p.task?.kind === "install") return "is fitting a " + layerWork(g, p.task.work)?.kind + " for the village";
   if (p.jumping) return "is jumping";
   if (RESCUES) {
     var saving = rescueMood(g, p);
@@ -2199,7 +2215,7 @@ function drawOverlays(g: Game, c) {
   c.font = "bold 7px " + UI_FONT;
   g.feedHit = [];
   var speedRoom = VW - PANEL - 12;
-  for (k = 0; k < g.feed.length; k++) {
+  for (k = 0; !layerOn(g) && k < g.feed.length; k++) {
     var f = g.feed[k], a = Math.min(1, (7 - f.t) / 0.8, f.t * 6), yy = PLAY_Y + 5 + k * 10;
     var side = feedSide(g, f), ft = f.text, w = c.measureText(ft).width + 8;
     /* (a line with an arrow keeps room for it in the field: a long one is cut short) */
@@ -2225,7 +2241,7 @@ function drawOverlays(g: Game, c) {
   }
   c.globalAlpha = 1;
   /* a milestone */
-  if (g.banners.length) {
+  if (g.banners.length && !layerOn(g)) {
     var b = g.banners[0], s = b.t < 0.15 ? 0.6 + b.t / 0.15 * 0.5 : (b.t < 0.3 ? 1.1 - (b.t - 0.15) / 0.15 * 0.1 : 1);
     c.save();
     c.globalAlpha = Math.min(1, (3.5 - b.t) / 0.5);
@@ -2237,11 +2253,11 @@ function drawOverlays(g: Game, c) {
   }
   if (g.thermal) drawThermalKey(c);
   villageRefresh(g);
-  if (g.paused) {
+  if (g.paused && !layerOn(g)) {
     rct(c, cx - 50, PLAY_Y + PLAY_H / 2 - 14, 100, 28, "rgba(0,0,0,0.75)");
     txt(c, "PAUSED", cx, PLAY_Y + PLAY_H / 2 + 1, 12, "#ffd94a", "center", true);
     txt(c, tuiOn() ? "STEP = ONE TICK" : ". = ONE STEP", cx, PLAY_Y + PLAY_H / 2 + 10, 7, "#c8d0dc", "center");
-  } else if (g.speed !== SPEED_1) {
+  } else if (!g.paused && g.speed !== SPEED_1) {
     /* The controls also show the speed. Leave long headlines legible. */
     var speed = (g.speed < SPEED_1 ? "SLOW " : "FAST ") + SPEED_NAMES[g.speed];
     c.font = "bold 8px " + UI_FONT;
@@ -2278,7 +2294,7 @@ function gameTap(g: Game, x: number, y: number, act?) {
   /* (a press on CURSOR's card is what it does there, an act, worked out now and journalled with it: cursor.ts) */
   if (act == null && g.pop && x >= PANEL && y >= PLAY_Y && y < PLAY_B) act = "pop:eat";
   if (act == null && x >= PANEL && curIn(g, x, y)) act = g.btn === 0 && !g.keys.alt ? curActAt(g, x, y) : "cur:eat";   /* (Alt: the eyedropper's, used up) */
-  if (act == null && g.btn === 0 && g.cur?.k === "d") act = derbyRivalAct(g, x, y);
+  if (act == null && g.btn === 0 && g.cur?.k === "d" && !layerOn(g)) act = derbyRivalAct(g, x, y);
   var cact = act != null && act.slice(0, 4) === "cur:" ? act : undefined;
   saveInput(g, "tap", { x: saveR(x), y: saveR(y), cell: x >= PANEL && y >= PLAY_Y ? [Math.round(g.cx), Math.round(g.cy)] : null, btn: g.btn, pick: curPick(g).name, act: cact || (act === "pop:eat" ? act : undefined) });
   if (cact) { moreClose(g); g.eaten = 1; curDo(g, cact); return; }
@@ -2328,6 +2344,7 @@ function gameTap(g: Game, x: number, y: number, act?) {
   }
   /* the strip under the field, and the bar under that: the handle you look along the valley by */
   if (x >= PANEL && y >= MAP_Y) { if (g.btn === 0) stripPress(g, x); return; }
+  if (x >= PANEL && layerOn(g) && inPlay(g)) { layerBegin(g, act); return; }
   /* a news line's arrow: there */
   if (x >= PANEL && g.btn === 0 && feedTabAt(g, x, y)) { var ft = feedTabAt(g, x, y); g.curFollow = false; camGo(g, feedX(g, ft)); g.eaten = 1; return; }   /* (and the press is used up: nothing paints till it is let go) */
   if (x >= PANEL) {
@@ -2541,6 +2558,7 @@ function gameKey(g: Game, k: string) {
   for (i = 0; i < n; i++) if (PICK[i].key && PICK[i].key.toLowerCase() === k) {
     g.sel = i;
     if (g.pumpDraft || g.pumpPress || g.pumpNote) pumpCancel(g);
+    if (g.layerPress || g.layerTool || g.layerNote) layerClose(g);
     if (g.moreOpen > 1) moreClose(g);
     TUI.open = false;
     return;
@@ -2566,6 +2584,7 @@ function gameKey(g: Game, k: string) {
   else if (k === "b") g.hush = !g.hush;   /* speech bubbles off (and on again) */
   else if (k === "escape") {
     if (g.moreOpen || g.pop || TUI.open) { moreClose(g); g.pop = null; TUI.open = false; }
+    else if (layerOn(g)) layerEscape(g);
     else if (g.pumpDraft || g.pumpPress) pumpCancel(g);
     else if (g.cur) curDo(g, "cur:close");
   }
@@ -2712,7 +2731,7 @@ function initInput() {
     /* A lost touch may never send its up event. Let the next finger start fresh. */
     touches = {}; nTouch = 0; PAN = null;
     g.keys = {}; g.ptr = null; TUI.drag = null; TUI.deferred = null; CAM_HELD = false;
-    if (g.down) { g.down = 0; sandRelease(g, g.pumpPress ? "pump:cancel" : undefined); g.btn = 0; }
+    if (g.down) { g.down = 0; sandRelease(g, g.layerPress ? "layer:cancel" : g.pumpPress ? "pump:cancel" : undefined); g.btn = 0; }
   });
   window.addEventListener("resize", resize);
   /* (a phone turned round, its address bar coming and going, fullscreen: all of them a new shape) */
@@ -2731,7 +2750,7 @@ function initInput() {
     /* (the first finger's press is over: whatever it was doing ends, as if it had let go) */
     g.ptr = null; TUI.deferred = null; TUI.drag = null;
     /* (CURSOR's first finger was no click: a second came down. nothing picked: cursor.ts) */
-    if (g.down) { g.down = 0; sandRelease(g, g.pumpPress ? "pump:cancel" : g.curGrab ? "" : undefined); g.btn = 0; }
+    if (g.down) { g.down = 0; sandRelease(g, g.layerPress ? "layer:cancel" : g.pumpPress ? "pump:cancel" : g.curGrab ? "" : undefined); g.btn = 0; }
     try { cv.setPointerCapture(e.pointerId); } catch (err) {}
     PAN = { x: touchMid(), n: nTouch }; CAM_HELD = true;
   }
@@ -2771,7 +2790,7 @@ function initInput() {
     if (!g.down) return;
     g.down = 0;
     tpDragEnd(g);
-    sandRelease(g, g.pumpPress && e.type === "pointercancel" ? "pump:cancel" : undefined);
+    sandRelease(g, e.type === "pointercancel" && g.layerPress ? "layer:cancel" : g.pumpPress && e.type === "pointercancel" ? "pump:cancel" : undefined);
     g.btn = 0;
     tpLetGo(g);
     /* (a finger lifted is not a mouse left hovering: no brush ring left behind where it was) */
@@ -2816,6 +2835,7 @@ function cursorSample(g: Game) {
   s.push([t, (g.mx - PANEL) / CELL, (g.my - PLAY_Y) / CELL]);
   while (s.length > 12 || (s.length > 2 && t - s[0][0] > 150)) s.shift();
   if (g.curGrab) curMoved(g, g.curGrab);   /* (out and back between updates: a drag, still. cursor.ts) */
+  if (g.layerPress && Math.hypot(g.mx - g.layerPress.mx, g.my - g.layerPress.my) > 4 * CELL) g.layerPress.moved = true;
   if (g.pumpPress && Math.hypot(g.mx - g.pumpPress.mx, g.my - g.pumpPress.my) > 4 * CELL) g.pumpPress.moved = true;
 }
 /* cursor speed in cells per tick, measured over the last ~80ms */

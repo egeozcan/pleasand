@@ -558,6 +558,7 @@ function saveApplyState(g: Game, state, keepPointer: boolean) {
      what was selected and followed: FOLLOW moves the view) */
   g.curGrab = null; g.curArm = null;
   delete g.pumpPress; delete g.pumpNote;
+  delete g.layerPress; delete g.layerNote;
   if (keepPointer) delete g.pumpDraft;
   if (keepPointer) { g.cur = null; g.curGone = null; g.curCard = null; g.curFollow = false; }
   seasonRooms(g, false);  /* rebuild the shelter map at the saved temperatures */
@@ -660,6 +661,7 @@ function saveLoad(g: Game, doc, opts) {
   });
   ["peasants", "sites", "ducks", "feed", "banners", "ghosts"].forEach(function (k) { if (!Array.isArray(st[k])) throw new Error("that save has no " + k + " list"); });
   ["know", "got", "causes"].forEach(function (k) { if (!st[k] || typeof st[k] !== "object") throw new Error("that save has no " + k); });
+  layerValidate(st);
   /* (and what the journal will want of it, made ready now: nothing after the village is put in may fail) */
   var hist = doc.history && typeof doc.history === "object" ? doc.history : {};
   function list(v: any, n?: number) { return Array.isArray(v) ? (n ? v.slice(-n) : v) : []; }

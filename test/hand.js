@@ -84,7 +84,7 @@ module.exports = function (test, check, sim) {
 
   /* the flyout fits all of its groups */
   test("hand: recordings keep HAND last in the legacy MORE flyout with its icon and shortcut", function () {
-    var h = H.open({ seed: 5 }), w = h.game, g = h.g, P = h.pick, k = P.length - 1;
+    var h = H.open({ seed: 5 }), w = h.game, g = h.g, P = h.pick, k = w.pickIdx("HAND");
     check(P[k].name === "HAND" && P[k].tool === "hand" && P[k].more === "hand" && P[k].key === "Y" && P[k].desc, "HAND is not the last tool in MORE: " + JSON.stringify(P[k]));
     check(w.ICONS.hand && w.ICONS.handShut, "no palm for the picker, or for the cursor");
     var G = w.MORE_GROUPS[w.MORE_GROUPS.length - 1];
@@ -382,7 +382,7 @@ module.exports = function (test, check, sim) {
     h.key("arrowdown");
     check(h.pick[g.sel].name === "HAND", "down from PUMP is " + h.pick[g.sel].name);
     h.select("CURSOR"); h.key("arrowup");
-    check(h.pick[g.sel].name === "HAND", "up from CURSOR, the top of the list, is " + h.pick[g.sel].name);
+    check(h.pick[g.sel].name === "PIPES", "up from CURSOR, the top of the list, is " + h.pick[g.sel].name);
     /* The original recording used positions, before the arrows kept their brush's name. */
     var picks = ["PEASANT", "DUCK", "FIREWORK", "NUKE", "LIGHTNING", "HEAT", "COOL", "SAND", "WATER", "OIL",
       "WOOD", "PLANT", "FIRE", "LAVA", "STONE", "ICE", "GUNPOWDER", "ASH", "SALT", "SALT WATER", "SNOW",
