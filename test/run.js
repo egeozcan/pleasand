@@ -3940,6 +3940,7 @@ require("./tunnel.js")(test, check, sim);
 /* the obstacle course: finding the way, and making one (paths.ts) */
 require("./nav.js")(test, check, sim);
 require("./pumps.js")(test, check);
+require("./layers.js")(test, check);
 
 /* one test, its console.log kept rather than printed (so tests side by side do not interleave) */
 function runOne(t) {

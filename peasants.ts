@@ -832,6 +832,7 @@ function peasantsStep(g: Game) {
 
 function pStep(g: Game, p: Peasant) {
   PATH_NOWAY = null;
+  if (p.crossing && (p.state !== "walk" || p.jumping || p.rope || p.climb || p.chute)) delete p.crossing;
   if (p.sayT > 0) p.sayT--;
   if (p.zap > 0) p.zap--;
   if (p.immune > 0) p.immune--;
@@ -969,6 +970,7 @@ function pStep(g: Game, p: Peasant) {
   if (p.chute) { pChute(g, p); return; }
   /* in the air on purpose: a jump, or a hop for fireworks */
   if (p.jumping) { pJump(g, p); return; }
+  if (p.crossing && walkAcross(g, p, fx, fy)) return;
   var ground = pGround(g, fx, fy);
   /* in deep water, or standing on the bottom with your head under: swim */
   var swam = p.swimming;
@@ -1118,6 +1120,7 @@ function pHeld(g: Game, p: Peasant) {
 }
 function peasantGrab(g: Game, p: Peasant, fresh: boolean) {
   if (p.ride) delete p.ride;   /* (off a lump in the air, into the other hand: hand.ts) */
+  if (p.crossing) delete p.crossing;
   p.state = "held"; g.held = p;
   if (!fresh || p.sayT <= 0) pSay(g, p, "grab", true);
 }
@@ -2241,12 +2244,15 @@ function pWinterSnack(g: Game, p: Peasant) {
     p.hunger -= BERRY_MEAL;
   }
 }
+function pWalkHeld(g: Game, p: Peasant) {
+  if (p.stun > 0) { p.stun--; return true; }
+  if (CURIOS && curiosHold(g, p)) return true;   /* (a fit of the giggles, a woozy moment: curios.ts) */
+  return SUNDRIES && p.sunT > g.tick && sundriesHold(g, p);   /* (a sneeze coming, boots in the tar, a tummy ache: sundries.ts) */
+}
 function pWalk(g: Game, p: Peasant, wading: number) {
   iPail(g, p);   /* (a full bucket and nothing to throw it at: it gets put down. ideas.ts) */
   tCarry(g, p);  /* (and an armful of sweepings, the same: tidy.ts) */
-  if (p.stun > 0) { p.stun--; return; }
-  if (CURIOS && curiosHold(g, p)) return;   /* (a fit of the giggles, a woozy moment: curios.ts) */
-  if (SUNDRIES && p.sunT > g.tick && sundriesHold(g, p)) return;   /* (a sneeze coming, boots in the tar, a tummy ache: sundries.ts) */
+  if (pWalkHeld(g, p)) return;
   if (p.sleep > 0 && bSleeping(g, p)) return;
   /* down on the ice: sliding along on their back until they stop, then up again */
   if (p.slip > 0) { pSlide(g, p); return; }
@@ -2288,7 +2294,7 @@ function pWalk(g: Game, p: Peasant, wading: number) {
         a0 = pCell(g, ax, fy); a1 = pCell(g, ax, fy - 3); a2 = pCell(g, ax, fy + 1); a3 = pCell(g, ax, fy - 7);
       }
       if (HOT[a0] || HOT[a1] || HOT[a2] || HOT[a3] || a2 === MAT.ACID || a0 === MAT.ACID || (!brave && (pHotAt(g, ax, fy + 1) || pHotAt(g, ax, fy - 3))) ||
-          (!p.fire && !SOLID[a2] && pNasty(g, ax, fy)) || (P_BURNERS && !p.pail && pBurnerAhead(g, p))) {
+          (!p.fire && !SOLID[a2] && pNasty(g, ax, fy) && !(g.works && walkAhead(g, fx, fy, ax))) || (P_BURNERS && !p.pail && pBurnerAhead(g, p))) {
         /* a fire they lit themselves is not frightening. just hot */
         p.dir = -p.dir; p.task = null;
         if (!p.calmT) { p.panic = Math.max(p.panic, 50); p.bored = 0; if (Math.random() < 0.3) pSay(g, p, "nope"); }
@@ -2378,16 +2384,9 @@ function pWalk(g: Game, p: Peasant, wading: number) {
       if (Math.random() < 0.002) pTrySink(g, p, fx, fy, 20);
       else if (P_SOFT[pCell(g, fx, fy)] && Math.random() < 0.004) { var up = navUp(g, fx, fy); if (up >= 0 && fy - up <= P_JUMP) pTryUp(g, p, fx, fy, up); }
     }
-    var rush = p.task && ((p.task.kind === "bucket" && p.task.site) || p.task.kind === "chase");   /* (the bucket brigade runs. so does somebody after their house: hand.ts) */
-    /* (frozen stiff, they slow down. not on the way to a warm room or a fire, though: then they hurry. hardy.ts) */
-    var homeward = HARDY && p.task && (p.task.kind === "shelter" || p.task.winterFire);
-    var pace = (p.fire ? 0.5 : (p.panic || rush ? 0.4 : (wading ? 0.12 : P_WALK_SPEED))) * (p.cold > 200 && !homeward ? 0.5 : 1);
-    if (p.stingUntil > g.tick && !scared && !rush) pace *= 0.6;
-    if (CURIOS || SUNDRIES) {
-      /* (mud on their boots, fumes in their head: curios.ts. the road, sugar: sundries.ts. never past these bounds together) */
-      var cp = CURIOS ? curiosPace(g, p) : 1, sp = SUNDRIES && p.sunT > g.tick ? sundriesPace(g, p) : 1;
-      pace *= sp === 1 ? cp : clamp(cp * sp, 0.35, 1.7);
-    }
+    var pace = pWalkPace(g, p, wading, scared);
+    /* Step off an icy bank before the next glide can carry us past the boards. */
+    if (!p.hold && g.works && !wading && walkEnter(g, p, fx, fy)) p.hold = true;
     if (p.hold) { if (p.ivx) pGlide(g, p); }
     else if (!wading && pOnIce(g, fx, fy)) pIceStep(g, p, pace);
     /* (never a step into what a great work has made hot, for anybody: the other way, or, hot both ways, stay put till it
@@ -2399,6 +2398,22 @@ function pWalk(g: Game, p: Peasant, wading: number) {
       else if (Math.random() < 0.0015) p.dir = -p.dir;
     }
   }
+  pWalkClocks(g, p, wading, scared);
+}
+function pWalkPace(g: Game, p: Peasant, wading: number, scared: boolean | number) {
+  var rush = p.task && ((p.task.kind === "bucket" && p.task.site) || p.task.kind === "chase");   /* (the bucket brigade runs. so does somebody after their house: hand.ts) */
+  /* (frozen stiff, they slow down. not on the way to a warm room or a fire, though: then they hurry. hardy.ts) */
+  var homeward = HARDY && p.task && (p.task.kind === "shelter" || p.task.winterFire);
+  var pace = (p.fire ? 0.5 : (p.panic || rush ? 0.4 : (wading ? 0.12 : P_WALK_SPEED))) * (p.cold > 200 && !homeward ? 0.5 : 1);
+  if (p.stingUntil > g.tick && !scared && !rush) pace *= 0.6;
+  if (CURIOS || SUNDRIES) {
+    /* (mud on their boots, fumes in their head: curios.ts. the road, sugar: sundries.ts. never past these bounds together) */
+    var cp = CURIOS ? curiosPace(g, p) : 1, sp = SUNDRIES && p.sunT > g.tick ? sundriesPace(g, p) : 1;
+    pace *= sp === 1 ? cp : clamp(cp * sp, 0.35, 1.7);
+  }
+  return pace;
+}
+function pWalkClocks(g: Game, p: Peasant, wading: number, scared: boolean | number) {
   /* time passes. stomachs rumble, and nothing happens, and nothing goes on happening */
   /* Winter rations last three times as long. Stings cost just as much. */
   p.hunger = (p.hunger || 0) + (plantWinter(g) && g.tick % 3 ? 0 : 1) + (p.stingUntil > g.tick ? 1 : 0);
@@ -2980,6 +2995,7 @@ function pPickTask(g: Game, p: Peasant) {
   /* a neighbour starving, who could not find anything, and a sheaf or a fish in their pocket: that first (hardy.ts) */
   if (HARDY && hardyBite(g, p)) return;
   if ((p.stingUntil > g.tick || p.acid > 0) && p.cold < SHELTER_COLD && meadowFind(g, p, MAT.BALM)) return;
+  if (g.works && layerPick(g, p)) return;
   if (g.trader && traderShop(g, p)) return;
   /* iron in their pocket and oil in a tank: a rocket pack (oil.ts) */
   if (oFirst(g, p)) return;
@@ -3074,6 +3090,7 @@ function pGiveUp(g: Game, p: Peasant, x: number) {
 function pAvoid(g: Game, p: Peasant, x: number) { return p.avoidT > g.tick && Math.abs(x - p.avoidX) < 10; }
 /* one tick of a task. true if they spent it working; false to keep walking (towards the job, or away from it) */
 function pTask(g: Game, p: Peasant) {
+  if (p.task.kind === "install") return layerInstall(g, p, p.task);
   var k = p.task, b: any = bTask(g, p, k);
   if (b !== undefined) return b;
   if (k.kind === "trade") return traderTask(g, p, k);

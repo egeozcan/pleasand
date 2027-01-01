@@ -1155,7 +1155,7 @@ see `harness/README.md`) say whether the two still agree.
   - **Build & Mine** has Wood, Stone, Glass and Metal. **Rock & Ore** holds coal, iron ore, gold,
     rock salt, rubble and rimestone. **Building** holds stonework, concrete, firebrick,
     stained glass, trestle, turf, the safety valve and road.
-  - **Utilities** has Faucet, Drain, Cloner, Inert and Pump.
+  - **Utilities** has Faucet, Drain, Cloner, Inert, Pump and **Pipes**.
 - **Looking along the valley** (it is four screens wide): swipe sideways on a trackpad,
   **Shift-wheel**, or hold **←/→** (**Shift-←/→** a screen at a time, **Home**/**End**
   the ends, **G** back to the village). The strip under the field is the whole valley,
@@ -1210,6 +1210,46 @@ Each strainer takes just the liquid you picked, one drop at a time. Try
 skimming oil into a glass tank while pumping water from below the slick.
 A dry or frozen intake waits for its liquid to come back. You can run four
 hoses at once. Leave at least 12 cells between any two ends.
+
+## Pipes and footways
+
+**Game** is the valley you already know. Sand falls, houses go up and ducks
+swim there. You can now run a pipe behind all that, or put a footway in
+front. Pick **Utilities → Pipes** (in **All Brushes** on a phone). **Back**
+and **Front** choose which layer to work on. **Game** goes back to Cursor.
+Any ordinary brush also puts you back in Game.
+
+**Make a waterfall.** Tap deep in a pond to set the pump. Tap straight
+above it, then a little way across, over the same pond. The last pin is
+the spout. Each new pin takes the pipe across first, then up or down.
+Tap again to add a bend, **Undo** to take the last pin back or **Cancel**
+to start over. The spout needs empty air. **Bar ↑/↓** moves the controls
+out of the way. Pan with two fingers or drag the valley strip between taps.
+
+- **Build** puts it in now, even while paused. **Order** leaves a kit for
+  a peasant. Give them somewhere safe to stand within hammer reach of the
+  line. Pick it with **Edit** to see how far they got, finish it yourself
+  with **Build** or remove the order.
+- Watch the pulse climb the pipe. Each stroke lifts one whole drop, heat
+  and colour included. The pump waits for the liquid it started with.
+  A plug at the spout stops it. Clear the plug or refill the pond and
+  off it goes again.
+- **Edit** shows buried pipes too. Tap a line to inspect it. Tap again
+  to cycle between nearby lines. **Shut** closes the valve. **Open**
+  starts it again. Tap partway along the pipe to place the gold ring,
+  **Cut** there and **Mend** to rejoin it. **Remove** asks once more
+  before taking the whole line away. Erasing in Game leaves it alone.
+
+**Bridge a gap.** Pick **Walk** on either outer layer. Tap the top of
+one bank, then the other at the same height. Leave headroom all the way
+across. Build it or order it from a peasant who can reach either bank.
+Peasants can take the shortcut on their errands. They stay in Game,
+so they can also walk underneath or fall past it. Take the walk away
+mid-crossing and down they go.
+
+There is room for 24 lines, up to 24 pins and 2,048 cells per line.
+Each pipe has its own pump. Lines on the same layer cannot share cells.
+A foreground walk can run right in front of a background pipe.
 
 ## Duck Derby
 

@@ -44,8 +44,8 @@ var NAV_LADNO = null;               /* and for somebody a ladder would not have:
 var NAV_HOTOK = false;              /* (while finding where a burning peasant starts from: hot ground will do) */
 var NAV_WETOK = false;              /* (while finding where a swimmer starts from, under an overhang: the bottom will do. navHere) */
 var NAV_WETX = -1, NAV_WETY = 0;    /* (and a route from there: the bottom a stroke or two either side of it will do too. pathGo) */
-var NAV_MOVES = ["walk", "drop", "leap", "jump", "rope", "ladder", "hook", "up", "down", "abseil", "swing"];
-var NAV_WALK = 0, NAV_DROP = 1, NAV_LEAP = 2, NAV_JUMP = 3, NAV_ROPE = 4, NAV_LADDER = 5, NAV_HOOK = 6, NAV_UP = 7, NAV_DOWN = 8, NAV_ABSEIL = 9, NAV_SWING = 10;
+var NAV_MOVES = ["walk", "drop", "leap", "jump", "rope", "ladder", "hook", "up", "down", "abseil", "swing", "cross"];
+var NAV_WALK = 0, NAV_DROP = 1, NAV_LEAP = 2, NAV_JUMP = 3, NAV_ROPE = 4, NAV_LADDER = 5, NAV_HOOK = 6, NAV_UP = 7, NAV_DOWN = 8, NAV_ABSEIL = 9, NAV_SWING = 10, NAV_CROSS = 11;
 var NAV_ABSEIL_MAX = 135;           /* the longest way down a rope there is: all of it, paid out (peasants.ts pRopeStep) */
 var NAV_SWING_OUT = { x: 0, y: 0 };
 
@@ -159,6 +159,7 @@ function navHazard(g: Game, x: number, y: number) {
 function navEdges(g: Game, x: number, y: number, add) {
   var s, j, inSearch = NAV_SG && NAV_SGG === g, noGr = inSearch ? NAV_NOGR : pNoGr(g);
   var m = g.m, gw = g.gw, gh = g.gh;
+  if (g.works) walkEdges(g, x, y, add);
   /* (no grates (pNoGr), nobody sinking (as in a search: navFind), and every row the ways either side look at in the grid,
      but for the rope's, which navSidesQ sees to: the same looks, cell by cell straight off it. no grates now is no grates
      to the end of the search, which changes nothing; and with grates, or a cache from before, the slow looks fill it as
@@ -650,6 +651,13 @@ function navTrace(g: Game, best: number, start: number) {
   var gw = g.gw, n = gw * g.gh, from = g.navFrom, how = g.navHow, cost = g.navCost, lad = g.wAny ? g.navLad : null, path = [];
   for (var i = best; i !== start && i >= 0 && path.length < n; i = from[i]) {
     var st: PathStep = { x: i % gw, y: (i / gw) | 0, m: how[i], c: cost[i] };
+    if (st.m === NAV_CROSS) {
+      /* The search checked both banks with P_SINK off. A partial route can
+         be traced after restoring the walker's own footing rules. */
+      var span = g.works?.find(w => w.kind === "walk" && layerComplete(w) && walkOther(w, from[i] + gw) === i + gw);
+      if (!span) return null;
+      st.walk = span.id;
+    }
     if (lad && how[i] === NAV_LADDER && lad[i] >= 0) st.lc = lad[i];   /* (the great works' villages: the ladder it goes by) */
     /* Remember which descents depend on the raised step, even if the
        landing or the ladder disappears before the walker gets there. */
@@ -665,7 +673,7 @@ function navTrace(g: Game, best: number, start: number) {
 
 /* where p is standing, as far as the map is concerned: its feet, or the top of the water it is swimming in */
 /* a place on a route: where, the move that gets there (NAV_*), and the ladder it goes by */
-interface PathStep { x: number; y: number; m?: number; lc?: number; c?: number; wet?: boolean; sand?: boolean; }
+interface PathStep { walk?: number; x: number; y: number; m?: number; lc?: number; c?: number; wet?: boolean; sand?: boolean; }
 function navHere(g: Game, p: Peasant): PathStep {
   var fx = Math.floor(p.x), fy = Math.floor(p.y), d, s, k;
   /* (their own column first. then, half a step off anywhere to stand in it (against a wall, at the lip of something),
@@ -806,6 +814,7 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
     /* (the bottom of a way down through a bush, too: three rows under the top of it, as it can be, is not there yet. the
        top of it: a row over it will do, held up there by the bush beside it, as they can be: pTrySink goes from the top) */
     var vtol = (next && (next.m === NAV_UP || next.m === NAV_HOOK)) || here.m === NAV_DOWN ? 0.75 : next && next.m === NAV_DOWN ? 1.25 : 3.5;   /* (a hook, too: thrown from a row off, it does not catch) */
+    if (next?.m === NAV_CROSS && (Math.floor(p.x) !== here.x || Math.floor(py) > here.y)) break;
     if (!(Math.abs(p.x - here.x - 0.5) < 0.7 && Math.abs(py - here.y) < vtol)) break;
     /* (the top of a step up, two or three rows over their feet: in that column, not at the foot of it in the one before.
        counted from the foot, the place on from the top was made for from there, under it: back off the step, at it again,
@@ -835,6 +844,12 @@ function pathGo(g: Game, p: Peasant, key: string, tx: number, ty: number, goal) 
   if (g.wAny && n.m === NAV_WALK && nv.i > 0 && pfx === n.x && n.y - pfy >= 1 && n.y - pfy <= 6 && P[nv.i - 1].x !== n.x &&
       !p.climb && !p.jumping && !p.rope && !p.swimming && pGround(g, pfx, pfy) && !navStand(g, pfx, pfy)) p.dir = n.x > P[nv.i - 1].x ? 1 : -1;
   p.navMove = NAV_MOVES[n.m];
+  if (n.m === NAV_CROSS) {
+    var span = layerWork(g, n.walk);
+    if (!span || !walkReady(g, span)) { pathStale(p); p.hold = true; return -1; }
+    var start = walkOther(span, (n.y + 1) * g.gw + n.x) % g.gw;
+    if (pfx !== start) p.dir = start > pfx ? 1 : -1;
+  }
   /* (in the column the route throws a hook from, a row under where it has them stand: on a slope of ash, held up by the
      heap beside them, or sunk into the top of it. that place is never reached, and the hook never thrown: they stood there
      for ever, by the stacked houses on a deck. thrown from where they are, if it will catch from there, or as if from where

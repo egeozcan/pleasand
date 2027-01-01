@@ -209,8 +209,9 @@ var PICK = [
   { m: MAT.RUBBLE,     name: "RUBBLE",    key: "", more: "rock",  desc: "loose chunks of stone. they fall when their support gives way and sink through water. haulers collect them at the mine heap." },
   { m: MAT.RIMESTONE,  name: "RIMESTONE", key: "", more: "rock",  desc: "set it in a shallow pond bank. ice creeps out. try a torch on the far bank." },
   { tool: "pump",      name: "PUMP",      key: "", more: "build", desc: "tap a pond, then sky to make a waterfall. tap either end to remove the pump." },
-  /* (the hand is still a step up from Cursor) */
-  { tool: "hand",      name: "HAND",      key: "Y", more: "hand", desc: "lifts what is under it, ground, people and all. let go to set it down. flick it, and it flies." }
+  /* New tools go at the end so existing picker indices stay put. */
+  { tool: "hand",      name: "HAND",      key: "Y", more: "hand", desc: "lifts what is under it, ground, people and all. let go to set it down. flick it, and it flies." },
+  { tool: "layers",    name: "PIPES",     key: "", more: "build", desc: "route a pump behind the valley. order a footway in front or behind." }
 ];
 /* the first brush in MORE, also the length of the original flat panel in recordings */
 var PICK_N = PICK.findIndex(function (p) { return !!p.more; });
@@ -2115,6 +2116,7 @@ function turfRow(g: Game, y: number) {
    ------------------------------------------------------------------- */
 function sandClear(g: Game) {
   delete g.pumps; pumpCancel(g);
+  layerReset(g);
   if (g.derby) derbyStop(g, "");
   traderReset(g);
   delete g.nextCamp;
